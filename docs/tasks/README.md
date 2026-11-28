@@ -237,7 +237,7 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0161](0161-lexer-leniencies.md) | The tag lexer accepts two inputs Jinja2 rejects | parity | low | done |
 | [0162](0162-ci-compile-cache-and-queue.md) | CI got slow: no compile cache, serial MSVC builds, macOS queue | ci | high | in-progress |
 | [0163](0163-external-deps-package.md) | The external deps modes do not configure, and no CI job builds them | build | low | done |
-| [0164](0164-tiny-template-fixed-costs.md) | Tiny templates: the last places another engine is ahead | perf | low | in-progress |
+| [0164](0164-tiny-template-fixed-costs.md) | Tiny templates: the last places another engine is ahead | perf | low | done |
 | [0165](0165-macro-bodies-run-where-defined.md) | Macro and call bodies run where they were defined | parity | high | done |
 | [0166](0166-macro-defaults-per-call.md) | Macro defaults evaluated per call | parity | medium | done |
 | [0167](0167-imported-modules-own-their-context.md) | Imported modules own their context; imported macros run in their module | parity | medium | done |
