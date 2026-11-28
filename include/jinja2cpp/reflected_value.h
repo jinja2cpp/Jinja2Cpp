@@ -96,7 +96,7 @@ struct Reflector;
 template<typename Accessor>
 std::shared_ptr<const Accessor> AliasOverHolder(std::shared_ptr<const void> holder, const Accessor* accessor)
 {
-    const std::shared_ptr<const void> block(static_cast<const void*>(nullptr), LentOwnerDeleter{ std::move(holder) });
+    const std::shared_ptr<const void> block(static_cast<const void*>(nullptr), LentOwnerDeleter(std::move(holder)));
     return std::shared_ptr<const Accessor>(block, accessor);
 }
 } // namespace detail

@@ -6,6 +6,8 @@ namespace jinja2
 inline namespace v2
 {
 
+detail::LentOwnerDeleter::~LentOwnerDeleter() = default;
+
 GenericList::iterator GenericList::begin() const
 {
     return m_accessor ? detail::GenericListIterator(m_accessor->CreateEnumerator()) : detail::GenericListIterator();
