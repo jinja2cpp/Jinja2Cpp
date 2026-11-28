@@ -1,5 +1,6 @@
 ---
-status: open
+status: done
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1036
 priority: medium
 area: style
 depends: [0600, 0601]
