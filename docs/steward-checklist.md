@@ -124,6 +124,10 @@ when the PR is marked ready (`ready_for_review`) and on every push after that. C
   tests to a few hundred calls.
 - Since 2026-11-27 the runner's packages.microsoft.com apt source answers 403; install-toolchain
   drops it before `apt-get update` (#1027). If the 403 shows up elsewhere, apply the same fix there.
+- A header type whose identity the library checks across the user boundary (`std::get_deleter`,
+  `dynamic_cast`, `typeid` comparison) needs an out-of-line key function in a `src/` file: macOS
+  libc++ compares inline `type_info` by address, so the check fails only on AppleClang (#1031,
+  two red pushes). Linux CI and preflight cannot catch it; ask for it in review.
 
 ## After the merge
 
