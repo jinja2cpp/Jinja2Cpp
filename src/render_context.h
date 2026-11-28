@@ -5,6 +5,7 @@
 #include "dialect.h"
 #include "hash_map.h"
 #include "internal_value.h"
+#include "load_settings.h"
 #include "lookup_result.h"
 #include "node_arena.h"
 #include "params_table.h"
@@ -110,6 +111,15 @@ enum class LoopControl
 
 struct IRendererCallback : IComparable
 {
+    // `settings`, which outlive the callback, are those of the template it renders
+    explicit IRendererCallback(const detail::LoadSettings& settings) noexcept
+        : m_loadSettings(&settings)
+    {
+    }
+    IRendererCallback(const IRendererCallback&) = delete;
+    IRendererCallback(IRendererCallback&&) = delete;
+    IRendererCallback& operator=(const IRendererCallback&) = delete;
+    IRendererCallback& operator=(IRendererCallback&&) = delete;
     ~IRendererCallback() override = default;
     virtual TargetString GetAsTargetString(const InternalValue& val) = 0;
     // Whether the template renders to std::wstring, so that a string value of that width can be
@@ -136,12 +146,14 @@ struct IRendererCallback : IComparable
     virtual void SetLoadedBy(const void* /*site*/, const LoadTemplateResult& /*tpl*/) const {}
     // Always throws: callers rely on it not returning (docs/tasks/0055)
     [[noreturn]] virtual void ThrowRuntimeError(ErrorCode code, ValuesList extraParams) = 0;
-    [[nodiscard]] virtual const Settings& GetSettings() const = 0;
+    // The settings, the dialect, the sandbox and the prompt escaper are the template's, read through the one pointer
+    // the callback is made with: not virtuals, and not a field each, which every render would store (docs/tasks/0164)
+    [[nodiscard]] const Settings& GetSettings() const noexcept { return m_loadSettings->settings; }
     // What a preset changed besides the settings (load_settings.h)
-    [[nodiscard]] virtual detail::Dialect GetDialect() const { return detail::Dialect::Jinja2; }
-    // The sandbox policy of the template (src/sandbox_policy.h), null for none. A field, not a virtual: the methods of
-    // a value ask it each time one is found
-    [[nodiscard]] const IEngineSandboxPolicy* GetSandboxPolicy() const noexcept { return m_sandboxPolicy; }
+    [[nodiscard]] detail::Dialect GetDialect() const noexcept { return m_loadSettings->dialect; }
+    // The sandbox policy of the template (src/sandbox_policy.h), null for none. The methods of a value ask it each time
+    // one is found
+    [[nodiscard]] const IEngineSandboxPolicy* GetSandboxPolicy() const noexcept { return m_loadSettings->sandboxPolicy.get(); }
     // The environment the template was loaded in, if any
     [[nodiscard]] virtual TemplateEnv* GetEnv() const { return nullptr; }
     // The random generator of lipsum, one per render
@@ -184,8 +196,8 @@ struct IRendererCallback : IComparable
 
     // The escaper of AutoescapeMode::Prompt, null in HTML mode. Read where a value is escaped (MarkupEscape,
     // WriteEscaped), so that it costs a load, not a virtual call (docs/tasks/0358)
-    [[nodiscard]] const detail::PromptEscaperImpl* GetPromptEscaper() const noexcept { return m_promptEscaper; }
-    [[nodiscard]] bool IsPromptMode() const noexcept { return m_promptEscaper != nullptr; }
+    [[nodiscard]] const detail::PromptEscaperImpl* GetPromptEscaper() const noexcept { return m_loadSettings->promptEscaper; }
+    [[nodiscard]] bool IsPromptMode() const noexcept { return m_loadSettings->promptEscaper != nullptr; }
     // Where the render records its `{% generation %}` blocks (RenderOptions::generationSpans), null for none. A field,
     // as the sandbox policy is: GenerationFreeze asks it where a macro or a call block runs (docs/tasks/0377)
     [[nodiscard]] detail::GenerationTracker* GetGenerationTracker() const noexcept { return m_generationTracker; }
@@ -198,15 +210,11 @@ struct IRendererCallback : IComparable
     [[nodiscard]] const FilterPolicies* OwnFilterPolicies() const noexcept { return m_filterPolicies; }
 
 protected:
-    // Called once, when the template's callback is made
-    void SetPromptEscaper(const detail::PromptEscaperImpl* escaper) noexcept { m_promptEscaper = escaper; }
-    void SetSandboxPolicy(const IEngineSandboxPolicy* policy) noexcept { m_sandboxPolicy = policy; }
     // Called once, by the callback of a module that frees replaced trees
     void SetKeepsTreesByValue() noexcept { m_keepsTreesByValue = true; }
 
 private:
-    const detail::PromptEscaperImpl* m_promptEscaper = nullptr;
-    const IEngineSandboxPolicy* m_sandboxPolicy = nullptr;
+    const detail::LoadSettings* m_loadSettings;
     detail::GenerationTracker* m_generationTracker = nullptr;
     const FilterPolicies* m_filterPolicies = nullptr;
     bool m_keepsTreesByValue = false;
@@ -430,7 +438,9 @@ public:
             // One store for the buckets and the serial
             m_first.marks[m_size] = {};
         }
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-union-access): ScopeStack keeps its first chunk of scopes as raw storage in a union with the marks
         auto* slot = m_size < ChunkSize ? &m_first.maps[m_size] : DeepSlot();
+        // NOLINTNEXTLINE(cppcoreguidelines-owning-memory): placement new into the stack's own storage
         auto* result = new (slot) InternalValueMap(std::forward<Args>(args)...);
         ++m_size;
         return *result;
@@ -441,9 +451,11 @@ public:
         (*this)[m_size].~InternalValueMap();
     }
     InternalValueMap& back() { return (*this)[m_size - 1]; }
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-union-access): ScopeStack's chunked storage
     InternalValueMap& operator[](size_t idx) { return idx < ChunkSize ? m_first.maps[idx] : m_more[(idx / ChunkSize) - 1]->maps[idx % ChunkSize]; }
     const InternalValueMap& operator[](size_t idx) const
     {
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-union-access): ScopeStack's chunked storage
         return idx < ChunkSize ? m_first.maps[idx] : m_more[(idx / ChunkSize) - 1]->maps[idx % ChunkSize];
     }
 
@@ -471,6 +483,7 @@ public:
     [[nodiscard]] uint32_t Serial(size_t idx) const { return Marks(idx).serial; }
 
     // The scopes of the first chunk, the first min(size(), ChunkSize) of the stack
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-union-access): ScopeStack's chunked storage
     [[nodiscard]] const InternalValueMap* FirstChunk() const { return m_first.maps; }
 
     bool operator==(const ScopeStack& other) const
@@ -532,6 +545,7 @@ private:
         }
         auto& deep = *m_more[chunk - 1];
         deep.marks[m_size % ChunkSize] = {};
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-union-access): ScopeStack's chunked storage
         return &deep.maps[m_size % ChunkSize];
     }
 
@@ -1088,12 +1102,14 @@ public:
                 return MutableLookupResult(*param);
             }
         }
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast): the scope is held through a pointer to const on the read path, and is the render's own, non-const map
         auto* external = const_cast<InternalValueMap*>(m_externalScope);
         auto valP = external->find(name);
         if (valP != external->end())
         {
             return MutableLookupResult(valP->second);
         }
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast): the scope is held through a pointer to const on the read path, and is the render's own, non-const map
         auto* global = const_cast<InternalValueMap*>(m_globalScope);
         auto globalP = global->find(name);
         if (globalP == global->end())

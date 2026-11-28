@@ -116,6 +116,7 @@ private:
 
 void OutStream::HeldPieceDelete::operator()(HeldPiece* held) const noexcept
 {
+    // NOLINTNEXTLINE(cppcoreguidelines-owning-memory): the deleter of the HeldPieceOwner, the only owner
     delete held;
 }
 
@@ -200,6 +201,7 @@ void OutStream::Spill(const void* ptr, size_t bytes)
 {
     if (!m_spill)
     {
+        // NOLINTNEXTLINE(cppcoreguidelines-owning-memory): handed to the HeldPieceOwner in the same statement
         m_spill.reset(new HeldPiece(nullptr));
     }
     m_spill->Write(std::string_view(static_cast<const char*>(ptr), bytes));

@@ -8,6 +8,12 @@
 # Aliases are disabled in favour of their primary check so that a hit is reported once.
 # Braces around single statements are required, but enforced by .clang-format
 # (InsertBraces), so readability-braces-around-statements stays off here.
+# The memory-safety checks (docs/tasks/0603): owning-memory, pro-type-const-cast, -reinterpret-cast,
+# -static-cast-downcast and -union-access are on; the arena and the recursion guard carry
+# NOLINTBEGIN blocks with their reason. pro-bounds-* and avoid-c-arrays stay off for good: the
+# lexer's and the arena's hot paths index tables and walk pointers on purpose, C++17 has no
+# std::span to replace them with, and 860 hits would bury the checks that are on.
+# scripts/stale_nolint.py fails on a NOLINT that names a check turned off here.
 Checks: >
   -*,
   bugprone-*,
@@ -29,12 +35,7 @@ Checks: >
   -cppcoreguidelines-narrowing-conversions,
   -cppcoreguidelines-noexcept-*,
   -cppcoreguidelines-non-private-member-variables-in-classes,
-  -cppcoreguidelines-owning-memory,
   -cppcoreguidelines-pro-bounds-*,
-  -cppcoreguidelines-pro-type-const-cast,
-  -cppcoreguidelines-pro-type-reinterpret-cast,
-  -cppcoreguidelines-pro-type-static-cast-downcast,
-  -cppcoreguidelines-pro-type-union-access,
   -cppcoreguidelines-pro-type-vararg,
   -cppcoreguidelines-use-default-member-init,
   -cppcoreguidelines-use-enum-class,

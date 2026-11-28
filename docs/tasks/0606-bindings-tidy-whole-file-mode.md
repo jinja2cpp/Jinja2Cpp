@@ -1,5 +1,6 @@
 ---
-status: open
+status: done
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1036
 priority: medium
 area: ci
 depends: [0601]
@@ -22,3 +23,8 @@ other half; decide with 0601's outcome whether it belongs in `clang-tidy.yml` or
 
 **Done when.** A PR that adds a branch to a bindings function at cognitive score 25 fails the bindings job,
 and the bindings tree is clean in that configuration.
+
+**Outcome (batch 16 D).** The bindings tree (`bindings/`, `test/binding/`) was already clean in whole-file mode.
+`scripts/tidy_changed.sh --bindings` runs it on a pull request's touched files; the nightly run of `bindings.yml`
+(and a dispatch) tidies every component with `--bindings --all`, so the weekly-job half of this task became a
+nightly step in the workflow that has the configuration, not a second job in `clang-tidy.yml`.

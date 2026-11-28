@@ -54,6 +54,7 @@ RenderThreadState::RenderThreadState(const RenderSuspension& suspension)
     static_cast<void>(RenderWorkspace::ForThisThread());
     if (suspension.stackSize != 0)
     {
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): an address as an integer, compared with stack bounds or printed as an identity, never converted back
         const auto low = reinterpret_cast<std::uintptr_t>(suspension.stackLow);
         stack = StackOf(low, low + suspension.stackSize);
     }

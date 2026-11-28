@@ -17,7 +17,7 @@
 #include <utility>
 #include <vector>
 
-#if defined(_WIN32)
+#ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
@@ -66,7 +66,7 @@ struct StackProtection
 
 void* FindSymbol(const char* name)
 {
-#if defined(_WIN32)
+#ifdef _WIN32
     HMODULE python = nullptr;
     // The DLL that holds the interpreter, not python3.dll, which only forwards to it
     if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
@@ -132,6 +132,7 @@ void ProtectStack()
         // A Windows fiber knows its bounds only once it runs: Run() sets them first thing
         return;
     }
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast): the C function takes the stack base as void* and only records it
     if (protection.set(state, const_cast<void*>(fiber.StackLow()), fiber.StackSize()) != 0)
     {
         // Out of memory in CPython: it keeps checking against the bounds it had
@@ -259,7 +260,7 @@ void PyLazyRender::Run()
 
 bool PyLazyRender::CanSwitch() const noexcept
 {
-    return CurrentPythonFrame() == m_resumeFrame && !PyErr_Occurred() && !std::current_exception() && std::uncaught_exceptions() == 0;
+    return CurrentPythonFrame() == m_resumeFrame && PyErr_Occurred() == nullptr && !std::current_exception() && std::uncaught_exceptions() == 0;
 }
 
 void PyLazyRender::Resume()

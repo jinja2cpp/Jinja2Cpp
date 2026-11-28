@@ -26,7 +26,7 @@ class TraceLog
 public:
     TraceLog()
     {
-        const char* path = std::getenv("JINJA2CPP_CELL_TRACE"); // NOLINT(concurrency-mt-unsafe): read once, before any event
+        const char* path = std::getenv("JINJA2CPP_CELL_TRACE"); // read once, before any event
         if (path && *path)
         {
             m_file = std::fopen(path, "w"); // NOLINT(cppcoreguidelines-owning-memory)

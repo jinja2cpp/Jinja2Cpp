@@ -118,6 +118,7 @@ namespace
 {
 ArenaNode& HeaderAt(std::byte* base, std::uint32_t offset)
 {
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): the arena's storage is a byte buffer: nodes and tables live in it at offsets, where the type is what the offset was made for
     return *std::launder(reinterpret_cast<ArenaNode*>(base + offset));
 }
 } // namespace
@@ -260,6 +261,7 @@ SealedArena NodeArena::SealWith(Span<const detail::RootRef> roots)
     std::uint64_t* validated = nullptr;
     if constexpr (NodeRefChecks >= 1)
     {
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): the arena's storage is a byte buffer: nodes and tables live in it at offsets, where the type is what the offset was made for
         auto* const bits = reinterpret_cast<std::uint64_t*>(base + layout.starts);
         std::uninitialized_value_construct_n(bits, words);
         starts = std::launder(bits);
@@ -270,6 +272,7 @@ SealedArena NodeArena::SealWith(Span<const detail::RootRef> roots)
     }
     if constexpr (NodeRefChecks >= 2)
     {
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): the arena's storage is a byte buffer: nodes and tables live in it at offsets, where the type is what the offset was made for
         auto* const bits = reinterpret_cast<std::uint64_t*>(base + layout.validated);
         std::uninitialized_value_construct_n(bits, words);
         validated = std::launder(bits);

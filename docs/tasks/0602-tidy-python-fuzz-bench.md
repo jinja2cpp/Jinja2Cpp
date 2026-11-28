@@ -1,5 +1,6 @@
 ---
-status: open
+status: done
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1036
 priority: medium
 area: ci
 depends: [0600]
@@ -28,3 +29,14 @@ whole-file run is small. Count each directory's hits first and clean them in the
 
 **Done when.** A one-line change in `python/src/adapters.cpp` and in `fuzz/fuzz_targets.cpp` each runs
 clang-tidy in CI, and the whole-tree run covers `fuzz/`.
+
+**Outcome (batch 16 D).** `fuzz/` was clean bar four hits (fixed) and is in the pull-request job, the
+whole-tree run and `scripts/tidy_changed.sh`'s default scope. `python/src/` had 672 hits: 577 were
+`misc-include-cleaner` on the umbrella `common.h`, which cannot name nanobind's and CPython's own headers, so
+`python/.clang-tidy` turns that check off and allows `PyObject` pointees in `misc-const-correctness`
+(the C API takes them non-const); the other 73 are fixed, or carry a NOLINT with the reason (nanobind passes
+`nb::args`/`nb::kwargs` by value; five cognitive-complexity scores, as in `src/`). The module is tidied in
+`clang-tidy.yml`, not `python.yml`: that job only configures a second build directory with
+`-DJINJA2CPP_BUILD_PYTHON=ON`, so drafts and the weekly whole-tree run cover it too, and the required check name
+does not change. `bench/` stays out: it needs `-DJINJA2CPP_BUILD_BENCHMARKS=ON` and a Google Benchmark fetch in the
+tidy job; file a task when it is wanted.

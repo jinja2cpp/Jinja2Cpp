@@ -367,6 +367,7 @@ bool CopyTooDeep(std::uintptr_t entry)
 #if defined(_MSC_VER) && !defined(__clang__)
     const auto frame = reinterpret_cast<std::uintptr_t>(_AddressOfReturnAddress());
 #else
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): an address as an integer, compared with stack bounds or printed as an identity, never converted back
     const auto frame = reinterpret_cast<std::uintptr_t>(__builtin_frame_address(0));
 #endif
     const auto& stack = detail::t_threadStack;
@@ -487,6 +488,7 @@ InternalValue OwnedArgument(const Value& value, bool generic, const void* self)
 #if defined(_MSC_VER) && !defined(__clang__)
     const auto entry = reinterpret_cast<std::uintptr_t>(_AddressOfReturnAddress());
 #else
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): an address as an integer, compared with stack bounds or printed as an identity, never converted back
     const auto entry = reinterpret_cast<std::uintptr_t>(__builtin_frame_address(0));
 #endif
     Value copy;

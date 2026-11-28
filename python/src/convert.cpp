@@ -61,7 +61,7 @@ public:
     // sanitizer build), so the conversions also count their own depth against sys.getrecursionlimit()
     explicit RecursionGuard(const char* where)
     {
-        if (t_depth >= Py_GetRecursionLimit())
+        if (s_depth >= Py_GetRecursionLimit())
         {
             PyErr_Format(PyExc_RecursionError, "maximum recursion depth exceeded%s", where);
             throw nb::python_error();
@@ -70,11 +70,11 @@ public:
         {
             throw nb::python_error();
         }
-        ++t_depth;
+        ++s_depth;
     }
     ~RecursionGuard()
     {
-        --t_depth;
+        --s_depth;
         Py_LeaveRecursiveCall();
     }
     RecursionGuard(const RecursionGuard&) = delete;
@@ -84,9 +84,9 @@ public:
 
 private:
     friend void jinja2cpp_py::ExchangeModuleThreadState(ModuleThreadState& state) noexcept;
-    static thread_local int t_depth;
+    static thread_local int s_depth;
 };
-thread_local int RecursionGuard::t_depth = 0;
+thread_local int RecursionGuard::s_depth = 0;
 
 Value IntToEngine(PyObject* number)
 {
@@ -546,14 +546,14 @@ nb::object MapToPython(const Value& value, const jinja2::GenericMap& map, Memo& 
     return items;
 }
 
-nb::object ToPythonImpl(const Value& value, Memo& memo)
+nb::object ToPythonImpl(const Value& value, Memo& memo) // NOLINT(readability-function-cognitive-complexity): score 31, kept whole (task 0602)
 {
     const RecursionGuard guard(" while converting a template value");
     return std::visit(
-        [&](const auto& data) -> nb::object {
+        [&](const auto& data) -> nb::object { // NOLINT(readability-function-cognitive-complexity): score 26, one branch per alternative (task 0602)
             using T = std::decay_t<decltype(data)>;
             if constexpr (std::is_same_v<T, jinja2::NoneValue>)
-            {
+            { // NOLINT(bugprone-branch-clone): one branch per alternative of the variant
                 return nb::none();
             }
             else if constexpr (std::is_same_v<T, bool>)
@@ -634,7 +634,7 @@ nb::object ToPythonImpl(const Value& value, Memo& memo)
 }
 
 // The arguments of a call from Python, as a callable declared with ArgInfo::VarArgs and ArgInfo::VarKwArgs gets them
-jinja2::UserCallableParams ToCallParams(nb::args args, nb::kwargs kwargs)
+jinja2::UserCallableParams ToCallParams(nb::args args, nb::kwargs kwargs) // NOLINT(performance-unnecessary-value-param): nanobind hands both over by value
 {
     jinja2::ValuesList positional;
     positional.reserve(args.size());
@@ -719,7 +719,7 @@ void ExchangeModuleThreadState(ModuleThreadState& state) noexcept
 {
     std::swap(t_render, state.render);
     std::swap(t_lease, state.lease);
-    std::swap(RecursionGuard::t_depth, state.depth);
+    std::swap(RecursionGuard::s_depth, state.depth);
 }
 
 RenderState* CurrentRender() noexcept
@@ -1109,7 +1109,7 @@ const Value* PythonGlobalValue(PyObject* object)
 // The common part of ToEngine and WriteToEngine: what `object` is to the engine, written by `sink`
 // (Value(...) for ToEngine, HostResult::Set for WriteToEngine)
 template<typename Sink>
-auto Classify(nb::handle handle, Sink&& sink)
+auto Classify(nb::handle handle, Sink&& sink) // NOLINT(cppcoreguidelines-missing-std-forward): a sink is only called, never stored or passed on
 {
     PyObject* object = handle.ptr();
     if (object == Py_None)

@@ -137,7 +137,7 @@ void RunFile(const std::filesystem::path& path, const std::filesystem::path& nex
     }
     std::cout << "replay " << path.generic_string() << '\n'
               << std::flush;
-#if defined(JINJA2CPP_FUZZ_ALLOC_REPLAY)
+#ifdef JINJA2CPP_FUZZ_ALLOC_REPLAY
     // jinja2cpp_fuzz_alloc_replay: only the target that replaces operator new (alloc_failure_target.cpp)
     jinja2_fuzz::FuzzAllocFailure(data, bytes.size());
 #else

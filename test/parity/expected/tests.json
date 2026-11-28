@@ -1217,6 +1217,29 @@
    "output": "ok"
   },
   {
+   "id": "tests.sameas_bound_method",
+   "template": "{% set c = cycler(1, 2) %}{{ c.next is sameas c.next }}|{{ c.next == c.next }}{% for x in [1] %}|{{ loop.cycle is sameas loop.cycle }}|{{ loop.cycle == loop.cycle }}{% endfor %}",
+   "context": {
+    "x": 3,
+    "y": 2.5,
+    "s": "hello",
+    "S": "HELLO",
+    "l": [
+     1,
+     2
+    ],
+    "d": {
+     "a": 1
+    },
+    "n": null,
+    "t": true,
+    "e": ""
+   },
+   "env": {},
+   "templates": {},
+   "output": "False|True|False|True"
+  },
+  {
    "id": "tests.sameas_computed_list",
    "template": "{% set a = range(3) %}{% set b = a %}{{ 'T' if a is sameas b else 'F' }}{{ 'T' if range(3) is sameas range(3) else 'F' }}",
    "context": {

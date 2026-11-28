@@ -81,8 +81,8 @@ public:
     [[nodiscard]] iterator begin() noexcept { return m_data; }
     [[nodiscard]] const_iterator begin() const noexcept { return m_data; }
     [[nodiscard]] const_iterator cbegin() const noexcept { return m_data; }
-    [[nodiscard]] iterator end() noexcept { return m_data + m_size; }             // NOLINT(cppcoreguidelines-pro-bounds-pointer-arithmetic)
-    [[nodiscard]] const_iterator end() const noexcept { return m_data + m_size; } // NOLINT(cppcoreguidelines-pro-bounds-pointer-arithmetic)
+    [[nodiscard]] iterator end() noexcept { return m_data + m_size; }
+    [[nodiscard]] const_iterator end() const noexcept { return m_data + m_size; }
     [[nodiscard]] const_iterator cend() const noexcept { return end(); }
     [[nodiscard]] reverse_iterator rbegin() noexcept { return reverse_iterator(end()); }
     [[nodiscard]] const_reverse_iterator rbegin() const noexcept { return const_reverse_iterator(end()); }
@@ -100,12 +100,12 @@ public:
     [[nodiscard]] T& operator[](size_type index) noexcept
     {
         assert(index < m_size);
-        return m_data[index]; // NOLINT(cppcoreguidelines-pro-bounds-pointer-arithmetic)
+        return m_data[index];
     }
     [[nodiscard]] const T& operator[](size_type index) const noexcept
     {
         assert(index < m_size);
-        return m_data[index]; // NOLINT(cppcoreguidelines-pro-bounds-pointer-arithmetic)
+        return m_data[index];
     }
     [[nodiscard]] T& at(size_type index)
     {
@@ -158,8 +158,8 @@ public:
         JINJA2CPP_ASSERT(index <= m_size);
         // Appending first keeps an argument that names an element of this vector valid
         emplace_back(std::forward<Args>(args)...);
-        std::rotate(begin() + index, end() - 1, end()); // NOLINT(cppcoreguidelines-pro-bounds-pointer-arithmetic)
-        return begin() + index;                         // NOLINT(cppcoreguidelines-pro-bounds-pointer-arithmetic)
+        std::rotate(begin() + index, end() - 1, end());
+        return begin() + index;
     }
     iterator insert(const_iterator pos, const T& value) { return emplace(pos, value); }
     iterator insert(const_iterator pos, T&& value) { return emplace(pos, std::move(value)); }
@@ -175,9 +175,9 @@ public:
             reserve(GrowthFor(count));
             std::uninitialized_fill_n(end(), count, copy);
             m_size += count;
-            std::rotate(begin() + index, begin() + oldSize, end()); // NOLINT(cppcoreguidelines-pro-bounds-pointer-arithmetic)
+            std::rotate(begin() + index, begin() + oldSize, end());
         }
-        return begin() + index; // NOLINT(cppcoreguidelines-pro-bounds-pointer-arithmetic)
+        return begin() + index;
     }
     template<typename It, typename = std::enable_if_t<!std::is_integral_v<It>>>
     iterator insert(const_iterator pos, It first, It last)
@@ -186,17 +186,17 @@ public:
         JINJA2CPP_ASSERT(index <= m_size);
         const size_type oldSize = m_size;
         Append(first, last);
-        std::rotate(begin() + index, begin() + oldSize, end()); // NOLINT(cppcoreguidelines-pro-bounds-pointer-arithmetic)
-        return begin() + index;                                 // NOLINT(cppcoreguidelines-pro-bounds-pointer-arithmetic)
+        std::rotate(begin() + index, begin() + oldSize, end());
+        return begin() + index;
     }
     iterator insert(const_iterator pos, std::initializer_list<T> values) { return insert(pos, values.begin(), values.end()); }
 
-    iterator erase(const_iterator pos) { return erase(pos, pos + 1); } // NOLINT(cppcoreguidelines-pro-bounds-pointer-arithmetic)
+    iterator erase(const_iterator pos) { return erase(pos, pos + 1); }
     iterator erase(const_iterator first, const_iterator last)
     {
         JINJA2CPP_ASSERT(begin() <= first && first <= last && last <= end());
-        auto* from = begin() + (first - begin()); // NOLINT(cppcoreguidelines-pro-bounds-pointer-arithmetic)
-        auto* to = begin() + (last - begin());    // NOLINT(cppcoreguidelines-pro-bounds-pointer-arithmetic)
+        auto* from = begin() + (first - begin());
+        auto* to = begin() + (last - begin());
         if (from != to)
         {
             auto* newEnd = std::move(to, end(), from);
@@ -327,10 +327,10 @@ protected:
             return;
         }
         const size_type common = std::min(m_size, other.m_size);
-        std::move(other.begin(), other.begin() + common, begin()); // NOLINT(cppcoreguidelines-pro-bounds-pointer-arithmetic)
+        std::move(other.begin(), other.begin() + common, begin());
         if (other.m_size > m_size)
         {
-            Append(std::make_move_iterator(other.begin() + common), std::make_move_iterator(other.end())); // NOLINT(cppcoreguidelines-pro-bounds-pointer-arithmetic)
+            Append(std::make_move_iterator(other.begin() + common), std::make_move_iterator(other.end()));
         }
         else
         {
@@ -373,7 +373,7 @@ private:
     {
         // The inline buffer starts at the first offset past this base that is aligned for T
         constexpr std::size_t offset = (sizeof(SmallVectorBase) + alignof(T) - 1) / alignof(T) * alignof(T);
-        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast, cppcoreguidelines-pro-type-const-cast, cppcoreguidelines-pro-bounds-pointer-arithmetic): the buffer the derived SmallVector lays out there
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast, cppcoreguidelines-pro-type-const-cast): the buffer the derived SmallVector lays out there
         return reinterpret_cast<T*>(const_cast<unsigned char*>(reinterpret_cast<const unsigned char*>(this)) + offset);
     }
     [[nodiscard]] bool IsInline() const noexcept { return m_data == InlineData(); }
@@ -440,7 +440,7 @@ private:
     {
         const size_type capacity = GrowthFor(1);
         T* fresh = Allocate(capacity);
-        T* slot = fresh + m_size; // NOLINT(cppcoreguidelines-pro-bounds-pointer-arithmetic)
+        T* slot = fresh + m_size;
         try
         {
             // The new element first: an argument may name an element of this vector
@@ -490,7 +490,7 @@ private:
     {
         if (size < m_size)
         {
-            std::destroy(begin() + size, end()); // NOLINT(cppcoreguidelines-pro-bounds-pointer-arithmetic)
+            std::destroy(begin() + size, end());
             m_size = size;
         }
         else if (size > m_size)
@@ -515,7 +515,7 @@ namespace detail
 template<typename T, std::size_t N>
 struct SmallVectorStorage
 {
-    alignas(T) unsigned char m_inline[N * sizeof(T)]; // NOLINT(cppcoreguidelines-avoid-c-arrays, modernize-avoid-c-arrays, misc-non-private-member-variables-in-classes)
+    alignas(T) unsigned char m_inline[N * sizeof(T)];
 };
 } // namespace detail
 

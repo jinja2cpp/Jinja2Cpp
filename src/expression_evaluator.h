@@ -645,6 +645,7 @@ public:
     InlineScalar& operator=(InlineScalar&&) = delete;
     ~InlineScalar() = default;
 
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): m_storage is aligned raw storage that holds one InternalValue
     [[nodiscard]] const InternalValue& Get() const { return *std::launder(reinterpret_cast<const InternalValue*>(m_storage.data())); }
 
     // None, a bool or a number, not marked as Markup and kept alive by nothing

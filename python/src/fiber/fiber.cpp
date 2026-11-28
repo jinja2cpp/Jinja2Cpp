@@ -8,7 +8,7 @@
 #include <stdexcept>
 #include <utility>
 
-#if defined(_WIN32)
+#ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
@@ -19,7 +19,7 @@
 #elif defined(JINJA2CPP_FIBER_FCONTEXT)
 #include <sys/mman.h>
 #include <unistd.h>
-#if defined(__linux__)
+#ifdef __linux__
 #include <sys/prctl.h>
 #include <sys/syscall.h>
 #endif
@@ -39,7 +39,7 @@
 #ifdef __SANITIZE_THREAD__
 #define JINJA2CPP_FIBER_TSAN 1
 #endif
-#if defined(_WIN32)
+#ifdef _WIN32
 // The OS switches the stacks, and MSVC's sanitizers know its fibers
 #undef JINJA2CPP_FIBER_ASAN
 #undef JINJA2CPP_FIBER_TSAN
@@ -70,7 +70,7 @@ extern "C"
 
 namespace jinja2cpp_fiber
 {
-#if defined(_WIN32)
+#ifdef _WIN32
 struct Fiber::Impl
 {
     static void WINAPI Entry(void* param)
@@ -160,20 +160,15 @@ bool Fiber::Available() noexcept
     // A CET shadow stack would see each switch as a return to the wrong place
     constexpr int archShstkStatus = 0x5005;
     unsigned long features = 0;
-    if (syscall(SYS_arch_prctl, archShstkStatus, &features) == 0 && (features & 1U) != 0)
-    {
-        return false;
-    }
+    return syscall(SYS_arch_prctl, archShstkStatus, &features) != 0 || (features & 1U) == 0;
 #elif defined(__linux__) && defined(__aarch64__)
     // The same for an AArch64 guarded control stack (PR_GET_SHADOW_STACK_STATUS)
     constexpr int getShadowStackStatus = 74;
     unsigned long status = 0;
-    if (prctl(getShadowStackStatus, &status, 0, 0, 0) == 0 && (status & 1U) != 0)
-    {
-        return false;
-    }
-#endif
+    return prctl(getShadowStackStatus, &status, 0, 0, 0) != 0 || (status & 1U) == 0;
+#else
     return true;
+#endif
 }
 
 Fiber::Fiber(std::function<void()> entry, std::size_t stackSize)
@@ -186,7 +181,7 @@ Fiber::Fiber(std::function<void()> entry, std::size_t stackSize)
     const std::size_t page = PageSize();
     const std::size_t size = (stackSize + page - 1) / page * page;
     m_platform.mappingSize = size + page;
-#if defined(__linux__)
+#ifdef __linux__
     constexpr int flags = MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_STACK;
 #else
     constexpr int flags = MAP_PRIVATE | MAP_ANON;

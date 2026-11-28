@@ -44,11 +44,11 @@ std::string UrlProcessorGlobal(const std::string& urlLink, const std::string& la
 class UserCallableTest : public BasicTemplateRenderer
 {
 public:
-    std::string UrlProcessor(const std::string& urlLink, const std::string& labelName, int limitWord, const std::string& targetStr) // NOLINT(readability-convert-member-functions-to-static): tests the member-function overload
+    std::string UrlProcessor(const std::string& urlLink, const std::string& labelName, int limitWord, const std::string& targetStr) // tests the member-function overload
     {
         return UrlProcessorGlobal(urlLink, labelName, limitWord, targetStr);
     }
-    [[nodiscard]] std::string UrlProcessorConst(const std::string& urlLink, const std::string& labelName, int limitWord, const std::string& targetStr) const // NOLINT(readability-convert-member-functions-to-static): tests the member-function overload
+    [[nodiscard]] std::string UrlProcessorConst(const std::string& urlLink, const std::string& labelName, int limitWord, const std::string& targetStr) const // tests the member-function overload
     {
         return UrlProcessorGlobal(urlLink, labelName, limitWord, targetStr);
     }
@@ -425,7 +425,7 @@ INSTANTIATE_TEST_SUITE_P(VarKwArgsParamsConvert, UserCallableParamConvertTest, :
                             InputOutputPair{"VarKwArgsFn(arg1=10, arg2='abc', arg3=false) | dictsort",
                                             "[('arg1', 10), ('arg2', 'abc'), ('arg3', False)]"},
                             InputOutputPair{"VarKwArgsFn(1, arg1=10.123, arg2=(1, 2, 3)) | dictsort",
-                                            "[('arg1', 10.123), ('arg2', [1, 2, 3])]"}
+                                            "[('arg1', 10.123), ('arg2', (1, 2, 3))]"}
                             ));
 // clang-format on
 

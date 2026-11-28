@@ -45,9 +45,10 @@ inline void AddSupportTemplates(jinja2::MemoryFileSystem& fs, const std::wstring
 
 // A failed engine invariant (src/contracts.h): the fuzz builds check them at FULL, where a violation is reported as an
 // UnexpectedException error Result rather than an abort. To a target that is a finding, not an ordinary error
-// (docs/tasks/0455). Returns `result` for use in place
+// (docs/tasks/0455). Returns whether `result` holds a value, for use in a condition (a reference to the argument
+// would dangle once a temporary's full expression ends)
 template<typename Result>
-const Result& AbortOnContractViolation(const Result& result)
+bool AbortOnContractViolation(const Result& result)
 {
     if (!result && result.error().GetCode() == jinja2::ErrorCode::UnexpectedException)
     {
@@ -66,7 +67,7 @@ const Result& AbortOnContractViolation(const Result& result)
             std::abort();
         }
     }
-    return result;
+    return static_cast<bool>(result);
 }
 
 // Every optional statement is on, so the fuzzer reaches their parsers too.

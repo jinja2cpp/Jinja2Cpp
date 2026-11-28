@@ -3,6 +3,7 @@
 #include <jinja2cpp/string_helpers.h>
 #include <jinja2cpp/utils/i_comparable.h>
 
+#include "file_stream.h"
 #include "template_path.h"
 
 #include <chrono>
@@ -28,12 +29,12 @@ struct FileContentConverter
 {
     void operator()(const std::string& content, CharFileStreamPtr* sPtr) const
     {
-        sPtr->reset(new std::istringstream(content));
+        *sPtr = MakeFileStream<std::istringstream>(content);
     }
 
     void operator()(const std::wstring& content, WCharFileStreamPtr* sPtr) const
     {
-        sPtr->reset(new std::wistringstream(content));
+        *sPtr = MakeFileStream<std::wistringstream>(content);
     }
     void operator()(const std::wstring&, CharFileStreamPtr*) const
     {
@@ -60,7 +61,7 @@ void MemoryFileSystem::AddFile(std::string fileName, std::wstring fileContent)
 
 CharFileStreamPtr MemoryFileSystem::OpenStream(const std::string& name) const
 {
-    CharFileStreamPtr result(nullptr, [](std::istream* s) { delete static_cast<std::istringstream*>(s); });
+    CharFileStreamPtr result = NoFileStream<char>();
     auto p = m_filesMap.find(name);
     if (p == m_filesMap.end())
     {
@@ -78,18 +79,18 @@ CharFileStreamPtr MemoryFileSystem::OpenStream(const std::string& name) const
     // and may run on many threads at once (docs/tasks/0264)
     if (!content.narrowContent)
     {
-        result.reset(new std::istringstream(ConvertString<std::string>(content.wideContent.value())));
+        result = MakeFileStream<std::istringstream>(ConvertString<std::string>(content.wideContent.value()));
         return result;
     }
 
-    result.reset(new std::istringstream(content.narrowContent.value()));
+    result = MakeFileStream<std::istringstream>(content.narrowContent.value());
 
     return result;
 }
 
 WCharFileStreamPtr MemoryFileSystem::OpenWStream(const std::string& name) const
 {
-    WCharFileStreamPtr result(nullptr, [](std::wistream* s) { delete static_cast<std::wistringstream*>(s); });
+    WCharFileStreamPtr result = NoFileStream<wchar_t>();
     auto p = m_filesMap.find(name);
     if (p == m_filesMap.end())
     {
@@ -107,11 +108,11 @@ WCharFileStreamPtr MemoryFileSystem::OpenWStream(const std::string& name) const
     // and may run on many threads at once (docs/tasks/0264)
     if (!content.wideContent)
     {
-        result.reset(new std::wistringstream(ConvertString<std::wstring>(content.narrowContent.value())));
+        result = MakeFileStream<std::wistringstream>(ConvertString<std::wstring>(content.narrowContent.value()));
         return result;
     }
 
-    result.reset(new std::wistringstream(content.wideContent.value()));
+    result = MakeFileStream<std::wistringstream>(content.wideContent.value());
 
     return result;
 }
@@ -208,7 +209,7 @@ CharFileStreamPtr RealFileSystem::OpenStream(const std::string& name) const
         return CharFileStreamPtr(nullptr, [](std::istream*) {});
     }
 
-    CharFileStreamPtr result(new std::ifstream(*filePath), [](std::istream* s) { delete static_cast<std::ifstream*>(s); });
+    CharFileStreamPtr result = MakeFileStream<std::ifstream>(*filePath);
     if (result->good())
     {
         return result;
@@ -225,7 +226,7 @@ WCharFileStreamPtr RealFileSystem::OpenWStream(const std::string& name) const
         return WCharFileStreamPtr(nullptr, [](std::wistream*) {});
     }
 
-    WCharFileStreamPtr result(new std::wifstream(*filePath), [](std::wistream* s) { delete static_cast<std::wifstream*>(s); });
+    WCharFileStreamPtr result = MakeFileStream<std::wifstream>(*filePath);
     if (result->good())
     {
         return result;
@@ -258,7 +259,7 @@ CharFileStreamPtr RealFileSystem::OpenByteStream(const std::string& name) const
         return CharFileStreamPtr(nullptr, [](std::istream*) {});
     }
 
-    CharFileStreamPtr result(new std::ifstream(*filePath, std::ios_base::binary), [](std::istream* s) { delete static_cast<std::ifstream*>(s); });
+    CharFileStreamPtr result = MakeFileStream<std::ifstream>(*filePath, std::ios_base::binary);
     if (result->good())
     {
         return result;

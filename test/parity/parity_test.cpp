@@ -1009,7 +1009,7 @@ public:
     void TearDown() override { WriteOracleReport(); }
 };
 
-// NOLINTNEXTLINE(bugprone-throwing-static-initialization,cppcoreguidelines-owning-memory): only allocation can throw, at load time; gtest owns the environment
+// NOLINTNEXTLINE(bugprone-throwing-static-initialization): only allocation can throw, at load time; gtest owns the environment
 [[maybe_unused]] const auto* const g_oracleReport = ::testing::AddGlobalTestEnvironment(new OracleReportEnvironment);
 
 // With another oracle: whether the case is judged by the allow-list (the oracles agree, or no

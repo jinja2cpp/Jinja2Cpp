@@ -169,6 +169,7 @@ void OutStream::WriteLong(const void* ptr, size_t length)
         auto& str = *static_cast<std::string*>(m_target);
         if (m_cur != m_buffer)
         {
+            // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): the buffer holds bytes (unsigned char) that are chars of the target string
             str.append(reinterpret_cast<const char*>(m_buffer), static_cast<size_t>(m_cur - m_buffer));
             m_cur = m_buffer;
         }

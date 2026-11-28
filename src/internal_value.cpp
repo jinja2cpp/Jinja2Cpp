@@ -132,7 +132,7 @@ bool DeferDestroy(PendingDestroy& pending, const ValueObject* obj) noexcept
         pending.items = static_cast<const ValueObject**>(items);
         pending.capacity = capacity;
     }
-    pending.items[pending.size++] = obj; // NOLINT(cppcoreguidelines-pro-bounds-pointer-arithmetic)
+    pending.items[pending.size++] = obj;
     return true;
 }
 } // namespace
@@ -151,7 +151,7 @@ void DestroyValueObject(const ValueObject* obj) noexcept
         // Each of these may defer more of its own
         while (pending.size != 0)
         {
-            delete pending.items[--pending.size]; // NOLINT(cppcoreguidelines-owning-memory,cppcoreguidelines-pro-bounds-pointer-arithmetic)
+            delete pending.items[--pending.size]; // NOLINT(cppcoreguidelines-owning-memory)
         }
         std::free(static_cast<void*>(pending.items)); // NOLINT(cppcoreguidelines-no-malloc,cppcoreguidelines-owning-memory)
         pending.items = nullptr;
@@ -196,6 +196,7 @@ private:
 
 const Anchor* AsAnchor(const ValueObject* obj)
 {
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast): IsAnchor() names the dynamic type
     return obj && obj->IsAnchor() ? static_cast<const Anchor*>(obj) : nullptr;
 }
 
@@ -1293,6 +1294,7 @@ public:
     }
 
     [[nodiscard]] const T& Get() const { return *m_val; }
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast): a mutable view of a value the owner holds non-const; ByRef takes it as const& (kept, task 0603)
     T& Get() { return *const_cast<T*>(m_val); }
     [[nodiscard]] bool ShouldExtendLifetime() const { return false; }
     bool operator==(const ByRef<T>& other) const
@@ -1603,6 +1605,7 @@ public:
         [[nodiscard]] ListEnumeratorPtr Clone() const override
         {
             auto result = MakeEnumerator<Enumerator>(this->m_list);
+            // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast): the enumerator was made as an Enumerator two lines up
             static_cast<Enumerator&>(*result).m_curItem = this->m_curItem;
             return result;
         }
@@ -1738,6 +1741,7 @@ public:
         [[nodiscard]] ListEnumeratorPtr Clone() const override
         {
             auto result = MakeEnumerator<Enumerator>(this->m_list);
+            // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast): the enumerator was made as an Enumerator just above
             static_cast<Enumerator&>(*result).m_curItem = this->m_curItem;
             return result;
         }
@@ -2199,7 +2203,7 @@ const IJsonNode* JsonNodeOf(const Accessor* accessor) noexcept
         return nullptr;
     }
     const std::type_info* type = &typeid(*accessor);
-    // NOLINTBEGIN(cppcoreguidelines-pro-type-reinterpret-cast,cppcoreguidelines-pro-bounds-pointer-arithmetic): the address of
+    // NOLINTBEGIN(cppcoreguidelines-pro-type-reinterpret-cast): the address of
     // the IJsonNode base of the same complete object, at the offset the cast found for its type
     const auto* base = reinterpret_cast<const char*>(accessor);
     if (type == cache.json)
@@ -2216,7 +2220,7 @@ const IJsonNode* JsonNodeOf(const Accessor* accessor) noexcept
         cache.json = type;
         cache.offset = reinterpret_cast<const char*>(node) - base;
     }
-    // NOLINTEND(cppcoreguidelines-pro-type-reinterpret-cast,cppcoreguidelines-pro-bounds-pointer-arithmetic)
+    // NOLINTEND(cppcoreguidelines-pro-type-reinterpret-cast)
     else
     {
         cache.other = type;
@@ -2235,6 +2239,73 @@ const char* LiveObjectClass(const char* objectClass) noexcept
     const std::string_view name(objectClass);
     return name == "Namespace" || name == "Cycler" || name == "Joiner" ? objectClass : nullptr;
 }
+
+namespace
+{
+// The cycler or joiner of a template that a host passes on, which a method read from it is bound to, as the method's repr
+// prints it: <bound method Cycler.next of <jinja2.utils.Cycler object at 0x...>>, as in the template's own render
+// (global_functions.cpp's UtilsObjectReceiver, docs/tasks/0610)
+struct LiveObjectReceiver final : IBoundReceiver
+{
+    LiveObjectReceiver(const char* name, const void* object)
+        : className(name)
+        , address(object)
+    {
+    }
+
+    [[nodiscard]] const char* GetClassName() const override { return className; }
+    [[nodiscard]] std::string Repr() const override { return fmt::format("<jinja2.utils.{} object at {}>", className, address); }
+    [[nodiscard]] const void* Identity() const noexcept { return address; }
+
+    const char* className;
+    const void* address;
+};
+
+// The receiver of the methods of a cycler or a joiner of class `objectClass` (LiveObjectClass) with the identity
+// `object`; null for any other class, a namespace among them, which has no methods
+std::shared_ptr<const LiveObjectReceiver> MakeLiveObjectReceiver(const char* objectClass, const void* object)
+{
+    if (!objectClass || std::string_view(objectClass) == "Namespace")
+    {
+        return nullptr;
+    }
+    return std::make_shared<const LiveObjectReceiver>(objectClass, object);
+}
+
+// The method `name` of the live object of class `objectClass` (LiveObjectClass) that `receiver` stands for, as a host
+// callable `item` the host's view of the object gives for it: bound to the object again, so that it prints, compares and
+// names itself as the method does in the template's render (docs/tasks/0610); any other item as it is
+InternalValue BindLiveObjectMethod(InternalValue item, const char* objectClass, const std::string& name, const std::shared_ptr<const LiveObjectReceiver>& receiver)
+{
+    const auto* callable = GetIf<Callable>(&item);
+    if (!callable || callable->GetBoundMethod())
+    {
+        return item;
+    }
+    const std::string_view cls(objectClass);
+    const char* method = nullptr;
+    if (cls == "Cycler" && name == "next")
+    {
+        method = "next";
+    }
+    else if (cls == "Cycler" && name == "reset")
+    {
+        method = "reset";
+    }
+    else if (cls == "Joiner" && name == "__call__")
+    {
+        method = "__call__";
+    }
+    if (!method)
+    {
+        return item;
+    }
+    // The copy shares the function (Callable's holder): only the bound method's name and object are its own
+    Callable bound(*callable);
+    bound.SetBoundMethod(receiver->Identity(), method, receiver);
+    return InternalValue(std::move(bound));
+}
+} // namespace
 
 // The identity of a host container's views: for a JSON node, the document value it shows when the
 // traits tell it, so that two reads of one value are one object (docs/tasks/0212); else the
@@ -2612,10 +2683,12 @@ InternalValue LendOwnedItem(const std::shared_ptr<T>& owner, const Value& item)
 {
     if (const auto* list = std::get_if<RecWrapper<ValuesList>>(&item.GetData()))
     {
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast): the aliasing shared_ptr needs a non-const pointer into `owner`'s item; the lent view only reads it
         return InternalValue(LendNestedList(std::shared_ptr<ValuesList>(owner, const_cast<ValuesList*>(&**list))));
     }
     if (const auto* map = std::get_if<RecWrapper<ValuesMap>>(&item.GetData()))
     {
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast): the aliasing shared_ptr needs a non-const pointer into `owner`'s item; the lent view only reads it
         return InternalValue(LendNestedMap(std::shared_ptr<ValuesMap>(owner, const_cast<ValuesMap*>(&**map))));
     }
     return visit(visitors::InputValueConvertor(true, false), item.GetData());
@@ -3788,9 +3861,15 @@ InternalValue IMapAccessor::LifetimeAnchor(const InternalValue& self) const
     return self;
 }
 
+// A host's tuple (GenericList::IsTuple) is one in the render too: it prints as (1, 2) and has a tuple's methods (docs/tasks/0610)
 ListAdapter ListAdapter::CreateAdapter(const GenericList& values)
 {
-    return ListAdapter(MakeRef<GenericListAdapter<ByRef>>(values));
+    ListAdapter result(MakeRef<GenericListAdapter<ByRef>>(values));
+    if (values.IsTuple())
+    {
+        result.MarkAsTuple();
+    }
+    return result;
 }
 
 ListAdapter ListAdapter::CreateAdapter(const ValuesList& values)
@@ -3800,7 +3879,13 @@ ListAdapter ListAdapter::CreateAdapter(const ValuesList& values)
 
 ListAdapter ListAdapter::CreateAdapter(GenericList&& values)
 {
-    return ListAdapter(MakeRef<GenericListAdapter<BySharedVal>>(std::move(values)));
+    const bool isTuple = values.IsTuple();
+    ListAdapter result(MakeRef<GenericListAdapter<BySharedVal>>(std::move(values)));
+    if (isTuple)
+    {
+        result.MarkAsTuple();
+    }
+    return result;
 }
 
 ListAdapter ListAdapter::CreateAdapter(ValuesList&& values)
@@ -4383,6 +4468,7 @@ public:
         [[nodiscard]] ListEnumeratorPtr Clone() const override
         {
             auto result = MakeEnumerator<Enumerator>(this->m_list);
+            // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast): the enumerator was made as an Enumerator just above
             static_cast<Enumerator&>(*result).m_curItem = this->m_curItem;
             return result;
         }
@@ -4852,6 +4938,7 @@ public:
         : m_values(std::forward<U>(values))
         , m_node(JsonNodeOf(m_values.Get().GetAccessor()))
         , m_objectClass(m_node ? nullptr : LiveObjectClass(m_values.Get().GetObjectClass()))
+        , m_receiver(MakeLiveObjectReceiver(m_objectClass, m_objectClass ? m_values.Get().GetAccessor()->GetIdentity() : nullptr))
     {
         // As OwnedAdapter
         this->SetTraversable();
@@ -5017,7 +5104,7 @@ private:
         {
             return HostItem("__call__");
         }
-        return HostItem(name);
+        return m_receiver ? BindLiveObjectMethod(HostItem(name), m_objectClass, name, m_receiver) : HostItem(name);
     }
     JINJA2CPP_CELL_NOINLINE InternalValue CellOrHostItem(const std::string& name) const
     {
@@ -5025,7 +5112,7 @@ private:
         {
             return cell->Map().GetItem(name);
         }
-        return HostItem(name);
+        return m_objectClass ? ObjectItem(name) : HostItem(name);
     }
 
     Holder<GenericMap> m_values;
@@ -5035,6 +5122,9 @@ private:
     const IJsonNode* m_node;
     // The class of the template's object the accessor views, or null (GetObjectClass)
     const char* m_objectClass;
+    // What the methods of a cycler or a joiner it views are bound to (BindLiveObjectMethod): one per view, so that a method
+    // read in a loop allocates nothing more; null for any other map
+    std::shared_ptr<const LiveObjectReceiver> m_receiver;
     // The render's copy of the map once the render wrote to it (docs/tasks/0049)
     AutoCellLink m_link;
 };
@@ -5464,7 +5554,13 @@ InternalValue LendHeldItem(const std::shared_ptr<const void>& owner, const Value
         {
             adapter->MarkInSnapshot();
         }
-        return InternalValue(ListAdapter(std::move(adapter)));
+        // A host's tuple, as ListAdapter::CreateAdapter's (docs/tasks/0610)
+        ListAdapter result(std::move(adapter));
+        if (list->IsTuple())
+        {
+            result.MarkAsTuple();
+        }
+        return InternalValue(std::move(result));
     }
     // A host object (MakeHostValue) is read as the object, as everywhere else it enters a render
     if (const auto* map = std::get_if<GenericMap>(&item.GetData()); map && !(map->GetAccessor() && map->GetAccessor()->AsHostObject()))

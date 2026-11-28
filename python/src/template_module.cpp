@@ -14,6 +14,7 @@
 #include <jinja2cpp/template.h>
 #include <jinja2cpp/value.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -46,7 +47,7 @@ public:
     {
         // The engine copies a module's Values recursively with no guard of its own (0418): the
         // depth stops at Python's own default recursion limit, far below the stack
-        if (m_depth > kMaxDepth)
+        if (m_depth > MaxDepth)
         {
             PyErr_SetString(PyExc_RecursionError, "maximum recursion depth exceeded while converting a module argument");
             throw nb::python_error();
@@ -70,7 +71,7 @@ public:
         {
             int overflow = 0;
             const long long number = PyLong_AsLongLongAndOverflow(raw, &overflow);
-            if (overflow == 0 && !(number == -1 && PyErr_Occurred()))
+            if (overflow == 0 && (number != -1 || PyErr_Occurred() == nullptr))
             {
                 return jinja2::Value(static_cast<std::int64_t>(number));
             }
@@ -141,14 +142,14 @@ public:
     }
 
 private:
-    static constexpr std::size_t kMaxDepth = 1000;
+    static constexpr std::size_t MaxDepth = 1000;
     // The copy repeats a container each time it is reached (`x = [x, x]` thirty times is a
     // small graph and a billion copies): the values of one argument are counted, and a copy
     // that grows past this many stops before it allocates them
-    static constexpr std::size_t kMaxValues = std::size_t{ 1 } << 20;
+    static constexpr std::size_t MaxValues = std::size_t{ 1 } << 20;
     void CountValue()
     {
-        if (++m_values > kMaxValues)
+        if (++m_values > MaxValues)
         {
             PyErr_SetString(PyExc_MemoryError, "a module argument expands to more than 1048576 values");
             throw nb::python_error();
@@ -183,7 +184,7 @@ bool IsEvalContext(nb::handle object)
         PyErr_Clear();
         return false;
     }
-    for (auto base : mro)
+    for (auto base : mro) // NOLINT(readability-use-anyofallof): nanobind's iterator is no STL iterator
     {
         if (IsJinjaClass(base, "EvalContext"))
         {
@@ -273,7 +274,7 @@ public:
     ModuleMacro& operator=(ModuleMacro&&) = delete;
     ~ModuleMacro() = default;
 
-    nb::object Call(nb::args args, nb::kwargs kwargs) const
+    [[nodiscard]] nb::object Call(nb::args args, nb::kwargs kwargs) const // NOLINT(performance-unnecessary-value-param): nanobind hands both over by value
     {
         if (!m_environment.is_valid() || m_environment.is_none())
         {
@@ -286,7 +287,7 @@ public:
         // autoescape decides whether the result is Markup
         int autoescape = -1;
         size_t first = 0;
-        if (args.size() != 0 && IsEvalContext(args[0]))
+        if (!args.empty() && IsEvalContext(args[0]))
         {
             autoescape = PyObject_IsTrue(nb::getattr(args[0], "autoescape").ptr());
             if (autoescape < 0)
@@ -438,7 +439,7 @@ public:
     // The engine's value, which the host API passes back to the module (ToEngine)
     [[nodiscard]] const jinja2::Value& Value() const { return m_value; }
 
-    nb::object GetAttr(nb::handle self, const std::string& name) const
+    [[nodiscard]] nb::object GetAttr(nb::handle self, const std::string& name) const
     {
         auto result = Read([&] {
             const auto* map = m_value.GetIf<jinja2::GenericMap>();
@@ -468,7 +469,7 @@ public:
 
     // Jinja2's Namespace.__repr__ is <Namespace {attributes}>, the others' the default object repr; a namespace that holds
     // itself prints `{...}` there, as Python's dict repr does
-    nb::object Repr(nb::handle self) const
+    [[nodiscard]] nb::object Repr(nb::handle self) const
     {
         if (std::string_view(ClassName()) != "Namespace")
         {
@@ -565,14 +566,14 @@ private:
     [[nodiscard]] std::string ObjectRepr(nb::handle self) const { return "<jinja2.utils." + std::string(ClassName()) + " object at 0x" + AddressOf(self) + ">"; }
     static std::string AddressOf(nb::handle self)
     {
-        char text[2 * sizeof(void*) + 1];
+        char text[(2 * sizeof(void*)) + 1];
         snprintf(text, sizeof(text), "%llx", static_cast<unsigned long long>(reinterpret_cast<std::uintptr_t>(self.ptr())));
         return text;
     }
 
     // `read` in the module's environment as a macro's call runs, its engine errors raised as Jinja2's
     template<typename Fn>
-    auto Read(Fn&& read) const -> std::invoke_result_t<Fn>
+    auto Read(Fn&& read) const -> std::invoke_result_t<Fn> // NOLINT(cppcoreguidelines-missing-std-forward): the callable is invoked once, in place
     {
         if (!m_environment.is_valid() || m_environment.is_none())
         {
@@ -624,7 +625,7 @@ class ModuleCycler : public ModuleObject
 {
 public:
     using ModuleObject::ModuleObject;
-    nb::object Next(nb::handle self) const { return GetAttr(self, "next")(); }
+    [[nodiscard]] nb::object Next(nb::handle self) const { return GetAttr(self, "next")(); }
 };
 
 class ModuleJoiner : public ModuleObject
@@ -632,7 +633,7 @@ class ModuleJoiner : public ModuleObject
 public:
     using ModuleObject::ModuleObject;
     // Called as it is in the template: '' the first time, then its separator
-    nb::object Call(nb::handle self, nb::args args, nb::kwargs kwargs) const { return GetAttr(self, "__call__")(*args, **kwargs); }
+    [[nodiscard]] nb::object Call(nb::handle self, nb::args args, nb::kwargs kwargs) const /* NOLINT(performance-unnecessary-value-param) */ { return GetAttr(self, "__call__")(*args, **kwargs); }
 };
 
 // The module objects Python holds, by the identity of the engine's object (IMapItemAccessor::GetIdentity), so that a
@@ -751,7 +752,7 @@ nb::object ExportToPython(const jinja2::Value& value, const ExportContext& conte
     if (const auto* map = value.GetIf<jinja2::GenericMap>())
     {
         // A Python object the template read, and an undefined value, are what they were (ModuleExports::Objects)
-        if (AsPyHost(value) || jinja2::UndefinedOf(value))
+        if (AsPyHost(value) != nullptr || jinja2::UndefinedOf(value))
         {
             return ToPython(value);
         }
@@ -908,7 +909,7 @@ nb::tuple PyTemplate::MakeModule(nb::handle params, bool shared) const
                 exports[MakeStr(name)] = ExportToPython(value, context, name);
             }
         }
-        return made;
+        return made; // NOLINT(bugprone-use-after-move): only its has-value state is read, the value went into `module`
     }();
     RaiseAbort(state);
     if (!result)
@@ -926,7 +927,7 @@ nb::tuple PyTemplate::MakeModule(nb::handle params, bool shared) const
 
 nb::object PyTemplate::FindUndeclared() const
 {
-    LiveEnvironment();
+    (void)LiveEnvironment(); // throws when the environment is gone
     auto result = m_template.FindUndeclaredVariables();
     if (!result)
     {
@@ -946,7 +947,7 @@ nb::object PyTemplate::FindUndeclared() const
 
 nb::object PyTemplate::FindReferenced() const
 {
-    LiveEnvironment();
+    (void)LiveEnvironment(); // throws when the environment is gone
     auto result = m_template.FindReferencedTemplates();
     if (!result)
     {
@@ -979,7 +980,7 @@ void BindTemplateModule(nb::module_& module)
         .def("__jinja2cpp_class__", [](nb::handle self) { return nb::cast<const ModuleObject&>(self).PythonClass(self); })
         .def("__repr__", [](nb::handle self) { return nb::cast<const ModuleObject&>(self).Repr(self); });
     // Named as Jinja2's classes, whose objects they are (`type(module.ns).__name__`)
-    nb::class_<ModuleNamespace, ModuleObject>(module, "Namespace", nb::type_slots(g_objectSlots), nb::is_weak_referenceable());
+    nb::class_<ModuleNamespace, ModuleObject>(module, "Namespace", nb::type_slots(g_objectSlots), nb::is_weak_referenceable()); // NOLINT(bugprone-unused-raii): constructing the binding registers the type
     nb::class_<ModuleCycler, ModuleObject>(module, "Cycler", nb::type_slots(g_objectSlots), nb::is_weak_referenceable())
         .def("__next__", [](nb::handle self) { return nb::cast<const ModuleCycler&>(self).Next(self); });
     nb::class_<ModuleJoiner, ModuleObject>(module, "Joiner", nb::type_slots(g_objectSlots), nb::is_weak_referenceable())
