@@ -669,3 +669,16 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0608](0608-failure-in-macro-body-frame-keeps-closure-names.md) | A failure out of a loop or `with` in a macro body drops the names its stored closure reads | parity | low | open |
 | [0609](0609-import-loop-retention-and-small-gaps.md) | An import in a loop keeps ~5 KB per pass, and two small `super`/include gaps | robustness | low | open |
 | [0610](0610-module-object-method-in-another-render.md) | A module object's method read in another render prints empty, and a cycler's items is a list | parity | low | open |
+| [0612](0612-scheduled-fuzz-health-and-alerts.md) | Triage the nightly fuzz findings and alert on red scheduled runs | robustness | high | open |
+| [0613](0613-rival-refresh-and-robustness-column.md) | Compare with today's rivals, including llama.cpp's own engine, and add a robustness column | perf | high | open |
+| [0614](0614-hub-chat-template-sweep.md) | Sweep the chat templates of the most-used Hugging Face models | parity | high | open |
+| [0615](0615-footprint-and-portability-report.md) | Measure footprint and portability against the rivals | build | medium | open |
+| [0616](0616-count-based-linearity-tests.md) | Check linearity by counting work instead of timing it | ci | medium | open |
+| [0617](0617-public-roadmap.md) | Publish a public roadmap | docs | medium | open |
+| [0618](0618-stable-c-api.md) | A stable C API for bindings and C++-ABI-averse hosts | api | medium | open |
+| [0619](0619-cli-render-and-check.md) | A command-line tool: `jinja2cpp render` and `jinja2cpp check` | build | medium | open |
+| [0620](0620-llm-runtime-integration-kit.md) | An integration kit for LLM runtimes | docs | medium | open |
+| [0621](0621-supply-chain-trust-signals.md) | Supply-chain trust signals: Scorecard, signed provenance, SBOM on the release | release | medium | open |
+| [0622](0622-more-package-managers.md) | Recipes for more package managers | release | low | open |
+| [0623](0623-release-launch-plan.md) | A launch plan for 2.0 | release | medium | open |
+| [0624](0624-nightly-differential-resource-caps.md) | Make the nightly differential check survive memory-hungry seeds | robustness | high | open |
