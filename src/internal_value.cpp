@@ -2236,6 +2236,61 @@ const char* LiveObjectClass(const char* objectClass) noexcept
     return name == "Namespace" || name == "Cycler" || name == "Joiner" ? objectClass : nullptr;
 }
 
+namespace
+{
+// The cycler or joiner of a template that a host passes on, which a method read from it is bound to, as the method's repr
+// prints it: <bound method Cycler.next of <jinja2.utils.Cycler object at 0x...>>, as in the template's own render
+// (global_functions.cpp's UtilsObjectReceiver, docs/tasks/0610)
+struct LiveObjectReceiver final : IBoundReceiver
+{
+    LiveObjectReceiver(const char* name, const void* object)
+        : className(name)
+        , address(object)
+    {
+    }
+
+    [[nodiscard]] const char* GetClassName() const override { return className; }
+    [[nodiscard]] std::string Repr() const override { return fmt::format("<jinja2.utils.{} object at {}>", className, address); }
+
+    const char* className;
+    const void* address;
+};
+
+// The method `name` of the live object of class `objectClass` (LiveObjectClass) with the identity `object`, as a host
+// callable `item` the host's view of the object gives for it: bound to the object again, so that it prints, compares and
+// names itself as the method does in the template's render (docs/tasks/0610); any other item as it is
+InternalValue BindLiveObjectMethod(InternalValue item, const char* objectClass, const std::string& name, const void* object)
+{
+    const auto* callable = GetIf<Callable>(&item);
+    if (!callable || callable->GetBoundMethod())
+    {
+        return item;
+    }
+    const std::string_view cls(objectClass);
+    const char* method = nullptr;
+    if (cls == "Cycler" && name == "next")
+    {
+        method = "next";
+    }
+    else if (cls == "Cycler" && name == "reset")
+    {
+        method = "reset";
+    }
+    else if (cls == "Joiner" && name == "__call__")
+    {
+        method = "__call__";
+    }
+    if (!method)
+    {
+        return item;
+    }
+    // The copy shares the function (Callable's holder): only the bound method's name and object are its own
+    Callable bound(*callable);
+    bound.SetBoundMethod(object, method, std::make_shared<const LiveObjectReceiver>(objectClass, object));
+    return InternalValue(std::move(bound));
+}
+} // namespace
+
 // The identity of a host container's views: for a JSON node, the document value it shows when the
 // traits tell it, so that two reads of one value are one object (docs/tasks/0212); else the
 // accessor, and each view is an object of its own
@@ -3788,9 +3843,15 @@ InternalValue IMapAccessor::LifetimeAnchor(const InternalValue& self) const
     return self;
 }
 
+// A host's tuple (GenericList::IsTuple) is one in the render too: it prints as (1, 2) and has a tuple's methods (docs/tasks/0610)
 ListAdapter ListAdapter::CreateAdapter(const GenericList& values)
 {
-    return ListAdapter(MakeRef<GenericListAdapter<ByRef>>(values));
+    ListAdapter result(MakeRef<GenericListAdapter<ByRef>>(values));
+    if (values.IsTuple())
+    {
+        result.MarkAsTuple();
+    }
+    return result;
 }
 
 ListAdapter ListAdapter::CreateAdapter(const ValuesList& values)
@@ -3800,7 +3861,13 @@ ListAdapter ListAdapter::CreateAdapter(const ValuesList& values)
 
 ListAdapter ListAdapter::CreateAdapter(GenericList&& values)
 {
-    return ListAdapter(MakeRef<GenericListAdapter<BySharedVal>>(std::move(values)));
+    const bool isTuple = values.IsTuple();
+    ListAdapter result(MakeRef<GenericListAdapter<BySharedVal>>(std::move(values)));
+    if (isTuple)
+    {
+        result.MarkAsTuple();
+    }
+    return result;
 }
 
 ListAdapter ListAdapter::CreateAdapter(ValuesList&& values)
@@ -5017,7 +5084,7 @@ private:
         {
             return HostItem("__call__");
         }
-        return HostItem(name);
+        return BindLiveObjectMethod(HostItem(name), m_objectClass, name, GetIdentity());
     }
     JINJA2CPP_CELL_NOINLINE InternalValue CellOrHostItem(const std::string& name) const
     {
@@ -5025,7 +5092,7 @@ private:
         {
             return cell->Map().GetItem(name);
         }
-        return HostItem(name);
+        return m_objectClass ? ObjectItem(name) : HostItem(name);
     }
 
     Holder<GenericMap> m_values;

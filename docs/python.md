@@ -550,9 +550,10 @@ orders values: `sort`, `min`, `max`, `groupby`, `dictsort` and `sum`, and the te
   without the module importing Jinja2 before it is asked), only a joiner is `callable()`, and `type()` is the module's class of
   that name; a nested namespace read twice is one object (`module.ns.inner is module.ns.inner`), as is one exported under two
   names; `module.cyc.next` prints as Jinja2's bound method; and a module object passed to another render is that object there:
-  it prints as Jinja2's, is neither a mapping nor iterable, has no dict methods, and a joiner there can be called (0575, 0594).
-  Still different: a `range` is a list; `module.j.__call__` is the module's own method; in another render a module object's
-  method prints empty rather than as a bound method and a cycler's `items` is a list (0610), and the render cannot set an
+  it prints as Jinja2's, is neither a mapping nor iterable, has no dict methods, a joiner there can be called, its methods
+  are bound methods and a cycler's `items` a tuple (0575, 0594, 0610).
+  Still different: a `range` is a list; `module.j.__call__` is the module's own method; in another render a cycler's `items`
+  read twice is two equal tuples, not one (`is sameas` is false), and the render cannot set an
   attribute of a namespace passed to it (`cannot assign attribute on non-namespace object`); and one passed
   back to a macro as an argument is the module's object, but inside a list or dict argument it is a copy, so a cycler or joiner
   there cannot be called: the host's list would hold the module's own object where the module's cycle collector cannot walk

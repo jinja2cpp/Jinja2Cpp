@@ -2,6 +2,7 @@
 
 import faulthandler
 import gc
+import re
 import threading
 import time
 import weakref
@@ -705,6 +706,26 @@ def test_module_object_passed_to_another_render_is_the_object(template, expected
     ours, theirs = results
     assert theirs == expected
     assert ours == theirs or (theirs == "TypeError" and ours == "TemplateRuntimeError")
+
+
+@pytest.mark.parametrize(
+    "template",
+    [
+        "{{ c.reset }}",
+        "{{ c.next }}|{{ k.__call__ }}",
+        "{{ c.items }}|{{ c.items|pprint }}|{{ c.items.index(2) }}",
+        "{{ c.next == c.next }}|{{ c.next.__name__ }}|{{ c.reset.__qualname__ }}|{{ c.next.__class__.__name__ }}",
+        "{{ c.next() }}{{ c.next() }}{{ c.next() }}|{{ k.__call__() }}|{{ k() }}",
+    ],
+)
+def test_module_object_method_passed_to_another_render(template):
+    # A method of a module's cycler or joiner read in another render is the bound method there, and a cycler's items a
+    # tuple; they printed empty and as a list (0610)
+    source = "{% set c = cycler(1, 2) %}{% set j = joiner('-') %}"
+    results = []
+    for module, mod in zip((jinja2cpp, jinja2), both(source)):
+        results.append(re.sub(r"0x[0-9a-f]+", "0x", module.Template(template).render(c=mod.c, k=mod.j)))
+    assert results[0] == results[1]
 
 
 def test_module_namespace_holding_itself_passed_to_a_render():
