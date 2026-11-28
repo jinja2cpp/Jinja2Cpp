@@ -4737,8 +4737,8 @@ bool ImportedModule::ReachedFromOutside() const
     }
     // Its object and the closures among its names, each with the number of its own values holding it. A value of
     // another kind keeps nothing of the module: its owners keep it alive. The importer's names it sees are the
-    // importer's
-    SmallVector<std::pair<const ValueObject*, unsigned>, 16> held;
+    // importer's. Sized for the most it holds, the object and one per name, so that the check never allocates
+    SmallVector<std::pair<const ValueObject*, unsigned>, maxNames + 1> held;
     const auto note = [&held](const InternalValue& value) {
         const auto* object = detail::InternalValueAccess::Object(value);
         if (!object)
