@@ -36,7 +36,7 @@ benchmarks from verbatim model templates. Select pinned, appropriately licensed
 real templates and reference outputs, including the intended host globals and
 tojson behavior, before making an interoperability claim.
 
-**Added 2026-11-28 (audit, docs/tasks/0611-0623).** The contributor and first-contact surface belongs to this task too: a `CONTRIBUTING.md` (build, preflight, task workflow, how to report a parity difference), a separate `CHANGELOG.md` so the README opens with a short pitch, the quick start and the parity and speed numbers instead of its changelog, GitHub issue and PR templates (a parity-bug template asks for the template, the data and Python's output), and a FetchContent/CPM snippet beside `find_package`.
+**Added 2026-11-28 (audit, docs/tasks/0612-0624).** The contributor and first-contact surface belongs to this task too: a `CONTRIBUTING.md` (build, preflight, task workflow, how to report a parity difference), a separate `CHANGELOG.md` so the README opens with a short pitch, the quick start and the parity and speed numbers instead of its changelog, GitHub issue and PR templates (a parity-bug template asks for the template, the data and Python's output), and a FetchContent/CPM snippet beside `find_package`.
 
 **Done when.** docs/project-support.md lists supported routes, owners and validation
 results; linked cross-repository PRs have their actual status; the public 2.0 docs

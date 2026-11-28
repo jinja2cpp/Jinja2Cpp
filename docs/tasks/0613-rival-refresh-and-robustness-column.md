@@ -2,7 +2,7 @@
 status: open
 priority: high
 area: perf
-depends: [0611]
+depends: [0624]
 touches: [bench/engines_bench.cpp, bench/CMakeLists.txt, bench/README.md, bench/robustness/]
 shares: [bench/run.py, docs/tasks/0246-public-comparison-report.md, docs/tasks/0247-rival-benchmark-coverage.md]
 ---
@@ -28,7 +28,7 @@ recursion.
    (`tests/test-jinja.cpp`, `tests/test-chat-template.cpp`).
 2. Robustness column: `bench/robustness/` replays `fuzz/regressions/`, the parity corpus
    and `test/chat_templates/` through every engine built with ASan, under the same memory
-   and time caps as 0611. For each engine it counts crashes, hangs, memory blow-ups,
+   and time caps as 0624. For each engine it counts crashes, hangs, memory blow-ups,
    rejections and accepted templates, and it publishes those counts per engine with no
    reproducer inputs.
 3. Injection safety: compare our prompt autoescape (0358, 0392-0394) with llama.cpp's input
