@@ -176,17 +176,18 @@ struct LoadSettings
     // first template is loaded changes the heap every later Load allocates from
     [[nodiscard]] const InternalValueMap* BuiltinGlobals() const
     {
-        const auto* chosen = m_builtinGlobals.load(std::memory_order_relaxed);
+        // Acquire: a thread that finds the pointer another stored also sees the maps it points to built
+        const auto* chosen = m_builtinGlobals.load(std::memory_order_acquire);
         return chosen ? chosen : ChooseBuiltinGlobals();
     }
 
 private:
-    // Renders on other threads may choose them at once: each stores the same pointer. Throws std::bad_alloc when the
-    // first call builds them
+    // Renders on other threads may choose them at once: each stores the same pointer, released after the static that
+    // built the maps. Throws std::bad_alloc when the first call builds them
     JINJA2CPP_NOINLINE const InternalValueMap* ChooseBuiltinGlobals() const
     {
         const auto* chosen = &GetBuiltinGlobals(settings.extensions);
-        m_builtinGlobals.store(chosen, std::memory_order_relaxed);
+        m_builtinGlobals.store(chosen, std::memory_order_release);
         return chosen;
     }
     mutable std::atomic<const InternalValueMap*> m_builtinGlobals{ nullptr };
