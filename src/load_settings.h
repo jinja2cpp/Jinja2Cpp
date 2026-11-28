@@ -2,6 +2,7 @@
 #define JINJA2CPP_SRC_LOAD_SETTINGS_H
 
 #include "dialect.h"
+#include "internal_value.h"
 #include "prompt_escape.h"
 #include "recursion_guard.h"
 #include "sandbox_policy.h"
@@ -12,6 +13,7 @@
 #include <jinja2cpp/template_env.h>
 
 #include <algorithm>
+#include <atomic>
 #include <memory>
 #include <string>
 #include <type_traits>
@@ -22,6 +24,9 @@ namespace jinja2
 {
 inline namespace v2
 {
+// The default globals of every render, looked up after the environment's (global_functions.cpp)
+extern const InternalValueMap& GetBuiltinGlobals(const Settings::Extensions& extensions);
+
 namespace detail
 {
 
@@ -156,7 +161,7 @@ struct LoadSettings
     // The sandbox of templates loaded with these settings (src/sandbox_policy.h): a bridge over Settings::sandboxPolicy,
     // null for none
     std::shared_ptr<const IEngineSandboxPolicy> sandboxPolicy;
-    // The escaper of AutoescapeMode::Prompt, null in HTML mode: chosen once here, so a render only copies it into its
+    // The escaper of AutoescapeMode::Prompt, null in HTML mode: chosen once here, and a render reads it through its
     // callback (docs/tasks/0358). Points into settings.promptEscaper, or to the one without patterns
     const PromptEscaperImpl* promptEscaper;
     // The params whose strings a render marks prompt-safe (ChatTemplateOptions::promptSafeParams, docs/tasks/0394), as
@@ -164,9 +169,28 @@ struct LoadSettings
     std::shared_ptr<const std::vector<std::string>> promptSafeParams;
     // TemplateEnv::SetJoinPath's function, null for none (docs/tasks/0410)
     std::shared_ptr<const JoinPathFunction> joinPath;
-
     // The names a render marks: none outside prompt mode
     [[nodiscard]] const std::vector<std::string>* PromptSafeParamsToMark() const noexcept { return promptEscaper ? promptSafeParams.get() : nullptr; }
+    // The default globals of the settings' extensions (GetBuiltinGlobals), chosen by the first render and kept for the
+    // next, which then pay a load for them, not a call (docs/tasks/0164). Not chosen here: building them before the
+    // first template is loaded changes the heap every later Load allocates from
+    [[nodiscard]] const InternalValueMap* BuiltinGlobals() const
+    {
+        // Acquire: a thread that finds the pointer another stored also sees the maps it points to built
+        const auto* chosen = m_builtinGlobals.load(std::memory_order_acquire);
+        return chosen ? chosen : ChooseBuiltinGlobals();
+    }
+
+private:
+    // Renders on other threads may choose them at once: each stores the same pointer, released after the static that
+    // built the maps. Throws std::bad_alloc when the first call builds them
+    JINJA2CPP_NOINLINE const InternalValueMap* ChooseBuiltinGlobals() const
+    {
+        const auto* chosen = &GetBuiltinGlobals(settings.extensions);
+        m_builtinGlobals.store(chosen, std::memory_order_release);
+        return chosen;
+    }
+    mutable std::atomic<const InternalValueMap*> m_builtinGlobals{ nullptr };
 };
 
 using LoadSettingsPtr = std::shared_ptr<const LoadSettings>;
