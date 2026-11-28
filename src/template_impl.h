@@ -65,8 +65,6 @@ namespace jinja2
 inline namespace v2
 {
 
-// The default globals of every render, looked up after the environment's (global_functions.cpp)
-extern const InternalValueMap& GetBuiltinGlobals(const Settings::Extensions& extensions);
 
 // The globals of an environment converted for the renders of one thread (docs/tasks/0139)
 struct GlobalsSnapshot
@@ -584,7 +582,7 @@ public:
             limitsScope.emplace(&m_settings->settings.limits, m_settings->bigIntBackend);
         }
         RendererCallback callback(this);
-        RenderContext context(noValues, noValues, &callback, &GetBuiltinGlobals(m_settings->settings.extensions));
+        RenderContext context(noValues, noValues, &callback, m_settings->BuiltinGlobals());
         context.SetLookupCache(&LookupCache::ForThisThread());
         context.SetNodes(nodes);
         auto budget = FoldBudget::Limits();
@@ -823,7 +821,6 @@ public:
             // Under the limits and in the error boundary, as the params are: a host global may be a big integer past the cap
             std::conditional_t<hasHooks, InternalValueMap, NoGlobals> convertedGlobals;
             const InternalValueMap* hostGlobals = GlobalsOf(convertedGlobals, hooks);
-            static const InternalValueMap noGlobals;
             // The tables of the params and the top scope are lent by the thread's workspace and
             // go back to it, emptied, when the render ends (docs/tasks/0160)
             const WorkspaceMaps maps;
@@ -879,12 +876,14 @@ public:
                 callback.SetKeeper(keeper);
                 cycles.KeepForOuter(keeper);
             }
+            // One empty map for the external scope and absent globals: one guard test, not two
+            const InternalValueMap& noValues = RenderContext::EmptyScope();
             const InternalValueMap& renderGlobals = hostGlobals ? *hostGlobals : globals ? globals->values
-                                                                                         : noGlobals;
-            RenderContext context(RenderContext::EmptyScope(),
+                                                                                         : noValues;
+            RenderContext context(noValues,
                                   renderGlobals,
                                   &callback,
-                                  &GetBuiltinGlobals(m_settings->settings.extensions),
+                                  m_settings->BuiltinGlobals(),
                                   maps.TopScope(),
                                   &intParams);
             context.SetLookupCache(&LookupCache::ForThisThread());
@@ -1309,10 +1308,9 @@ private:
     {
     public:
         explicit RendererCallback(const ThisType* host) // NOLINT(bugprone-random-generator-seed): lipsum's engine is default-seeded on purpose, each render draws the same text
-            : m_host(host)
+            : IRendererCallback(*host->m_settings)
+            , m_host(host)
         {
-            SetPromptEscaper(host->m_settings->promptEscaper);
-            SetSandboxPolicy(host->m_settings->sandboxPolicy.get());
         }
 
         TargetString GetAsTargetString(const InternalValue& val) override
@@ -1324,8 +1322,6 @@ private:
 
         [[nodiscard]] bool IsWideTarget() const override { return std::is_same_v<CharT, wchar_t>; }
 
-        [[nodiscard]] const Settings& GetSettings() const override { return m_host->m_settings->settings; }
-        [[nodiscard]] detail::Dialect GetDialect() const override { return m_host->m_settings->dialect; }
         [[nodiscard]] TemplateEnv* GetEnv() const override { return m_host->m_env; }
         std::minstd_rand& GetRandomEngine() override { return m_random; }
         void GlobalScopeWritten() override

@@ -1,5 +1,5 @@
 ---
-status: open
+status: in-progress
 priority: low
 area: perf
 depends: []
@@ -62,3 +62,26 @@ Fold them in this task's first step:
 Expected: -6..-10 Ir on `plain_text` and up to -20 on `substitute`. Without this, every new
 per-template feature keeps adding a store to every render. Tera still renders `substitute`
 faster (0.92x).
+
+**Result 2026-11-28 (master 7171afd; `bench/count.py`, pinned hash key).** 0513 already took
+`Render/substitute` past this task's bar (1,652 Ir on master). This step:
+- `IRendererCallback` keeps one `const LoadSettings*` instead of a field per feature: the
+  settings, dialect, sandbox policy and prompt escaper are read through it, and
+  `GetSettings`/`GetDialect` are no longer virtual. A new per-template feature reads its
+  `LoadSettings` field and adds no store to the render.
+- The built-in globals (`GetBuiltinGlobals`, a call with a guard per render) are chosen by
+  the first render of a `LoadSettings` and kept there; later renders pay a load and a test.
+  Not chosen when the settings are made: building the built-ins before the first Load
+  changed the heap every later Load allocates from (`Load/mitsuhiko_table_wide` +0.63% in
+  `_int_malloc`).
+- One empty map for the external scope and absent globals (one guard test less).
+
+`Render/plain_text` 971 to 950 (-2.2%), `Render/substitute` 1,652 to 1,631 (-1.3%), the
+RenderTo/RenderSink rows of both -1.7..-3.4%. The `plain_text` bar (under 900) is not met. Where its
+950 go now: the returned string's reserve and malloc (~125) and the host's free (~85),
+`Flush`'s append (~78), `RenderBody`'s frame and guards for one node (~128),
+`RenderContext` construction and destruction (~125), the globals snapshot's shared_ptr copy
+and release (~30, task 0611), the three stack protectors (~18, hardening) and a tail of
+2-5 Ir pieces in `RenderCore`. Skipping the reserve for outputs that fit the stream's
+buffer was tried: the growth path of `append` costs more (+26).
+
