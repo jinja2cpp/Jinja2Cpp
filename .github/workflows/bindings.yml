@@ -237,11 +237,12 @@ jobs:
           "-DCOMPONENTS=nlohmann_json;boost_json;boost_multiprecision" \
           -P test/package/check_package.cmake
 
-  # clang-tidy on the changed lines of the components and their tests, in a configuration
-  # that gives every component its include path (the clang-tidy workflow has nlohmann only)
+  # clang-tidy on the components and their tests, in a configuration that gives every component
+  # its include path (the clang-tidy workflow has nlohmann only). Pull requests: every touched
+  # file, whole (scripts/tidy_changed.sh, docs/tasks/0606); the nightly run and a dispatch: all of
+  # them, which no other workflow covers for the Boost.JSON binding.
   clang-tidy:
-    name: bindings clang-tidy (changed lines)
-    if: github.event_name == 'pull_request'
+    name: bindings clang-tidy (${{ github.event_name == 'pull_request' && 'changed files' || 'whole components' }})
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
@@ -278,20 +279,19 @@ jobs:
           "-DJINJA2CPP_TEST_BINDINGS=${TEST_BINDINGS}" \
           -DJINJA2CPP_WITH_BIGINT=boost
 
-    - name: clang-tidy on changed lines
+    - name: clang-tidy on the changed files
+      if: github.event_name == 'pull_request'
       env:
         BASE_SHA: ${{ github.event.pull_request.base.sha }}
       run: |
-        set -o pipefail
         status=0
         # The big-integer adapter on its own borrows flags without Multiprecision's include
         # path; test/big_int_test.cpp, which includes it, covers it (docs/tasks/0272)
-        git diff -U0 --no-color "$BASE_SHA" -- bindings test/binding ':!bindings/boost_multiprecision/*' \
-          | python "$TIDY_BIN/clang-tidy-diff.py" -p1 -path build -j "$(nproc)" -quiet \
-              -clang-tidy-binary "$CLANG_TIDY" \
-              -extra-arg=-Wno-unknown-warning-option \
-              -extra-arg=-I"$GITHUB_WORKSPACE/build/generated/include" \
-          | tee tidy.log || status=$?
+        scripts/tidy_changed.sh --bindings --base "$BASE_SHA" --build build --clang-tidy "$CLANG_TIDY" --log tidy.log || status=$?
         grep -E '^/[^ ]+:[0-9]+:[0-9]+: (warning|error): ' tidy.log | sort -u \
           | sed -E "s#^$GITHUB_WORKSPACE/##; s#^([^:]+):([0-9]+):([0-9]+): (warning|error): (.*)#::\4 file=\1,line=\2,col=\3::\5#" || true
         exit "$status"
+
+    - name: clang-tidy on every component and binding test
+      if: github.event_name != 'pull_request'
+      run: scripts/tidy_changed.sh --bindings --all --build build --clang-tidy "$CLANG_TIDY" --log tidy.log
