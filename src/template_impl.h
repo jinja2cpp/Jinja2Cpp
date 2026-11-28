@@ -64,7 +64,6 @@ namespace jinja2
 inline namespace v2
 {
 
-
 // The globals of an environment converted for the renders of one thread (docs/tasks/0139)
 struct GlobalsSnapshot
 {

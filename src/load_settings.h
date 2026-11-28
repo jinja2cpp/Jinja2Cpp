@@ -161,7 +161,7 @@ struct LoadSettings
     // The sandbox of templates loaded with these settings (src/sandbox_policy.h): a bridge over Settings::sandboxPolicy,
     // null for none
     std::shared_ptr<const IEngineSandboxPolicy> sandboxPolicy;
-    // The escaper of AutoescapeMode::Prompt, null in HTML mode: chosen once here, so a render only copies it into its
+    // The escaper of AutoescapeMode::Prompt, null in HTML mode: chosen once here, and a render reads it through its
     // callback (docs/tasks/0358). Points into settings.promptEscaper, or to the one without patterns
     const PromptEscaperImpl* promptEscaper;
     // The params whose strings a render marks prompt-safe (ChatTemplateOptions::promptSafeParams, docs/tasks/0394), as
