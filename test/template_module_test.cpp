@@ -323,6 +323,12 @@ TEST_F(TemplateModuleTest, ObjectMethodsAreBoundInAnotherRender)
     // Still the module's methods: they advance the cycler and the joiner the module holds
     EXPECT_EQ("121|1||-", Render("{{ c.next() }}{{ c.next() }}{{ c.next() }}|{{ c.items.index(2) }}|{{ k.__call__() }}|{{ k() }}", params));
     EXPECT_EQ("None|1", Render("{{ c.reset() }}|{{ c.next() }}", params));
+
+    // A host's tuple is one as a global too
+    auto tuples = Load("{% set t = (1, (2, 3)) %}").MakeModule({}, {}, ObjectsOptions());
+    ASSERT_TRUE(!!tuples) << tuples.error().ToString();
+    m_env.AddGlobal("gt", tuples->exports.at("t"));
+    EXPECT_EQ("(1, (2, 3))|(1, (2, 3))", Render("{{ gt }}|{{ t }}", { { "t", tuples->exports.at("t") } }));
 }
 
 // ... and is read as the object, not as a dict: neither a mapping nor iterable, no dict methods, and a joiner is

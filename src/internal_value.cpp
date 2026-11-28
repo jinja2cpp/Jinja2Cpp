@@ -5531,7 +5531,13 @@ InternalValue LendHeldItem(const std::shared_ptr<const void>& owner, const Value
         {
             adapter->MarkInSnapshot();
         }
-        return InternalValue(ListAdapter(std::move(adapter)));
+        // A host's tuple, as ListAdapter::CreateAdapter's (docs/tasks/0610)
+        ListAdapter result(std::move(adapter));
+        if (list->IsTuple())
+        {
+            result.MarkAsTuple();
+        }
+        return InternalValue(std::move(result));
     }
     // A host object (MakeHostValue) is read as the object, as everywhere else it enters a render
     if (const auto* map = std::get_if<GenericMap>(&item.GetData()); map && !(map->GetAccessor() && map->GetAccessor()->AsHostObject()))
