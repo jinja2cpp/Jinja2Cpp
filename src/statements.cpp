@@ -2747,20 +2747,6 @@ LookupResult RenderContext::FindSelf(const std::string& name)
     {
         return DerivedBlockSelf(*frame);
     }
-    // A scoped block's at the template's top level, also read in a `with` in its body: its derived context is a snapshot
-    // of the top level too, which its `self` keeps once the block's call ends (docs/tasks/0607)
-    if (auto* owner = m_selfDepth == frame->baseDepth + 1 ? TopLevelBlockOwner(*frame) : nullptr)
-    {
-        if (!owner->m_blockSelf)
-        {
-            // On the call's context, which owns the capture of the top level then (OwnsDerivedCapture): the block
-            // statement ends it with the call, the body's names gone
-            ClosureSite site(*owner, frame->baseDepth);
-            [[maybe_unused]] const auto capture = site.CaptureOnEnd(*owner, {}, true);
-            owner->m_blockSelf = std::make_unique<InternalValue>(MakeTemplateSelf(*frame->blocks, site, frame->name, GetRendererCallback()));
-        }
-        return LookupResult(*owner->m_blockSelf);
-    }
     if (!frame->self)
     {
         frame->self = MakeSelfAt(*frame, frame->baseDepth, nullptr);
@@ -2800,16 +2786,6 @@ LookupResult RenderContext::DerivedBlockSelf(const TemplateFrame& frame)
         block->m_blockSelf = std::make_unique<InternalValue>(MakeSelfAt(frame, depth, block->OwnsDerivedCapture(depth) ? block : nullptr));
     }
     return LookupResult(*block->m_blockSelf);
-}
-
-RenderContext* RenderContext::TopLevelBlockOwner(const TemplateFrame& frame)
-{
-    auto* owner = this;
-    while (!owner->m_ownsDerivedCaptures && owner->m_parent && owner->m_parentDepth > frame.baseDepth)
-    {
-        owner = owner->m_parent;
-    }
-    return owner->m_ownsDerivedCaptures && owner->m_parentDepth == frame.baseDepth ? owner : nullptr;
 }
 
 BlocksStack::~BlocksStack()
@@ -2856,7 +2832,7 @@ ClosureSite::ClosureSite(RenderContext& context, size_t depth)
     // On a module the render may end early (docs/tasks/0609)
     if (context.m_inReleasableModule)
     {
-        context.NoteLaterClosure(m_state == TopLevel);
+        context.NoteClosure();
     }
 }
 
@@ -3465,11 +3441,9 @@ void BlockStatement::Render(OutStream& os, RenderContext& values)
         // That context is a snapshot of the frames around the block: a `self` or super() made in the call and kept
         // past it (`set ns.f = self.b`, called after the loop) renders with what they held, also once they ended
         // (docs/tasks/0596). Its captures end with the call, its body's scopes gone (OwnsDerivedCapture)
-        // At the top level the call owns the capture of the top level too, which its `self` keeps (FindSelf)
-        const bool atTopLevel = values.GetScopesCount() == frame->baseDepth;
-        const auto derivedEnd = [frame, atTopLevel] {
+        const auto derivedEnd = [frame] {
             const size_t topLevel = DerivedCopyFrom(*frame);
-            return FrameEnd{ atTopLevel ? frame->baseDepth : frame->baseDepth + 1, true, topLevel, topLevel };
+            return FrameEnd{ frame->baseDepth + 1, true, topLevel, topLevel };
         };
         RenderFailingFrame(blockContext, blockContext, [&] { RenderBlockAt(*frame->blocks, name, 0, os, blockContext); }, derivedEnd);
         blockContext.CaptureClosures(derivedEnd());
@@ -4747,9 +4721,11 @@ bool ImportedModule::MayBeReached(const std::vector<const ImportedModule*>& cand
 
 bool ImportedModule::ReachedFromOutside() const
 {
-    // Its top level failed in a scope it left (a loop, a `with`), a closure was made on it after its top-level names, or
-    // its `self` was read: what holds those is not among the values below
-    if (m_context.MadeOtherClosures() || m_context.GetScopesCount() != m_frame.baseDepth || (m_frame.self && detail::InternalValueAccess::Object(*m_frame.self)))
+    // Its top level failed in a scope it left (a loop, a `with`), or its `self` was read: what holds those is not among
+    // the values below. A module with many names stays, so that the check costs little on each import
+    constexpr std::size_t maxNames = 64;
+    const auto& names = Names();
+    if (m_context.GetScopesCount() != m_frame.baseDepth || (m_frame.self && detail::InternalValueAccess::Object(*m_frame.self)) || names.size() > maxNames)
     {
         return true;
     }
@@ -4775,13 +4751,20 @@ bool ImportedModule::ReachedFromOutside() const
     {
         note(m_object);
     }
-    for (const auto& [name, value] : Names())
+    for (const auto& [name, value] : names)
     {
         note(value);
         if (moduleObject && ExportsToObject(name, value))
         {
             note(value);
         }
+    }
+    // Every closure made on it is one of its names: a macro set again, a `caller`, a `self` or one of its blocks, a
+    // closure in a list it set, is held where these do not show (RenderContext::NoteClosure)
+    const auto closures = static_cast<std::size_t>(std::count_if(held.begin(), held.end(), [](const auto& entry) { return ClosureSiteOfObject(*entry.first) != nullptr; }));
+    if (closures != m_context.ClosuresMade())
+    {
+        return true;
     }
     return std::any_of(held.begin(), held.end(), [moduleObject](const auto& entry) {
         const auto* object = entry.first;

@@ -24516,6 +24516,340 @@
    "output": "[1, 2]"
   },
   {
+   "id": "statements.import_in_loop_rebound_macro_keeps_module",
+   "template": "{% set ns = namespace(f=none, c=none, s=none, l=none) %}{% for i in range(3) %}{% import \"y\" as m with context %}{% endfor %}{{ ns.f() }}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "y": "{% set k = i * 2 %}{% macro f() %}{{ i }}{{ k }}{% endmacro %}{% if i == 0 %}{% set ns.f = f %}{% endif %}{% set f = 0 %}"
+   },
+   "output": "00"
+  },
+  {
+   "id": "statements.import_in_loop_stored_caller_keeps_module",
+   "template": "{% set ns = namespace(f=none, c=none, s=none, l=none) %}{% for i in range(3) %}{% import \"y\" as m with context %}{% endfor %}{{ ns.c() }}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "y": "{% set k = i * 2 %}{% macro w() %}{% if i == 0 %}{% set ns.c = caller %}{% endif %}{% endmacro %}{% call w() %}[{{ i }}{{ k }}]{% endcall %}"
+   },
+   "output": "[00]"
+  },
+  {
+   "id": "statements.import_in_loop_macro_in_list_keeps_module",
+   "template": "{% set ns = namespace(f=none, c=none, s=none, l=none) %}{% for i in range(3) %}{% import \"y\" as m with context %}{% if i == 0 %}{% set ns.l = m.fs %}{% endif %}{% endfor %}{{ ns.l[0]() }}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "y": "{% set k = i * 2 %}{% macro f() %}{{ i }}{{ k }}{% endmacro %}{% set fs = [f] %}{% set f = 0 %}"
+   },
+   "output": "00"
+  },
+  {
+   "id": "statements.import_in_loop_stored_self_block_keeps_module",
+   "template": "{% set ns = namespace(f=none, c=none, s=none, l=none) %}{% for i in range(3) %}{% import \"y\" as m with context %}{% endfor %}{{ ns.s() }}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "y": "{% set k = i * 2 %}{% if i == 0 %}{% set ns.s = self.b %}{% endif %}{% block b %}[{{ i }}{{ k }}]{% endblock %}"
+   },
+   "output": "[00]"
+  },
+  {
+   "id": "statements.import_in_loop_top_level_self_keeps_module",
+   "template": "{% set ns = namespace(f=none, c=none, s=none, l=none) %}{% for i in range(3) %}{% import \"y\" as m with context %}{% endfor %}{{ ns.s.b() }}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "y": "{% set k = i * 2 %}{% if i == 0 %}{% set ns.s = self %}{% endif %}{% block b %}B{{ i }}{{ k }}{% endblock %}"
+   },
+   "output": "B00"
+  },
+  {
+   "id": "statements.import_scoped_block_of_module_stores_self_block",
+   "template": "{% set ns = namespace(f=none) %}{% import \"y\" as m with context %}{{ ns.f() }}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "y": "{% block x scoped %}{% set ns.f = self.y %}{% block y %}Y{% endblock %}{% endblock %}"
+   },
+   "output": "Y"
+  },
+  {
+   "id": "statements.import_scoped_block_of_module_unscoped_inner_self",
+   "template": "{% set ns = namespace(f=none) %}{% for i in [1, 2] %}{% import \"y\" as m with context %}{% endfor %}{{ ns.f() }}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "y": "{% block x scoped %}{% block y %}{% set ns.f = self.z %}{% block z %}Z{{ i }}{% endblock %}{% endblock %}{% endblock %}"
+   },
+   "output": "Z2"
+  },
+  {
+   "id": "statements.nested_scoped_block_stored_self_and_macro",
+   "template": "{% set ns = namespace(f=none, s=none) %}{% block b3 scoped %}{% set ns.s = self.b0 %}{% block b0 %}{% macro m() %}{{ self.b3() }}{% endmacro %}{% set ns.f = m %}{% endblock %}{% endblock %}{{ ns.f() }}|{{ ns.s() }}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {},
+   "output": "|"
+  },
+  {
    "id": "statements.from_import_in_loop_stored_macro",
    "template": "{% set ns = namespace(l=[]) %}{% for i in range(3) %}{% from \"y\" import f with context %}{% set _ = ns.l.append(f) %}{% endfor %}{% for f in ns.l %}{{ f() }}{% endfor %}",
    "context": {

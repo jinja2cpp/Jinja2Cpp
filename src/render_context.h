@@ -719,16 +719,14 @@ public:
     // its derived context holds, which a `self` or super() made in the block keeps (CaptureOfScope), and copies them
     // when the call ends, as Jinja2's derived context is a snapshot of them (EndDerivedCaptures, docs/tasks/0596)
     [[nodiscard]] bool OwnsDerivedCaptures() const { return m_ownsDerivedCaptures; }
-    // Whether it owns the capture of scope `depth - 1`: one of the derived context's above the template's top level, or
-    // the top level's for a call at the top level
+    // Whether it owns the capture of scope `depth - 1`: one of the derived context's above the template's top level
     [[nodiscard]] bool OwnsDerivedCapture(size_t depth) const
     {
         if (!m_ownsDerivedCaptures || depth > m_parentDepth || !m_templateFrame)
         {
             return false;
         }
-        // A call at the template's top level owns the top level's: its derived context is a snapshot of it (0607)
-        return depth > m_templateFrame->baseDepth || (depth == m_parentDepth && depth == m_templateFrame->baseDepth);
+        return depth > m_templateFrame->baseDepth;
     }
     // Whether the code runs in a `scoped` block of its own template: an include or an import with context has a top
     // level of its own, deeper than the block's scopes
@@ -940,12 +938,10 @@ public:
     // The context a `self` made here at `depth` runs in (FindSelf): the one whose scopes the template's top level set,
     // or a scoped block saw, which may run below this one. Defined in statements.cpp
     RenderContext* SelfHome(size_t depth);
-    // FindSelf's parts: the `self` of `frame` made at `depth`, homed at `derivedHome` when not null, else at SelfHome; the
-    // one of the scoped block call whose derived context this block sees; the call at the template's top level whose
-    // body this code runs in, or null. Defined in statements.cpp
+    // FindSelf's parts: the `self` of `frame` made at `depth`, homed at `derivedHome` when not null, else at SelfHome; and
+    // the one of the scoped block call whose derived context this block sees. Defined in statements.cpp
     InternalValue MakeSelfAt(const TemplateFrame& frame, size_t depth, RenderContext* derivedHome);
     LookupResult DerivedBlockSelf(const TemplateFrame& frame);
-    RenderContext* TopLevelBlockOwner(const TemplateFrame& frame);
     // Whether the block running in the scopes from the self depth up has no `self` of its own
     // (BlockStatement::SetSelfFromContext); returns the previous setting
     bool SetSelfFromContext(bool fromContext) { return std::exchange(m_selfFromContext, fromContext); }
@@ -958,27 +954,28 @@ public:
         m_inEndingModule = true;
     }
     // The context is a module's imported with context that the render may end once nothing reaches it, before the render
-    // ends (IRendererCallback::ReleaseModule, docs/tasks/0609): it notes the closures made on it other than its top-level
-    // names (NoteLaterClosure), which may run in it while nothing the module holds shows them
+    // ends (IRendererCallback::ReleaseModule, docs/tasks/0609): it counts the closures made on it (NoteClosure), which
+    // may run in it while nothing the module holds shows them
     void SetReleasable()
     {
         m_releasableModule = true;
         m_inReleasableModule = true;
     }
-    // A closure made here, at the top level of the context when `topLevel`: one that is not a top-level name of such a
-    // module keeps it from being released (MadeOtherClosures notes it too)
-    void NoteLaterClosure(bool topLevel)
+    // A closure made here (ClosureSite), on such a module or a context made on it: the module counts them, and stays
+    // while one is not among its names (ImportedModule::ReachedFromOutside)
+    void NoteClosure()
     {
         auto* context = this;
         while (!context->m_releasableModule && context->m_parent)
         {
             context = context->m_parent;
         }
-        if (context->m_releasableModule && (!topLevel || context != this || context->m_topLevelRun))
+        if (context->m_releasableModule)
         {
-            context->m_madeOtherClosures = true;
+            ++context->m_closuresMade;
         }
     }
+    [[nodiscard]] std::size_t ClosuresMade() const { return m_closuresMade; }
     // The top level of such a module has run: a closure made in it from now on (in a call of its macro) may be stored
     // where no value of the module shows it (ImportedModule::MayBeReached, docs/tasks/0312)
     void SetTopLevelRun() { m_topLevelRun = true; }
@@ -2164,8 +2161,10 @@ private:
     bool m_madeOtherClosures = false;
     // A module imported with context that the render may end before it ends (SetReleasable); not copied
     bool m_releasableModule = false;
-    // This context is such a module's or one made on it (NoteLaterClosure); copied
+    // This context is such a module's or one made on it (NoteClosure); copied
     bool m_inReleasableModule = false;
+    // NoteClosure; not copied
+    std::size_t m_closuresMade = 0;
     // An included template's context, which ends before the render (SetEndsBeforeRender); not copied
     bool m_endsBeforeRender = false;
     // A module's context: the names its top level imported (SetModuleImports); not copied
