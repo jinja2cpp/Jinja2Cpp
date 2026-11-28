@@ -23,9 +23,9 @@ using jinja2::CharFileStreamPtr;
 using jinja2::WCharFileStreamPtr;
 using TimePoint = std::chrono::system_clock::time_point;
 
-CharFileStreamPtr TextStream(std::string text)
+CharFileStreamPtr TextStream(const std::string& text)
 {
-    return CharFileStreamPtr(new std::istringstream(std::move(text)), [](std::istream* stream) { delete stream; });
+    return CharFileStreamPtr(new std::istringstream(text), [](std::istream* stream) { delete stream; });
 }
 
 WCharFileStreamPtr NoWideStream()
@@ -118,7 +118,7 @@ public:
         {
             return CharFileStreamPtr(nullptr, [](std::istream* stream) { delete stream; });
         }
-        return TextStream(std::move(*source));
+        return TextStream(*source);
     }
     [[nodiscard]] WCharFileStreamPtr OpenWStream(const std::string& /*name*/) const override { return NoWideStream(); }
     [[nodiscard]] std::optional<TimePoint> GetLastModificationDate(const std::string& name) const override
@@ -132,7 +132,7 @@ public:
     [[nodiscard]] bool IsEqual(const jinja2::IComparable& other) const override
     {
         const auto* handler = dynamic_cast<const DictHandler*>(&other);
-        return handler && handler->m_loader == m_loader;
+        return handler != nullptr && handler->m_loader == m_loader;
     }
 
     std::optional<std::string> Read(const std::string& name) const
@@ -193,7 +193,7 @@ public:
     [[nodiscard]] bool IsEqual(const jinja2::IComparable& other) const override
     {
         const auto* handler = dynamic_cast<const DecodingHandler*>(&other);
-        return handler && handler->m_fs.IsEqual(m_fs) && handler->m_encoding == m_encoding;
+        return handler != nullptr && handler->m_fs.IsEqual(m_fs) && handler->m_encoding == m_encoding;
     }
 
 private:
@@ -266,7 +266,7 @@ public:
     [[nodiscard]] bool IsEqual(const jinja2::IComparable& other) const override
     {
         const auto* handler = dynamic_cast<const SourceHandler*>(&other);
-        return handler && handler->m_loader == m_loader;
+        return handler != nullptr && handler->m_loader == m_loader;
     }
 
     int Traverse(visitproc visit, void* arg) const

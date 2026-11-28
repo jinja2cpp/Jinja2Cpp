@@ -1,0 +1,9 @@
+# The Python module (docs/tasks/0602): the root configuration plus relaxations for code that
+# sits on the CPython C API and nanobind.
+InheritParentConfig: true
+Checks: >
+  -misc-include-cleaner
+CheckOptions:
+  # CPython's C API takes and returns non-const PyObject* throughout (Py_INCREF, PyObject_Call*,
+  # a borrowed item): a const pointee does not compile against it
+  misc-const-correctness.AllowedTypes: 'PyObject'
