@@ -1049,6 +1049,51 @@ TEST_F(TemplateModuleTest, WideFailureInATopLevelBodyKeepsTheClosureNames)
     }
 }
 
+namespace
+{
+// The same failure in the body of a module's macro, which the host calls: the frames end with the failing call, and
+// the closure stored there keeps their names for a later call, as in Jinja2 3.1.6 (docs/tasks/0608)
+constexpr WithClosureLib FailingMacroBodies[] = {
+    { "{% for a in [1] %}{% macro k() %}{{ a }}{% endmacro %}{% set ns.f = k %}{{ 1 // 0 }}{% endfor %}", "1" },
+    { "{% with a = 3 %}{% macro k() %}{{ a }}{% endmacro %}{% set ns.f = k %}{{ 1 // 0 }}{% endwith %}", "3" },
+    { "{% for a in [1] %}{% for b in [2] %}{% macro k() %}{{ a }}{{ b }}{% endmacro %}{% set ns.f = k %}{{ 1 // 0 }}{% endfor %}{% endfor %}", "12" },
+    { "{% set v = 5 %}{% for a in [1, 2] %}{% macro k() %}{{ v }}{{ a }}{% endmacro %}{% set ns.f = k %}{{ 1 // (2 - a) }}{% endfor %}", "52" },
+    { "{% for a in [] %}{% else %}{% set a = 4 %}{% macro k() %}{{ a }}{% endmacro %}{% set ns.f = k %}{{ 1 // 0 }}{% endfor %}", "4" },
+    { "{% filter upper %}{% set a = 'x' %}{% macro k() %}{{ a }}{% endmacro %}{% set ns.f = k %}{{ 1 // 0 }}{% endfilter %}", "x" },
+};
+std::string FailingMacroMain(const char* body)
+{
+    return std::string("{% set ns = namespace() %}{% macro keep() %}") + body + "{% endmacro %}{% macro use() %}{{ ns.f() }}{% endmacro %}";
+}
+} // namespace
+
+TEST_F(TemplateModuleTest, FailureInAMacroBodyKeepsTheClosureNames)
+{
+    for (const auto& [body, wanted] : FailingMacroBodies)
+    {
+        auto module = Make(FailingMacroMain(body));
+        EXPECT_THROW(Call(module.exports["keep"]), jinja2::BadResultAccess<>) << body;
+        EXPECT_EQ(wanted, Call(module.exports["use"]).AsString()) << body;
+        EXPECT_EQ(wanted, Call(module.exports["use"]).AsString()) << body;
+    }
+}
+
+TEST_F(TemplateModuleTest, WideFailureInAMacroBodyKeepsTheClosureNames)
+{
+    for (const auto& [body, wanted] : FailingMacroBodies)
+    {
+        const auto main = FailingMacroMain(body);
+        jinja2::TemplateW tpl(&m_env);
+        ASSERT_TRUE(!!tpl.Load(std::wstring(main.begin(), main.end())));
+        auto module = tpl.MakeModule().value();
+        EXPECT_THROW(Call(module.exports["keep"]), jinja2::BadResultAccess<wchar_t>) << body;
+        const std::string narrow(wanted);
+        const std::wstring wide(narrow.begin(), narrow.end());
+        EXPECT_EQ(wide, Call(module.exports["use"]).AsWString()) << body;
+        EXPECT_EQ(wide, Call(module.exports["use"]).AsWString()) << body;
+    }
+}
+
 // A module whose top level failed partway, inside a loop and a `with`, after storing its macro, stays for that macro with
 // the scopes the failure left: G1 on each later call, as in Jinja2 3.1.6 (docs/tasks/0312, security review)
 TEST_F(TemplateModuleTest, MacroStoredByAFailedImportKeepsItsModule)

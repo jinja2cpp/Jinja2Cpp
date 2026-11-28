@@ -1410,10 +1410,16 @@ namespace
 // failure in a context that ends before the render. There a render nested under a keeper may fail, its host swallow
 // the failure and the outer render call a closure the frame stored in a shared global, which reads the names the
 // frame held, as Jinja2's does (docs/tasks/0531); or in a module that ends with the host's call, whose closures later
-// calls of its macros run (docs/tasks/0598). Asked only on the failure path
+// calls of its macros run (docs/tasks/0598); or in a host's call of a module's macro, whose later calls may run a closure
+// the frame stored (docs/tasks/0608). Asked only on the failure path
 bool ClosesOverOnFailure(const std::exception_ptr& failure, const RenderContext& context)
 {
-    return detail::IsStop(failure) || context.EndsBeforeRender() || context.InEndingModule();
+    if (detail::IsStop(failure) || context.EndsBeforeRender() || context.InEndingModule())
+    {
+        return true;
+    }
+    const auto* callback = context.GetRendererCallback();
+    return callback && callback->InHostCall();
 }
 
 // The end of a block body or an included template that failed: the closures defined there close over its names first

@@ -162,6 +162,9 @@ struct IRendererCallback : IComparable
     // Whether a module imported with context now ends with the host's call that imports it,
     // not with the render: a call of a Template::MakeModule export (docs/tasks/0301)
     [[nodiscard]] virtual bool ModulesEndWithCall() const { return false; }
+    // Whether a host's call of a module's macro runs (Template::MakeModule): a failure out of it reaches the host, and a
+    // later call may run a closure a frame that failed stored, which sees the names that frame held (docs/tasks/0608)
+    [[nodiscard]] virtual bool InHostCall() const { return false; }
     // Whether the render ends before an outer render that shares its globals, which may call the closures it
     // stores there: its modules' closures keep what they see, as an include's do (docs/tasks/0491)
     [[nodiscard]] virtual bool EndsBeforeOuterRender() const { return false; }
@@ -1294,6 +1297,7 @@ public:
     {
         return m_rendererCallback;
     }
+    [[nodiscard]] const IRendererCallback* GetRendererCallback() const { return m_rendererCallback; }
     // What keeps the tree the code runs in alive, for a value that outlives the call (a macro, a recursive loop): the
     // owner the call that runs the code brought (OwnedArenaSwitch), else the render callback's, which is null unless it
     // frees replaced trees or ends before an outer render (IRendererCallback::KeepsTreesByValue, docs/tasks/0482, 0521)
