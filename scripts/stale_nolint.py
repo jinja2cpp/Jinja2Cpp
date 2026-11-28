@@ -98,13 +98,24 @@ def rewrite(line, stale_by_match):
             replacement = match.group(0).replace(match.group("names"), ", ".join(kept))
             out = out.replace(match.group(0), replacement, 1)
             continue
-        # No name left: keep the reason (`NOLINT(x): reason` -> `reason`), drop the marker
-        reason = re.match(r":\s*(?P<text>.*?)\s*$", out[out.index(match.group(0)) + len(match.group(0)):])
+        # No name left: keep the reason (`NOLINT(x): reason` -> `reason`), drop the marker. A block
+        # comment (`/* NOLINT(x) */ code`) keeps whatever follows its closing `*/`
         start = out.index(match.group(0))
+        tail = out[start + len(match.group(0)):]
         before = out[:start].rstrip()
+        if before.endswith("/*"):
+            close = tail.find("*/")
+            if close < 0:
+                return out  # a block comment that goes on past this line: leave it to a person
+            suffix = tail[close + 2:]
+            before = before[:-2].rstrip()
+            out = before + suffix if not before or suffix[:1].isspace() or not suffix else before + " " + suffix.lstrip()
+            if not before:
+                out = suffix.lstrip()
+            continue
+        reason = re.match(r":\s*(?P<text>.*?)\s*$", tail)
         text = reason.group("text") if reason else ""
-        marker = before.endswith("//") or before.endswith("/*")
-        if marker:
+        if before.endswith("//"):
             before = before[:-2].rstrip()
         if text:
             out = (before + " " if before else out[: len(out) - len(out.lstrip())]) + "// " + text
