@@ -703,18 +703,24 @@ public:
         m_derivedDepth = static_cast<std::uint32_t>(m_parentDepth);
         m_ownsDerivedCaptures = true;
     }
+    // The code this context runs is an unscoped block's, called in the body of a scoped one (InDerivedBlock): Jinja2
+    // passes it the derived context, whose `self` it reads (FindSelf, docs/tasks/0607)
+    void SetSelfOf(RenderContext& owner) { m_selfOwner = &owner; }
+    [[nodiscard]] bool ReadsSelfOfParent() const { return m_selfOwner != nullptr; }
     // Whether this context is such a call's own (MarkDerived), not one made from it: it owns the captures of the scopes
     // its derived context holds, which a `self` or super() made in the block keeps (CaptureOfScope), and copies them
     // when the call ends, as Jinja2's derived context is a snapshot of them (EndDerivedCaptures, docs/tasks/0596)
     [[nodiscard]] bool OwnsDerivedCaptures() const { return m_ownsDerivedCaptures; }
-    // Whether it owns the capture of scope `depth - 1`: one of the derived context's above the template's top level
+    // Whether it owns the capture of scope `depth - 1`: one of the derived context's above the template's top level, or
+    // the top level's for a call at the top level
     [[nodiscard]] bool OwnsDerivedCapture(size_t depth) const
     {
         if (!m_ownsDerivedCaptures || depth > m_parentDepth || !m_templateFrame)
         {
             return false;
         }
-        return depth > m_templateFrame->baseDepth;
+        // A call at the template's top level owns the top level's: its derived context is a snapshot of it (0607)
+        return depth > m_templateFrame->baseDepth || (depth == m_parentDepth && depth == m_templateFrame->baseDepth);
     }
     // Whether the code runs in a `scoped` block of its own template: an include or an import with context has a top
     // level of its own, deeper than the block's scopes
@@ -1003,6 +1009,9 @@ public:
             CaptureClosuresImpl(end);
         }
     }
+    // The end of a scoped block's body, `end`: a closure defined there that reads `self` reads the block's own, the
+    // `self` of the derived context, once the block has ended (docs/tasks/0607). Defined in statements.cpp
+    void CaptureBlockClosures(const FrameEnd& end);
     // The first of the context's own scopes, below which it sees another context's
     [[nodiscard]] size_t FirstOwnScope() const { return m_parentDepth + 1; }
     // Whether this context, or one it was made from, ends before the render (SetEndsBeforeRender): a closure made
@@ -2134,6 +2143,8 @@ private:
         std::vector<Kept> kept;
         // KeepEndedSelf
         std::unique_ptr<InternalValue> endedSelf;
+        // The `self` of a scoped block's call for the closures its body's end copies the names for (CaptureBlockClosures)
+        std::unique_ptr<InternalValue> blockSelf;
         // The ones whose closure or frame is gone are dropped when there are this many
         size_t pruneAt = 16;
     };
@@ -2157,6 +2168,9 @@ private:
     std::uint32_t m_derivedDepth = 0;
     // Set by MarkDerived on the block call's own context, and copied to none made from it
     bool m_ownsDerivedCaptures = false;
+    // The context of the scoped block an unscoped block is called in the body of, which Jinja2 calls with that block's
+    // derived context: its `self` is that block's (SetSelfOf); it outlives this one
+    RenderContext* m_selfOwner = nullptr;
     // Lookups pass over the names bound at entry in the scopes below this depth
     // (PassOverEntryBindings)
     size_t m_entryPassDepth = 0;

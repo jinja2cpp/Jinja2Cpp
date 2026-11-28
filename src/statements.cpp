@@ -2667,6 +2667,29 @@ void EnterEndedTemplateFrame(RenderContext& context, const ClosureCapture* captu
     context.SetTemplateFrame(&frame);
 }
 
+void RenderContext::CaptureBlockClosures(const FrameEnd& end)
+{
+    if (!m_captures)
+    {
+        return;
+    }
+    const std::size_t selfHash = HashedName::Hash("self");
+    const auto& sites = m_captures->sites;
+    // Only when a closure the end copies the names for reads `self`: making it may capture what the block sees
+    const bool readsSelf = std::any_of(sites.begin(), sites.end(), [&end, selfHash, this](const auto& site) {
+        const auto capture = site.lock();
+        return capture && !capture->ended && capture->depth >= end.count && HasScopeBelow(capture->depth, capture->serial) && capture->Reads(selfHash);
+    });
+    if (readsSelf)
+    {
+        if (const auto self = FindSelf("self"s))
+        {
+            m_captures->blockSelf = std::make_unique<InternalValue>(*self);
+        }
+    }
+    CaptureClosuresImpl(end);
+}
+
 RenderContext* RenderContext::SelfHome(size_t depth)
 {
     auto* home = this;
@@ -2701,6 +2724,11 @@ LookupResult RenderContext::FindSelf(const std::string& name)
     {
         return value;
     }
+    // An unscoped block in a scoped one's body reads that one's `self`, as Jinja2 passes it the derived context
+    if (m_selfOwner && m_selfDepth > frame->baseDepth)
+    {
+        return m_selfOwner->FindSelf(name);
+    }
     // The context whose scopes the template's top level set, or a scoped block saw, which may
     // run below this one (a `with` or a block): `self` outlives those
     const auto makeSelf = [this, frame](size_t depth, RenderContext* derivedHome) {
@@ -2734,6 +2762,30 @@ LookupResult RenderContext::FindSelf(const std::string& name)
             block->m_blockSelf = std::make_unique<InternalValue>(makeSelf(depth, block->OwnsDerivedCapture(depth) ? block : nullptr));
         }
         return LookupResult(*block->m_blockSelf);
+    }
+    // A scoped block's at the template's top level: its derived context is a snapshot of the top level too, which its
+    // `self` keeps once the block's call ends (docs/tasks/0607)
+    // A scoped block's at the template's top level, also read in a `with` in its body: its derived context is a snapshot
+    // of the top level too, which its `self` keeps once the block's call ends (docs/tasks/0607)
+    if (m_selfDepth == frame->baseDepth + 1)
+    {
+        auto* owner = this;
+        while (!owner->m_ownsDerivedCaptures && owner->m_parent && owner->m_parentDepth > frame->baseDepth)
+        {
+            owner = owner->m_parent;
+        }
+        if (owner->m_ownsDerivedCaptures && owner->m_parentDepth == frame->baseDepth)
+        {
+            if (!owner->m_blockSelf)
+            {
+                // On the call's context, which owns the capture of the top level then (OwnsDerivedCapture): the block
+                // statement ends it with the call, the body's names gone
+                ClosureSite site(*owner, frame->baseDepth);
+                [[maybe_unused]] const auto capture = site.CaptureOnEnd(*owner, {}, true);
+                owner->m_blockSelf = std::make_unique<InternalValue>(MakeTemplateSelf(*frame->blocks, site, frame->name, GetRendererCallback()));
+            }
+            return LookupResult(*owner->m_blockSelf);
+        }
     }
     if (!frame->self)
     {
@@ -3000,6 +3052,7 @@ void RenderContext::CaptureClosuresImpl(const FrameEnd& end) // NOLINT(readabili
     const size_t count = end.count != 0 ? end.count : m_parentDepth + 1;
     // The `self` of an included template that ends, made before its blocks went (KeepEndedSelf)
     const auto endedSelf = end.count == 0 ? std::move(m_captures->endedSelf) : nullptr;
+    const auto blockSelf = std::move(m_captures->blockSelf);
     auto& sites = m_captures->sites;
     // Most frames end with one capture, or a few: no allocation on the macro call path
     SmallVector<std::shared_ptr<ClosureCapture>, 4> ending;
@@ -3065,6 +3118,11 @@ void RenderContext::CaptureClosuresImpl(const FrameEnd& end) // NOLINT(readabili
                 capture->endedSelf = *endedSelf;
             }
             names->emplace("self", std::move(*endedSelf));
+        }
+        // A scoped block's: its closures read `self` from the copy, below a `self` the frame set (CaptureBlockClosures)
+        else if (blockSelf)
+        {
+            names->emplace("self", *blockSelf);
         }
     }
     else
@@ -3373,6 +3431,10 @@ void BlockStatement::Render(OutStream& os, RenderContext& values)
     // other locals around it; in a scoped block's body, what that block's derived context holds (docs/tasks/0584)
     const size_t unscopedDepth = values.InDerivedBlock() ? std::max<size_t>(values.DerivedDepth(), frame->baseDepth) : frame->baseDepth;
     RenderContext blockContext = m_isScoped ? RenderContext(values, values.GetScopesCount()) : RenderContext(values, unscopedDepth);
+    if (!m_isScoped && values.InDerivedBlock())
+    {
+        blockContext.SetSelfOf(values);
+    }
     if (m_isScoped)
     {
         // Jinja2 calls the block with context.derived(locals), which a host's callable then sees (docs/tasks/0558)
@@ -3380,9 +3442,11 @@ void BlockStatement::Render(OutStream& os, RenderContext& values)
         // That context is a snapshot of the frames around the block: a `self` or super() made in the call and kept
         // past it (`set ns.f = self.b`, called after the loop) renders with what they held, also once they ended
         // (docs/tasks/0596). Its captures end with the call, its body's scopes gone (OwnsDerivedCapture)
-        const auto derivedEnd = [frame] {
+        // At the top level the call owns the capture of the top level too, which its `self` keeps (FindSelf)
+        const bool atTopLevel = values.GetScopesCount() == frame->baseDepth;
+        const auto derivedEnd = [frame, atTopLevel] {
             const size_t topLevel = DerivedCopyFrom(*frame);
-            return FrameEnd{ frame->baseDepth + 1, true, topLevel, topLevel };
+            return FrameEnd{ atTopLevel ? frame->baseDepth : frame->baseDepth + 1, true, topLevel, topLevel };
         };
         RenderFailingFrame(blockContext, blockContext, [&] { RenderBlockAt(*frame->blocks, name, 0, os, blockContext); }, derivedEnd);
         blockContext.CaptureClosures(derivedEnd());
@@ -3458,7 +3522,14 @@ void BlockStatement::RenderBody(OutStream& os, RenderContext& values, size_t dep
         return FrameEnd{ first, true, root, root };
     };
     RenderFailingFrame(values, values, [&] { values.Nodes()[m_mainBody].Render(os, values); }, blockEnd);
-    values.CaptureClosures(blockEnd());
+    if (values.OwnsDerivedCaptures() || values.ReadsSelfOfParent())
+    {
+        values.CaptureBlockClosures(blockEnd());
+    }
+    else
+    {
+        values.CaptureClosures(blockEnd());
+    }
     values.ExitScope();
     values.SetSelfFromContext(prevSelfFromContext);
     values.SetSelfDepth(prevSelfDepth);

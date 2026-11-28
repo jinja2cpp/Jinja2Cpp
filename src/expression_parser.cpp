@@ -978,6 +978,11 @@ ExpressionParser::ParseResult<NodeRef<Expression>> ExpressionParser::ParseValueE
         if (name == "self")
         {
             m_nodes.NoteSelfUse(NodeArena::SelfUse::Read);
+            // A closure that reads it keeps it, a `self` a frame set or a scoped block's (docs/tasks/0607)
+            if (m_names.ReadsOpen())
+            {
+                m_names.AddReadOfName(name);
+            }
             value = SelfRefExpression::Make(m_nodes);
             break;
         }
