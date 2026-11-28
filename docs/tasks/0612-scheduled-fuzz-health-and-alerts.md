@@ -2,13 +2,13 @@
 status: open
 priority: high
 area: robustness
-depends: [0611]
+depends: [0624]
 touches: [.github/workflows/fuzz.yml#fuzz, .github/workflows/scheduled-health.yml, docs/steward-checklist.md, fuzz/regressions/]
 ---
 # Triage the nightly fuzz findings and alert on red scheduled runs
 
 **Problem.** Nobody reads the scheduled workflows, so 18 red nights of the differential check
-(0611) went unnoticed. The audit of 2026-11-28 also found:
+(0624) went unnoticed. The audit of 2026-11-28 also found:
 - libFuzzer targets failing their Fuzz step on master's nightly runs: `host` (2026-11-19),
   `untrusted` (2026-11-13 and 2026-11-24) and `alloc_failure` (2026-11-27). The logs of the
   last three show LeakSanitizer reports; the 2026-11-13 log was not read. No task covers
