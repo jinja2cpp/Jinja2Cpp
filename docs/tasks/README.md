@@ -685,3 +685,4 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0624](0624-nightly-differential-resource-caps.md) | Make the nightly differential check survive memory-hungry seeds | robustness | high | open |
 | [0625](0625-bound-method-sameas.md) | A bound method read twice is one object (`is sameas`) | parity | low | open |
 | [0626](0626-top-level-scoped-block-stored-self-snapshot.md) | A `self` stored in a scoped block at the template's top level reads the top level live | parity | low | open |
+| [0627](0627-nested-render-closure-bookkeeping-instructions.md) | Win back the nested-render instructions batch 16 A's closure bookkeeping costs | perf | low | open |
