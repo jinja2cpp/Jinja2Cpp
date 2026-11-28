@@ -52,7 +52,7 @@ fi
 
 # 2. clang-tidy on the whole changed files, as .github/workflows/clang-tidy.yml (docs/tasks/0601)
 tidy_dir=$(python3 -c 'import clang_tidy, os; print(os.path.join(os.path.dirname(clang_tidy.__file__), "data", "bin"))' 2>/dev/null)
-if [ -z "$(changed src include bindings test)" ]; then
+if [ -z "$(changed src include bindings test fuzz)" ]; then
   record SKIP "clang-tidy: no C++ changes"
 elif [ -z "$tidy_dir" ]; then
   record FAIL "clang-tidy: needs 'pip install clang-tidy==22.1.8'"

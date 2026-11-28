@@ -156,7 +156,7 @@ const char* const kIncludedSyntaxNote =
             "Such templates fall back to Jinja2 only when loaded directly (task 0430). To run the whole environment on "
             "Jinja2, give it a Tier B option, such as extensions=[an extension] or enable_async=True (docs/python.md, \"Fallback\")";
 
-void RaiseError(const jinja2::ErrorInfo& error, const ErrorSource& source)
+void RaiseError(const jinja2::ErrorInfo& error, const ErrorSource& source) // NOLINT(readability-function-cognitive-complexity): score 50, kept whole (task 0602)
 {
     // Only an exception the engine did not raise is kept: Python's own, raised again as itself
     const auto& names = Names();

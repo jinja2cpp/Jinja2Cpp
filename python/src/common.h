@@ -20,7 +20,7 @@ namespace nb = nanobind;
 // A strong reference to a Python object that the engine owns: released with the GIL, which a
 // value of the engine dropped outside a render may not hold (a thread-local cache at thread
 // exit). nb::object would release it without the GIL
-class PyRef
+class PyRef // NOLINT(cppcoreguidelines-special-member-functions): the by-value assignment is the copy and the move assignment
 {
 public:
     PyRef() noexcept = default;

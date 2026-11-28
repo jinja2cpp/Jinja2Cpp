@@ -2,6 +2,7 @@
 
 #include <jinja2cpp/string_helpers.h>
 
+#include "file_stream.h"
 #include "template_path.h"
 
 #ifdef _WIN32
@@ -655,16 +656,6 @@ public:
 private:
     FileWideStreambuf m_buf;
 };
-
-void DeleteNarrow(std::istream* s)
-{
-    delete static_cast<FileIStream*>(s);
-}
-
-void DeleteWide(std::wistream* s)
-{
-    delete static_cast<FileWIStream*>(s);
-}
 } // namespace
 
 ConfinedFileSystem::ConfinedFileSystem(std::string rootFolder)
@@ -677,9 +668,9 @@ CharFileStreamPtr ConfinedFileSystem::OpenStream(const std::string& name) const
     auto file = OpenTemplateFile(m_rootFolder, name);
     if (!file.Valid())
     {
-        return CharFileStreamPtr(nullptr, DeleteNarrow);
+        return NoFileStream<char>();
     }
-    return CharFileStreamPtr(new FileIStream(std::move(file), textStreams), DeleteNarrow);
+    return MakeFileStream<FileIStream>(std::move(file), textStreams);
 }
 
 WCharFileStreamPtr ConfinedFileSystem::OpenWStream(const std::string& name) const
@@ -687,9 +678,9 @@ WCharFileStreamPtr ConfinedFileSystem::OpenWStream(const std::string& name) cons
     auto file = OpenTemplateFile(m_rootFolder, name);
     if (!file.Valid())
     {
-        return WCharFileStreamPtr(nullptr, DeleteWide);
+        return NoFileStream<wchar_t>();
     }
-    return WCharFileStreamPtr(new FileWIStream(std::move(file)), DeleteWide);
+    return MakeFileStream<FileWIStream>(std::move(file));
 }
 
 CharFileStreamPtr ConfinedFileSystem::OpenByteStream(const std::string& name) const
@@ -697,9 +688,9 @@ CharFileStreamPtr ConfinedFileSystem::OpenByteStream(const std::string& name) co
     auto file = OpenTemplateFile(m_rootFolder, name);
     if (!file.Valid())
     {
-        return CharFileStreamPtr(nullptr, DeleteNarrow);
+        return NoFileStream<char>();
     }
-    return CharFileStreamPtr(new FileIStream(std::move(file), false), DeleteNarrow);
+    return MakeFileStream<FileIStream>(std::move(file), false);
 }
 
 std::optional<std::chrono::system_clock::time_point> ConfinedFileSystem::GetLastModificationDate(const std::string& name) const

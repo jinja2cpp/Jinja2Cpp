@@ -24,7 +24,7 @@ namespace jinja2cpp_py
 // env.globals is collected (0248 D4)
 struct JoinPathTarget;
 
-class PyEnvironment
+class PyEnvironment // NOLINT(clang-analyzer-optin.performance.Padding): one object per Environment, grouped by meaning, not by size
 {
 public:
     explicit PyEnvironment(nb::kwargs kwargs);
@@ -119,7 +119,7 @@ public:
     // Limits::maxSequenceSize of the environment, or the engine's built-in cap
     [[nodiscard]] std::uint64_t MaxSequenceSize() const noexcept { return m_settings.limits.maxSequenceSize != 0 ? m_settings.limits.maxSequenceSize : std::uint64_t{ 1 } << 26; }
     // Where a template the loader gives came from, for its errors and Template.filename
-    ErrorSource SourceOf(const std::string& name, bool withSource = true) const;
+    [[nodiscard]] ErrorSource SourceOf(const std::string& name, bool withSource = true) const;
     // The TemplateNotFound the loader raised for `name`, or None (Loader::NotFound)
     [[nodiscard]] nb::object LoaderNotFound(const std::string& name) const;
     void CheckAlive() const;
@@ -228,7 +228,7 @@ class PyTemplate
 {
 public:
     // `bound`: what the engine environment `tpl` was loaded from borrows (PyEnvironment::Loaded)
-    PyTemplate(jinja2::Template tpl, nb::object bound, nb::object environment, nb::object globals, nb::object name, nb::object filename);
+    PyTemplate(const jinja2::Template& tpl, nb::object bound, nb::object environment, nb::object globals, nb::object name, nb::object filename);
     // Template(source, **options): the template of a new environment, or of `environment` when
     // the Python layer made one (jinja2cpp.Template.__init__)
     PyTemplate(nb::handle source, nb::handle environment, nb::kwargs kwargs);
@@ -238,7 +238,7 @@ public:
     PyTemplate(PyTemplate&&) = delete;
     PyTemplate& operator=(PyTemplate&&) = delete;
 
-    nb::object Render(const nb::args& args, const nb::kwargs& kwargs) const;
+    [[nodiscard]] nb::object Render(const nb::args& args, const nb::kwargs& kwargs) const;
     // Template.generate: renders with the arguments of render(), calling `write` with each piece of
     // output in order, Jinja2's items (RenderOptions::writeEachPiece), Markup where Jinja2's are; an error comes after the items
     // written before it
@@ -248,14 +248,14 @@ public:
     // By reference: a lazy render's traverse reports the references its object holds, and none other may be on the fiber
     void RenderSuspended(jinja2::OutputSink& sink, const nb::args& args, const nb::kwargs& kwargs, const PieceOptions& pieces) const;
     // The environment, checked to be alive
-    PyEnvironment& LiveEnvironment() const;
+    [[nodiscard]] PyEnvironment& LiveEnvironment() const;
     // Template.make_module of the Python layer (template_module.cpp): (body, exports) for the
     // params, a dict of str names, over the environment's globals
-    nb::tuple MakeModule(nb::handle params, bool shared) const;
+    [[nodiscard]] nb::tuple MakeModule(nb::handle params, bool shared) const;
     // jinja2.meta.find_undeclared_variables, as a sorted list; find_referenced_templates, as a
     // list of the names (None for one that is not a constant)
-    nb::object FindUndeclared() const;
-    nb::object FindReferenced() const;
+    [[nodiscard]] nb::object FindUndeclared() const;
+    [[nodiscard]] nb::object FindReferenced() const;
 
     [[nodiscard]] const jinja2::Template& Engine() const { return m_template; }
     [[nodiscard]] const nb::object& Environment() const { return m_environment; }

@@ -330,6 +330,7 @@ private:
 // UndefinedCarrier is final, so its type is exact
 const UndefinedCarrier* AsCarrier(const IHostObject* object)
 {
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast): typeid just checked the dynamic type
     return object && typeid(*object) == typeid(UndefinedCarrier) ? static_cast<const UndefinedCarrier*>(object) : nullptr;
 }
 
@@ -424,6 +425,7 @@ public:
     {
     }
 
+    // NOLINTNEXTLINE(cppcoreguidelines-owning-memory): the one place the call object is released: the bridge is its owner
     ~EngineBridge() override { delete m_call.load(std::memory_order_acquire); }
     EngineBridge(const EngineBridge&) = delete;
     EngineBridge& operator=(const EngineBridge&) = delete;
@@ -667,6 +669,7 @@ private:
             intrusive_ptr_add_ref(bridge);
             if (sizeof(U) * count <= sizeof(HostBridge::m_slot) && alignof(U) <= alignof(std::max_align_t) && !bridge->m_slotBusy.exchange(true, std::memory_order_acquire))
             {
+                // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): the bridge's raw slot holds the array of U, size and alignment checked above
                 return reinterpret_cast<U*>(bridge->m_slot);
             }
             try
@@ -796,7 +799,9 @@ Value MakeUndefined(UndefinedDescription description)
     auto* pack = &description;
     auto bridge = NewInlineBridge(
         sizeof(UndefinedCarrier), alignof(UndefinedCarrier),
+        // NOLINTNEXTLINE(cppcoreguidelines-owning-memory): placement new into the bridge's inline storage, which the bridge owns
         [](void* where, void* context) -> const IHostObject* { return ::new (where) UndefinedCarrier(std::move(*static_cast<UndefinedDescription*>(context))); }, pack);
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast): the bridge was just made to hold an UndefinedCarrier
     bridge->SetUndefined(&static_cast<const UndefinedCarrier&>(bridge->Object()).Description());
     return Value(HostBridge::Share(std::move(bridge)));
 }
@@ -822,6 +827,7 @@ InternalValue HostMapToInternal(const GenericMap& map)
     const auto* accessor = map.GetAccessor();
     if (accessor && typeid(*accessor) == typeid(HostBridge))
     {
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast): typeid just checked the dynamic type
         const auto* bridge = static_cast<const HostBridge*>(accessor);
         if (const auto* undefined = bridge->Undefined())
         {

@@ -1,10 +1,11 @@
 #ifndef JINJA2CPP_TEST_TEST_TOOLS_H
 #define JINJA2CPP_TEST_TEST_TOOLS_H
 
-#include "../src/helpers.h"
+#include "../src/helpers.h" // IWYU pragma: keep (the tests include it through here)
 
 #include <jinja2cpp/filesystem_handler.h>
 #include <jinja2cpp/reflected_value.h>
+#include <jinja2cpp/string_helpers.h>
 #include <jinja2cpp/template.h>
 #include <jinja2cpp/template_env.h>
 #include <jinja2cpp/user_callable.h>
@@ -12,10 +13,17 @@
 #include <gtest/gtest.h>
 #include <gmock/gmock.h>
 
+#include <cassert>
+#include <cstdint>
 #include <iostream>
+#include <memory>
 #include <ostream>
 #include <sstream>
 #include <string>
+#include <string_view>
+#include <unordered_map>
+#include <utility>
+#include <vector>
 
 struct InputOutputPair
 {
@@ -29,7 +37,7 @@ struct InputOutputPair
     }
 };
 
-// NOLINTNEXTLINE(cppcoreguidelines-special-member-functions): isAlive lets tests see destruction
+// isAlive lets tests see destruction
 struct TestInnerStruct
 {
     ~TestInnerStruct() { isAlive = false; }
@@ -38,7 +46,7 @@ struct TestInnerStruct
     std::string strValue = "Hello World!";
 };
 
-// NOLINTNEXTLINE(cppcoreguidelines-special-member-functions): isAlive lets tests see destruction
+// isAlive lets tests see destruction
 struct TestStruct
 {
     ~TestStruct() { isAlive = false; }

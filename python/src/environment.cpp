@@ -232,7 +232,7 @@ const char* const g_options[] = { "block_start_string", "block_end_string", "var
                                   "extensions", "optimized", "undefined", "finalize", "autoescape", "loader", "cache_size", "auto_reload", "bytecode_cache", "enable_async" };
 } // namespace
 
-PyEnvironment::PyEnvironment(nb::kwargs kwargs)
+PyEnvironment::PyEnvironment(nb::kwargs kwargs) // NOLINT(performance-unnecessary-value-param): nanobind hands the keywords over by value
     : m_globals(nb::dict())
     , m_filters(nb::dict())
     , m_tests(nb::dict())
@@ -278,7 +278,7 @@ void PyEnvironment::Keep(nb::handle object)
     }
 }
 
-void PyEnvironment::SetOption(const std::string& name, nb::handle value)
+void PyEnvironment::SetOption(const std::string& name, nb::handle value) // NOLINT(readability-function-cognitive-complexity): score 31, kept whole (task 0602)
 {
     CheckAlive();
     auto& settings = m_settings;
@@ -541,7 +541,7 @@ void PyEnvironment::SetExtensions(nb::handle value)
                 name = name.substr(dot + 1);
             }
         }
-        else if (PyType_Check(extension.ptr()) && IsJinjaClass(extension, Utf8(extension.attr("__name__"))))
+        else if (PyType_Check(extension.ptr()) != 0 && IsJinjaClass(extension, Utf8(extension.attr("__name__"))))
         {
             name = Utf8(extension.attr("__name__"));
         }
@@ -586,9 +586,9 @@ namespace
 nb::object NewBoundList()
 {
     static PyObject* const type = [] {
-        nb::dict namespace_;
-        namespace_["__slots__"] = nb::make_tuple("__weakref__");
-        return nb::borrow<nb::object>(reinterpret_cast<PyObject*>(&PyType_Type))("BoundObjects", nb::make_tuple(nb::borrow<nb::object>(reinterpret_cast<PyObject*>(&PyList_Type))), namespace_).release().ptr();
+        nb::dict classNamespace;
+        classNamespace["__slots__"] = nb::make_tuple("__weakref__");
+        return nb::borrow<nb::object>(reinterpret_cast<PyObject*>(&PyType_Type))("BoundObjects", nb::make_tuple(nb::borrow<nb::object>(reinterpret_cast<PyObject*>(&PyList_Type))), classNamespace).release().ptr();
     }();
     return nb::borrow<nb::object>(type)();
 }
@@ -647,7 +647,7 @@ void PyEnvironment::RetireEngine() noexcept
             PyErr_Clear();
         }
     }
-    catch (const std::bad_alloc&)
+    catch (const std::bad_alloc&) // NOLINT(bugprone-empty-catch): an allocation that failed leaves the templates the translations they have
     {
     }
     m_env.reset();
@@ -801,7 +801,7 @@ void PyEnvironment::ApplyChatTemplates()
         Keep(m_chatClock);
         // Called on the rendering thread, which holds the GIL (the render does)
         options.now = [clock = m_chatClock.ptr()] {
-            const double seconds = nb::cast<double>(nb::handle(clock)());
+            const auto seconds = nb::cast<double>(nb::handle(clock)());
             return std::chrono::system_clock::time_point(std::chrono::duration_cast<std::chrono::system_clock::duration>(std::chrono::duration<double>(seconds)));
         };
     }
@@ -970,7 +970,7 @@ std::shared_ptr<const jinja2::FilterPolicies> PyEnvironment::RefreshPolicies()
         PyErr_SetObject(error.type().ptr(), error.ptr());
         throw nb::python_error();
     }
-    const nb::dict fields = nb::borrow<nb::dict>(nb::object(converted[1]));
+    const auto fields = nb::borrow<nb::dict>(nb::object(converted[1]));
     const auto field = [&fields](const char* key) -> nb::object { return fields[key]; };
     const auto optionalText = [](const nb::object& value) -> std::optional<std::string> {
         return value.is_none() ? std::nullopt : std::optional<std::string>(Utf8(value));
@@ -1153,7 +1153,7 @@ nb::object PyEnvironment::MakeTemplate(Loaded tpl, nb::handle globals, nb::objec
     // A copy, as Jinja2's make_globals takes a ChainMap of it
     // (one mapping per template, which Template.globals shows and Render reads)
     nb::object templateGlobals = globals.is_none() ? nb::object(nb::dict()) : Names().dictType(globals);
-    if (!templateClass.is_valid() || !PyType_Check(templateClass.ptr()) || !PyType_IsSubtype(reinterpret_cast<PyTypeObject*>(templateClass.ptr()), reinterpret_cast<PyTypeObject*>(nb::type<PyTemplate>().ptr())))
+    if (!templateClass.is_valid() || PyType_Check(templateClass.ptr()) == 0 || PyType_IsSubtype(reinterpret_cast<PyTypeObject*>(templateClass.ptr()), reinterpret_cast<PyTypeObject*>(nb::type<PyTemplate>().ptr())) == 0)
     {
         RaiseTypeError("template_class must be jinja2cpp.Template or a subclass of it");
     }
@@ -1309,7 +1309,7 @@ void PyEnvironment::Clear() noexcept
 }
 
 PyTemplate::PyTemplate(nb::handle source, nb::handle environment, nb::kwargs kwargs)
-    : m_environment(environment.is_none() ? nb::cast(new PyEnvironment(kwargs), nb::rv_policy::take_ownership) : nb::borrow(environment))
+    : m_environment(environment.is_none() ? nb::cast(new PyEnvironment(std::move(kwargs)), nb::rv_policy::take_ownership) : nb::borrow(environment))
     , m_globals(nb::dict())
     , m_name(nb::none())
     , m_filename(nb::none())
@@ -1317,13 +1317,13 @@ PyTemplate::PyTemplate(nb::handle source, nb::handle environment, nb::kwargs kwa
     // Jinja2 makes an environment of the arguments
     auto& env = nb::cast<PyEnvironment&>(m_environment);
     auto loaded = env.Load(source);
-    m_template = std::move(loaded.engine);
+    m_template = loaded.engine;
     m_envGlobals = env.Globals();
     m_bound = std::move(loaded.bound);
 }
 
-PyTemplate::PyTemplate(jinja2::Template tpl, nb::object bound, nb::object environment, nb::object globals, nb::object name, nb::object filename)
-    : m_template(std::move(tpl))
+PyTemplate::PyTemplate(const jinja2::Template& tpl, nb::object bound, nb::object environment, nb::object globals, nb::object name, nb::object filename)
+    : m_template(tpl)
     , m_environment(std::move(environment))
     , m_globals(std::move(globals))
     , m_envGlobals(nb::cast<PyEnvironment&>(m_environment).Globals())

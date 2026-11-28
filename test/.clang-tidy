@@ -1,8 +1,13 @@
 # Tests: the root configuration plus a few relaxations for table-driven gtest code
-# (docs/tasks/0054). Literal expectations and short loop names are the point of a test.
+# (docs/tasks/0054). Literal expectations and short loop names are the point of a test. The
+# ownership and cast checks are off here (docs/tasks/0603): a test makes, leaks on purpose, casts away
+# const and reads bytes through a cast to probe the library, which is where those checks are on.
 InheritParentConfig: true
 Checks: >
   -cppcoreguidelines-special-member-functions,
+  -cppcoreguidelines-owning-memory,
+  -cppcoreguidelines-pro-type-const-cast,
+  -cppcoreguidelines-pro-type-reinterpret-cast,
   -misc-const-correctness,
   -readability-identifier-naming,
   -misc-unused-parameters,

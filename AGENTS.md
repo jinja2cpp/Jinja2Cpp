@@ -138,7 +138,10 @@ Match any targeted compiler workaround to the documented CI configuration.
   fails on checks in `WarningsAsErrors`. Use
   `scripts/clang_tidy_fix.py --checks <check>`, not `run-clang-tidy -fix`, which can
   apply header edits twice. For pointer conditions use `if (p)`/`if (!p)` rather
-  than explicit null comparisons; see `scripts/null_compare.py`.
+  than explicit null comparisons; see `scripts/null_compare.py`. The ownership and cast checks
+  (`owning-memory`, `pro-type-*cast`, `pro-type-union-access`) are on for `src/`, `include/` and `bindings/`: a
+  site that must break one carries `NOLINTNEXTLINE(<check>): <reason>`, and `scripts/stale_nolint.py` fails a
+  NOLINT that names a check `.clang-tidy` turns off (task 0603).
 - Keep dependency pins and hashes aligned with the relevant dependency modes: pins in
   `thirdparty/internal_deps.cmake` change together with their `URL_HASH`, and a new
   dependency is added to `sbom/components.json`. Do not

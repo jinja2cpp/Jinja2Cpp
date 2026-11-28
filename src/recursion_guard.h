@@ -460,7 +460,7 @@ struct CountedAllocator
 
     CountedAllocator() noexcept = default;
     template<typename U>
-    // NOLINTNEXTLINE(google-explicit-constructor, hicpp-explicit-conversions): an allocator's rebinding converts
+    // NOLINTNEXTLINE(google-explicit-constructor): an allocator's rebinding converts
     CountedAllocator(const CountedAllocator<U>& /*other*/) noexcept
     {
     }
@@ -541,6 +541,7 @@ inline bool StackNearlyExhausted()
     const auto frame = reinterpret_cast<std::uintptr_t>(_AddressOfReturnAddress());
 #else
     // The real frame even under ASan, which may move locals to a heap "fake stack"
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): an address as an integer, compared with stack bounds or printed as an identity, never converted back
     const auto frame = reinterpret_cast<std::uintptr_t>(__builtin_frame_address(0));
 #endif
     return frame < detail::t_threadStack.limit && detail::StackNearlyExhaustedSlow(frame);
@@ -670,6 +671,7 @@ inline void CheckStack()
 #if defined(_MSC_VER) && !defined(__clang__)
     const auto frame = reinterpret_cast<std::uintptr_t>(_AddressOfReturnAddress());
 #else
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): an address as an integer, compared with stack bounds or printed as an identity, never converted back
     const auto frame = reinterpret_cast<std::uintptr_t>(__builtin_frame_address(0));
 #endif
     if (frame < detail::t_threadStack.renderLimit)
@@ -685,6 +687,7 @@ inline void CheckStack()
 #if defined(_MSC_VER) && !defined(__clang__)
     const auto frame = reinterpret_cast<std::uintptr_t>(_AddressOfReturnAddress());
 #else
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): an address as an integer, compared with stack bounds or printed as an identity, never converted back
     const auto frame = reinterpret_cast<std::uintptr_t>(__builtin_frame_address(0));
 #endif
     if (frame < detail::t_threadStack.renderLimit)

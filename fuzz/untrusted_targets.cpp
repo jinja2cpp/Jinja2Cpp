@@ -211,7 +211,7 @@ jinja2::ValuesMap MakeHostContext()
         [](std::int64_t how) -> Value {
             if (how == 1)
             {
-                throw 1; // NOLINT(hicpp-exception-baseclass): what a host may throw is not up to the engine
+                throw 1; // what a host may throw is not up to the engine
             }
             throw std::runtime_error("host failure");
         },
@@ -249,7 +249,7 @@ struct LoaderTree
         std::filesystem::create_symlink(std::filesystem::path("..") / "outside" / "canary.txt", linked / "escape-up", ignored);
         std::filesystem::create_directory_symlink(dir / "outside", linked / "escape-dir", ignored);
         std::filesystem::create_symlink(std::filesystem::path("deeper") / "leaf", linked / "sub" / "inside-link", ignored);
-#if !defined(_WIN32)
+#ifndef _WIN32
         // Without the links the confined half would check nothing
         if (!std::filesystem::is_symlink(linked / "escape-abs") || !std::filesystem::is_symlink(linked / "escape-up") || !std::filesystem::is_symlink(linked / "escape-dir"))
         {
@@ -306,14 +306,14 @@ constexpr std::string_view SlowSeed = "\xFFjinja2cpp-fuzz-slow-seed";
 void InjectSlowSeed(const std::uint8_t* data, std::size_t size)
 {
     static const bool enabled = [] {
-#if defined(_MSC_VER)
+#ifdef _MSC_VER
         char* value = nullptr;
         std::size_t length = 0;
         const bool set = _dupenv_s(&value, &length, "JINJA2CPP_FUZZ_INJECT_SLOW") == 0 && value;
         std::free(value); // NOLINT(cppcoreguidelines-no-malloc): _dupenv_s allocates with malloc
         return set;
 #else
-        return std::getenv("JINJA2CPP_FUZZ_INJECT_SLOW") != nullptr; // NOLINT(concurrency-mt-unsafe): read once, nothing sets it
+        return std::getenv("JINJA2CPP_FUZZ_INJECT_SLOW") != nullptr; // read once, nothing sets it
 #endif
     }();
     if (enabled && Narrow(data, size).rfind(SlowSeed, 0) == 0)

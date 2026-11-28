@@ -30,6 +30,7 @@ UndefinedPolicy PolicyOf(const RenderContext* context)
     {
         return UndefinedPolicy::Default;
     }
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast): GetRendererCallback is a non-const accessor of the callback the context only exposes through const
     auto* callback = const_cast<RenderContext*>(context)->GetRendererCallback();
     return callback ? callback->GetSettings().undefinedPolicy : UndefinedPolicy::Default;
 }

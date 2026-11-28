@@ -129,8 +129,8 @@ public:
     [[nodiscard]] const jinja2::Value& Value() const;
     void Expire() noexcept;
 
-    nb::object Call(nb::args args, nb::kwargs kwargs) const;
-    nb::object GetAttr(const std::string& name) const;
+    [[nodiscard]] nb::object Call(nb::args args, nb::kwargs kwargs) const;
+    [[nodiscard]] nb::object GetAttr(const std::string& name) const;
     [[nodiscard]] std::string Str() const;
     [[nodiscard]] std::string Repr() const;
     // type(x).__name__ in Jinja2 (macro, LoopContext, ...)
@@ -150,9 +150,9 @@ void CheckSequenceSize(unsigned long long count);
 
 // Python -> engine (0248 D4): scalars natively, a str copied to UTF-8, Markup as Markup, an
 // Undefined as undefined, a TemplateValue as its value, anything else as a host object
-jinja2::Value ToEngine(nb::handle object);
+jinja2::Value ToEngine(nb::handle handle);
 // The same, written where the engine reads a host object's attribute or item (IHostObject::GetAttrTo)
-void WriteToEngine(nb::handle object, jinja2::HostResult& out);
+void WriteToEngine(nb::handle handle, jinja2::HostResult& out);
 // Engine -> Python: values from Python as the same object, scalars natively, a template's lists
 // and dicts as list and dict, Markup as markupsafe.Markup, undefined as an instance of the
 // render's Undefined class, macros and other template objects as TemplateValue

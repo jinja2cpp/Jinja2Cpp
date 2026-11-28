@@ -94,6 +94,7 @@ public:
     }
     // Where the param `name` is stored, so that a value changed in place is stored back
     // (RenderContext::FindForWrite) or marked (prompt-safe params)
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast): the non-const overload of Find: the same element, reached through the const one
     [[nodiscard]] InternalValue* FindMutable(std::string_view name) { return const_cast<InternalValue*>(std::as_const(*this).Find(name)); }
 
     [[nodiscard]] bool empty() const noexcept { return m_entries.empty(); }
@@ -151,6 +152,7 @@ private:
         }
         return nullptr;
     }
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast): the non-const overload of FindLinear: the same element, reached through the const one
     [[nodiscard]] InternalValue* FindLinearMutable(std::string_view name) { return const_cast<InternalValue*>(std::as_const(*this).FindLinear(name)); }
 
     // FindIndexed, checked against a scan of every entry at FULL contract checks

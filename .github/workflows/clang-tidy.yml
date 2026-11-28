@@ -5,7 +5,8 @@ name: clang-tidy
 # annotations. Changed lines were not enough: several checks report a function's or an
 # #include's own line, and a type change moves hits into unchanged callers (docs/tasks/0601).
 # The job fails on any hit: master is clean (docs/tasks/0600), so a hit in a touched file is
-# the PR's.
+# the PR's. The tree it covers is src/, include/, bindings/, test/, fuzz/ and the Python module's
+# python/src/, which needs its own compile database (docs/tasks/0602); bench/ is not covered yet.
 # Weekly and on demand: the whole tree, with per-check counts in the job summary. A red
 # weekly run opens (or updates) one issue labelled `clang-tidy`, and the next green run
 # closes it. The merge steward dispatches this workflow on a train branch before merging.
@@ -20,10 +21,14 @@ on:
       - 'include/**'
       - 'bindings/**'
       - 'test/**'
+      - 'fuzz/**'
+      - 'python/src/**'
+      - 'python/.clang-tidy'
       - '.clang-tidy'
       - 'test/.clang-tidy'
       - 'scripts/null_compare.*'
       - 'scripts/tidy_changed.sh'
+      - 'scripts/stale_nolint.py'
       - 'scripts/use_count*'
       - '.github/workflows/clang-tidy.yml'
   schedule:
@@ -82,6 +87,21 @@ jobs:
           -DJINJA2CPP_DEPS_MODE=internal \
           -DJINJA2CPP_CXX_STANDARD=17
 
+    # The Python module is in the compile database only with the option on, and its sources need
+    # Python.h and nanobind (pinned in pyproject.toml). Configure only, as above.
+    - name: Configure the Python module
+      run: |
+        python -m pip install nanobind==3.1.0
+        cmake -S . -B build-py -G Ninja \
+          -DCMAKE_BUILD_TYPE=Debug \
+          -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+          -DJINJA2CPP_DEPS_MODE=internal \
+          -DJINJA2CPP_CXX_STANDARD=17 \
+          -DJINJA2CPP_BUILD_PYTHON=ON \
+          -DJINJA2CPP_BUILD_TESTS=OFF \
+          -DJINJA2CPP_WITH_BIGINT=boost \
+          "-DPython_EXECUTABLE=$(command -v python)"
+
     - name: clang-tidy on the changed files
       if: github.event_name == 'pull_request'
       env:
@@ -91,10 +111,19 @@ jobs:
         # Whole files, translation units and headers alike (a header on its own, with the
         # flags of the most similar file in the database); the exclusions are in the script
         scripts/tidy_changed.sh --base "$BASE_SHA" --build build --clang-tidy "$CLANG_TIDY" --log tidy.log || status=$?
+        # The Python module's sources, in the configuration that compiles them
+        scripts/tidy_changed.sh --python --base "$BASE_SHA" --build build-py --clang-tidy "$CLANG_TIDY" --log tidy-py.log || status=$?
+        cat tidy-py.log >> tidy.log
         # Annotate each diagnostic once, on the line it names.
         grep -E '^/[^ ]+:[0-9]+:[0-9]+: (warning|error): ' tidy.log | sort -u \
           | sed -E "s#^$GITHUB_WORKSPACE/##; s#^([^:]+):([0-9]+):([0-9]+): (warning|error): (.*)#::\4 file=\1,line=\2,col=\3::\5#" || true
         exit "$status"
+
+    # A NOLINT that names a check .clang-tidy has switched off suppresses nothing (docs/tasks/0603).
+    # The whole tree on every run: a change to the configuration moves hits far from its diff.
+    - name: NOLINTs that name a disabled check
+      if: ${{ !cancelled() }}
+      run: python scripts/stale_nolint.py
 
     - name: Comparisons with nullptr in conditions (changed lines)
       if: github.event_name == 'pull_request'
@@ -117,17 +146,26 @@ jobs:
         python "$TIDY_BIN/run-clang-tidy.py" -p build -j "$(nproc)" -quiet \
           -clang-tidy-binary "$CLANG_TIDY" \
           -extra-arg=-Wno-unknown-warning-option \
-          "$GITHUB_WORKSPACE/(src|test)/.*\.cpp$" > tidy.log 2>&1 || status=$?
+          "$GITHUB_WORKSPACE/(src|test|fuzz)/.*\.cpp$" > tidy.log 2>&1 || status=$?
+        # The Python module is in the second compile database
+        python "$TIDY_BIN/run-clang-tidy.py" -p build-py -j "$(nproc)" -quiet \
+          -clang-tidy-binary "$CLANG_TIDY" \
+          -extra-arg=-Wno-unknown-warning-option \
+          -extra-arg=-I"$GITHUB_WORKSPACE/build-py/generated/include" \
+          "$GITHUB_WORKSPACE/python/src/.*\.cpp$" >> tidy.log 2>&1 || status=$?
         # Headers are not in the compile database. The pull-request job analyses a changed
         # header on its own, so check each one that way too (docs/tasks/0085). Skipped:
         # vendored headers and the Boost components, which this configuration does not
         # give an include path: the big-integer adapter is analysed through
         # test/big_int_test.cpp, which includes it (docs/tasks/0272), and Boost.JSON in
         # bindings.yml (docs/tasks/0311).
-        git ls-files 'src/*.h' 'include/jinja2cpp/*.h' 'bindings/nlohmann_json/*.h' \
+        git ls-files 'src/*.h' 'include/jinja2cpp/*.h' 'bindings/nlohmann_json/*.h' 'fuzz/*.h' \
             ':!src/ankerl/*' ':!src/lexertk.h' ':!src/unicode_*.h' \
             ':!include/jinja2cpp/polymorphic_value/*' \
           | xargs -P "$(nproc)" -n 1 "$CLANG_TIDY" -p build --quiet --extra-arg=-Wno-unknown-warning-option \
+          >> tidy.log 2>&1 || status=1
+        git ls-files 'python/src/*.h' \
+          | xargs -P "$(nproc)" -n 1 "$CLANG_TIDY" -p build-py --quiet --extra-arg=-Wno-unknown-warning-option \
           >> tidy.log 2>&1 || status=1
         {
           echo '### clang-tidy hits per check (unique locations)'

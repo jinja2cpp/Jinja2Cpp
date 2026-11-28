@@ -9,6 +9,7 @@
 #include <jinja2cpp/user_callable.h>
 #include <jinja2cpp/value.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -31,15 +32,12 @@ namespace
 template<size_t N>
 bool ClearIfMissing(PyObject* const (&kinds)[N])
 {
-    for (auto* kind : kinds)
+    const bool missing = std::any_of(std::begin(kinds), std::end(kinds), [](PyObject* kind) { return PyErr_ExceptionMatches(kind) != 0; });
+    if (missing)
     {
-        if (PyErr_ExceptionMatches(kind))
-        {
-            PyErr_Clear();
-            return true;
-        }
+        PyErr_Clear();
     }
-    return false;
+    return missing;
 }
 
 bool ClearAttributeError()
@@ -177,12 +175,14 @@ private:
         [[nodiscard]] jinja2::ListEnumeratorPtr Clone() const override
         {
             auto clone = MakeEnumerator<Enumerator>(m_iterator);
+            // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast): the enumerator was made as an Enumerator just above
             static_cast<Enumerator&>(*clone).m_current = m_current;
             return clone;
         }
         jinja2::ListEnumeratorPtr Move() override
         {
             auto moved = MakeEnumerator<Enumerator>(std::move(m_iterator));
+            // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast): the enumerator was made as an Enumerator just above
             static_cast<Enumerator&>(*moved).m_current = std::move(m_current);
             return moved;
         }
@@ -722,7 +722,7 @@ std::optional<unsigned long long> GuardLength(PyObject* object, int operationSlo
 {
     auto length = LengthOf(object);
     PyTypeObject* const type = Py_TYPE(object);
-    void* const operation = PyType_GetSlot(type, operationSlot);
+    const void* const operation = PyType_GetSlot(type, operationSlot);
     PyTypeObject* provider = type;
     while (auto* base = static_cast<PyTypeObject*>(PyType_GetSlot(provider, Py_tp_base)))
     {
@@ -904,7 +904,7 @@ void CheckConcatSize(PyObject* left, PyObject* right)
 // the format's own text and the bytes a `%s`, `%b`, `%r` or `%a` copies from a buffer (a loop of `fmt % (v, v)` doubles
 // v). Another value's own conversion (`__bytes__`, a repr) is its own cost. A str format is the engine's own
 // (PercentFormat); a format Python rejects is left to Python's own error
-void CheckFormatSize(PyObject* format, PyObject* args)
+void CheckFormatSize(PyObject* format, PyObject* args) // NOLINT(readability-function-cognitive-complexity): score 132, kept whole (task 0602)
 {
     const char* text = nullptr;
     Py_ssize_t size = 0;
@@ -930,7 +930,7 @@ void CheckFormatSize(PyObject* format, PyObject* args)
     const Py_ssize_t argCount = tuple ? PyTuple_Size(args) : 1;
     Py_ssize_t argIndex = 0;
     constexpr unsigned long long most = ~0ULL >> 2;
-    unsigned long long total = static_cast<unsigned long long>(size);
+    auto total = static_cast<unsigned long long>(size);
     const auto add = [&](unsigned long long count) { total = total > most - count ? most : total + count; };
     // A star takes the next argument: an int, or Python raises
     const auto star = [&](bool width) -> unsigned long long {
@@ -1072,10 +1072,7 @@ void CheckFormatSize(PyObject* format, PyObject* args)
                 {
                     copied = precision;
                 }
-                if (copied > padding)
-                {
-                    padding = copied;
-                }
+                padding = std::max(padding, copied);
             }
         }
         add(padding);
@@ -1206,6 +1203,7 @@ const PyHost* AsPyHost(const jinja2::Value& value)
     {
         return nullptr;
     }
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast): typeid just checked the dynamic type
     return static_cast<const PyHost*>(host);
 }
 
@@ -1228,7 +1226,7 @@ nb::object Stub(const char* name)
 // small, an empty container otherwise (the checks look at the type; converting a list for each refused
 // name would cost its length). A macro or `caller` reaches the policy as an empty value (sandbox_policy.h),
 // which is None here: is_safe_attribute judges None's attributes for it
-nb::object Representative(const jinja2::Value& obj, bool& synthetic)
+nb::object Representative(const jinja2::Value& obj, bool& synthetic) // NOLINT(readability-function-cognitive-complexity): score 34, kept whole (task 0602)
 {
     if (const auto* list = obj.GetIf<jinja2::GenericList>())
     {
@@ -1318,7 +1316,7 @@ bool IsCallableStandIn(const jinja2::Value& obj)
     }
     const auto* map = obj.GetIf<jinja2::GenericMap>();
     const char* objectClass = map ? map->GetObjectClass() : nullptr;
-    return objectClass && (std::string_view(objectClass) == "function" || std::string_view(objectClass) == "Macro");
+    return objectClass != nullptr && (std::string_view(objectClass) == "function" || std::string_view(objectClass) == "Macro");
 }
 
 // The ISandboxPolicy of a SandboxedEnvironment: the environment's own is_safe_attribute and wrap_str_format, asked

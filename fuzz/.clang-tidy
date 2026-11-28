@@ -1,0 +1,7 @@
+# The fuzz drivers (docs/tasks/0602): the root configuration, minus the checks that a harness cannot
+# meet by construction (docs/tasks/0603). libFuzzer hands the target `const uint8_t*` that the drivers
+# read as chars, and alloc_failure_target.cpp replaces operator new and the C allocation functions.
+InheritParentConfig: true
+Checks: >
+  -cppcoreguidelines-owning-memory,
+  -cppcoreguidelines-pro-type-reinterpret-cast

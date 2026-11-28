@@ -31,7 +31,6 @@ struct SuiteCase
 };
 
 const SuiteCase SuiteCases[] = {
-// NOLINT(cppcoreguidelines-avoid-c-arrays, modernize-avoid-c-arrays)
 #include "json_test_suite_cases.inc"
 };
 
@@ -131,7 +130,6 @@ TEST(JsonReaderTest, BuildsValues)
 TEST(JsonReaderTest, ErrorsReadAsPythons)
 {
     const std::pair<const char*, const char*> cases[] = {
-        // NOLINT(cppcoreguidelines-avoid-c-arrays, modernize-avoid-c-arrays)
         { R"({"a" 1})", "Expecting ':' delimiter: line 1 column 6 (char 5)" },
         { R"({"a":1,})", "Expecting property name enclosed in double quotes: line 1 column 8 (char 7)" },
         { R"({"a":[1,]})", "Expecting value: line 1 column 9 (char 8)" },

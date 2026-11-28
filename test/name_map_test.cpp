@@ -299,7 +299,7 @@ TEST(NameMapTest, NamesThatZeroUnkeyedLanesHashApart)
     {
         std::memcpy(&name[16], &secret3, sizeof(secret3));
     }
-    const std::vector<std::string> sets[] = { NamesPinning(4000, 16, secret1, { 0 }), NamesPinning(4000, 12, secret1, { 0 }), std::move(blocks) }; // NOLINT(cppcoreguidelines-avoid-c-arrays,modernize-avoid-c-arrays)
+    const std::vector<std::string> sets[] = { NamesPinning(4000, 16, secret1, { 0 }), NamesPinning(4000, 12, secret1, { 0 }), std::move(blocks) };
     for (const auto& names : sets)
     {
         SCOPED_TRACE(std::to_string(names.front().size()) + " bytes");
@@ -320,7 +320,7 @@ TEST(NameMapTest, NameHashCoversEveryByte)
     std::set<std::size_t> hashes;
     for (std::size_t size = 1; size != (3 * 144) + 20; ++size)
     {
-        const auto name = std::make_unique<char[]>(size); // NOLINT(cppcoreguidelines-avoid-c-arrays,modernize-avoid-c-arrays)
+        const auto name = std::make_unique<char[]>(size);
         std::fill_n(name.get(), size, 'n');
         const auto hash = detail::HashName(name.get(), size);
         EXPECT_TRUE(hashes.insert(hash).second) << size;
