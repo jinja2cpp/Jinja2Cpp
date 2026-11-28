@@ -665,9 +665,9 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0604](0604-reflected-shared-ptr-cell-never-dropped.md) | A module keeps the cell of a reflected `shared_ptr` it wrote, one per call | robustness | low | done |
 | [0605](0605-pprint-safe-key-host-errors.md) | pprint's `_safe_key` with host objects: catch only the TypeError, also inside a tuple key | parity | low | done |
 | [0606](0606-bindings-tidy-whole-file-mode.md) | clang-tidy ratchet for the bindings job: it still reports changed lines only | ci | medium | done |
-| [0607](0607-stored-self-derived-context-residuals.md) | A stored `self` or super() misses the scoped block's derived context in the shapes 0596 left | parity | low | open |
-| [0608](0608-failure-in-macro-body-frame-keeps-closure-names.md) | A failure out of a loop or `with` in a macro body drops the names its stored closure reads | parity | low | open |
-| [0609](0609-import-loop-retention-and-small-gaps.md) | An import in a loop keeps ~5 KB per pass, and two small `super`/include gaps | robustness | low | open |
+| [0607](0607-stored-self-derived-context-residuals.md) | A stored `self` or super() misses the scoped block's derived context in the shapes 0596 left | parity | low | done |
+| [0608](0608-failure-in-macro-body-frame-keeps-closure-names.md) | A failure out of a loop or `with` in a macro body drops the names its stored closure reads | parity | low | done |
+| [0609](0609-import-loop-retention-and-small-gaps.md) | An import in a loop keeps ~5 KB per pass, and two small `super`/include gaps | robustness | low | done |
 | [0610](0610-module-object-method-in-another-render.md) | A module object's method read in another render prints empty, and a cycler's items is a list | parity | low | done |
 | [0611](0611-render-globals-snapshot-without-copy.md) | A render reads the thread's globals snapshot without a shared_ptr copy | perf | low | open |
 | [0612](0612-scheduled-fuzz-health-and-alerts.md) | Triage the nightly fuzz findings and alert on red scheduled runs | robustness | high | open |
@@ -684,3 +684,4 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0623](0623-release-launch-plan.md) | A launch plan for 2.0 | release | medium | open |
 | [0624](0624-nightly-differential-resource-caps.md) | Make the nightly differential check survive memory-hungry seeds | robustness | high | open |
 | [0625](0625-bound-method-sameas.md) | A bound method read twice is one object (`is sameas`) | parity | low | open |
+| [0626](0626-top-level-scoped-block-stored-self-snapshot.md) | A `self` stored in a scoped block at the template's top level reads the top level live | parity | low | open |
