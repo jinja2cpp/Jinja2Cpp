@@ -132,6 +132,7 @@ void ProtectStack()
         // A Windows fiber knows its bounds only once it runs: Run() sets them first thing
         return;
     }
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast): the C function takes the stack base as void* and only records it
     if (protection.set(state, const_cast<void*>(fiber.StackLow()), fiber.StackSize()) != 0)
     {
         // Out of memory in CPython: it keeps checking against the bounds it had

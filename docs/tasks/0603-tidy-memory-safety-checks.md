@@ -51,3 +51,21 @@ and recursion guard) are the ones that match the style rule and are cheap to kee
 
 **Done when.** The five checks are on and error on new hits, the whole-tree job is green, and no NOLINT
 names a check that `.clang-tidy` disables.
+
+**Outcome (batch 16 D).** `owning-memory`, `pro-type-const-cast`, `pro-type-reinterpret-cast`,
+`pro-type-static-cast-downcast` and `pro-type-union-access` are on and error on new hits. Counts on master
+7171afd with the five on: 304 distinct hits, 139 owning-memory, 116 reinterpret-cast, 20 downcast, 15 const-cast,
+14 union-access, across `src/`, `test/`, `fuzz/` and `python/src/`.
+- `src/`, `include/`, `bindings/`: the file-stream handlers made and deleted streams in 20 places; they now go
+  through `src/file_stream.h` (`MakeFileStream`, `NoFileStream`), where the one `new` and the one `delete` sit. Every
+  other site carries `NOLINTNEXTLINE(<check>): <reason>` (the arena's byte buffer, addresses as integers, placement
+  new, `typeid`-checked downcasts, const overloads). One-line NEXTLINE comments were used rather than
+  NOLINTBEGIN blocks: the arena has 18 sites, and a block would hide the next one added.
+- `test/`, `fuzz/` and `python/` relax `owning-memory`, the casts a harness or the C API cannot avoid
+  (`test/.clang-tidy`, `fuzz/.clang-tidy`, `python/.clang-tidy`); the library keeps all five.
+- The bounds and C-array checks stay off, with the reason in `.clang-tidy`.
+- `scripts/stale_nolint.py` lists (and with `--fix` removes) NOLINTs naming a disabled check, evaluating the
+  `.clang-tidy` chain as clang-tidy does; 62 were removed, and `clang-tidy.yml` runs it on every pull request and
+  weekly run, so none can return.
+- Step 4 (`bugprone-unchecked-optional-access` is already on with no hits; Clang lifetime work 0343, 0345, 0349)
+  is not part of this PR and stays with those tasks.

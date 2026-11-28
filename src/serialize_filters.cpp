@@ -150,6 +150,7 @@ struct PrettyPrinter : visitors::BaseVisitor<std::string>
     // _recursion: what a container met again inside itself prints
     static std::string RecursionText(const char* typeName, const void* identity)
     {
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): an address as an integer, compared with stack bounds or printed as an identity, never converted back
         return fmt::format("<Recursion on {} with id={}>", typeName, reinterpret_cast<std::uintptr_t>(identity));
     }
 

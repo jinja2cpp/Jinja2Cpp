@@ -175,12 +175,14 @@ private:
         [[nodiscard]] jinja2::ListEnumeratorPtr Clone() const override
         {
             auto clone = MakeEnumerator<Enumerator>(m_iterator);
+            // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast): the enumerator was made as an Enumerator just above
             static_cast<Enumerator&>(*clone).m_current = m_current;
             return clone;
         }
         jinja2::ListEnumeratorPtr Move() override
         {
             auto moved = MakeEnumerator<Enumerator>(std::move(m_iterator));
+            // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast): the enumerator was made as an Enumerator just above
             static_cast<Enumerator&>(*moved).m_current = std::move(m_current);
             return moved;
         }
@@ -1201,6 +1203,7 @@ const PyHost* AsPyHost(const jinja2::Value& value)
     {
         return nullptr;
     }
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast): typeid just checked the dynamic type
     return static_cast<const PyHost*>(host);
 }
 

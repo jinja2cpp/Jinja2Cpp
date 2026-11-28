@@ -360,7 +360,7 @@ UnknownCallables::FoldState& UnknownCallables::Fold()
 {
     if (!m_fold)
     {
-        m_fold.reset(new FoldState());
+        m_fold = std::unique_ptr<FoldState, FoldStateDeleter>(new FoldState());
     }
     return *m_fold;
 }

@@ -1720,7 +1720,7 @@ struct OtherAllocator
     int tag = 0;
     OtherAllocator() = default;
     template<typename U>
-    OtherAllocator(const OtherAllocator<U>& /*other*/) noexcept // NOLINT(google-explicit-constructor,hicpp-explicit-conversions): rebinding
+    OtherAllocator(const OtherAllocator<U>& /*other*/) noexcept // NOLINT(google-explicit-constructor): rebinding
     {
     }
     T* allocate(std::size_t n) { return std::allocator<T>().allocate(n); }

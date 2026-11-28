@@ -430,7 +430,9 @@ public:
             // One store for the buckets and the serial
             m_first.marks[m_size] = {};
         }
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-union-access): ScopeStack keeps its first chunk of scopes as raw storage in a union with the marks
         auto* slot = m_size < ChunkSize ? &m_first.maps[m_size] : DeepSlot();
+        // NOLINTNEXTLINE(cppcoreguidelines-owning-memory): placement new into the stack's own storage
         auto* result = new (slot) InternalValueMap(std::forward<Args>(args)...);
         ++m_size;
         return *result;
@@ -441,9 +443,11 @@ public:
         (*this)[m_size].~InternalValueMap();
     }
     InternalValueMap& back() { return (*this)[m_size - 1]; }
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-union-access): ScopeStack's chunked storage
     InternalValueMap& operator[](size_t idx) { return idx < ChunkSize ? m_first.maps[idx] : m_more[(idx / ChunkSize) - 1]->maps[idx % ChunkSize]; }
     const InternalValueMap& operator[](size_t idx) const
     {
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-union-access): ScopeStack's chunked storage
         return idx < ChunkSize ? m_first.maps[idx] : m_more[(idx / ChunkSize) - 1]->maps[idx % ChunkSize];
     }
 
@@ -471,6 +475,7 @@ public:
     [[nodiscard]] uint32_t Serial(size_t idx) const { return Marks(idx).serial; }
 
     // The scopes of the first chunk, the first min(size(), ChunkSize) of the stack
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-union-access): ScopeStack's chunked storage
     [[nodiscard]] const InternalValueMap* FirstChunk() const { return m_first.maps; }
 
     bool operator==(const ScopeStack& other) const
@@ -532,6 +537,7 @@ private:
         }
         auto& deep = *m_more[chunk - 1];
         deep.marks[m_size % ChunkSize] = {};
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-union-access): ScopeStack's chunked storage
         return &deep.maps[m_size % ChunkSize];
     }
 
@@ -1088,12 +1094,14 @@ public:
                 return MutableLookupResult(*param);
             }
         }
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast): the scope is held through a pointer to const on the read path, and is the render's own, non-const map
         auto* external = const_cast<InternalValueMap*>(m_externalScope);
         auto valP = external->find(name);
         if (valP != external->end())
         {
             return MutableLookupResult(valP->second);
         }
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast): the scope is held through a pointer to const on the read path, and is the render's own, non-const map
         auto* global = const_cast<InternalValueMap*>(m_globalScope);
         auto globalP = global->find(name);
         if (globalP == global->end())

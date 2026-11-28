@@ -39,7 +39,7 @@ std::uint64_t MakeNameHashKey() noexcept
     // missing or deterministic
     const auto clock = static_cast<std::uint64_t>(std::chrono::steady_clock::now().time_since_epoch().count());
     const auto here = static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(&key)); // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast)
-    const std::uint64_t parts[] = { key, clock, here };                                   // NOLINT(cppcoreguidelines-avoid-c-arrays,modernize-avoid-c-arrays)
+    const std::uint64_t parts[] = { key, clock, here };
     return ankerl::unordered_dense::detail::hash_bytes(parts, sizeof(parts));
 #endif
 }
@@ -63,8 +63,8 @@ struct NameHashSecrets
 };
 
 // Filled once by FillSecrets, before Drawn is set; read only once Drawn is seen set
-NameHashSecrets Secrets{};        // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
-std::atomic<bool> Drawn{ false }; // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
+NameHashSecrets Secrets{};
+std::atomic<bool> Drawn{ false };
 
 // splitmix64: distinct, well mixed words from one key, none of which tells the others or the key
 std::uint64_t NextSecret(std::uint64_t& state) noexcept
@@ -107,11 +107,11 @@ std::uint64_t HashBlocks(const std::uint8_t* p, std::size_t len, std::size_t nam
     using hash_impl::mix;
     using hash_impl::r8;
     const auto& lane = keys.lane;
-    auto x = mix(r8(p) ^ lane[0], r8(p + 8) ^ lane[1]) ^ mix(r8(p + len - 16) ^ lane[2], r8(p + len - 8) ^ lane[3]); // NOLINT(cppcoreguidelines-pro-bounds-pointer-arithmetic)
+    auto x = mix(r8(p) ^ lane[0], r8(p + 8) ^ lane[1]) ^ mix(r8(p + len - 16) ^ lane[2], r8(p + len - 8) ^ lane[3]);
     // Blocks 16 to 127 of a longer name, each with its own pair of lanes
     for (std::size_t offset = 16, idx = 4; offset + 16 < len; offset += 16, idx += 2)
     {
-        x ^= mix(r8(p + offset) ^ lane[idx], r8(p + offset + 8) ^ lane[idx + 1]); // NOLINT(cppcoreguidelines-pro-bounds-pointer-arithmetic,cppcoreguidelines-pro-bounds-constant-array-index)
+        x ^= mix(r8(p + offset) ^ lane[idx], r8(p + offset + 8) ^ lane[idx + 1]);
     }
     return mix(keys.length ^ nameSize, x);
 }
@@ -129,14 +129,14 @@ JINJA2CPP_NOINLINE std::size_t HashLongName(const void* data, std::size_t size, 
     while (size > MaxBlockedBytes)
     {
         state = hash_impl::mix(state ^ keys.chain, HashBlocks(bytes, MaxBlockedBytes, MaxBlockedBytes, keys) ^ keys.seed);
-        bytes += MaxBlockedBytes; // NOLINT(cppcoreguidelines-pro-bounds-pointer-arithmetic)
+        bytes += MaxBlockedBytes;
         size -= MaxBlockedBytes;
     }
     if (size <= 16)
     {
         // A last piece of 1 to 16 bytes is read with the 16 before it, which the piece before
         // hashed too: the length of the whole name keeps it apart from a name 16 bytes longer
-        bytes -= 16; // NOLINT(cppcoreguidelines-pro-bounds-pointer-arithmetic)
+        bytes -= 16;
         size += 16;
     }
     return static_cast<std::size_t>(HashBlocks(bytes, size, nameSize, keys) ^ state);
@@ -162,12 +162,12 @@ std::size_t HashName(const void* data, std::size_t size) noexcept
     if (size >= 8)
     {
         a = hash_impl::r8(p);
-        b = hash_impl::r8(p + size - 8); // NOLINT(cppcoreguidelines-pro-bounds-pointer-arithmetic)
+        b = hash_impl::r8(p + size - 8);
     }
     else if (size >= 4)
     {
         a = hash_impl::r4(p);
-        b = hash_impl::r4(p + size - 4); // NOLINT(cppcoreguidelines-pro-bounds-pointer-arithmetic)
+        b = hash_impl::r4(p + size - 4);
     }
     else if (size > 0)
     {

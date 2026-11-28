@@ -81,7 +81,7 @@ public:
     {
     }
 
-    // NOLINTBEGIN(readability-identifier-naming, google-explicit-constructor, hicpp-explicit-conversions)
+    // NOLINTBEGIN(readability-identifier-naming, google-explicit-constructor)
     //! The text (named as Python's `str`)
     [[nodiscard]] const string_type& str() const& noexcept { return m_text; }
     //! Takes the text out, leaving the Markup empty; the result is a plain string
@@ -101,7 +101,7 @@ public:
     [[nodiscard]] const_iterator cbegin() const noexcept { return m_text.cbegin(); }
     [[nodiscard]] const_iterator cend() const noexcept { return m_text.cend(); }
     [[nodiscard]] const CharT& operator[](size_type pos) const noexcept { return m_text[pos]; }
-    // NOLINTEND(readability-identifier-naming, google-explicit-constructor, hicpp-explicit-conversions)
+    // NOLINTEND(readability-identifier-naming, google-explicit-constructor)
 
     friend bool operator==(const BasicMarkup& lhs, const BasicMarkup& rhs) noexcept { return lhs.m_text == rhs.m_text; }
     friend bool operator==(const BasicMarkup& lhs, view_type rhs) noexcept { return view_type(lhs.m_text) == rhs; }

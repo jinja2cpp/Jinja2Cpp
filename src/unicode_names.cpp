@@ -161,6 +161,7 @@ struct WordOrder
     // Below zero when the entry comes after the word
     int operator()(const std::uint8_t* entry) const
     {
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): the table's bytes are a length-prefixed string
         const std::string_view text(reinterpret_cast<const char*>(entry + 1), *entry);
         return word.compare(text);
     }

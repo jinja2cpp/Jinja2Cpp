@@ -100,6 +100,7 @@ public:
     [[nodiscard]] Span<const Child> Children() const
     {
         // NodeArena::MakeWithItems put them one past this node
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): NodeArena::MakeWithItems put the children one past this node
         return { std::launder(reinterpret_cast<const Child*>(this + 1)), m_count };
     }
 
@@ -178,6 +179,7 @@ private:
     // child first, so that the end of the children finds them
     static std::uint32_t OffsetOf(const Child* child, const Child* end)
     {
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): the offsets follow the children in the same allocation
         const auto* offsets = std::launder(reinterpret_cast<const std::uint32_t*>(end));
         return offsets[end - child - 1];
     }

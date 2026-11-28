@@ -303,8 +303,9 @@ private:
 
     static constexpr std::uint32_t InPlace = 32;
     // Raw bytes, so that making the parser constructs no children: only those added are read
-    alignas(Item) std::byte m_inPlace[InPlace * sizeof(Item)]; // NOLINT(cppcoreguidelines-avoid-c-arrays,modernize-avoid-c-arrays)
-    std::unique_ptr<Item[]> m_heap;                            // NOLINT(cppcoreguidelines-avoid-c-arrays,modernize-avoid-c-arrays)
+    alignas(Item) std::byte m_inPlace[InPlace * sizeof(Item)];
+    std::unique_ptr<Item[]> m_heap;
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): m_inPlace is aligned raw storage for Item
     Item* m_data = reinterpret_cast<Item*>(m_inPlace);
     std::uint32_t m_size = 0;
     std::uint32_t m_capacity = InPlace;

@@ -132,7 +132,7 @@ bool DeferDestroy(PendingDestroy& pending, const ValueObject* obj) noexcept
         pending.items = static_cast<const ValueObject**>(items);
         pending.capacity = capacity;
     }
-    pending.items[pending.size++] = obj; // NOLINT(cppcoreguidelines-pro-bounds-pointer-arithmetic)
+    pending.items[pending.size++] = obj;
     return true;
 }
 } // namespace
@@ -151,7 +151,7 @@ void DestroyValueObject(const ValueObject* obj) noexcept
         // Each of these may defer more of its own
         while (pending.size != 0)
         {
-            delete pending.items[--pending.size]; // NOLINT(cppcoreguidelines-owning-memory,cppcoreguidelines-pro-bounds-pointer-arithmetic)
+            delete pending.items[--pending.size]; // NOLINT(cppcoreguidelines-owning-memory)
         }
         std::free(static_cast<void*>(pending.items)); // NOLINT(cppcoreguidelines-no-malloc,cppcoreguidelines-owning-memory)
         pending.items = nullptr;
@@ -196,6 +196,7 @@ private:
 
 const Anchor* AsAnchor(const ValueObject* obj)
 {
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast): IsAnchor() names the dynamic type
     return obj && obj->IsAnchor() ? static_cast<const Anchor*>(obj) : nullptr;
 }
 
@@ -1293,6 +1294,7 @@ public:
     }
 
     [[nodiscard]] const T& Get() const { return *m_val; }
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast): a mutable view of a value the owner holds non-const; ByRef takes it as const& (kept, task 0603)
     T& Get() { return *const_cast<T*>(m_val); }
     [[nodiscard]] bool ShouldExtendLifetime() const { return false; }
     bool operator==(const ByRef<T>& other) const
@@ -1603,6 +1605,7 @@ public:
         [[nodiscard]] ListEnumeratorPtr Clone() const override
         {
             auto result = MakeEnumerator<Enumerator>(this->m_list);
+            // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast): the enumerator was made as an Enumerator two lines up
             static_cast<Enumerator&>(*result).m_curItem = this->m_curItem;
             return result;
         }
@@ -1738,6 +1741,7 @@ public:
         [[nodiscard]] ListEnumeratorPtr Clone() const override
         {
             auto result = MakeEnumerator<Enumerator>(this->m_list);
+            // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast): the enumerator was made as an Enumerator just above
             static_cast<Enumerator&>(*result).m_curItem = this->m_curItem;
             return result;
         }
@@ -2199,7 +2203,7 @@ const IJsonNode* JsonNodeOf(const Accessor* accessor) noexcept
         return nullptr;
     }
     const std::type_info* type = &typeid(*accessor);
-    // NOLINTBEGIN(cppcoreguidelines-pro-type-reinterpret-cast,cppcoreguidelines-pro-bounds-pointer-arithmetic): the address of
+    // NOLINTBEGIN(cppcoreguidelines-pro-type-reinterpret-cast): the address of
     // the IJsonNode base of the same complete object, at the offset the cast found for its type
     const auto* base = reinterpret_cast<const char*>(accessor);
     if (type == cache.json)
@@ -2216,7 +2220,7 @@ const IJsonNode* JsonNodeOf(const Accessor* accessor) noexcept
         cache.json = type;
         cache.offset = reinterpret_cast<const char*>(node) - base;
     }
-    // NOLINTEND(cppcoreguidelines-pro-type-reinterpret-cast,cppcoreguidelines-pro-bounds-pointer-arithmetic)
+    // NOLINTEND(cppcoreguidelines-pro-type-reinterpret-cast)
     else
     {
         cache.other = type;
@@ -2612,10 +2616,12 @@ InternalValue LendOwnedItem(const std::shared_ptr<T>& owner, const Value& item)
 {
     if (const auto* list = std::get_if<RecWrapper<ValuesList>>(&item.GetData()))
     {
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast): the aliasing shared_ptr needs a non-const pointer into `owner`'s item; the lent view only reads it
         return InternalValue(LendNestedList(std::shared_ptr<ValuesList>(owner, const_cast<ValuesList*>(&**list))));
     }
     if (const auto* map = std::get_if<RecWrapper<ValuesMap>>(&item.GetData()))
     {
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast): the aliasing shared_ptr needs a non-const pointer into `owner`'s item; the lent view only reads it
         return InternalValue(LendNestedMap(std::shared_ptr<ValuesMap>(owner, const_cast<ValuesMap*>(&**map))));
     }
     return visit(visitors::InputValueConvertor(true, false), item.GetData());
@@ -4383,6 +4389,7 @@ public:
         [[nodiscard]] ListEnumeratorPtr Clone() const override
         {
             auto result = MakeEnumerator<Enumerator>(this->m_list);
+            // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast): the enumerator was made as an Enumerator just above
             static_cast<Enumerator&>(*result).m_curItem = this->m_curItem;
             return result;
         }

@@ -28,6 +28,7 @@ on:
       - 'test/.clang-tidy'
       - 'scripts/null_compare.*'
       - 'scripts/tidy_changed.sh'
+      - 'scripts/stale_nolint.py'
       - 'scripts/use_count*'
       - '.github/workflows/clang-tidy.yml'
   schedule:
@@ -117,6 +118,12 @@ jobs:
         grep -E '^/[^ ]+:[0-9]+:[0-9]+: (warning|error): ' tidy.log | sort -u \
           | sed -E "s#^$GITHUB_WORKSPACE/##; s#^([^:]+):([0-9]+):([0-9]+): (warning|error): (.*)#::\4 file=\1,line=\2,col=\3::\5#" || true
         exit "$status"
+
+    # A NOLINT that names a check .clang-tidy has switched off suppresses nothing (docs/tasks/0603).
+    # The whole tree on every run: a change to the configuration moves hits far from its diff.
+    - name: NOLINTs that name a disabled check
+      if: ${{ !cancelled() }}
+      run: python scripts/stale_nolint.py
 
     - name: Comparisons with nullptr in conditions (changed lines)
       if: github.event_name == 'pull_request'

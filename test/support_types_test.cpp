@@ -61,7 +61,7 @@ TEST(SpanTest, ViewsContainers)
     EXPECT_EQ(fromArray.size(), 3U);
     EXPECT_EQ(fromArray[1], 8);
 
-    int carr[] = { 4, 5 }; // NOLINT(cppcoreguidelines-avoid-c-arrays, modernize-avoid-c-arrays)
+    int carr[] = { 4, 5 };
     const Span fromCArray = carr;
     static_assert(std::is_same_v<decltype(fromCArray), const Span<int>>);
     EXPECT_EQ(fromCArray.size(), 2U);
@@ -102,9 +102,7 @@ struct Counted
     mutable int refs = 0;
     int* destroyed = nullptr;
 
-    // NOLINTNEXTLINE(readability-identifier-naming)
     friend void intrusive_ptr_add_ref(const Counted* obj) noexcept { ++obj->refs; }
-    // NOLINTNEXTLINE(readability-identifier-naming)
     friend void intrusive_ptr_release(const Counted* obj) noexcept
     {
         if (--obj->refs == 0)
@@ -189,8 +187,8 @@ static_assert(std::is_nothrow_move_constructible_v<SmallVector<std::string, 2>>)
 
 bool IsInside(const void* ptr, const void* object, std::size_t size)
 {
-    const auto addr = reinterpret_cast<std::uintptr_t>(ptr);     // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast)
-    const auto first = reinterpret_cast<std::uintptr_t>(object); // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast)
+    const auto addr = reinterpret_cast<std::uintptr_t>(ptr);
+    const auto first = reinterpret_cast<std::uintptr_t>(object);
     return addr >= first && addr < first + size;
 }
 

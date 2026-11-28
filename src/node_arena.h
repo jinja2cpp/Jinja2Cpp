@@ -390,6 +390,7 @@ constexpr std::uint32_t HeaderOffsetOf = std::is_polymorphic_v<T> ? sizeof(void*
 template<typename T>
 std::ptrdiff_t HeaderOffset(T& node)
 {
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): the arena's storage is a byte buffer: nodes and tables live in it at offsets, where the type is what the offset was made for
     return reinterpret_cast<std::byte*>(&static_cast<ArenaNode&>(node)) - reinterpret_cast<std::byte*>(&node);
 }
 
@@ -558,6 +559,7 @@ private:
     template<typename T>
     [[nodiscard]] Span<const T> Items(ArenaSpan<T> list) const noexcept
     {
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): the arena's storage is a byte buffer: nodes and tables live in it at offsets, where the type is what the offset was made for
         return { std::launder(reinterpret_cast<const T*>(m_base + list.m_offset)), list.m_size };
     }
 
@@ -586,6 +588,7 @@ void Relocate(ArenaNode& from, std::byte* to, RefChecker* refs)
     // Seal passes the checker unless the checks are OFF
     if constexpr (NodeRefChecks >= 1)
     {
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): the arena's storage is a byte buffer: nodes and tables live in it at offsets, where the type is what the offset was made for
         static_cast<const T&>(*std::launder(reinterpret_cast<ArenaNode*>(to))).VisitRefs(*refs);
     }
 }
@@ -778,6 +781,7 @@ public:
             CheckRef(ref);
         }
         JINJA2CPP_ASSERT(ref && InRange(ref.m_offset, sizeof(T)));
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): the arena's storage is a byte buffer: nodes and tables live in it at offsets, where the type is what the offset was made for
         return *std::launder(reinterpret_cast<T*>(m_base + ref.m_offset));
     }
 
@@ -790,6 +794,7 @@ public:
         }
         // An empty list has offset 0, which is still inside the buffer: no branch
         JINJA2CPP_ASSERT(list.empty() ? list.m_offset == 0 : InRange(list.m_offset, list.m_size * sizeof(T)));
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): the arena's storage is a byte buffer: nodes and tables live in it at offsets, where the type is what the offset was made for
         return Span<const T>(std::launder(reinterpret_cast<const T*>(m_base + list.m_offset)), list.m_size);
     }
 
@@ -807,6 +812,7 @@ public:
                 throw InvalidNodeRef();
             }
         }
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): the arena's storage is a byte buffer: nodes and tables live in it at offsets, where the type is what the offset was made for
         return *std::launder(reinterpret_cast<T*>(m_base + ref.m_offset));
     }
 
@@ -1121,6 +1127,7 @@ public:
         using Object = detail::ArenaObject<F>;
         const auto ref = MakeSized<Object>(sizeof(Object), std::forward<Args>(args)...);
         // The interface may not start the object, wherever the compiler puts the bases
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): the arena's storage is a byte buffer: nodes and tables live in it at offsets, where the type is what the offset was made for
         auto& object = *std::launder(reinterpret_cast<Object*>(Locate(ref.m_offset)));
         auto& face = static_cast<I&>(object);
         if constexpr (NodeRefChecks >= 2)
@@ -1130,6 +1137,7 @@ public:
                 throw std::logic_error("an arena interface whose header is not after its vptr");
             }
         }
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): the arena's storage is a byte buffer: nodes and tables live in it at offsets, where the type is what the offset was made for
         const auto delta = reinterpret_cast<std::byte*>(&face) - reinterpret_cast<std::byte*>(&object);
         return NodeRef<I>(ref.m_offset + static_cast<std::uint32_t>(delta));
     }
@@ -1158,8 +1166,11 @@ public:
         }
         const auto ref = MakeSized<T>(sizeof(T) + (count * itemSize), static_cast<std::uint32_t>(count));
         // Right after the node: one past it, in the same allocation
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): the arena's storage is a byte buffer: nodes and tables live in it at offsets, where the type is what the offset was made for
         T* const node = std::launder(reinterpret_cast<T*>(Locate(ref.m_offset)));
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): the arena's storage is a byte buffer: nodes and tables live in it at offsets, where the type is what the offset was made for
         auto* const items = reinterpret_cast<Item*>(node + 1);
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): the arena's storage is a byte buffer: nodes and tables live in it at offsets, where the type is what the offset was made for
         fill(items, withExtras ? reinterpret_cast<Extra*>(items + count) : nullptr);
         return ref;
     }
@@ -1286,6 +1297,7 @@ public:
             }
         }
         JINJA2CPP_ASSERT(ref);
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): the arena's storage is a byte buffer: nodes and tables live in it at offsets, where the type is what the offset was made for
         return *std::launder(reinterpret_cast<T*>(Locate(ref.m_offset)));
     }
     template<typename T>
@@ -1295,6 +1307,7 @@ public:
         {
             return {};
         }
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): the arena's storage is a byte buffer: nodes and tables live in it at offsets, where the type is what the offset was made for
         return Span<const T>(std::launder(reinterpret_cast<const T*>(Locate(list.m_offset))), list.m_size);
     }
 
@@ -1354,6 +1367,7 @@ private:
         // that throws from its constructor leaves only unused bytes behind
         m_objects.Reserve();
         std::uint32_t offset = 0;
+        // NOLINTNEXTLINE(cppcoreguidelines-owning-memory): placement new into the arena's own storage, which the arena owns
         T* node = new (Allocate(size, offset)) T(std::forward<Args>(args)...);
         auto& header = static_cast<ArenaNode&>(*node);
         header.m_kind = T::Kind;
@@ -1438,6 +1452,7 @@ private:
             {
                 --block;
             }
+            // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): the arena's storage is a byte buffer: nodes and tables live in it at offsets, where the type is what the offset was made for
             f(*std::launder(reinterpret_cast<ArenaNode*>(block->data + (offset - block->start))), offset);
         }
     }

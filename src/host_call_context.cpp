@@ -268,6 +268,7 @@ ContextMap MakeContextMap(RenderContext& context, void* scope, LendFn lend, cons
     {
         const auto* handle = spare.get();
         // Only MakeContextMap makes the maps the slot holds
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast): only MakeContextMap makes the maps a slot holds
         static_cast<const ContextMapper*>(handle)->Renew(&context, scope, lend, site);
         return ContextMap{ GenericMap(std::move(spare)), handle };
     }
@@ -283,6 +284,7 @@ void EndContextMap(const IMapItemAccessor* handle, Value& context) noexcept
         return;
     }
     // Made by MakeContextMap only
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast): only MakeContextMap makes the maps a slot holds
     static_cast<const ContextMapper*>(handle)->Expire();
     auto* map = context.GetIf<GenericMap>();
     if (!map || t_spareContext || detail::GenericAccessorAccess::Get(*map).get() != handle)

@@ -102,6 +102,7 @@ StackBounds CurrentThreadStack()
         std::size_t size = 0;
         if (pthread_attr_getstack(&attr, &addr, &size) == 0)
         {
+            // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): an address as an integer, compared with stack bounds or printed as an identity, never converted back
             bounds.low = reinterpret_cast<std::uintptr_t>(addr);
             bounds.high = bounds.low + size;
         }

@@ -1,8 +1,13 @@
 # The Python module (docs/tasks/0602): the root configuration plus relaxations for code that
-# sits on the CPython C API and nanobind.
+# sits on the CPython C API and nanobind. The ownership and reinterpret-cast checks are off too
+# (docs/tasks/0603): the module hands objects to
+# nanobind with `nb::cast(new T, rv_policy::take_ownership)`, and the C API is written in
+# PyObject*, PyTypeObject* and void* slot casts. The downcast and const-cast checks stay on.
 InheritParentConfig: true
 Checks: >
-  -misc-include-cleaner
+  -misc-include-cleaner,
+  -cppcoreguidelines-owning-memory,
+  -cppcoreguidelines-pro-type-reinterpret-cast
 CheckOptions:
   # CPython's C API takes and returns non-const PyObject* throughout (Py_INCREF, PyObject_Call*,
   # a borrowed item): a const pointee does not compile against it

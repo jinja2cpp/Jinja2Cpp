@@ -211,7 +211,7 @@ jinja2::ValuesMap MakeHostContext()
         [](std::int64_t how) -> Value {
             if (how == 1)
             {
-                throw 1; // NOLINT(hicpp-exception-baseclass): what a host may throw is not up to the engine
+                throw 1; // what a host may throw is not up to the engine
             }
             throw std::runtime_error("host failure");
         },
@@ -313,7 +313,7 @@ void InjectSlowSeed(const std::uint8_t* data, std::size_t size)
         std::free(value); // NOLINT(cppcoreguidelines-no-malloc): _dupenv_s allocates with malloc
         return set;
 #else
-        return std::getenv("JINJA2CPP_FUZZ_INJECT_SLOW") != nullptr; // NOLINT(concurrency-mt-unsafe): read once, nothing sets it
+        return std::getenv("JINJA2CPP_FUZZ_INJECT_SLOW") != nullptr; // read once, nothing sets it
 #endif
     }();
     if (enabled && Narrow(data, size).rfind(SlowSeed, 0) == 0)

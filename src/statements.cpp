@@ -1274,6 +1274,7 @@ void intrusive_ptr_release(const LoopFrame* frame) noexcept
 bool LoopAccessor::GetIteration(ListAdapter& items) const
 {
     // Every loop state is a frame's (LoopFramePool)
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast): every loop state is a frame's (LoopFramePool)
     auto& frame = *static_cast<detail::LoopFrame*>(m_state);
     items = ListAdapter::CreateGenerator(
         MapAdapter(&frame.accessor, ValueObjectPtr(&frame)),

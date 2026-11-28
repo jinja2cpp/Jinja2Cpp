@@ -87,7 +87,7 @@ public:
         assert(first <= last);
     }
     template<std::size_t n>
-    // NOLINTNEXTLINE(cppcoreguidelines-avoid-c-arrays, modernize-avoid-c-arrays): std::span's C array constructor
+    // std::span's C array constructor
     constexpr Span(T (&array)[n]) noexcept // NOLINT(google-explicit-constructor): implicit, as std::span's
         : m_data(array)
         , m_size(n)
@@ -127,7 +127,7 @@ public:
     [[nodiscard]] constexpr T& operator[](size_type index) const noexcept
     {
         assert(index < m_size);
-        return m_data[index]; // NOLINT(cppcoreguidelines-pro-bounds-pointer-arithmetic)
+        return m_data[index];
     }
     [[nodiscard]] constexpr T& front() const noexcept
     {
@@ -137,11 +137,11 @@ public:
     [[nodiscard]] constexpr T& back() const noexcept
     {
         assert(m_size != 0);
-        return m_data[m_size - 1]; // NOLINT(cppcoreguidelines-pro-bounds-pointer-arithmetic)
+        return m_data[m_size - 1];
     }
 
     [[nodiscard]] constexpr iterator begin() const noexcept { return m_data; }
-    [[nodiscard]] constexpr iterator end() const noexcept { return m_data + m_size; } // NOLINT(cppcoreguidelines-pro-bounds-pointer-arithmetic)
+    [[nodiscard]] constexpr iterator end() const noexcept { return m_data + m_size; }
     [[nodiscard]] constexpr reverse_iterator rbegin() const noexcept { return reverse_iterator(end()); }
     [[nodiscard]] constexpr reverse_iterator rend() const noexcept { return reverse_iterator(begin()); }
 
@@ -155,7 +155,7 @@ public:
     [[nodiscard]] constexpr Span last(size_type count) const noexcept
     {
         assert(count <= m_size);
-        return { m_data + (m_size - count), count }; // NOLINT(cppcoreguidelines-pro-bounds-pointer-arithmetic)
+        return { m_data + (m_size - count), count };
     }
     // A count past the end means the rest, as std::dynamic_extent does
     // NOLINTNEXTLINE(readability-identifier-naming): std::span's name
@@ -163,7 +163,7 @@ public:
     {
         assert(offset <= m_size);
         assert(count == static_cast<size_type>(-1) || count <= m_size - offset);
-        return { m_data + offset, count == static_cast<size_type>(-1) ? m_size - offset : count }; // NOLINT(cppcoreguidelines-pro-bounds-pointer-arithmetic)
+        return { m_data + offset, count == static_cast<size_type>(-1) ? m_size - offset : count };
     }
 
 private:
@@ -172,7 +172,7 @@ private:
 };
 
 template<typename T, std::size_t n>
-Span(T (&)[n]) -> Span<T>; // NOLINT(cppcoreguidelines-avoid-c-arrays, modernize-avoid-c-arrays)
+Span(T (&)[n]) -> Span<T>;
 template<typename T, std::size_t n>
 Span(std::array<T, n>&) -> Span<T>;
 template<typename T, std::size_t n>
