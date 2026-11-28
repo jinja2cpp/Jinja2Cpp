@@ -5,7 +5,6 @@
 #include "call_stop.h"
 #include "contracts.h"
 #include "cycle_collector.h"
-#include "dialect.h"
 #include "error_boundary.h"
 #include "expression_evaluator.h"
 #include "expression_parser.h"
