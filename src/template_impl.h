@@ -1987,11 +1987,13 @@ private:
         [[nodiscard]] InternalValue IncludingLoopUndefined(const RenderContext& context) override
         {
             // Made once a render: the policy is the render's, and an undefined is never changed
-            if (!m_loopUndefined)
+            // An include has loaded its template by now, so a render that includes nothing pays nothing for it
+            auto& made = Loaded().loopUndefined;
+            if (!made)
             {
-                m_loopUndefined = IRendererCallback::IncludingLoopUndefined(context);
+                made = IRendererCallback::IncludingLoopUndefined(context);
             }
-            return *m_loopUndefined;
+            return *made;
         }
         void ShareModule(const LoadTemplateResult& tpl, ImportedModule& module) override { Loaded().sharedModules.emplace_back(&tpl, &module); }
         [[nodiscard]] ImportedModule* FindModule(const LoadTemplateResult& tpl) const override
@@ -2329,6 +2331,8 @@ private:
 
             // Templates() under a keeper, shared with the `self` and super() stacks the render ends (SharedTemplates)
             std::shared_ptr<SharedTemplateTable> sharedTable;
+            // IncludingLoopUndefined
+            std::optional<InternalValue> loopUndefined;
             std::unordered_map<std::string, LoadedTemplate> byName;
             // Results that are not the first for their name: templates reloaded during the render
             std::list<LoadTemplateResult> replaced;
@@ -2406,8 +2410,6 @@ private:
         }
         // lipsum's generator: default-seeded, so each render draws the same text
         std::minstd_rand m_random;
-        // IncludingLoopUndefined
-        std::optional<InternalValue> m_loopUndefined;
         // The globals this render uses, which it keeps alive; only compared
         const GlobalsSnapshot* m_globals = nullptr;
         RenderWorkspace* m_workspace = nullptr;
