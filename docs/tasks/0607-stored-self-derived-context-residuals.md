@@ -35,5 +35,5 @@ include shape have corpus cases that match, narrow and wide.
 `self` in its copy of the frame (RenderContext::CaptureBlockClosures; the parser now notes `self` as a read of a
 closure body). An included template without blocks keeps an empty `self` for its closures (KeepEndedSelf,
 EnterEndedTemplateFrame). Two of the three corpus lines are gone; the third, a scoped block at the template's top level,
-moved to 0625 with four more of its shapes (a first fix broke modules and nested blocks). The `super` chain shapes
+moved to 0626 with four more of its shapes (a first fix broke modules and nested blocks). The `super` chain shapes
 already matched on master 7171afd and are pinned.
