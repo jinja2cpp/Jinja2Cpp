@@ -166,6 +166,15 @@ struct IRendererCallback : IComparable
     virtual TemplateSlots& Templates() = 0;
     // Keeps `module`, made by an `import`, until the render ends (docs/tasks/0167)
     virtual ImportedModule& AddModule(std::unique_ptr<ImportedModule> module) = 0;
+    // Whether the render may end a module imported with context before it ends (ReleaseModule): a render of its own, not
+    // a call of a module's export nor one an outer render outlives
+    [[nodiscard]] virtual bool ReleasesModules() const { return false; }
+    // Ends the modules imported with context just before the one made last that nothing reaches any more
+    // (ImportedModule::ReachedFromOutside): an import in a loop keeps one module (docs/tasks/0609)
+    virtual void ReleaseModule() {}
+    // The undefined an include in a loop binds `loop` to when the loop is not its own (HideIncludingLoop): one that
+    // carries the name, which the render may make once and reuse
+    [[nodiscard]] virtual InternalValue IncludingLoopUndefined(const RenderContext& context);
     // Lets the render's later imports of `tpl` without context share `module`, one of the
     // render's that rendered `tpl` to its end, as Jinja2 shares it (FindModule)
     virtual void ShareModule(const LoadTemplateResult& tpl, ImportedModule& module) = 0;
@@ -174,6 +183,9 @@ struct IRendererCallback : IComparable
     // Whether a module imported with context now ends with the host's call that imports it,
     // not with the render: a call of a Template::MakeModule export (docs/tasks/0301)
     [[nodiscard]] virtual bool ModulesEndWithCall() const { return false; }
+    // Whether a host's call of a module's macro runs (Template::MakeModule): a failure out of it reaches the host, and a
+    // later call may run a closure a frame that failed stored, which sees the names that frame held (docs/tasks/0608)
+    [[nodiscard]] virtual bool InHostCall() const { return false; }
     // Whether the render ends before an outer render that shares its globals, which may call the closures it
     // stores there: its modules' closures keep what they see, as an include's do (docs/tasks/0491)
     [[nodiscard]] virtual bool EndsBeforeOuterRender() const { return false; }
@@ -630,6 +642,7 @@ public:
         , m_selfDepth(other.m_selfDepth)
         , m_selfFromContext(other.m_selfFromContext)
         , m_inEndingModule(other.m_inEndingModule)
+        , m_inReleasableModule(other.m_inReleasableModule)
         , m_scopes(other.m_scopes)
         , m_frame(other.m_frame)
         , m_views(other.m_views)
@@ -686,6 +699,7 @@ public:
         , m_selfDepth(std::min(other.m_selfDepth, m_parentDepth))
         , m_selfFromContext(other.m_selfFromContext)
         , m_inEndingModule(other.m_inEndingModule)
+        , m_inReleasableModule(other.m_inReleasableModule)
         , m_frame(other.m_frame)
         , m_inheritsViews(other.m_inheritsViews || !other.m_views.empty())
         , m_hasEntryBindings(other.m_hasEntryBindings)
@@ -714,6 +728,10 @@ public:
         m_derivedDepth = static_cast<std::uint32_t>(m_parentDepth);
         m_ownsDerivedCaptures = true;
     }
+    // The code this context runs is an unscoped block's, called in the body of a scoped one (InDerivedBlock): Jinja2
+    // passes it the derived context, whose `self` it reads (FindSelf, docs/tasks/0607)
+    void SetSelfOf(RenderContext& owner) { m_selfOwner = &owner; }
+    [[nodiscard]] bool ReadsSelfOfParent() const { return m_selfOwner != nullptr; }
     // Whether this context is such a call's own (MarkDerived), not one made from it: it owns the captures of the scopes
     // its derived context holds, which a `self` or super() made in the block keeps (CaptureOfScope), and copies them
     // when the call ends, as Jinja2's derived context is a snapshot of them (EndDerivedCaptures, docs/tasks/0596)
@@ -937,6 +955,10 @@ public:
     // The context a `self` made here at `depth` runs in (FindSelf): the one whose scopes the template's top level set,
     // or a scoped block saw, which may run below this one. Defined in statements.cpp
     RenderContext* SelfHome(size_t depth);
+    // FindSelf's parts: the `self` of `frame` made at `depth`, homed at `derivedHome` when not null, else at SelfHome; and
+    // the one of the scoped block call whose derived context this block sees. Defined in statements.cpp
+    InternalValue MakeSelfAt(const TemplateFrame& frame, size_t depth, RenderContext* derivedHome);
+    LookupResult DerivedBlockSelf(const TemplateFrame& frame);
     // Whether the block running in the scopes from the self depth up has no `self` of its own
     // (BlockStatement::SetSelfFromContext); returns the previous setting
     bool SetSelfFromContext(bool fromContext) { return std::exchange(m_selfFromContext, fromContext); }
@@ -948,9 +970,33 @@ public:
         m_endsWithCall = true;
         m_inEndingModule = true;
     }
+    // The context is a module's imported with context that the render may end once nothing reaches it, before the render
+    // ends (IRendererCallback::ReleaseModule, docs/tasks/0609): it counts the closures made on it (NoteClosure), which
+    // may run in it while nothing the module holds shows them
+    void SetReleasable()
+    {
+        m_releasableModule = true;
+        m_inReleasableModule = true;
+    }
+    // A closure made here (ClosureSite), on such a module or a context made on it: the module counts them, and stays
+    // while one is not among its names (ImportedModule::ReachedFromOutside)
+    void NoteClosure()
+    {
+        auto* context = this;
+        while (!context->m_releasableModule && context->m_parent)
+        {
+            context = context->m_parent;
+        }
+        if (context->m_releasableModule)
+        {
+            ++context->m_closuresMade;
+        }
+    }
+    [[nodiscard]] std::size_t ClosuresMade() const { return m_closuresMade; }
     // The top level of such a module has run: a closure made in it from now on (in a call of its macro) may be stored
     // where no value of the module shows it (ImportedModule::MayBeReached, docs/tasks/0312)
     void SetTopLevelRun() { m_topLevelRun = true; }
+    [[nodiscard]] bool TopLevelRun() const { return m_topLevelRun; }
     // Whether such a module made a closure that is not one of its top-level names: in a call of its macro, or below its
     // top-level scope
     [[nodiscard]] bool MadeOtherClosures() const { return m_madeOtherClosures; }
@@ -1014,6 +1060,12 @@ public:
             CaptureClosuresImpl(end);
         }
     }
+    // The end of a scoped block's body, `end`: a closure defined there that reads `self` reads the block's own, the
+    // `self` of the derived context, once the block has ended (docs/tasks/0607). Defined in statements.cpp
+    void CaptureBlockClosures(const FrameEnd& end);
+    // Whether a closure whose capture is still open at `count` or above reads the name of `hash`. Defined in
+    // statements.cpp
+    [[nodiscard]] bool ClosuresRead(size_t count, std::size_t hash) const;
     // The first of the context's own scopes, below which it sees another context's
     [[nodiscard]] size_t FirstOwnScope() const { return m_parentDepth + 1; }
     // Whether this context, or one it was made from, ends before the render (SetEndsBeforeRender): a closure made
@@ -1310,6 +1362,7 @@ public:
     {
         return m_rendererCallback;
     }
+    [[nodiscard]] const IRendererCallback* GetRendererCallback() const { return m_rendererCallback; }
     // What keeps the tree the code runs in alive, for a value that outlives the call (a macro, a recursive loop): the
     // owner the call that runs the code brought (OwnedArenaSwitch), else the render callback's, which is null unless it
     // frees replaced trees or ends before an outer render (IRendererCallback::KeepsTreesByValue, docs/tasks/0482, 0521)
@@ -2115,6 +2168,11 @@ private:
     size_t m_parentDepth{};
     // The scopes below it do not set `self` (SetSelfDepth)
     size_t m_selfDepth{};
+    // NoteClosure; not copied
+    std::size_t m_closuresMade = 0;
+    // The context of the scoped block an unscoped block is called in the body of, which Jinja2 calls with that block's
+    // derived context: its `self` is that block's (SetSelfOf); it outlives this one
+    RenderContext* m_selfOwner = nullptr;
     // Read by FindSelf in a block (SetSelfFromContext)
     bool m_selfFromContext = false;
     // An imported module's context that ends with the host's call that made it, before the
@@ -2125,6 +2183,10 @@ private:
     // SetTopLevelRun and MadeOtherClosures; not copied
     bool m_topLevelRun = false;
     bool m_madeOtherClosures = false;
+    // A module imported with context that the render may end before it ends (SetReleasable); not copied
+    bool m_releasableModule = false;
+    // This context is such a module's or one made on it (NoteClosure); copied
+    bool m_inReleasableModule = false;
     // An included template's context, which ends before the render (SetEndsBeforeRender); not copied
     bool m_endsBeforeRender = false;
     // A module's context: the names its top level imported (SetModuleImports); not copied
@@ -2146,6 +2208,8 @@ private:
         std::vector<Kept> kept;
         // KeepEndedSelf
         std::unique_ptr<InternalValue> endedSelf;
+        // The `self` of a scoped block's call for the closures its body's end copies the names for (CaptureBlockClosures)
+        std::unique_ptr<InternalValue> blockSelf;
         // The ones whose closure or frame is gone are dropped when there are this many
         size_t pruneAt = 16;
     };

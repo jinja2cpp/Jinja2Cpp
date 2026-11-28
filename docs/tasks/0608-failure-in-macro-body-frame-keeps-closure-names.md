@@ -1,5 +1,5 @@
 ---
-status: open
+status: in-progress
 priority: low
 area: parity
 depends: [0598]
@@ -22,3 +22,8 @@ copying on every failure in a plain render.
 
 **Done when.** Rows next to `FailureInATopLevelBodyKeepsTheClosureNames` in test/template_module_test.cpp, for a loop,
 a `with` and a nested loop in a macro body, print Jinja2's values on each later call, narrow and wide.
+
+**Progress (batch 16 A).** ClosesOverOnFailure also asks IRendererCallback::InHostCall, true while a host's call of a
+Template::MakeModule export runs: the frames a failure leaves there close over their names. A plain render's failure
+reaches no later call and still copies nothing. Rows `FailureInAMacroBodyKeepsTheClosureNames` (and wide) cover a loop,
+a `with`, a nested loop, a filtered pass, a loop `else` and a `filter` body.

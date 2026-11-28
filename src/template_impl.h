@@ -1952,6 +1952,47 @@ private:
             return JINJA2CPP_CELL_UNLIKELY(loaded.sharedTable != nullptr) ? loaded.sharedTable->slots : loaded.templates;
         }
         ImportedModule& AddModule(std::unique_ptr<ImportedModule> module) override { return *Loaded().modules.emplace_back(std::move(module)); }
+        // Not for a render an outer one outlives, whose modules' closures CaptureModuleClosures ends with it
+        [[nodiscard]] bool ReleasesModules() const override { return m_keeper == nullptr; }
+        void ReleaseModule() override
+        {
+            if (!m_loaded)
+            {
+                return;
+            }
+            // The newest first, each of the few before the one just made: one that only a later one's names reached
+            // goes once that one has gone. Older ones stay till the render ends, which a module stored for good keeps
+            // cheap to skip on each import
+            constexpr std::size_t window = 4;
+            auto& modules = m_loaded->modules;
+            const std::size_t last = modules.size() - 1;
+            for (std::size_t back = 1; back <= window && back <= last; ++back)
+            {
+                const std::size_t p = last - back;
+                auto& candidate = modules[p];
+                // Its top level has run (an import in a module's top level runs in that of the module importing it)
+                if (!candidate->Importer() || !candidate->Context().TopLevelRun())
+                {
+                    continue;
+                }
+                // An allocation failure here fails the render, as any other would
+                if (candidate->ReachedFromOutside())
+                {
+                    continue;
+                }
+                EndModule(candidate);
+                modules.erase(modules.begin() + static_cast<std::ptrdiff_t>(p));
+            }
+        }
+        [[nodiscard]] InternalValue IncludingLoopUndefined(const RenderContext& context) override
+        {
+            // Made once a render: the policy is the render's, and an undefined is never changed
+            if (!m_loopUndefined)
+            {
+                m_loopUndefined = IRendererCallback::IncludingLoopUndefined(context);
+            }
+            return *m_loopUndefined;
+        }
         void ShareModule(const LoadTemplateResult& tpl, ImportedModule& module) override { Loaded().sharedModules.emplace_back(&tpl, &module); }
         [[nodiscard]] ImportedModule* FindModule(const LoadTemplateResult& tpl) const override
         {
@@ -2365,6 +2406,8 @@ private:
         }
         // lipsum's generator: default-seeded, so each render draws the same text
         std::minstd_rand m_random;
+        // IncludingLoopUndefined
+        std::optional<InternalValue> m_loopUndefined;
         // The globals this render uses, which it keeps alive; only compared
         const GlobalsSnapshot* m_globals = nullptr;
         RenderWorkspace* m_workspace = nullptr;

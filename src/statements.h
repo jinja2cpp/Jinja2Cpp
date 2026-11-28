@@ -624,8 +624,8 @@ public:
     // Gives `values`, an included template's context, the `self` of `frame` for the closures
     // kept past the include (RenderContext::KeepEndedSelf)
     static void KeepEndedSelf(RenderContext& values, const TemplateFrame& frame);
-    // Ends the scopes a failure left, then KeepEndedSelf when the template has blocks (docs/tasks/0560)
-    static void KeepFailedSelf(RenderContext& values, const TemplateFrame& frame, bool hasBlocks);
+    // Ends the scopes a failure left, then KeepEndedSelf (docs/tasks/0560)
+    static void KeepFailedSelf(RenderContext& values, const TemplateFrame& frame);
     // Renders the template as the parent of the one rendering now: its blocks go below
     // the child's on the child's `stack`; `childName` is the name of the first template
     // of the chain, which `self` prints in every template of it, as in Jinja2
@@ -709,6 +709,17 @@ public:
     [[nodiscard]] InternalValue MakeObject(InternalValueMap&& exports) const;
     // The context the module's macros run in
     [[nodiscard]] RenderContext& Context() { return m_context; }
+    // The import statement that made it, with context, in a render that may end it before it ends once nothing reaches
+    // it (IRendererCallback::ReleaseModule, docs/tasks/0609); null for the others
+    void SetImporter(const void* importer)
+    {
+        m_importer = importer;
+        m_context.SetReleasable();
+    }
+    [[nodiscard]] const void* Importer() const noexcept { return m_importer; }
+    // Whether something outside the module may still run in its context: a value besides its own holds its object or
+    // one of its closures, or a closure was made on it that is not one of its names. Throws std::bad_alloc
+    [[nodiscard]] bool ReachedFromOutside() const;
     // Keeps the tree the module's template runs in alive, while a module frees replaced trees (docs/tasks/0482)
     void SetTreeOwner(std::shared_ptr<const void> owner) { m_treeOwner = std::move(owner); }
     // Whether the module holds handles of a render's table of templates: its blocks, or the parent
@@ -766,6 +777,8 @@ private:
     // refers to it
     ModuleImports m_imports;
     RenderContext m_context;
+    // SetImporter
+    const void* m_importer = nullptr;
     // The output of the module's top level, which str() of its object prints (Render(tpl))
     InternalValue m_output;
     // The object MakeObject made; the exports of a module do not change once it is rendered

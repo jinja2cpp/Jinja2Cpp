@@ -956,6 +956,17 @@ ExpressionParser::ParseResult<NodeRef<Expression>> ExpressionParser::ParseOperan
     return operand;
 }
 
+NodeRef<Expression> ExpressionParser::MakeSelfRef()
+{
+    m_nodes.NoteSelfUse(NodeArena::SelfUse::Read);
+    // A closure that reads it keeps it, a `self` a frame set or a scoped block's (docs/tasks/0607)
+    if (m_names.ReadsOpen())
+    {
+        m_names.AddReadOfName("self");
+    }
+    return SelfRefExpression::Make(m_nodes);
+}
+
 ExpressionParser::ParseResult<NodeRef<Expression>> ExpressionParser::ParseValueExpression(LexScanner& lexer, bool withFilter)
 {
     // The operand's subscripts are the chain's too (ParseFiltersAndTests)
@@ -977,8 +988,7 @@ ExpressionParser::ParseResult<NodeRef<Expression>> ExpressionParser::ParseValueE
         const auto name = lexer.GetAsView(tok);
         if (name == "self")
         {
-            m_nodes.NoteSelfUse(NodeArena::SelfUse::Read);
-            value = SelfRefExpression::Make(m_nodes);
+            value = MakeSelfRef();
             break;
         }
         m_nodes.NoteNameRead(name);
