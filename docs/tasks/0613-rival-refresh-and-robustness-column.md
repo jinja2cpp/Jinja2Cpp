@@ -1,0 +1,42 @@
+---
+status: open
+priority: high
+area: perf
+depends: [0611]
+touches: [bench/engines_bench.cpp, bench/CMakeLists.txt, bench/README.md, bench/robustness/]
+shares: [bench/run.py, docs/tasks/0246-public-comparison-report.md, docs/tasks/0247-rival-benchmark-coverage.md]
+---
+# Compare with today's rivals, including llama.cpp's own engine, and add a robustness column
+
+**Problem.** 0120, 0246 and 0247 describe minja as "the Jinja subset llama.cpp used". llama.cpp
+has since removed minja and ships its own engine, `common/jinja` (PR ggml-org/llama.cpp#18462,
+release b7756: "implement new jinja template engine", "rm minja"). Inspired by
+huggingface.js's jinja, that engine marks text that came from user input (`is_input`) as a
+defence against special-token injection. MNN's `jinja.cpp` (single-header C++11, for LLM chat
+templates) is another rival we don't measure. The G13 report would therefore compare us with
+an engine that its best-known user has dropped.
+
+The report also has speed and feature columns but no robustness column. Robustness is where
+we differ most: minja's README says "use of Minja is at your own risk" and "we only have
+limited fuzzing tests in place", while we fuzz nine targets nightly and cap memory and
+recursion.
+
+**Proposal.**
+1. Add drivers to `bench/engines_bench.cpp` for llama.cpp's `common/jinja`, pinned to a
+   release tag and built from its sources only, and for `jinja.cpp`. Keep minja, labelled
+   legacy. Add both new engines to 0247's inventory along with their own test suites
+   (`tests/test-jinja.cpp`, `tests/test-chat-template.cpp`).
+2. Robustness column: `bench/robustness/` replays `fuzz/regressions/`, the parity corpus
+   and `test/chat_templates/` through every engine built with ASan, under the same memory
+   and time caps as 0611. For each engine it counts crashes, hangs, memory blow-ups,
+   rejections and accepted templates, and it publishes those counts per engine with no
+   reproducer inputs.
+3. Injection safety: compare our prompt autoescape (0358, 0392-0394) with llama.cpp's input
+   marking on the same chat cases. Record whether a server built on llama.cpp's model of
+   input could switch to ours, and what it would need (an API or a recipe).
+4. Ruslan's word (2026-11-28) adds these engines to G13's list. Apply 0247's exit
+   criterion to llama.cpp's engine on the chat-template cases.
+
+**Done when.** `bench/run.py --engines` runs both new engines. The robustness counts for
+every engine come from one command, 0246's report has the column, and the comparison of
+injection protection is written up in `bench/README.md`.
