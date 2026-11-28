@@ -1972,8 +1972,9 @@ private:
             constexpr std::size_t window = 4;
             auto& modules = m_loaded->modules;
             const std::size_t last = modules.size() - 1;
-            for (std::size_t p = last; p-- > 0 && last - p <= window;)
+            for (std::size_t back = 1; back <= window && back <= last; ++back)
             {
+                const std::size_t p = last - back;
                 auto& candidate = modules[p];
                 // Its top level has run (an import in a module's top level runs in that of the module importing it)
                 if (!candidate->Importer() || !candidate->Context().TopLevelRun())

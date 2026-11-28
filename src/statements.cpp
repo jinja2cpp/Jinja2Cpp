@@ -1419,7 +1419,11 @@ bool ClosesOverOnFailure(const std::exception_ptr& failure, const RenderContext&
         return true;
     }
     const auto* callback = context.GetRendererCallback();
-    return callback && callback->InHostCall();
+    if (!callback)
+    {
+        return false;
+    }
+    return callback->InHostCall();
 }
 
 // The end of a block body or an included template that failed: the closures defined there close over its names first
@@ -2667,20 +2671,27 @@ void EnterEndedTemplateFrame(RenderContext& context, const ClosureCapture* captu
     context.SetTemplateFrame(&frame);
 }
 
+bool RenderContext::ClosuresRead(size_t count, std::size_t hash) const
+{
+    if (!m_captures)
+    {
+        return false;
+    }
+    const auto& sites = m_captures->sites;
+    return std::any_of(sites.begin(), sites.end(), [count, hash, this](const auto& site) {
+        const auto capture = site.lock();
+        return capture && !capture->ended && capture->depth >= count && HasScopeBelow(capture->depth, capture->serial) && capture->Reads(hash);
+    });
+}
+
 void RenderContext::CaptureBlockClosures(const FrameEnd& end)
 {
     if (!m_captures)
     {
         return;
     }
-    const std::size_t selfHash = HashedName::Hash("self");
-    const auto& sites = m_captures->sites;
     // Only when a closure the end copies the names for reads `self`: making it may capture what the block sees
-    const bool readsSelf = std::any_of(sites.begin(), sites.end(), [&end, selfHash, this](const auto& site) {
-        const auto capture = site.lock();
-        return capture && !capture->ended && capture->depth >= end.count && HasScopeBelow(capture->depth, capture->serial) && capture->Reads(selfHash);
-    });
-    if (readsSelf)
+    if (ClosuresRead(end.count, HashedName::Hash("self")))
     {
         if (const auto self = FindSelf("self"s))
         {
@@ -2729,69 +2740,76 @@ LookupResult RenderContext::FindSelf(const std::string& name)
     {
         return m_selfOwner->FindSelf(name);
     }
-    // The context whose scopes the template's top level set, or a scoped block saw, which may
-    // run below this one (a `with` or a block): `self` outlives those
-    const auto makeSelf = [this, frame](size_t depth, RenderContext* derivedHome) {
-        auto* home = derivedHome ? derivedHome : SelfHome(depth);
-        ClosureSite site(*home, depth);
-        // An included template's `self` stored past the include sees what the include saw (0323)
-        std::shared_ptr<const void> keepAlive;
-        if (site.OutlivesItsFrames(*home))
-        {
-            // Its blocks read any name
-            keepAlive = site.CaptureOnEnd(*home, {}, true);
-        }
-        // The blocks keep it (MakeTemplateSelf)
-        return MakeTemplateSelf(*frame->blocks, site, frame->name, GetRendererCallback());
-    };
     // In a block that sees more than the template's top level (a scoped one in a loop, or one
     // such a block's `self` renders), `self` passes on what it sees: Jinja2's TemplateReference
     // of the block's derived context. One per block call, kept by its context
     if (m_selfDepth > frame->baseDepth + 1)
     {
-        const size_t depth = m_selfDepth - 1;
-        auto* block = this;
-        while (block->m_parentDepth > depth && block->m_parent && !block->OwnsDerivedCapture(depth))
-        {
-            block = block->m_parent;
-        }
-        // A scoped block call's own context: the derived context's frames end before the render, and its `self` keeps
-        // what they held then (docs/tasks/0596)
-        if (!block->m_blockSelf)
-        {
-            block->m_blockSelf = std::make_unique<InternalValue>(makeSelf(depth, block->OwnsDerivedCapture(depth) ? block : nullptr));
-        }
-        return LookupResult(*block->m_blockSelf);
+        return DerivedBlockSelf(*frame);
     }
-    // A scoped block's at the template's top level: its derived context is a snapshot of the top level too, which its
-    // `self` keeps once the block's call ends (docs/tasks/0607)
     // A scoped block's at the template's top level, also read in a `with` in its body: its derived context is a snapshot
     // of the top level too, which its `self` keeps once the block's call ends (docs/tasks/0607)
-    if (m_selfDepth == frame->baseDepth + 1)
+    if (auto* owner = m_selfDepth == frame->baseDepth + 1 ? TopLevelBlockOwner(*frame) : nullptr)
     {
-        auto* owner = this;
-        while (!owner->m_ownsDerivedCaptures && owner->m_parent && owner->m_parentDepth > frame->baseDepth)
+        if (!owner->m_blockSelf)
         {
-            owner = owner->m_parent;
+            // On the call's context, which owns the capture of the top level then (OwnsDerivedCapture): the block
+            // statement ends it with the call, the body's names gone
+            ClosureSite site(*owner, frame->baseDepth);
+            [[maybe_unused]] const auto capture = site.CaptureOnEnd(*owner, {}, true);
+            owner->m_blockSelf = std::make_unique<InternalValue>(MakeTemplateSelf(*frame->blocks, site, frame->name, GetRendererCallback()));
         }
-        if (owner->m_ownsDerivedCaptures && owner->m_parentDepth == frame->baseDepth)
-        {
-            if (!owner->m_blockSelf)
-            {
-                // On the call's context, which owns the capture of the top level then (OwnsDerivedCapture): the block
-                // statement ends it with the call, the body's names gone
-                ClosureSite site(*owner, frame->baseDepth);
-                [[maybe_unused]] const auto capture = site.CaptureOnEnd(*owner, {}, true);
-                owner->m_blockSelf = std::make_unique<InternalValue>(MakeTemplateSelf(*frame->blocks, site, frame->name, GetRendererCallback()));
-            }
-            return LookupResult(*owner->m_blockSelf);
-        }
+        return LookupResult(*owner->m_blockSelf);
     }
     if (!frame->self)
     {
-        frame->self = makeSelf(frame->baseDepth, nullptr);
+        frame->self = MakeSelfAt(*frame, frame->baseDepth, nullptr);
     }
     return LookupResult(*frame->self);
+}
+
+InternalValue RenderContext::MakeSelfAt(const TemplateFrame& frame, size_t depth, RenderContext* derivedHome)
+{
+    // The context whose scopes the template's top level set, or a scoped block saw, which may
+    // run below this one (a `with` or a block): `self` outlives those
+    auto* home = derivedHome ? derivedHome : SelfHome(depth);
+    ClosureSite site(*home, depth);
+    // An included template's `self` stored past the include sees what the include saw (0323)
+    std::shared_ptr<const void> keepAlive;
+    if (site.OutlivesItsFrames(*home))
+    {
+        // Its blocks read any name
+        keepAlive = site.CaptureOnEnd(*home, {}, true);
+    }
+    // The blocks keep it (MakeTemplateSelf)
+    return MakeTemplateSelf(*frame.blocks, site, frame.name, GetRendererCallback());
+}
+
+LookupResult RenderContext::DerivedBlockSelf(const TemplateFrame& frame)
+{
+    const size_t depth = m_selfDepth - 1;
+    auto* block = this;
+    while (block->m_parentDepth > depth && block->m_parent && !block->OwnsDerivedCapture(depth))
+    {
+        block = block->m_parent;
+    }
+    // A scoped block call's own context: the derived context's frames end before the render, and its `self` keeps
+    // what they held then (docs/tasks/0596)
+    if (!block->m_blockSelf)
+    {
+        block->m_blockSelf = std::make_unique<InternalValue>(MakeSelfAt(frame, depth, block->OwnsDerivedCapture(depth) ? block : nullptr));
+    }
+    return LookupResult(*block->m_blockSelf);
+}
+
+RenderContext* RenderContext::TopLevelBlockOwner(const TemplateFrame& frame)
+{
+    auto* owner = this;
+    while (!owner->m_ownsDerivedCaptures && owner->m_parent && owner->m_parentDepth > frame.baseDepth)
+    {
+        owner = owner->m_parent;
+    }
+    return owner->m_ownsDerivedCaptures && owner->m_parentDepth == frame.baseDepth ? owner : nullptr;
 }
 
 BlocksStack::~BlocksStack()
@@ -3688,15 +3706,19 @@ void TemplateRenderer::KeepEndedSelf(RenderContext& values, const TemplateFrame&
     {
         return;
     }
+    // With no blocks it renders nothing, and needs none of the names: made only for a closure that reads `self`
+    if (frame.blocks->blocks.empty())
+    {
+        if (values.ClosuresRead(frame.baseDepth, HashedName::Hash("self")))
+        {
+            ClosureSite site(values, frame.baseDepth);
+            values.KeepEndedSelf(MakeTemplateSelf(*frame.blocks, site, frame.name, values.GetRendererCallback(), false));
+        }
+        return;
+    }
     // Held by the copy of the template's names, which its site's capture keeps: it holds the
     // capture weakly, so that the copy does not keep itself
     ClosureSite site(values, frame.baseDepth);
-    // With no blocks it renders nothing, and needs none of the names
-    if (frame.blocks->blocks.empty())
-    {
-        values.KeepEndedSelf(MakeTemplateSelf(*frame.blocks, site, frame.name, values.GetRendererCallback(), false));
-        return;
-    }
     // The capture of the top level, shared with its closures and held by the frames above it
     // that something outside holds; dropped here when none holds it
     [[maybe_unused]] const auto capture = site.CaptureOnEnd(values, {}, true);

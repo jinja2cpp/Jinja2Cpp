@@ -940,6 +940,12 @@ public:
     // The context a `self` made here at `depth` runs in (FindSelf): the one whose scopes the template's top level set,
     // or a scoped block saw, which may run below this one. Defined in statements.cpp
     RenderContext* SelfHome(size_t depth);
+    // FindSelf's parts: the `self` of `frame` made at `depth`, homed at `derivedHome` when not null, else at SelfHome; the
+    // one of the scoped block call whose derived context this block sees; the call at the template's top level whose
+    // body this code runs in, or null. Defined in statements.cpp
+    InternalValue MakeSelfAt(const TemplateFrame& frame, size_t depth, RenderContext* derivedHome);
+    LookupResult DerivedBlockSelf(const TemplateFrame& frame);
+    RenderContext* TopLevelBlockOwner(const TemplateFrame& frame);
     // Whether the block running in the scopes from the self depth up has no `self` of its own
     // (BlockStatement::SetSelfFromContext); returns the previous setting
     bool SetSelfFromContext(bool fromContext) { return std::exchange(m_selfFromContext, fromContext); }
@@ -1043,6 +1049,9 @@ public:
     // The end of a scoped block's body, `end`: a closure defined there that reads `self` reads the block's own, the
     // `self` of the derived context, once the block has ended (docs/tasks/0607). Defined in statements.cpp
     void CaptureBlockClosures(const FrameEnd& end);
+    // Whether a closure whose capture is still open at `count` or above reads the name of `hash`. Defined in
+    // statements.cpp
+    [[nodiscard]] bool ClosuresRead(size_t count, std::size_t hash) const;
     // The first of the context's own scopes, below which it sees another context's
     [[nodiscard]] size_t FirstOwnScope() const { return m_parentDepth + 1; }
     // Whether this context, or one it was made from, ends before the render (SetEndsBeforeRender): a closure made
