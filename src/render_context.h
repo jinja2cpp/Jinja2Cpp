@@ -2149,6 +2149,11 @@ private:
     size_t m_parentDepth{};
     // The scopes below it do not set `self` (SetSelfDepth)
     size_t m_selfDepth{};
+    // NoteClosure; not copied
+    std::size_t m_closuresMade = 0;
+    // The context of the scoped block an unscoped block is called in the body of, which Jinja2 calls with that block's
+    // derived context: its `self` is that block's (SetSelfOf); it outlives this one
+    RenderContext* m_selfOwner = nullptr;
     // Read by FindSelf in a block (SetSelfFromContext)
     bool m_selfFromContext = false;
     // An imported module's context that ends with the host's call that made it, before the
@@ -2163,8 +2168,6 @@ private:
     bool m_releasableModule = false;
     // This context is such a module's or one made on it (NoteClosure); copied
     bool m_inReleasableModule = false;
-    // NoteClosure; not copied
-    std::size_t m_closuresMade = 0;
     // An included template's context, which ends before the render (SetEndsBeforeRender); not copied
     bool m_endsBeforeRender = false;
     // A module's context: the names its top level imported (SetModuleImports); not copied
@@ -2211,9 +2214,6 @@ private:
     std::uint32_t m_derivedDepth = 0;
     // Set by MarkDerived on the block call's own context, and copied to none made from it
     bool m_ownsDerivedCaptures = false;
-    // The context of the scoped block an unscoped block is called in the body of, which Jinja2 calls with that block's
-    // derived context: its `self` is that block's (SetSelfOf); it outlives this one
-    RenderContext* m_selfOwner = nullptr;
     // Lookups pass over the names bound at entry in the scopes below this depth
     // (PassOverEntryBindings)
     size_t m_entryPassDepth = 0;
