@@ -1958,6 +1958,43 @@ private:
             return JINJA2CPP_CELL_UNLIKELY(loaded.sharedTable != nullptr) ? loaded.sharedTable->slots : loaded.templates;
         }
         ImportedModule& AddModule(std::unique_ptr<ImportedModule> module) override { return *Loaded().modules.emplace_back(std::move(module)); }
+        // Not for a render an outer one outlives, whose modules' closures CaptureModuleClosures ends with it
+        [[nodiscard]] bool ReleasesModules() const override { return m_keeper == nullptr; }
+        void ReleaseModule() noexcept override
+        {
+            if (!m_loaded)
+            {
+                return;
+            }
+            // The newest first, each of the few before the one just made: one that only a later one's names reached
+            // goes once that one has gone. Older ones stay till the render ends, which a module stored for good keeps
+            // cheap to skip on each import
+            constexpr std::size_t window = 4;
+            auto& modules = m_loaded->modules;
+            const std::size_t last = modules.size() - 1;
+            for (std::size_t p = last; p-- > 0 && last - p <= window;)
+            {
+                auto& candidate = modules[p];
+                // Its top level has run (an import in a module's top level runs in that of the module importing it)
+                if (!candidate->Importer() || !candidate->Context().TopLevelRun())
+                {
+                    continue;
+                }
+                try
+                {
+                    if (candidate->ReachedFromOutside())
+                    {
+                        continue;
+                    }
+                }
+                catch (...) // NOLINT(bugprone-empty-catch): out of memory, the module stays until the render ends
+                {
+                    continue;
+                }
+                EndModule(candidate);
+                modules.erase(modules.begin() + static_cast<std::ptrdiff_t>(p));
+            }
+        }
         void ShareModule(const LoadTemplateResult& tpl, ImportedModule& module) override { Loaded().sharedModules.emplace_back(&tpl, &module); }
         [[nodiscard]] ImportedModule* FindModule(const LoadTemplateResult& tpl) const override
         {

@@ -154,6 +154,12 @@ struct IRendererCallback : IComparable
     virtual TemplateSlots& Templates() = 0;
     // Keeps `module`, made by an `import`, until the render ends (docs/tasks/0167)
     virtual ImportedModule& AddModule(std::unique_ptr<ImportedModule> module) = 0;
+    // Whether the render may end a module imported with context before it ends (ReleaseModule): a render of its own, not
+    // a call of a module's export nor one an outer render outlives
+    [[nodiscard]] virtual bool ReleasesModules() const { return false; }
+    // Ends the modules imported with context just before the one made last that nothing reaches any more
+    // (ImportedModule::ReachedFromOutside): an import in a loop keeps one module (docs/tasks/0609)
+    virtual void ReleaseModule() noexcept {}
     // Lets the render's later imports of `tpl` without context share `module`, one of the
     // render's that rendered `tpl` to its end, as Jinja2 shares it (FindModule)
     virtual void ShareModule(const LoadTemplateResult& tpl, ImportedModule& module) = 0;
@@ -619,6 +625,7 @@ public:
         , m_selfDepth(other.m_selfDepth)
         , m_selfFromContext(other.m_selfFromContext)
         , m_inEndingModule(other.m_inEndingModule)
+        , m_inReleasableModule(other.m_inReleasableModule)
         , m_scopes(other.m_scopes)
         , m_frame(other.m_frame)
         , m_views(other.m_views)
@@ -675,6 +682,7 @@ public:
         , m_selfDepth(std::min(other.m_selfDepth, m_parentDepth))
         , m_selfFromContext(other.m_selfFromContext)
         , m_inEndingModule(other.m_inEndingModule)
+        , m_inReleasableModule(other.m_inReleasableModule)
         , m_frame(other.m_frame)
         , m_inheritsViews(other.m_inheritsViews || !other.m_views.empty())
         , m_hasEntryBindings(other.m_hasEntryBindings)
@@ -943,9 +951,32 @@ public:
         m_endsWithCall = true;
         m_inEndingModule = true;
     }
+    // The context is a module's imported with context that the render may end once nothing reaches it, before the render
+    // ends (IRendererCallback::ReleaseModule, docs/tasks/0609): it notes the closures made on it other than its top-level
+    // names (NoteLaterClosure), which may run in it while nothing the module holds shows them
+    void SetReleasable()
+    {
+        m_releasableModule = true;
+        m_inReleasableModule = true;
+    }
+    // A closure made here, at the top level of the context when `topLevel`: one that is not a top-level name of such a
+    // module keeps it from being released (MadeOtherClosures notes it too)
+    void NoteLaterClosure(bool topLevel)
+    {
+        auto* context = this;
+        while (!context->m_releasableModule && context->m_parent)
+        {
+            context = context->m_parent;
+        }
+        if (context->m_releasableModule && (!topLevel || context != this || context->m_topLevelRun))
+        {
+            context->m_madeOtherClosures = true;
+        }
+    }
     // The top level of such a module has run: a closure made in it from now on (in a call of its macro) may be stored
     // where no value of the module shows it (ImportedModule::MayBeReached, docs/tasks/0312)
     void SetTopLevelRun() { m_topLevelRun = true; }
+    [[nodiscard]] bool TopLevelRun() const { return m_topLevelRun; }
     // Whether such a module made a closure that is not one of its top-level names: in a call of its macro, or below its
     // top-level scope
     [[nodiscard]] bool MadeOtherClosures() const { return m_madeOtherClosures; }
@@ -2122,6 +2153,10 @@ private:
     // SetTopLevelRun and MadeOtherClosures; not copied
     bool m_topLevelRun = false;
     bool m_madeOtherClosures = false;
+    // A module imported with context that the render may end before it ends (SetReleasable); not copied
+    bool m_releasableModule = false;
+    // This context is such a module's or one made on it (NoteLaterClosure); copied
+    bool m_inReleasableModule = false;
     // An included template's context, which ends before the render (SetEndsBeforeRender); not copied
     bool m_endsBeforeRender = false;
     // A module's context: the names its top level imported (SetModuleImports); not copied

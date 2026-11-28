@@ -29,3 +29,11 @@ scoped block the same snapshot. Check each shape against Jinja2 narrow and wide,
 
 **Done when.** The three corpus lines are gone from test/parity/divergences/statements.txt, the `super` chain and the
 include shape have corpus cases that match, narrow and wide.
+
+**Progress (batch 16 A).** An unscoped block called in a scoped block's body reads that block's `self`
+(RenderContext::SetSelfOf); a closure defined in a scoped block's body that reads `self` finds the block's derived
+`self` in its copy of the frame (RenderContext::CaptureBlockClosures; the parser now notes `self` as a read of a
+closure body); a scoped block at the top level owns the capture of the top level for its `self`
+(OwnsDerivedCapture), which the block statement ends with the call. An included template without blocks keeps an empty
+`self` for its closures (KeepEndedSelf, EnterEndedTemplateFrame). The three corpus lines are gone; 11 corpus cases
+(the `super` chain shapes already matched on master 7171afd and are pinned).

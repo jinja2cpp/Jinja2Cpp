@@ -2835,6 +2835,11 @@ ClosureSite::ClosureSite(RenderContext& context, size_t depth)
     {
         module->m_madeOtherClosures = true;
     }
+    // On a module the render may end early (docs/tasks/0609)
+    if (context.m_inReleasableModule)
+    {
+        context.NoteLaterClosure(m_state == TopLevel);
+    }
 }
 
 bool ClosureSite::RunsInEndingModule(const RenderContext& context) const
@@ -4174,12 +4179,22 @@ void ImportStatement::Render(OutStream& /*os*/, RenderContext& values)
         {
             module.Context().SetEndsWithCall();
         }
+        else if (callback.ReleasesModules())
+        {
+            module.SetImporter(this);
+        }
         VisitTemplateImpl<bool>(tpl, true, [&module](const auto& tplPtr) {
             module.Render(*tplPtr);
             return true;
         });
         module.Context().SetTopLevelRun();
         ImportNames(values, nodes, module, name);
+        // The modules imported before, in a loop's earlier pass, go once nothing reaches them: a loop of imports that
+        // stores nothing keeps one (docs/tasks/0609)
+        if (module.Importer())
+        {
+            callback.ReleaseModule();
+        }
         return;
     }
     class SharedModuleScope
@@ -4696,6 +4711,60 @@ bool ImportedModule::MayBeReached(const std::vector<const ImportedModule*>& cand
         const bool ofCandidate = isCandidateObject(object)
                                  || (site && std::any_of(candidates.begin(), candidates.end(), [site](const ImportedModule* module) { return site->RunsInEndingModule(module->m_context); }));
         if (!ofCandidate)
+        {
+            return false;
+        }
+        if (object->use_count() != entry.second) // use_count: as in TreeHeldOnlyByModules
+        {
+            return true;
+        }
+        const auto* box = site ? dynamic_cast<const ValueBox<Callable>*>(object) : nullptr;
+        return box && box->Get().SharesBody();
+    });
+}
+
+bool ImportedModule::ReachedFromOutside() const
+{
+    // Its top level failed in a scope it left (a loop, a `with`), a closure was made on it after its top-level names, or
+    // its `self` was read: what holds those is not among the values below
+    if (m_context.MadeOtherClosures() || m_context.GetScopesCount() != m_frame.baseDepth || (m_frame.self && detail::InternalValueAccess::Object(*m_frame.self)))
+    {
+        return true;
+    }
+    // Its object and the closures among its names, each with the number of its own values holding it. A value of
+    // another kind keeps nothing of the module: its owners keep it alive. The importer's names it sees are the
+    // importer's
+    SmallVector<std::pair<const ValueObject*, unsigned>, 16> held;
+    const auto note = [&held](const InternalValue& value) {
+        const auto* object = detail::InternalValueAccess::Object(value);
+        if (!object)
+        {
+            return;
+        }
+        if (auto* found = std::find_if(held.begin(), held.end(), [object](const auto& entry) { return entry.first == object; }); found != held.end())
+        {
+            ++found->second;
+            return;
+        }
+        held.emplace_back(object, 1U);
+    };
+    const auto* moduleObject = detail::InternalValueAccess::Object(m_object);
+    if (moduleObject)
+    {
+        note(m_object);
+    }
+    for (const auto& [name, value] : Names())
+    {
+        note(value);
+        if (moduleObject && ExportsToObject(name, value))
+        {
+            note(value);
+        }
+    }
+    return std::any_of(held.begin(), held.end(), [moduleObject](const auto& entry) {
+        const auto* object = entry.first;
+        const auto* site = ClosureSiteOfObject(*object);
+        if (object != moduleObject && !site)
         {
             return false;
         }

@@ -19,3 +19,14 @@ shares: [test/parity/cases/statements.py, test/parity/divergences/statements.txt
 
 **Done when.** (1) a loop of imports with context that stores nothing keeps a flat memory use (a counted-allocation
 test); (2) and (3) have corpus cases that match Jinja2, narrow and wide.
+
+**Progress (batch 16 A).** (1) A render of its own (not a module's host call, not one an outer render outlives) ends a
+module imported with context once nothing reaches it, checked at each later with-context import over the four modules
+before the newest (IRendererCallback::ReleaseModule, ImportedModule::ReachedFromOutside: a value besides the module's
+own holds its object or a closure of it, a closure was made on it after its top level, or its `self` was read). 20,000
+passes of an import, or a from-import, that stores nothing fit 1 MiB (KeptModulesCountAgainstTheBudget). Left as is:
+two with-context imports in one loop body keep one module a pass, as each one's snapshot of the importer's names holds
+the other's names of the pass before (Jinja2 keeps them too), and a module's host call keeps what its loops import until
+the call ends (EndCall). (2) super() of a block with no parent block is an undefined with Jinja2's hint, bound only
+when the body names `super`, so an include in a block no longer sees `super` either. (3) An include naming `loop`
+where none is visible gets an undefined that carries the name. Corpus cases in statements.py.
