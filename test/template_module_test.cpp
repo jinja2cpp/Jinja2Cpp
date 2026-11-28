@@ -305,6 +305,32 @@ TEST_F(TemplateModuleTest, ObjectsPrintAsObjectsInAnotherRender)
     EXPECT_EQ(0u, Render("{{ c }}", params).rfind("<jinja2.utils.Cycler object at ", 0));
 }
 
+// ... a method read from one is the object's bound method there too, and a cycler's items a tuple (docs/tasks/0610)
+TEST_F(TemplateModuleTest, ObjectMethodsAreBoundInAnotherRender)
+{
+    auto module = Load("{% set c = cycler(1, 2) %}{% set j = joiner('-') %}").MakeModule({}, {}, ObjectsOptions());
+    ASSERT_TRUE(!!module) << module.error().ToString();
+    const jinja2::ValuesMap params{ { "c", module->exports.at("c") }, { "k", module->exports.at("j") } };
+    const auto cycler = Render("{{ c }}", params);
+    const auto joiner = Render("{{ k }}", params);
+    ASSERT_EQ(0u, cycler.rfind("<jinja2.utils.Cycler object at 0x", 0)) << cycler;
+    ASSERT_EQ(0u, joiner.rfind("<jinja2.utils.Joiner object at 0x", 0)) << joiner;
+    EXPECT_EQ("<bound method Cycler.reset of " + cycler + ">", Render("{{ c.reset }}", params));
+    EXPECT_EQ("<bound method Cycler.next of " + cycler + ">", Render("{{ c.next }}", params));
+    EXPECT_EQ("<bound method Joiner.__call__ of " + joiner + ">", Render("{{ k.__call__ }}", params));
+    EXPECT_EQ("(1, 2)", Render("{{ c.items }}", params));
+    EXPECT_EQ("True|next|Cycler.reset|__call__|True|method", Render("{{ c.next == c.next }}|{{ c.next.__name__ }}|{{ c.reset.__qualname__ }}|{{ k.__call__.__name__ }}|{{ c.next is callable }}|{{ c.next.__class__.__name__ }}", params));
+    // Still the module's methods: they advance the cycler and the joiner the module holds
+    EXPECT_EQ("121|1||-", Render("{{ c.next() }}{{ c.next() }}{{ c.next() }}|{{ c.items.index(2) }}|{{ k.__call__() }}|{{ k() }}", params));
+    EXPECT_EQ("None|1", Render("{{ c.reset() }}|{{ c.next() }}", params));
+
+    // A host's tuple is one as a global too
+    auto tuples = Load("{% set t = (1, (2, 3)) %}").MakeModule({}, {}, ObjectsOptions());
+    ASSERT_TRUE(!!tuples) << tuples.error().ToString();
+    m_env.AddGlobal("gt", tuples->exports.at("t"));
+    EXPECT_EQ("(1, (2, 3))|(1, (2, 3))", Render("{{ gt }}|{{ t }}", { { "t", tuples->exports.at("t") } }));
+}
+
 // ... and is read as the object, not as a dict: neither a mapping nor iterable, no dict methods, and a joiner is
 // callable; every read of a namespace that holds itself is one object, so it prints {...} where it repeats. The same for a
 // namespace a render lends to a host callable that passes it to another render (docs/tasks/0594)

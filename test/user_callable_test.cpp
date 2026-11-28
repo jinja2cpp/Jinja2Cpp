@@ -425,7 +425,7 @@ INSTANTIATE_TEST_SUITE_P(VarKwArgsParamsConvert, UserCallableParamConvertTest, :
                             InputOutputPair{"VarKwArgsFn(arg1=10, arg2='abc', arg3=false) | dictsort",
                                             "[('arg1', 10), ('arg2', 'abc'), ('arg3', False)]"},
                             InputOutputPair{"VarKwArgsFn(1, arg1=10.123, arg2=(1, 2, 3)) | dictsort",
-                                            "[('arg1', 10.123), ('arg2', [1, 2, 3])]"}
+                                            "[('arg1', 10.123), ('arg2', (1, 2, 3))]"}
                             ));
 // clang-format on
 

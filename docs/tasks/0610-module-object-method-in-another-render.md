@@ -1,9 +1,9 @@
 ---
-status: open
+status: in-progress
 priority: low
 area: parity
 depends: [0594]
-touches: [src/template_module.cpp#ModuleObjectView, src/internal_value.cpp#GenericMapAdapter]
+touches: [src/internal_value.cpp#GenericMapAdapter, src/internal_value.cpp#ListAdapter, test/template_module_test.cpp, test/borrowed_cells_test.cpp, test/user_callable_test.cpp]
 shares: [python/tests/test_module.py, docs/python.md]
 ---
 # A module object's method read in another render prints empty, and a cycler's items is a list
@@ -26,3 +26,9 @@ Jinja2's.
 
 **Done when.** A `python/tests/test_module.py` row renders the three templates above as Jinja2 does (addresses
 normalised), and the docs/python.md sentence naming 0610 is gone.
+
+**Resolution.** In `src/internal_value.cpp`: the host's view of a live cycler or joiner (GenericMapAdapter) binds a
+method it reads (`next`, `reset`, `__call__`) to the object again, on the cell path too; and a host `GenericList` that
+`IsTuple()` is a tuple in a render, as a param and as a global (`ListAdapter::CreateAdapter`, `LendHeldItem`), as the
+public docs of `IsTuple` promise. Two older unit rows that printed a host tuple as a list now print Python's tuple.
+Left as is: a cycler's `items` read twice in another render is two equal tuples (`is sameas` false), a copy per read.
