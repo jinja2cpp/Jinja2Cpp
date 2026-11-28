@@ -1,4 +1,5 @@
-#pragma once
+#ifndef JINJA2CPP_SRC_FILE_STREAM_H
+#define JINJA2CPP_SRC_FILE_STREAM_H
 
 // The one place a file stream is created and deleted (docs/tasks/0603). CharFileStreamPtr carries
 // a plain function as its deleter, so the owner of a stream made here is the returned pointer and
@@ -43,3 +44,5 @@ template<typename Stream, typename... Args>
 
 } // namespace v2
 } // namespace jinja2
+
+#endif // JINJA2CPP_SRC_FILE_STREAM_H
