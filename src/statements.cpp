@@ -12,6 +12,7 @@
 #include "host_object.h"
 #include "internal_value.h"
 #include "intrusive_ptr.h"
+#include "load_settings.h"
 #include "lookup_result.h"
 #include "loop_attr.h"
 #include "markup.h"
