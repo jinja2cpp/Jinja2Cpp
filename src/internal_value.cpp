@@ -2251,15 +2251,27 @@ struct LiveObjectReceiver final : IBoundReceiver
 
     [[nodiscard]] const char* GetClassName() const override { return className; }
     [[nodiscard]] std::string Repr() const override { return fmt::format("<jinja2.utils.{} object at {}>", className, address); }
+    [[nodiscard]] const void* Identity() const noexcept { return address; }
 
     const char* className;
     const void* address;
 };
 
-// The method `name` of the live object of class `objectClass` (LiveObjectClass) with the identity `object`, as a host
+// The receiver of the methods of a cycler or a joiner of class `objectClass` (LiveObjectClass) with the identity
+// `object`; null for any other class, a namespace among them, which has no methods
+std::shared_ptr<const LiveObjectReceiver> MakeLiveObjectReceiver(const char* objectClass, const void* object)
+{
+    if (!objectClass || std::string_view(objectClass) == "Namespace")
+    {
+        return nullptr;
+    }
+    return std::make_shared<const LiveObjectReceiver>(objectClass, object);
+}
+
+// The method `name` of the live object of class `objectClass` (LiveObjectClass) that `receiver` stands for, as a host
 // callable `item` the host's view of the object gives for it: bound to the object again, so that it prints, compares and
 // names itself as the method does in the template's render (docs/tasks/0610); any other item as it is
-InternalValue BindLiveObjectMethod(InternalValue item, const char* objectClass, const std::string& name, const void* object)
+InternalValue BindLiveObjectMethod(InternalValue item, const char* objectClass, const std::string& name, const std::shared_ptr<const LiveObjectReceiver>& receiver)
 {
     const auto* callable = GetIf<Callable>(&item);
     if (!callable || callable->GetBoundMethod())
@@ -2286,7 +2298,7 @@ InternalValue BindLiveObjectMethod(InternalValue item, const char* objectClass, 
     }
     // The copy shares the function (Callable's holder): only the bound method's name and object are its own
     Callable bound(*callable);
-    bound.SetBoundMethod(object, method, std::make_shared<const LiveObjectReceiver>(objectClass, object));
+    bound.SetBoundMethod(receiver->Identity(), method, receiver);
     return InternalValue(std::move(bound));
 }
 } // namespace
@@ -4919,6 +4931,7 @@ public:
         : m_values(std::forward<U>(values))
         , m_node(JsonNodeOf(m_values.Get().GetAccessor()))
         , m_objectClass(m_node ? nullptr : LiveObjectClass(m_values.Get().GetObjectClass()))
+        , m_receiver(MakeLiveObjectReceiver(m_objectClass, m_objectClass ? m_values.Get().GetAccessor()->GetIdentity() : nullptr))
     {
         // As OwnedAdapter
         this->SetTraversable();
@@ -5084,7 +5097,7 @@ private:
         {
             return HostItem("__call__");
         }
-        return BindLiveObjectMethod(HostItem(name), m_objectClass, name, GetIdentity());
+        return m_receiver ? BindLiveObjectMethod(HostItem(name), m_objectClass, name, m_receiver) : HostItem(name);
     }
     JINJA2CPP_CELL_NOINLINE InternalValue CellOrHostItem(const std::string& name) const
     {
@@ -5102,6 +5115,9 @@ private:
     const IJsonNode* m_node;
     // The class of the template's object the accessor views, or null (GetObjectClass)
     const char* m_objectClass;
+    // What the methods of a cycler or a joiner it views are bound to (BindLiveObjectMethod): one per view, so that a method
+    // read in a loop allocates nothing more; null for any other map
+    std::shared_ptr<const LiveObjectReceiver> m_receiver;
     // The render's copy of the map once the render wrote to it (docs/tasks/0049)
     AutoCellLink m_link;
 };

@@ -2,3 +2,4 @@
 # Format and kinds: test/parity/README.md.
 
 tests.select_unread_extra_arg           rejects     0101 deliberate: select runs its test eagerly, so an argument error raises though nothing reads the result
+tests.sameas_bound_method               output      0625 a bound method (cycler.next, loop.cycle) is one object across reads: `is sameas` is true where Python makes a new one per read
