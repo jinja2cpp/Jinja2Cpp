@@ -159,7 +159,10 @@ struct IRendererCallback : IComparable
     [[nodiscard]] virtual bool ReleasesModules() const { return false; }
     // Ends the modules imported with context just before the one made last that nothing reaches any more
     // (ImportedModule::ReachedFromOutside): an import in a loop keeps one module (docs/tasks/0609)
-    virtual void ReleaseModule() noexcept {}
+    virtual void ReleaseModule() {}
+    // The undefined an include in a loop binds `loop` to when the loop is not its own (HideIncludingLoop): one that
+    // carries the name, which the render may make once and reuse
+    [[nodiscard]] virtual InternalValue IncludingLoopUndefined(const RenderContext& context);
     // Lets the render's later imports of `tpl` without context share `module`, one of the
     // render's that rendered `tpl` to its end, as Jinja2 shares it (FindModule)
     virtual void ShareModule(const LoadTemplateResult& tpl, ImportedModule& module) = 0;

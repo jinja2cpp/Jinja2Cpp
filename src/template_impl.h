@@ -1960,7 +1960,7 @@ private:
         ImportedModule& AddModule(std::unique_ptr<ImportedModule> module) override { return *Loaded().modules.emplace_back(std::move(module)); }
         // Not for a render an outer one outlives, whose modules' closures CaptureModuleClosures ends with it
         [[nodiscard]] bool ReleasesModules() const override { return m_keeper == nullptr; }
-        void ReleaseModule() noexcept override
+        void ReleaseModule() override
         {
             if (!m_loaded)
             {
@@ -1981,20 +1981,23 @@ private:
                 {
                     continue;
                 }
-                try
-                {
-                    if (candidate->ReachedFromOutside())
-                    {
-                        continue;
-                    }
-                }
-                catch (...) // NOLINT(bugprone-empty-catch): out of memory, the module stays until the render ends
+                // An allocation failure here fails the render, as any other would
+                if (candidate->ReachedFromOutside())
                 {
                     continue;
                 }
                 EndModule(candidate);
                 modules.erase(modules.begin() + static_cast<std::ptrdiff_t>(p));
             }
+        }
+        [[nodiscard]] InternalValue IncludingLoopUndefined(const RenderContext& context) override
+        {
+            // Made once a render: the policy is the render's, and an undefined is never changed
+            if (!m_loopUndefined)
+            {
+                m_loopUndefined = IRendererCallback::IncludingLoopUndefined(context);
+            }
+            return *m_loopUndefined;
         }
         void ShareModule(const LoadTemplateResult& tpl, ImportedModule& module) override { Loaded().sharedModules.emplace_back(&tpl, &module); }
         [[nodiscard]] ImportedModule* FindModule(const LoadTemplateResult& tpl) const override
@@ -2409,6 +2412,8 @@ private:
         }
         // lipsum's generator: default-seeded, so each render draws the same text
         std::minstd_rand m_random;
+        // IncludingLoopUndefined
+        std::optional<InternalValue> m_loopUndefined;
         // The globals this render uses, which it keeps alive; only compared
         const GlobalsSnapshot* m_globals = nullptr;
         RenderWorkspace* m_workspace = nullptr;

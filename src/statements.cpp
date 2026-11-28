@@ -3818,6 +3818,11 @@ std::optional<InternalValue> LoopSeenWithContextOf(const RenderContext& values)
 }
 } // namespace
 
+InternalValue IRendererCallback::IncludingLoopUndefined(const RenderContext& context)
+{
+    return MakeUndefined(context, "loop");
+}
+
 // `loop` as the included template of `values` sees it. With a `loop` of the same name outside the
 // loop (a render parameter, a global, a top-level set) that one is shadowed in the include's own
 // scope; otherwise the loop's binding is hidden for the length of the include
@@ -3844,7 +3849,8 @@ void HideIncludingLoop(RenderContext& values, RenderContext& innerContext, LoopH
     {
         // The undefined a missing `loop` is: one that carries the name, which `loop.index` reports as Jinja2 does
         // (docs/tasks/0609); a plain one only prints and tests as undefined
-        hidden.Hide(*binding, MakeUndefined(values, "loop"));
+        auto* callback = values.GetRendererCallback();
+        hidden.Hide(*binding, callback ? callback->IncludingLoopUndefined(values) : MakeUndefined(values, "loop"));
     }
 }
 
