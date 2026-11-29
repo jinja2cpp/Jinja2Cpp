@@ -847,6 +847,12 @@ InternalValue CallLoopChanged(const InternalValue& state, const CallParams& para
     {
         return false;
     }
+    // The list keeps the values, which may refer back to it through the loop's frame
+    // (`loop.changed(loop)`): noted before the store, as a list's append is
+    for (const auto& arg : args)
+    {
+        methods::NoteContainerStore(state, arg);
+    }
     // In place: a loop calling with as many values each time allocates nothing past the first call
     ReserveCounted(*last, args.size() + 1);
     last->resize(args.size() + 1);
@@ -1196,6 +1202,28 @@ struct LoopFrame : LoopState
         }
     }
 
+    // A frame the collector found garbage lets go of what Traverse passes: a cycle may close
+    // through the frame alone, as a loop over a list that the body appends `loop` to holds
+    // itself among its items (docs/tasks/0612)
+    void Clear() const noexcept override
+    {
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast): every frame is made non-const (LoopFramePool), the collector clears it through ValueObject's const interface
+        auto& self = const_cast<LoopFrame&>(*this);
+        // It may run over indexedList
+        self.enumerator.reset();
+        self.lastChanged = InternalValue();
+        self.lengthOf = InternalValue();
+        self.indexedList = ListAdapter();
+        self.items.fill(InternalValue());
+        for (auto* scope : { &self.loopScope, &self.bodyScope, &self.lastPassScope })
+        {
+            for (auto& entry : *scope)
+            {
+                entry.second = InternalValue();
+            }
+        }
+    }
+
     LoopAccessor accessor{ this };
     // The loop whose names the scopes hold (ForStatement::m_loopId); 0 for none
     uint64_t loopId = 0;
@@ -1297,6 +1325,21 @@ namespace
 {
 using detail::LoopFrame;
 
+// A frame kept past its loop may hold itself with no container the template stored to between: a loop over a list
+// the body appends `loop` to holds its own object among its items once the list is gone, and the rest a kept loop
+// collects may hold it too (docs/tasks/0612). The collector walks from the frame at the render's end, and its Clear
+// breaks such a cycle. A frame that holds no template object, the usual kept loop, is in no cycle and stays unnoted,
+// so that the notes keep no frame (and no tree a recursive one holds) past its owners. Throws std::bad_alloc
+void NoteKeptFrame(LoopFrame& frame)
+{
+    bool holdsObjects = false;
+    frame.Traverse([&holdsObjects](const ValueObject* object) { holdsObjects = holdsObjects || object->IsTraversable(); });
+    if (holdsObjects)
+    {
+        CycleCollector::NoteStore(InternalValue(MapAdapter(&frame.accessor, ValueObjectPtr(&frame))));
+    }
+}
+
 // The frames of finished loops on this thread, reused by the loops entered next: an inner
 // loop entered once per item of the outer one allocates nothing for its frame and inserts
 // no names into its scope (docs/tasks/0133). A frame the template kept
@@ -1348,6 +1391,15 @@ public:
         if (frame->use_count() != 1)
         {
             frame->LetGoOfStatement();
+            // A loop that ended without an error noted its frame already (NoteKeptFrame); one left by an error notes
+            // it here, where running out of memory leaves the frame to its other owners
+            try
+            {
+                NoteKeptFrame(*frame);
+            }
+            catch (...) // NOLINT(bugprone-empty-catch): out of memory; the collector frees less, never more
+            {
+            }
             return;
         }
         auto& frames = Frames();
@@ -1391,6 +1443,7 @@ JINJA2CPP_NOINLINE_INLINE void KeepStoppedLoop(const IntrusivePtr<LoopFrame>& st
     {
         try
         {
+            NoteKeptFrame(*state);
             KeepLoopState(*state, isFiltered, loopVal, std::move(loopItems));
         }
         catch (const std::bad_alloc&)
@@ -1850,6 +1903,7 @@ void ForStatement::RenderLoopInScopes(const InternalValue& loopVal, OutStream& o
     // it was kept)
     if (state->use_count() > 2)
     {
+        NoteKeptFrame(*state);
         KeepLoopState(*state, static_cast<bool>(m_ifExpr), loopVal, std::move(loopItems));
     }
     // The list may go with the statement: loop.cycle callables kept past it print its size
@@ -2037,6 +2091,7 @@ void ForStatement::RenderLoopInSlots(const InternalValue& loopVal, OutStream& os
     // `loop` mean it was kept)
     if (state->use_count() > 2)
     {
+        NoteKeptFrame(*state);
         KeepLoopState(*state, static_cast<bool>(m_ifExpr), loopVal, std::move(loopItems));
     }
     // The list may go with the statement: loop.cycle callables kept past it print its size

@@ -377,6 +377,20 @@ TEST(ExpressionTest, CyclesThroughObjects)
     EXPECT_EQ("1", render("{% set l = [] %}{% set d = dict(a=l) %}{% for p in d|dictsort %}{% do l.append(p) %}{% endfor %}{{ l|length }}"));
     EXPECT_EQ("True", render("{% set ns = namespace() %}{% set ns.j = joiner(ns) %}{{ ns.j() }}{{ ns.j() is sameas ns }}"));
     EXPECT_EQ("TrueFalse", render("{% set ns = namespace() %}{% for i in [1, 1] %}{{ loop.changed(ns) }}{% set ns.lp = loop %}{% endfor %}"));
+    // loop.changed keeps its arguments in a list the frame holds: `loop` itself closes the cycle (docs/tasks/0612)
+    EXPECT_EQ("TrueFalse", render("{% for i in [1, 1] %}{{ loop.changed(loop) }}{% endfor %}"));
+    EXPECT_EQ("TrueFalse", render("{% for i in [1, 1] %}{{ loop.changed([loop]) }}{% endfor %}"));
+    EXPECT_EQ("TrueFalse", render("{% for i in [1, 1] %}{{ loop.changed(loop.changed) }}{% endfor %}"));
+    // A loop over a list the body appends `loop` to holds its own object among its items once the list is gone: the
+    // frame alone closes the cycle, after a loop that ends or fails (docs/tasks/0612)
+    EXPECT_EQ("22", render("{% set l = [1] %}{% for x in l %}{% if loop.first %}{% do l.append(loop) %}{% endif %}{{ loop.length }}{% endfor %}"));
+    EXPECT_EQ("TrueFalse2", render("{% set l = [1] %}{% for x in l %}{% if loop.first %}{% do l.append(loop) %}{% endif %}{{ x is number }}{% endfor %}{{ l|length }}"));
+    EXPECT_EQ("12", render("{% set l = [1] %}{% for x in l recursive %}{% if loop.first %}{% do l.append(loop) %}{% endif %}{{ loop.index }}{% endfor %}"));
+    {
+        Template tpl(&env);
+        ASSERT_TRUE(tpl.Load("{% set l = [1] %}{% for x in l %}{% if loop.first %}{% do l.append(loop) %}{% endif %}{{ x.index is defined and 1/0 }}{% endfor %}").has_value());
+        EXPECT_FALSE(tpl.RenderAsString(ValuesMap{}).has_value());
+    }
     // An undefined attribute of `loop` keeps the loop's frame, which holds the items (docs/tasks/0444)
     EXPECT_EQ("False", render("{% set ns = namespace(c=none) %}{% for x in [ns] %}{% set ns.c = loop.nope %}{% endfor %}{{ ns.c is defined }}"));
     EXPECT_EQ("1", render("{% set l = [] %}{% for x in [l] %}{% do l.append(loop.nope) %}{% endfor %}{{ l|length }}"));
