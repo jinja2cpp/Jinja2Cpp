@@ -246,7 +246,8 @@ def render_one(template_file, contexts_file):
         status = "divergent"
     else:
         status = "identical"
-    return {"status": status, "seconds": seconds, "renders": renders, "load_error": data["load_error"], "diverging": diverging}
+    outputs = sum(1 for p in data["renders"].values() if "output" in p["transformers"])
+    return {"status": status, "seconds": seconds, "renders": renders, "outputs": outputs, "load_error": data["load_error"], "diverging": diverging}
 
 
 # ---------------------------------------------------------------------------------------------
@@ -276,12 +277,14 @@ def known(entry, in_corpus, listed):
 def write_report(index, work, gen_versions):
     in_corpus, listed = corpus()
     counts = {"identical": 0, "divergent": 0, "rejected": 0, "crashed": 0}
-    renders = {"total": 0, "diverging": 0}
+    # outputs: renders where transformers renders text; the others are failures both sides must share
+    renders = {"total": 0, "outputs": 0, "diverging": 0}
     new = []
     for entry in index["templates"]:
         r = entry["result"]
         counts[r["status"]] += 1
         renders["total"] += r.get("renders", 0)
+        renders["outputs"] += r.get("outputs", 0)
         renders["diverging"] += len(r.get("diverging", {}))
         entry["corpus"] = in_corpus.get(entry["sha256"])
         entry["known"] = r["status"] == "identical" or known(entry, in_corpus, listed)
@@ -305,7 +308,8 @@ def write_report(index, work, gen_versions):
                  + f"; transformers {gen_versions['transformers']}, Jinja2 {gen_versions['jinja2']}.")
     lines.append("")
     lines.append(f"**{counts['identical']} of {summary['unique_templates']} unique templates byte-identical** "
-                 f"({renders['total'] - renders['diverging']} of {renders['total']} renders); "
+                 f"({renders['total'] - renders['diverging']} of {renders['total']} renders, of which transformers "
+                 f"renders text in {renders['outputs']} and fails in the rest); "
                  f"{summary['models_identical']} of {summary['models_with_template']} models with a chat template "
                  f"render identically.")
     lines.append("")
