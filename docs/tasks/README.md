@@ -672,7 +672,7 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0611](0611-render-globals-snapshot-without-copy.md) | A render reads the thread's globals snapshot without a shared_ptr copy | perf | low | open |
 | [0612](0612-scheduled-fuzz-health-and-alerts.md) | Triage the nightly fuzz findings and alert on red scheduled runs | robustness | high | open |
 | [0613](0613-rival-refresh-and-robustness-column.md) | Compare with today's rivals, including llama.cpp's own engine, and add a robustness column | perf | high | open |
-| [0614](0614-hub-chat-template-sweep.md) | Sweep the chat templates of the most-used Hugging Face models | parity | high | open |
+| [0614](0614-hub-chat-template-sweep.md) | Sweep the chat templates of the most-used Hugging Face models | parity | high | done |
 | [0615](0615-footprint-and-portability-report.md) | Measure footprint and portability against the rivals | build | medium | open |
 | [0616](0616-count-based-linearity-tests.md) | Check linearity by counting work instead of timing it | ci | medium | open |
 | [0617](0617-public-roadmap.md) | Publish a public roadmap | docs | medium | open |
