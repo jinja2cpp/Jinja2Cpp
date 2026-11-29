@@ -68,10 +68,21 @@ def on_alarm(signum, frame):
     raise Timeout()
 
 
-def limit_memory(megabytes):
-    """RLIMIT_AS for the calling process: past it an allocation fails (MemoryError, std::bad_alloc)"""
+def address_space_bytes():
+    """The calling process's address space now (/proc/self/statm), 0 where it cannot be read"""
+    try:
+        with open("/proc/self/statm", encoding="ascii") as statm:
+            return int(statm.read().split()[0]) * resource.getpagesize()
+    except (OSError, ValueError, IndexError):
+        return 0
+
+
+def limit_memory(megabytes, above_current=False):
+    """RLIMIT_AS for the calling process: past it an allocation fails (MemoryError, std::bad_alloc). A forked Python
+    worker inherits the parent's address space, which grows with the results collected so far: `above_current`
+    gives it the cap on top of that, so that the budget of an input does not depend on its place in the corpus"""
     if megabytes:
-        limit = megabytes * 1024 * 1024
+        limit = megabytes * 1024 * 1024 + (address_space_bytes() if above_current else 0)
         resource.setrlimit(resource.RLIMIT_AS, (limit, limit))
 
 
@@ -79,7 +90,7 @@ def python_worker(source, megabytes, seconds, out):
     """Runs in a forked child: renders one input and writes its outcome to the pipe `out`, then exits"""
     data = json.dumps([RESOURCE, ""]).encode()
     try:
-        limit_memory(megabytes)
+        limit_memory(megabytes, above_current=True)
         # The child's own deadline lets it answer; the parent's SIGKILL a little later is the hard one
         signal.signal(signal.SIGALRM, on_alarm)
         signal.alarm(seconds)
