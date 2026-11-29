@@ -17,6 +17,7 @@ name: fuzz
 # a template may ask for unbounded work (range(10**9)). The limits-on targets (untrusted, host,
 # loader, alloc_failure; docs/tasks/0267) run under FuzzLimits() (fuzz_common.h), which bounds
 # both, so there a timeout or out-of-memory input fails the job like a crash.
+# A red scheduled run opens a `nightly-red` issue (scheduled-health.yml, docs/tasks/0612).
 
 on:
   pull_request:
@@ -54,7 +55,8 @@ jobs:
   fuzz:
     name: fuzz ${{ matrix.target }}
     runs-on: ubuntu-24.04
-    timeout-minutes: ${{ github.event_name == 'pull_request' && 45 || 90 }}
+    # Nightly: an hour of fuzzing, then at most 20 minutes of minimizing, so that the corpus is always saved
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 45 || 120 }}
 
     strategy:
       fail-fast: false
@@ -157,6 +159,8 @@ jobs:
         status=$?
         set -e
         tail -n 40 fuzz.log
+        # The reproducers in the log too (docs/tasks/0612): an artifact can expire, or be out of a triager's reach
+        find artifacts -type f -size -8k | sort | while read -r input; do echo "reproducer $input: $(base64 -w0 "$input")"; done
         crashes=$(find artifacts -name 'crash-*' -o -name 'leak-*' | wc -l)
         timeouts=$(find artifacts -name 'timeout-*' -o -name 'slow-unit-*' | wc -l)
         ooms=$(find artifacts -name 'oom-*' | wc -l)
@@ -195,21 +199,24 @@ jobs:
           fuzz.log
         if-no-files-found: ignore
 
+    # Its own time budget (docs/tasks/0612): the merge hit the job's cap on five nights, and those corpora were lost.
+    # Also after a red Fuzz step, which leaves its finding in the artifact and the grown corpus worth keeping
     - name: Minimize corpus
-      if: env.SAVE_CORPUS == 'true'
+      if: ${{ !cancelled() && env.SAVE_CORPUS == 'true' }}
       run: |
         mkdir corpus-min
-        # Keep the unminimized corpus when the merge fails
-        if build/fuzz/jinja2cpp_fuzz_${{ matrix.target }} -merge=1 -timeout=25 -rss_limit_mb=2560 corpus-min corpus > merge.log 2>&1 \
-            && [ -n "$(ls corpus-min)" ]; then
+        # Keep the unminimized corpus when the merge fails or runs out of its 20 minutes
+        if timeout --signal=KILL 20m build/fuzz/jinja2cpp_fuzz_${{ matrix.target }} -merge=1 -timeout=25 -rss_limit_mb=2560 \
+            corpus-min corpus > merge.log 2>&1 && [ -n "$(ls corpus-min)" ]; then
           rm -rf corpus && mv corpus-min corpus
+          echo "corpus minimized: $(ls corpus | wc -l) inputs" >> "$GITHUB_STEP_SUMMARY"
         else
           tail -n 20 merge.log
+          echo "corpus not minimized (merge failed or passed 20 minutes): $(ls corpus | wc -l) inputs" >> "$GITHUB_STEP_SUMMARY"
         fi
-        echo "corpus: $(ls corpus | wc -l) inputs" >> "$GITHUB_STEP_SUMMARY"
 
     - name: Save corpus
-      if: env.SAVE_CORPUS == 'true'
+      if: ${{ !cancelled() && env.SAVE_CORPUS == 'true' }}
       uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
       with:
         path: corpus
@@ -221,7 +228,9 @@ jobs:
     # A crash in one target still leaves the others' corpus worth comparing
     if: ${{ !cancelled() && github.event_name != 'pull_request' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    # Each input runs under a memory cap and a deadline on both sides (docs/tasks/0624), so a heavy seed costs
+    # itself, not the runner; the steps have caps of their own inside this one, which leaves time for the upload
+    timeout-minutes: 75
 
     steps:
     - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -250,26 +259,55 @@ jobs:
         key: fuzz-corpus-render-${{ github.run_id }}
         restore-keys: fuzz-corpus-render-
 
+    # The outcomes of the last run on master: an input C++ rendered there and now passes a bound fails the check
+    - name: Restore differential baseline
+      uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      with:
+        path: baseline
+        key: differential-baseline-${{ github.run_id }}
+        restore-keys: differential-baseline-
+
+    # Fails on an input without a C++ outcome, a replay crash or a baseline regression; divergences only report
     - name: Compare
+      timeout-minutes: 30
       run: |
-        mkdir -p corpus
+        set -o pipefail
+        mkdir -p corpus baseline
         python3 fuzz/make_corpus.py corpus
         python3 fuzz/make_corpus.py --parity-only seeds-parity
         python fuzz/differential.py build/jinja2cpp_fuzz_replay corpus --known seeds-parity --out differential.md \
-          | tee -a "$GITHUB_STEP_SUMMARY"
+          --baseline baseline/corpus.json --save-outcomes outcomes-corpus.json | tee -a "$GITHUB_STEP_SUMMARY"
 
     # Every generated template parses in Python, so each difference is a divergence, not a rejected input; a new seed
     # each run reaches new combinations. The report gives the share both engines render (docs/tasks/0095)
     - name: Compare generated templates
+      if: ${{ !cancelled() }}
+      timeout-minutes: 20
       run: |
+        set -o pipefail
         python fuzz/generate_templates.py generated --count 5000 --seed ${{ github.run_number }}
         echo "generated templates, seed ${{ github.run_number }}:" >> "$GITHUB_STEP_SUMMARY"
         python fuzz/differential.py build/jinja2cpp_fuzz_replay generated --out differential-generated.md \
           --title "Differential report: generated templates (seed ${{ github.run_number }})" | tee -a "$GITHUB_STEP_SUMMARY"
 
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      if: ${{ !cancelled() }}
       with:
         name: differential-report
         path: |
           differential.md
           differential-generated.md
+          outcomes-corpus.json
+        if-no-files-found: ignore
+
+    # Only from a green check, so that a regression stays red until it is fixed
+    - name: Keep the outcomes as the next baseline
+      if: ${{ success() && github.ref == 'refs/heads/master' && hashFiles('outcomes-corpus.json') != '' }}
+      run: mkdir -p baseline && cp outcomes-corpus.json baseline/corpus.json
+
+    - name: Save differential baseline
+      if: ${{ success() && github.ref == 'refs/heads/master' && hashFiles('outcomes-corpus.json') != '' }}
+      uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      with:
+        path: baseline
+        key: differential-baseline-${{ github.run_id }}

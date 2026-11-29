@@ -18,6 +18,7 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <new>
 #include <random>
 #include <string>
 #include <vector>
@@ -105,12 +106,31 @@ std::string Hex(const std::string& bytes)
     return result;
 }
 
+// One line per input, flushed as soon as it is written: differential.py reads them as they come and, when the replay
+// hangs or dies, restarts it after the last input reported (docs/tasks/0624). Under its address-space cap an
+// input that runs out of memory is a `resource` outcome, not a crash
 void PrintOutcome(const std::filesystem::path& path, const std::uint8_t* data, std::size_t size)
 {
     static const char* const kinds[] = { "rendered", "parse_error", "render_error" };
-    const auto outcome = jinja2_fuzz::RenderOutcome(data, size);
-    std::cout << R"({"file": ")" << path.filename().string() << R"(", "kind": ")" << kinds[outcome.kind] << R"(", "code": )"
-              << static_cast<int>(outcome.code) << R"(, "output": ")" << Hex(outcome.output) << "\"}\n";
+    const char* kind = nullptr;
+    std::string output;
+    int code = 0;
+    try
+    {
+        auto outcome = jinja2_fuzz::RenderOutcome(data, size);
+        kind = kinds[outcome.kind];
+        code = static_cast<int>(outcome.code);
+        output = Hex(outcome.output);
+    }
+    catch (const std::bad_alloc&)
+    {
+        kind = "resource";
+        output.clear();
+        code = 0;
+    }
+    std::cout << R"({"file": ")" << path.filename().string() << R"(", "kind": ")" << kind << R"(", "code": )" << code << R"(, "output": ")"
+              << output << "\"}\n"
+              << std::flush;
 }
 
 std::vector<char> ReadFile(const std::filesystem::path& path)

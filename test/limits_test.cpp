@@ -1122,6 +1122,9 @@ TEST_F(LimitsEnvTest, DroppedNestedClosuresGiveTheirTreesBack)
     const std::string bodies[] = {
         pop + "{% set y = 1 %}{% macro m() %}{{ y }}{% endmacro %}{% set _ = g.append(m) %}" + std::string(32000, 'x'),
         pop + "{% for x in [1] recursive %}{% set _ = g.append(loop) %}{% endfor %}" + std::string(2000, 'x'),
+        // A recursive loop over lists and dicts holds template objects, and is in no cycle: its frame is not noted (0612)
+        pop + "{% for x in [[1]] recursive %}{% set _ = g.append(loop) %}{% endfor %}" + std::string(2000, 'x'),
+        pop + "{% for x in [{'a': 1}] recursive %}{% set _ = g.append(loop) %}{% endfor %}" + std::string(2000, 'x'),
         "{% if g %}{{ g.pop() is none }}{% endif %}{% for x in [1] recursive %}{% set _ = g.append(loop) %}{% endfor %}" + std::string(2000, 'x'),
     };
     for (const auto& body : bodies)

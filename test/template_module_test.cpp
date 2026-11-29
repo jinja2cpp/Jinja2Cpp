@@ -3,6 +3,8 @@
 // `sorted(k for k in vars(m) if not k.startswith('__'))`, `str(m)` and `m.name(...)`.
 #include "test_tools.h"
 
+#include "../src/cycle_collector.h"
+
 #include <jinja2cpp/big_int.h>
 #include <jinja2cpp/exception.h>
 #include <jinja2cpp/generic_list_iterator.h>
@@ -743,14 +745,15 @@ TEST_F(TemplateModuleTest, CycleMadeInACall)
 }
 
 // A call that stores into a container the module holds does not walk all of it: calls stay
-// linear in their count, not quadratic (docs/tasks/0450). Timed: n calls against 8n, where a
-// walk of the whole container per call takes 64 times as long
+// linear in their count, not quadratic (docs/tasks/0450). Counted, not timed (docs/tasks/0616):
+// the objects the cycle walks visit over n calls against 8n, where a walk of the whole
+// container per call visits 64 times as many
 TEST_F(TemplateModuleTest, StoresIntoModuleContainersStayLinear)
 {
 #ifdef JINJA2CPP_CELL_TRACE
-    // 20000 calls log some 270000 cell events, more than TLC checks as one trace (tla/check.py
-    // --trace); the build times nothing, and the other module tests trace the same steps
-    GTEST_SKIP() << "a timing test: its trace is too long for TLC";
+    // 1600 calls log some 20000 cell events, more than TLC checks as one trace (tla/check.py
+    // --trace); the build counts only, and the other module tests trace the same steps
+    GTEST_SKIP() << "its trace is too long for TLC";
 #endif
     const char* const sources[] = {
         "{% set cache = [] %}{% macro m(a, k) %}{% set _ = cache.append([1]) %}{% endmacro %}",
@@ -769,10 +772,11 @@ TEST_F(TemplateModuleTest, StoresIntoModuleContainersStayLinear)
     arg["items"] = std::move(items);
     for (const auto* source : sources)
     {
-        auto time = [this, source, &arg](int calls) {
+        // The objects the walks visited over `calls` calls
+        auto steps = [this, source, &arg](int calls) {
             auto module = Make(source);
             const auto& fn = module.exports["m"];
-            const auto start = std::chrono::steady_clock::now();
+            const auto before = jinja2::CycleWalkSteps();
             for (int call = 0; call != calls; ++call)
             {
                 jinja2::ValuesList pos;
@@ -780,14 +784,16 @@ TEST_F(TemplateModuleTest, StoresIntoModuleContainersStayLinear)
                 pos.emplace_back(int64_t{ call });
                 Call(fn, std::move(pos));
             }
-            return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+            return jinja2::CycleWalkSteps() - before;
         };
-        // Each the best of three, and the bound far from both ratios (linear is 8 times as long,
-        // quadratic 64), so that a shared runner's stalls neither fail a linear walk nor pass a
-        // quadratic one: 4n against n at a bound of 10 failed once on macOS
-        const auto small = std::min({ time(500), time(500), time(500) });
-        const auto large = std::min({ time(4000), time(4000), time(4000) });
-        EXPECT_LT(large, small * 24) << source << ": 500 calls " << small << " s, 4000 calls " << large << " s";
+        // With the live roots a call visits what it made, not the container it stored into: none or a few objects. The
+        // walk of the whole container per call, without them, counted 20300 over 200 calls and 1282400 over 1600
+        // (about 3 * n^2 / 2 for the smallest source, a ratio of 63); linear is a ratio of 8
+        const auto small = steps(200);
+        const auto large = steps(1600);
+        EXPECT_LE(small, 200U * 4) << source;
+        EXPECT_LE(large, 1600U * 4) << source;
+        EXPECT_LE(large, (small * 12) + 8) << source << ": 200 calls " << small << " steps, 1600 calls " << large << " steps";
     }
 }
 

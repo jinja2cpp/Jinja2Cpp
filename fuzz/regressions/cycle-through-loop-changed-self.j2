@@ -1,0 +1,1 @@
+{% for i in [1, 1] %}{{ loop.changed(loop) }}{{ loop.changed([loop]) }}{{ loop.changed(loop.changed) }}{% endfor %}

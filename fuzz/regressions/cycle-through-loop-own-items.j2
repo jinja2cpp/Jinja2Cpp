@@ -1,0 +1,1 @@
+{% set l = [1] %}{% for x in l %}{% if loop.first %}{% do l.append(loop) %}{% endif %}{% endfor %}{% set r = [1] %}{% for x in r recursive %}{% if loop.first %}{% do r.append(loop) %}{% endif %}{% endfor %}{% set e = [1] %}{% for x in e %}{% if loop.first %}{% do e.append(loop) %}{% endif %}{{ x.index is defined and 1/0 }}{% endfor %}

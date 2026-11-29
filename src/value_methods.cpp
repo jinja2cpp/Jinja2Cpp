@@ -3787,6 +3787,7 @@ InternalValue SetIntersectionUpdate(const InternalValue& self, const CallParams&
         }
         // The rest leaves through the index; the slots close up first, so that each one is an item
         index.Compact(slots);
+        CountSetIndexSteps(slots.size());
         std::vector<std::pair<std::string, InternalValue>> dropped;
         for (const auto& item : slots)
         {

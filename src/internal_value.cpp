@@ -3375,6 +3375,11 @@ std::uint64_t SetIndexesMade() noexcept
     return detail::g_setIndexesMade.load(std::memory_order_relaxed);
 }
 
+std::uint64_t SetIndexSteps() noexcept
+{
+    return detail::t_setIndexSteps;
+}
+
 namespace
 {
 
