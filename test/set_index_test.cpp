@@ -148,21 +148,41 @@ TEST_P(SetIndexTest, Wide)
 
 INSTANTIATE_TEST_SUITE_P(Rows, SetIndexTest, testing::ValuesIn(Rows()), [](const testing::TestParamInfo<SetCase>& entry) { return std::string(entry.param.name); });
 
-// An add in a loop does a constant amount of work: 20000 adds and as many lookups. A scan per add is 2*10^8
-// comparisons, minutes in a debug build, which the render's time limit stops (docs/tasks/0561). The size is
-// moderate because MSVC debug builds run set code far slower (docs/tasks/0565)
-TEST(SetIndexLinearTest, AddInALoopIsLinear)
+namespace
+{
+// Renders `source`, expecting `expected`, and returns the steps the set index counted over the render (SetIndexSteps).
+// What decides a linear test is that count, not the clock: the 30 s render limit only stops a quadratic scan that a
+// counter bound did not catch (docs/tasks/0616)
+std::uint64_t RenderCountingSteps(const std::string& source, const char* expected)
 {
     Settings settings;
     settings.limits.maxRenderTime = std::chrono::seconds(30);
     TemplateEnv env;
     env.SetSettings(settings);
     Template tpl(&env);
-    ASSERT_TRUE(!!tpl.Load("{% set s = {}.keys() - [] %}{% for i in range(20000) %}{% set _ = s.add(i) %}{% set _ = s.add(i) %}{% endfor %}"
-                           "{{ s|length }}|{{ 0 in s }}|{{ 19999 in s }}|{{ 20000 in s }}"));
+    EXPECT_TRUE(!!tpl.Load(source)) << source;
+    const auto before = SetIndexSteps();
     const auto rendered = tpl.RenderAsString(ValuesMap{});
-    ASSERT_TRUE(!!rendered) << ErrorToString(rendered.error());
-    EXPECT_EQ("20000|True|True|False", rendered.value());
+    const auto steps = SetIndexSteps() - before;
+    EXPECT_TRUE(!!rendered) << source << ": " << (rendered ? "" : ErrorToString(rendered.error()));
+    if (rendered)
+    {
+        EXPECT_EQ(expected, rendered.value()) << source;
+    }
+    return steps;
+}
+} // namespace
+
+// An add in a loop does a constant amount of work: 20000 adds and as many lookups. A scan per add is 2*10^8
+// comparisons, minutes in a debug build, which the render's time limit stops (docs/tasks/0561). The size is
+// moderate because MSVC debug builds run set code far slower (docs/tasks/0565)
+TEST(SetIndexLinearTest, AddInALoopIsLinear)
+{
+    const auto steps = RenderCountingSteps("{% set s = {}.keys() - [] %}{% for i in range(20000) %}{% set _ = s.add(i) %}{% set _ = s.add(i) %}{% endfor %}"
+                                           "{{ s|length }}|{{ 0 in s }}|{{ 19999 in s }}|{{ 20000 in s }}",
+                                           "20000|True|True|False");
+    // 40003 counted: a lookup per add and per `in`, and the table made once. A scan per add is 2 * 10^8
+    EXPECT_LE(steps, 3U * 20000U) << steps;
 }
 
 
@@ -187,17 +207,12 @@ TEST(SetIndexLinearTest, ChangesInALoopAreLinear)
         { "{% set _ = s.discard(0) %}{% for i in range(20000, 40000) %}{% set _ = s.add(i) %}{% endfor %}{{ s|length }}|{{ 39999 in s }}", "39999|True" },
         { "{% set n = w|float %}{% for i in range(20000) %}{% set _ = s.add(n) %}{% endfor %}{{ s|length }}", "20001" },
     };
+    // At most 120000 steps counted for any row (the 20000 adds of the prefix included), twice that as the bound: a scan
+    // of the items per operation is 2 * 10^8 or more
     for (const auto& row : rows)
     {
-        Settings settings;
-        settings.limits.maxRenderTime = std::chrono::seconds(30);
-        TemplateEnv env;
-        env.SetSettings(settings);
-        Template tpl(&env);
-        ASSERT_TRUE(!!tpl.Load(std::string(prefix) + row.body)) << row.body;
-        const auto rendered = tpl.RenderAsString(ValuesMap{});
-        ASSERT_TRUE(!!rendered) << row.body << ": " << ErrorToString(rendered.error());
-        EXPECT_EQ(row.expected, rendered.value()) << row.body;
+        const auto steps = RenderCountingSteps(std::string(prefix) + row.body, row.expected);
+        EXPECT_LE(steps, 12U * 20000U) << row.body << ": " << steps << " steps";
     }
 }
 
@@ -274,16 +289,10 @@ TEST(SetIndexLinearTest, IntersectionUpdateWithOneItemInALoopIsLinear)
         { "{% for i in range(20000) %}{% set _ = s.intersection_update([i]) %}{% set _ = s.add(i + 1) %}{% endfor %}{{ s|list }}", "[19999, 20000]" },
         { "{% for i in range(20000) %}{% set _ = s.intersection_update(s) %}{% set _ = s.intersection_update([i]) %}{% set _ = s.update([i, i + 1]) %}{% endfor %}{{ s|length }}", "2" },
     };
+    // At most 339993 steps counted for any row, twice that (rounded) as the bound
     for (const auto& row : rows)
     {
-        Settings settings;
-        settings.limits.maxRenderTime = std::chrono::seconds(30);
-        TemplateEnv env;
-        env.SetSettings(settings);
-        Template tpl(&env);
-        ASSERT_TRUE(!!tpl.Load(std::string(prefix) + row.body)) << row.body;
-        const auto rendered = tpl.RenderAsString(ValuesMap{});
-        ASSERT_TRUE(!!rendered) << row.body << ": " << ErrorToString(rendered.error());
-        EXPECT_EQ(row.expected, rendered.value()) << row.body;
+        const auto steps = RenderCountingSteps(std::string(prefix) + row.body, row.expected);
+        EXPECT_LE(steps, 34U * 20000U) << row.body << ": " << steps << " steps";
     }
 }

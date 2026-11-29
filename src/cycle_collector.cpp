@@ -23,6 +23,16 @@ namespace jinja2
 inline namespace v2
 {
 
+namespace detail
+{
+std::atomic<std::uint64_t> g_cycleWalkSteps{ 0 };
+} // namespace detail
+
+std::uint64_t CycleWalkSteps() noexcept
+{
+    return detail::g_cycleWalkSteps.load(std::memory_order_relaxed);
+}
+
 namespace
 {
 // The walks of CollectExport and of a render that handed the host a container: one at a time,
@@ -733,6 +743,7 @@ void WalkAndClear(WalkTables& tables, std::vector<ValueObjectPtr>& candidates, s
     {
         tables.At(next).object->Traverse(visit);
     }
+    detail::g_cycleWalkSteps.fetch_add(tables.Size(), std::memory_order_relaxed);
 
     MarkHeldFromOutside(tables, live);
 
@@ -1021,10 +1032,12 @@ bool KeptObjects::WalkCopy(const InternalValueMap& names)
         items += ItemsOf(*object);
         if (items > WalkItemLimit)
         {
+            detail::g_cycleWalkSteps.fetch_add(next + 1, std::memory_order_relaxed);
             return false;
         }
         object->Traverse(visit);
     }
+    detail::g_cycleWalkSteps.fetch_add(tables.Size(), std::memory_order_relaxed);
     // An object it did not track may hold a closure that keeps an owner, or reach one
     if (tables.Saturated())
     {

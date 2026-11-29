@@ -12,6 +12,8 @@
 #include <jinja2cpp/config.h>
 
 #include <algorithm>
+#include <atomic>
+#include <cstdint>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -25,6 +27,21 @@ inline namespace v2
 {
 // The number of set indexes made so far, which a test reads to see that a set nothing looked up has none (docs/tasks/0593)
 JINJA2CPP_EXPORT std::uint64_t SetIndexesMade() noexcept;
+
+namespace detail
+{
+JINJA2CPP_EXPORT extern std::atomic<std::uint64_t> g_setIndexSteps;
+} // namespace detail
+
+// The probes and slot visits the set index has made so far (docs/tasks/0616): a lookup is one, a rebuild, a compaction
+// or a scan of the slots one per slot. A test reads it to see that a loop of n set operations costs O(n), not O(n^2)
+JINJA2CPP_EXPORT std::uint64_t SetIndexSteps() noexcept;
+
+// Counts `steps` of work in the set's slots; one relaxed add where a loop ends, not one per slot
+inline void CountSetIndexSteps(std::uint64_t steps) noexcept
+{
+    detail::g_setIndexSteps.fetch_add(steps, std::memory_order_relaxed);
+}
 
 // A cache beside the items of a set (IListAccessor::GetSetIndex): it holds no values, and a lookup checks what it
 // finds, so that a path that changed the items without the set's methods costs a rebuild, never a wrong answer.
@@ -50,6 +67,7 @@ public:
         for (int attempt = 0; attempt != 2; ++attempt)
         {
             Sync(slots);
+            CountSetIndexSteps(1);
             const auto found = m_positions.find(token);
             if (found == m_positions.end())
             {
@@ -85,10 +103,12 @@ public:
             DropErased();
             m_stale = true;
         }
+        const auto head = m_head;
         while (m_head < slots.size() && IsErased(m_head))
         {
             ++m_head;
         }
+        CountSetIndexSteps(1 + m_head - head);
         return m_head < slots.size() ? m_head : NotFound;
     }
 
@@ -187,6 +207,7 @@ public:
             m_stale = true;
             return;
         }
+        CountSetIndexSteps(slots.size());
         // The new slot of each old one, made before anything moves, so that a failure leaves the set as it was
         std::vector<size_t> moved(slots.size(), NotFound);
         size_t kept = 0;
@@ -289,6 +310,7 @@ private:
     {
         ClearTable();
         m_stale = false;
+        CountSetIndexSteps(slots.size());
         try
         {
             m_positions.reserve(LiveCount(slots));
