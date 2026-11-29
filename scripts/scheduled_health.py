@@ -40,7 +40,7 @@ def gh_api(path, method="GET", fields=None):
 
 
 def scheduled_workflows(repo, default_branch):
-    """(name, path, id, disabled) of the workflows whose file on the default branch has a schedule trigger: the active
+    """(name, path, id, disabled, created_at) of the workflows whose file on the default branch has a schedule trigger: the active
     ones, and those GitHub turned off for inactivity (disabled true), not those a person turned off"""
     workflows = gh_api(f"repos/{repo}/actions/workflows?per_page=100")["workflows"]
     found = []
@@ -50,7 +50,8 @@ def scheduled_workflows(repo, default_branch):
         content = subprocess.run(["gh", "api", f"repos/{repo}/contents/{workflow['path']}?ref={default_branch}",
                                   "-H", "Accept: application/vnd.github.raw"], capture_output=True, text=True)
         if content.returncode == 0 and "\n  schedule:" in content.stdout:
-            found.append((workflow["name"], workflow["path"], workflow["id"], workflow["state"] == "disabled_inactivity"))
+            found.append((workflow["name"], workflow["path"], workflow["id"], workflow["state"] == "disabled_inactivity",
+                          workflow.get("created_at")))
     return found
 
 
@@ -67,18 +68,20 @@ def red_jobs(repo, run):
     return [job["name"] for job in jobs if job.get("conclusion") in RED]
 
 
-def decide(name, run, jobs, issue, now, disabled=False):
+def decide(name, run, jobs, issue, now, disabled=False, created=None):
     """The action for one workflow: ("open", body), ("comment", body), ("close", body) or None
 
     `run` is its latest completed scheduled run (None when there is none), `issue` its open nightly-red issue,
-    `disabled` whether GitHub turned its schedule off for inactivity."""
+    `disabled` whether GitHub turned its schedule off for inactivity, `created` when the workflow was added: a new
+    workflow with no run yet is not red before STALE_DAYS have passed."""
     if disabled:
         red, body = True, f"GitHub turned the schedule of `{name}` off for inactivity; enable the workflow again."
+    elif run is None and created and (now - parse_time(created)).days <= STALE_DAYS:
+        red, body = False, f"`{name}` is new and has not run on schedule yet."
     elif run is None:
         red, body = True, f"`{name}` has no completed scheduled run on the default branch."
     else:
-        created = datetime.datetime.fromisoformat(run["created_at"].replace("Z", "+00:00"))
-        age = (now - created).days
+        age = (now - parse_time(run["created_at"])).days
         link = f"[run {run['run_number']}]({run['html_url']}) of {run['created_at'][:10]} ({run['event']}, {run['head_sha'][:7]})"
         if run["conclusion"] in RED:
             red = True
@@ -97,6 +100,10 @@ def decide(name, run, jobs, issue, now, disabled=False):
             return None
         return "comment", body
     return ("close", body) if issue is not None else None
+
+
+def parse_time(text):
+    return datetime.datetime.fromisoformat(text.replace("Z", "+00:00"))
 
 
 def run_marker(run):
@@ -155,6 +162,9 @@ def self_test():
         (run_marker(run("failure")), "<!-- run 107 -->"),
         (decide("fuzz", run("success"), [], None, now, disabled=True)[0], "open"),
         (decide("fuzz", run("success"), [], {"number": 5, "seen": "<!-- run 107 -->"}, now, disabled=True), None),
+        (decide("new", None, [], None, now, created="2026-11-29T01:00:00Z"), None),
+        (decide("new", None, [], issue, now, created="2026-11-29T01:00:00Z")[0], "close"),
+        (decide("old", None, [], None, now, created="2026-11-01T01:00:00Z")[0], "open"),
     ]
     failed = [(i, got, want) for i, (got, want) in enumerate(checks) if got != want]
     for i, got, want in failed:
@@ -185,11 +195,11 @@ def main():
     issues = open_issues(args.repo)
     now = datetime.datetime.now(datetime.timezone.utc)
     red = 0
-    for name, _, workflow_id, disabled in scheduled_workflows(args.repo, args.branch):
+    for name, _, workflow_id, disabled, created in scheduled_workflows(args.repo, args.branch):
         run = latest_run(args.repo, workflow_id, args.branch, events)
         jobs = red_jobs(args.repo, run) if run and run["conclusion"] in RED else []
         issue = issues.get(name)
-        action, body = decide(name, run, jobs, issue, now, disabled) or (None, "")
+        action, body = decide(name, run, jobs, issue, now, disabled, created) or (None, "")
         red += action in ("open", "comment") or (action is None and issue is not None)
         apply(args.repo, name, action, body, issue, run, args.dry_run)
     print(f"{red} scheduled workflow(s) red")
