@@ -1,5 +1,6 @@
 ---
-status: in-progress
+status: done
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1046
 priority: medium
 area: ci
 touches: [test/template_module_test.cpp#StoresIntoModuleContainersStayLinear, test/set_index_test.cpp]
