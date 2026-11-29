@@ -266,12 +266,12 @@ def corpus():
 
 
 def known(entry, in_corpus, listed):
-    """Whether every divergence of a corpus template is a divergences.txt line (so owned by a task)."""
+    """Whether every divergence of a corpus template, a load rejection too, is a divergences.txt line (so owned by a task); a crash is always new."""
     stem = in_corpus.get(entry["sha256"], "").removesuffix(".jinja")
     if not stem:
         return False
     return all(f"{stem}.{cid.split(':', 1)[-1]}" in listed for cid in entry["result"].get("diverging", {})) \
-        and entry["result"]["status"] in ("identical", "divergent")
+        and entry["result"]["status"] != "crashed"
 
 
 def write_report(index, work, gen_versions):
