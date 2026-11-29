@@ -1344,16 +1344,30 @@ nonstd::expected<std::basic_string<CharT>, BasicErrorInfo<CharT>> RenderWithModu
 }
 } // namespace
 
-// 0508: the render keeps every module a with-context import makes, with its context and the names it sees; 100,000
-// of them took 524 MB under UntrustedSettings. They now count against the budget: 10,000 took 2-5 MB of it before
-// and 30-60 MB now, the loop below fails in 16 MiB, in either character type
+// 0508: the render kept every module a with-context import makes, with its context and the names it sees; 100,000
+// of them took 524 MB under UntrustedSettings, and they count against the budget. 0609: a module the statement made in
+// an earlier pass that nothing reaches goes with the next pass, so a loop that stores nothing keeps one, also when its
+// passes call the module's macros (20,000 passes took 114 MB before); one that stores the modules still fails. Two
+// imports in one body still keep one module a pass: each one's snapshot of the importer's names holds the other's
+// names from the pass before, which run in it, as in Jinja2
 TEST_F(LimitsEnvTest, KeptModulesCountAgainstTheBudget)
 {
-    const std::string loop = "{% for i in range(10000) %}{% import 'x' as m with context %}{% endfor %}done";
-    auto narrow = RenderWithModuleX<char>(loop, std::uint64_t{ 16 } << 20);
+    const std::string loop = "{% for i in range(20000) %}{% import 'x' as m with context %}{% endfor %}done";
+    auto plain = RenderWithModuleX<char>(loop, std::uint64_t{ 1 } << 20);
+    ASSERT_TRUE(plain.has_value()) << plain.error().ToString();
+    EXPECT_EQ("done", *plain);
+    EXPECT_TRUE(RenderWithModuleX<wchar_t>(loop, std::uint64_t{ 1 } << 20).has_value());
+    for (const char* body : { "{% import 'x' as m with context %}{{ m.f() }}", "{% from 'x' import f with context %}{{ f() }}" })
+    {
+        auto called = RenderWithModuleX<char>(std::string("{% for i in range(20000) %}") + body + "{% endfor %}done", std::uint64_t{ 1 } << 20);
+        ASSERT_TRUE(called.has_value()) << body << ": " << called.error().ToString();
+        EXPECT_EQ("done", *called);
+    }
+    const std::string stored = "{% set ns = namespace(l=[]) %}{% for i in range(10000) %}{% import 'x' as m with context %}{% set _ = ns.l.append(m.f) %}{% endfor %}done";
+    auto narrow = RenderWithModuleX<char>(stored, std::uint64_t{ 16 } << 20);
     ASSERT_FALSE(narrow.has_value());
     EXPECT_EQ("maxRenderMemory", ToString(narrow.error().GetExtraParams()[1]));
-    auto wide = RenderWithModuleX<wchar_t>(loop, std::uint64_t{ 16 } << 20);
+    auto wide = RenderWithModuleX<wchar_t>(stored, std::uint64_t{ 16 } << 20);
     ASSERT_FALSE(wide.has_value());
     EXPECT_EQ(ErrorCode::ResourceLimitExceeded, wide.error().GetCode());
     // A module imported without context is shared, and so are its names: the loop keeps one

@@ -128,6 +128,10 @@ when the PR is marked ready (`ready_for_review`) and on every push after that. C
   `dynamic_cast`, `typeid` comparison) needs an out-of-line key function in a `src/` file: macOS
   libc++ compares inline `type_info` by address, so the check fails only on AppleClang (#1031,
   two red pushes). Linux CI and preflight cannot catch it; ask for it in review.
+- A PR that widens clang-tidy's scope (whole-file mode, new checks) and a PR that moves a declaration
+  between headers can each pass alone and fail together: `misc-include-cleaner` flags the newly tidied
+  file's missing direct include only in the train (#1039, #1036 + #1038). Run
+  `scripts/tidy_changed.sh --base origin/master` on the stacked branch before pushing such a train.
 
 ## After the merge
 

@@ -1,5 +1,6 @@
 ---
-status: open
+status: done
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1040
 priority: low
 area: parity
 depends: [0596]
@@ -29,3 +30,11 @@ scoped block the same snapshot. Check each shape against Jinja2 narrow and wide,
 
 **Done when.** The three corpus lines are gone from test/parity/divergences/statements.txt, the `super` chain and the
 include shape have corpus cases that match, narrow and wide.
+
+**Progress (batch 16 A).** An unscoped block called in a scoped block's body reads that block's `self`
+(RenderContext::SetSelfOf); a closure defined in a scoped block's body that reads `self` finds the block's derived
+`self` in its copy of the frame (RenderContext::CaptureBlockClosures; the parser now notes `self` as a read of a
+closure body). An included template without blocks keeps an empty `self` for its closures (KeepEndedSelf,
+EnterEndedTemplateFrame). Two of the three corpus lines are gone; the third, a scoped block at the template's top level,
+moved to 0626 with four more of its shapes (a first fix broke modules and nested blocks). The `super` chain shapes
+already matched on master 7171afd and are pinned.

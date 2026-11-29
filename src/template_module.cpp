@@ -541,6 +541,9 @@ struct TemplateModuleState : std::enable_shared_from_this<TemplateModuleState<Ch
         // The modules a call imports with context end with it (CallScope), but those a module
         // shared without context imports, which live as long as it does
         [[nodiscard]] bool ModulesEndWithCall() const override { return calls != 0 && sharedDepth == 0; }
+        [[nodiscard]] bool InHostCall() const override { return calls != 0; }
+        // Its calls end the modules they made (EndCall), whose indexes their marks hold
+        [[nodiscard]] bool ReleasesModules() const override { return false; }
         std::size_t EnterSharedModule() override
         {
             pendingMarks.push_back(pending.size());
