@@ -1,5 +1,5 @@
 ---
-status: done
+status: in-progress
 pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1046
 priority: high
 area: robustness
