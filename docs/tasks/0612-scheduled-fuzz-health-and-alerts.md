@@ -66,7 +66,7 @@ alloc_failure 10 min. The Fuzz step now prints every reproducer under 8 KiB as b
 next finding is readable from the log alone.
 
 The minimize step never hit the job cap in this window (nine runs were cancelled during it at
-20-24 minutes, by a concurrent run); it now has its own 20-minute budget, the job 120 minutes,
+20-24 minutes, for a reason the log tails do not show); it now has its own 20-minute budget, the job 120 minutes,
 and both minimize and save also run after a red Fuzz step. `scheduled-health.yml` and
 `scripts/scheduled_health.py` keep one `nightly-red` issue per red scheduled workflow (also one
 that has not run on schedule for 9 days) and close it when green; `--self-test` checks the
