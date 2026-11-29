@@ -16,6 +16,7 @@ where Jinja2C++ has to match Python exactly.
 | `chat_template_test.cpp` | The gtest suite (`ctest -R chat_templates`) |
 | `update_templates.py` | Refreshes `templates/` from a llama.cpp checkout |
 | `requirements.txt` | Pinned transformers; Jinja2 and MarkupSafe come from `test/parity/requirements.txt` |
+| `hub/` | The weekly sweep of the top 500 Hub models' templates (`scripts/hub_sweep.py`, docs/tasks/0614) |
 
 ## The oracle
 

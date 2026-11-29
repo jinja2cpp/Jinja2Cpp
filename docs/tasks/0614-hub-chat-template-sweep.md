@@ -1,5 +1,5 @@
 ---
-status: open
+status: in-progress
 priority: high
 area: parity
 depends: [0360]
@@ -30,3 +30,10 @@ of models on the Hub. Divergences found after the G1 freeze wait for 2.x
 **Done when.** The workflow runs green on dispatch and publishes the counts for the top 500.
 Every divergence it finds is either a `test/chat_templates/divergences.txt` line naming a
 task, or a deliberate entry.
+
+**Progress (2026-11-29).** `scripts/hub_sweep.py`, `.github/workflows/hub-sweep.yml` and
+`test/chat_templates/hub/` (README, pinned `huggingface_hub`). The C++ side is the Python module's
+`chat_template_environment()` (`ConfigureForChatTemplates`, no fallback), each template in a child
+process; the oracle is `test/chat_templates/generate.py`. Offline on the corpus: 70 of 70 unique
+templates, 840 of 840 renders identical. The assistant mask is not compared (the module computes it
+in transformers' template; the corpus suite checks it).
