@@ -670,11 +670,11 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0609](0609-import-loop-retention-and-small-gaps.md) | An import in a loop keeps ~5 KB per pass, and two small `super`/include gaps | robustness | low | done |
 | [0610](0610-module-object-method-in-another-render.md) | A module object's method read in another render prints empty, and a cycler's items is a list | parity | low | done |
 | [0611](0611-render-globals-snapshot-without-copy.md) | A render reads the thread's globals snapshot without a shared_ptr copy | perf | low | open |
-| [0612](0612-scheduled-fuzz-health-and-alerts.md) | Triage the nightly fuzz findings and alert on red scheduled runs | robustness | high | open |
+| [0612](0612-scheduled-fuzz-health-and-alerts.md) | Triage the nightly fuzz findings and alert on red scheduled runs | robustness | high | done |
 | [0613](0613-rival-refresh-and-robustness-column.md) | Compare with today's rivals, including llama.cpp's own engine, and add a robustness column | perf | high | open |
 | [0614](0614-hub-chat-template-sweep.md) | Sweep the chat templates of the most-used Hugging Face models | parity | high | done |
 | [0615](0615-footprint-and-portability-report.md) | Measure footprint and portability against the rivals | build | medium | open |
-| [0616](0616-count-based-linearity-tests.md) | Check linearity by counting work instead of timing it | ci | medium | open |
+| [0616](0616-count-based-linearity-tests.md) | Check linearity by counting work instead of timing it | ci | medium | done |
 | [0617](0617-public-roadmap.md) | Publish a public roadmap | docs | medium | open |
 | [0618](0618-stable-c-api.md) | A stable C API for bindings and C++-ABI-averse hosts | api | medium | open |
 | [0619](0619-cli-render-and-check.md) | A command-line tool: `jinja2cpp render` and `jinja2cpp check` | build | medium | open |
@@ -682,7 +682,7 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0621](0621-supply-chain-trust-signals.md) | Supply-chain trust signals: Scorecard, signed provenance, SBOM on the release | release | medium | open |
 | [0622](0622-more-package-managers.md) | Recipes for more package managers | release | low | open |
 | [0623](0623-release-launch-plan.md) | A launch plan for 2.0 | release | medium | open |
-| [0624](0624-nightly-differential-resource-caps.md) | Make the nightly differential check survive memory-hungry seeds | robustness | high | open |
+| [0624](0624-nightly-differential-resource-caps.md) | Make the nightly differential check survive memory-hungry seeds | robustness | high | done |
 | [0625](0625-bound-method-sameas.md) | A bound method read twice is one object (`is sameas`) | parity | low | open |
 | [0626](0626-top-level-scoped-block-stored-self-snapshot.md) | A `self` stored in a scoped block at the template's top level reads the top level live | parity | low | open |
 | [0627](0627-nested-render-closure-bookkeeping-instructions.md) | Win back the nested-render instructions batch 16 A's closure bookkeeping costs | perf | low | open |
@@ -691,3 +691,4 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0630](0630-tuple-target-small-vector.md) | Unpack tuple loop and set targets without a heap vector | perf | medium | open |
 | [0631](0631-prime-lookup-cache-on-new-set.md) | Prime the lookup cache when a set adds a new name | perf | low | open |
 | [0632](0632-bench-row-page-style-root-sets.md) | Add a page-style bench row with root sets, extends, blocks and include | perf | low | open |
+| [0633](0633-host-held-loop-cycle-leak.md) | A cycle through a loop frame that the host also holds leaks | robustness | medium | open |
