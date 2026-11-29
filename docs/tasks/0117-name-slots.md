@@ -1,5 +1,5 @@
 ---
-status: open
+status: done
 priority: high
 area: perf
 depends: [0038]
@@ -86,3 +86,14 @@ capture), which needs the lexical macro scoping of 0038 first. No thread works o
 72e7e8e: name lookup is now 10.7% of `Render/many_tags`, 6.4% of `macros` and 2.2% of
 `chat_mistral`, so P4 can gain at most about 8% on many_tags. Whether to start it is on
 Ruslan's decision card in the Performance track; P4 needs its own architect plan first.
+
+**P4 declined (Ruslan 2026-11-29, option A+).** Measured on 7171afd (architect plan and an
+advisor review, docs/design/0117-p4-plan.md): by-name lookup is 0.00% of `mitsuhiko_table`
+and 0.04% of `expressions` Render, so the original "Done when" (-10% there) is out of reach
+of any P4; P1 and P2 delivered what slots can on those rows. Root slots would gain
+many_tags -8..-10% and real chat/hf templates -0.2..-4% for medium lifetime risk. "Done when"
+is re-targeted to what P1 and P2 delivered, and the task closes. Follow-ups: 0628
+(namespace store base through the cache), 0629 (namespace store without a string), 0630
+(tuple targets without a heap vector), 0631 (prime the cache on a new `set`), 0632
+(page-style bench row). P4a, with the advisor's no-spill amendment, stays on file in the
+design note behind the trigger 0632 makes measurable.
