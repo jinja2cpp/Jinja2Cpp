@@ -159,6 +159,8 @@ jobs:
         status=$?
         set -e
         tail -n 40 fuzz.log
+        # The reproducers in the log too (docs/tasks/0612): an artifact can expire, or be out of a triager's reach
+        find artifacts -type f -size -8k | sort | while read -r input; do echo "reproducer $input: $(base64 -w0 "$input")"; done
         crashes=$(find artifacts -name 'crash-*' -o -name 'leak-*' | wc -l)
         timeouts=$(find artifacts -name 'timeout-*' -o -name 'slow-unit-*' | wc -l)
         ooms=$(find artifacts -name 'oom-*' | wc -l)
