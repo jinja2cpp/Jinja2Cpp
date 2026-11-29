@@ -12,7 +12,6 @@
 #include <jinja2cpp/config.h>
 
 #include <algorithm>
-#include <cstdint>
 #include <cstddef>
 #include <cstdint>
 #include <limits>

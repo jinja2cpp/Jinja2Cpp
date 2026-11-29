@@ -112,7 +112,7 @@ std::string Hex(const std::string& bytes)
 void PrintOutcome(const std::filesystem::path& path, const std::uint8_t* data, std::size_t size)
 {
     static const char* const kinds[] = { "rendered", "parse_error", "render_error" };
-    const char* kind = "resource";
+    const char* kind = nullptr;
     std::string output;
     int code = 0;
     try
@@ -122,11 +122,15 @@ void PrintOutcome(const std::filesystem::path& path, const std::uint8_t* data, s
         code = static_cast<int>(outcome.code);
         output = Hex(outcome.output);
     }
-    catch (const std::bad_alloc&) // NOLINT(bugprone-empty-catch): reported as the `resource` kind
+    catch (const std::bad_alloc&)
     {
+        kind = "resource";
+        output.clear();
+        code = 0;
     }
     std::cout << R"({"file": ")" << path.filename().string() << R"(", "kind": ")" << kind << R"(", "code": )" << code << R"(, "output": ")"
-              << output << "\"}" << std::endl;
+              << output << "\"}\n"
+              << std::flush;
 }
 
 std::vector<char> ReadFile(const std::filesystem::path& path)

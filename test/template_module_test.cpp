@@ -793,7 +793,7 @@ TEST_F(TemplateModuleTest, StoresIntoModuleContainersStayLinear)
         const auto large = steps(1600);
         EXPECT_LE(small, 200U * 4) << source;
         EXPECT_LE(large, 1600U * 4) << source;
-        EXPECT_LE(large, small * 12 + 8) << source << ": 200 calls " << small << " steps, 1600 calls " << large << " steps";
+        EXPECT_LE(large, (small * 12) + 8) << source << ": 200 calls " << small << " steps, 1600 calls " << large << " steps";
     }
 }
 
