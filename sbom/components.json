@@ -592,6 +592,24 @@
       "evidence": [{"file": "test/chat_templates/requirements.txt", "contains": ["transformers==5.22.1"]}]
     },
     {
+      "id": "python-huggingface-hub",
+      "name": "huggingface_hub",
+      "version": "2.5.0",
+      "license": "Apache-2.0",
+      "supplier": "Hugging Face",
+      "url": "https://github.com/huggingface/huggingface_hub",
+      "purl": "pkg:pypi/huggingface_hub@2.5.0",
+      "delivery": "system",
+      "role": "test",
+      "phases": ["dev"],
+      "exposure": "none",
+      "selected_by": "pip install -r test/chat_templates/hub/requirements.txt (hub-sweep CI job)",
+      "used_for": "Lists the most-downloaded Hub models and fetches their chat templates for scripts/hub_sweep.py (docs/tasks/0614)",
+      "why": "The sweep measures parity on the templates engine users actually render; nothing is committed from it",
+      "lighten": "Not part of any build",
+      "evidence": [{"file": "test/chat_templates/hub/requirements.txt", "contains": ["huggingface_hub==2.5.0"]}]
+    },
+    {
       "id": "python",
       "name": "CPython",
       "version": "3.12",

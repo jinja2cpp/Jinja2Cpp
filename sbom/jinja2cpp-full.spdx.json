@@ -738,6 +738,27 @@
       "comment": "role: test; phases: dev; exposure: none; delivery: system; selected-by: pip install -r test/chat_templates/requirements.txt (parity-expectations CI job); used-for: The chat-template oracle: regenerates test/chat_templates expectations with its own apply_chat_template environment (generate.py, docs/tasks/0360); why: Inference servers render chat templates as transformers does; the expectations it produces are committed, so ordinary builds do not need it; lighten: Not part of any build"
     },
     {
+      "SPDXID": "SPDXRef-Package-python-huggingface-hub",
+      "name": "huggingface_hub",
+      "versionInfo": "2.5.0",
+      "supplier": "Organization: Hugging Face",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/huggingface/huggingface_hub",
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "Apache-2.0",
+      "copyrightText": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/huggingface_hub@2.5.0"
+        }
+      ],
+      "primaryPackagePurpose": "LIBRARY",
+      "comment": "role: test; phases: dev; exposure: none; delivery: system; selected-by: pip install -r test/chat_templates/hub/requirements.txt (hub-sweep CI job); used-for: Lists the most-downloaded Hub models and fetches their chat templates for scripts/hub_sweep.py (docs/tasks/0614); why: The sweep measures parity on the templates engine users actually render; nothing is committed from it; lighten: Not part of any build"
+    },
+    {
       "SPDXID": "SPDXRef-Package-python",
       "name": "CPython",
       "versionInfo": "3.12",
@@ -1214,6 +1235,11 @@
       "relatedSpdxElement": "SPDXRef-Package-jinja2cpp"
     },
     {
+      "spdxElementId": "SPDXRef-Package-python-huggingface-hub",
+      "relationshipType": "TEST_DEPENDENCY_OF",
+      "relatedSpdxElement": "SPDXRef-Package-jinja2cpp"
+    },
+    {
       "spdxElementId": "SPDXRef-Package-python",
       "relationshipType": "DEV_TOOL_OF",
       "relatedSpdxElement": "SPDXRef-Package-jinja2cpp"
@@ -1289,5 +1315,5 @@
       "relatedSpdxElement": "SPDXRef-Package-jinja2cpp"
     }
   ],
-  "documentNamespace": "https://github.com/jinja2cpp/Jinja2Cpp/sbom/jinja2cpp-2.0.0-full-34883e42bcd2f962"
+  "documentNamespace": "https://github.com/jinja2cpp/Jinja2Cpp/sbom/jinja2cpp-2.0.0-full-b239cb759ab9e742"
 }
