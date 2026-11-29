@@ -21,11 +21,12 @@ small constant factor. Keep a single timed smoke row only where no counter can r
 **Done when.** The tests no longer read a clock, they fail on a quadratic implementation
 (checked once by reverting 0450's fix locally), and they pass in the sanitizer jobs.
 
-**Result.** Two always-on counters, each one relaxed `fetch_add` where a walk or loop ends, never
-per element (the per-node render path gains nothing): `CycleWalkSteps()` (src/cycle_collector.h)
-sums the objects each cycle walk visited, added once at the end of `WalkAndClear` and
-`KeptObjects::WalkCopy`; `SetIndexSteps()` (src/set_index.h, next to `SetIndexesMade()`) counts one
-per `SetIndex::Find` probe, the slots a rebuild or a compaction visits, the slots
+**Result.** Two always-on counters, never touched per element (the per-node render path gains
+nothing): `CycleWalkSteps()` (src/cycle_collector.h), one relaxed `fetch_add` at the end of each walk,
+sums the objects each cycle walk visited in `WalkAndClear` and `KeptObjects::WalkCopy`;
+`SetIndexSteps()` (src/set_index.h, next to `SetIndexesMade()`), a per-thread plain counter (a
+lookup adds to it, and an atomic shared by every rendering thread would be a contended cache line),
+counts one per `SetIndex::Find` probe, the slots a rebuild or a compaction visits, the slots
 `intersection_update` scans, and the erased slots `First()` skips. No clock is read any more.
 
 - `TemplateModuleTest.StoresIntoModuleContainersStayLinear` runs 200 and 1600 calls per source and

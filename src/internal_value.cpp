@@ -3368,7 +3368,7 @@ void CollectDroppedExports(std::vector<InternalValue> containers) noexcept
 namespace detail
 {
 std::atomic<std::uint64_t> g_setIndexesMade{ 0 };
-std::atomic<std::uint64_t> g_setIndexSteps{ 0 };
+thread_local std::uint64_t t_setIndexSteps = 0;
 } // namespace detail
 
 std::uint64_t SetIndexesMade() noexcept
@@ -3378,7 +3378,7 @@ std::uint64_t SetIndexesMade() noexcept
 
 std::uint64_t SetIndexSteps() noexcept
 {
-    return detail::g_setIndexSteps.load(std::memory_order_relaxed);
+    return detail::t_setIndexSteps;
 }
 
 namespace

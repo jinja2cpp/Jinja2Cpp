@@ -12,7 +12,6 @@
 #include <jinja2cpp/config.h>
 
 #include <algorithm>
-#include <atomic>
 #include <cstdint>
 #include <cstddef>
 #include <cstdint>
@@ -30,17 +29,20 @@ JINJA2CPP_EXPORT std::uint64_t SetIndexesMade() noexcept;
 
 namespace detail
 {
-JINJA2CPP_EXPORT extern std::atomic<std::uint64_t> g_setIndexSteps;
+// Per thread and not atomic: a lookup adds to it, and a counter shared by every thread would be a cache line they all
+// write. Not exported (a thread_local cannot be on Windows); tests read it through SetIndexSteps()
+extern thread_local std::uint64_t t_setIndexSteps;
 } // namespace detail
 
-// The probes and slot visits the set index has made so far (docs/tasks/0616): a lookup is one, a rebuild, a compaction
-// or a scan of the slots one per slot. A test reads it to see that a loop of n set operations costs O(n), not O(n^2)
+// The probes and slot visits the set index has made so far on this thread (docs/tasks/0616): a lookup is one, a
+// rebuild, a compaction or a scan of the slots one per slot. A test reads it to see that a loop of n set operations
+// costs O(n), not O(n^2)
 JINJA2CPP_EXPORT std::uint64_t SetIndexSteps() noexcept;
 
-// Counts `steps` of work in the set's slots; one relaxed add where a loop ends, not one per slot
+// Counts `steps` of work in the set's slots; one add where a loop ends, not one per slot
 inline void CountSetIndexSteps(std::uint64_t steps) noexcept
 {
-    detail::g_setIndexSteps.fetch_add(steps, std::memory_order_relaxed);
+    detail::t_setIndexSteps += steps;
 }
 
 // A cache beside the items of a set (IListAccessor::GetSetIndex): it holds no values, and a lookup checks what it
