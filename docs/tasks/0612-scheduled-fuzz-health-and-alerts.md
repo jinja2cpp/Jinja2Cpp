@@ -36,3 +36,40 @@ wrong value" on the candidate.
 either fixed with a regression input or filed. Three consecutive nights of `fuzz.yml` are
 green, with the corpus saved. A deliberately red dispatch opens a `nightly-red` issue, and
 a green rerun closes it.
+
+**Result (batch 17 A).** Triage of the scheduled runs 2026-11-11 to 2026-11-29 (CI logs; the
+artifact zips could not be fetched from the agent container):
+
+| Date | Target | Report | Outcome |
+|---|---|---|---|
+| 11-13 | untrusted | 1829 B in 12 allocations via `ScopeRef::ForName` (`RenderLoopInScopes`), plus 1 OOM input | leak: the scope maps of a frame the cycles below leaked; `LoopFrame::Clear` empties them now. The OOM input was not recovered |
+| 11-19 | host | 728 B in 1 allocation, `MakeRef<LoopFrame>` in `LoopFramePool::TakeOther` | fixed (cycle 2) |
+| 11-24 | untrusted | 1776 B in 3 allocations (recursive loop, wide include) | fixed (cycles 1 and 2) |
+| 11-25 | untrusted | 816 B in 1 allocation, LoopFrame, at exit (empty unit) | fixed, same stack and size as cycle 2 |
+| 11-27 | alloc_failure | 816 B in 1 allocation, LoopFrame, at exit (empty unit) | fixed, same as 11-25 |
+| 11-11 to 11-28 | differential | runner lost or job cap | 0624 |
+
+Two cycles through a loop frame escaped the render's collector (src/statements.cpp):
+1. `loop.changed(loop)` (or `[loop]`, or `loop.changed` itself) stores into the frame's
+   `lastChanged` list without noting the store; `CallLoopChanged` now notes each argument as
+   `list.append` does.
+2. A loop over a list the body appends `loop` to holds its own frame among its items once the
+   list is gone. A frame kept past its loop (or left by an error) that holds a template object is
+   now noted (`NoteKeptFrame`), and `LoopFrame::Clear` drops what `Traverse` reports.
+
+The CI logs printed no `Base64:` for these inputs, so the templates were rebuilt from the stacks
+and checked to leak before the fix (ASan and valgrind); that they are the exact CI inputs is
+unproven. Regression inputs: `fuzz/regressions/cycle-through-loop-changed-self.j2`,
+`cycle-through-loop-own-items.j2`; rows in `ExpressionTest.CyclesThroughObjects` (outputs from
+Jinja2 3.1.6). After the fix, local fuzzing found nothing: untrusted 25 min, host 15 min,
+alloc_failure 10 min. The Fuzz step now prints every reproducer under 8 KiB as base64, so the
+next finding is readable from the log alone.
+
+The minimize step never hit the job cap in this window (nine runs were cancelled during it at
+20-24 minutes, by a concurrent run); it now has its own 20-minute budget, the job 120 minutes,
+and both minimize and save also run after a red Fuzz step. `scheduled-health.yml` and
+`scripts/scheduled_health.py` keep one `nightly-red` issue per red scheduled workflow (also one
+that has not run on schedule for 9 days) and close it when green; `--self-test` checks the
+decisions. Still to do after the merge: a deliberately red dispatch that opens an issue and a
+green rerun that closes it (a workflow can be dispatched only once it is on master), and three
+consecutive green nights of `fuzz.yml` with the corpus saved.
