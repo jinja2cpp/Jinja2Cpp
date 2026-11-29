@@ -190,7 +190,7 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0114](0114-reuse-fmt-for-formatting.md) | Lean on fmt for string building: `format`, `%`, numbers, concatenation | perf | medium | done |
 | [0115](0115-user-data-without-conversion.md) | Reading user data builds keys and copies lists | perf | medium | done |
 | [0116](0116-ascii-string-filters.md) | Case-mapping filters go through the Unicode path for ASCII text | perf | low | done |
-| [0117](0117-name-slots.md) | Resolve variable names to slots at Load | perf | high | open |
+| [0117](0117-name-slots.md) | Resolve variable names to slots at Load | perf | high | done |
 | [0118](0118-parse-tree-arena.md) | Allocate a template's parse tree from one arena | perf | high | done |
 | [0119](0119-realistic-bench-workloads.md) | Benchmark workloads people actually render | perf | medium | done |
 | [0120](0120-compare-cpp-engines.md) | Compare with other C++ template engines | perf | low | done |
@@ -686,3 +686,8 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0625](0625-bound-method-sameas.md) | A bound method read twice is one object (`is sameas`) | parity | low | open |
 | [0626](0626-top-level-scoped-block-stored-self-snapshot.md) | A `self` stored in a scoped block at the template's top level reads the top level live | parity | low | open |
 | [0627](0627-nested-render-closure-bookkeeping-instructions.md) | Win back the nested-render instructions batch 16 A's closure bookkeeping costs | perf | low | open |
+| [0628](0628-namespace-attr-store-cached-base.md) | Find a namespace attribute store's base through the lookup cache | perf | medium | open |
+| [0629](0629-namespace-attr-store-without-string.md) | Store a namespace attribute without building a std::string and hashing it again | perf | low | open |
+| [0630](0630-tuple-target-small-vector.md) | Unpack tuple loop and set targets without a heap vector | perf | medium | open |
+| [0631](0631-prime-lookup-cache-on-new-set.md) | Prime the lookup cache when a set adds a new name | perf | low | open |
+| [0632](0632-bench-row-page-style-root-sets.md) | Add a page-style bench row with root sets, extends, blocks and include | perf | low | open |
