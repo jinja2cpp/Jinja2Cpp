@@ -229,8 +229,8 @@ jobs:
     if: ${{ !cancelled() && github.event_name != 'pull_request' }}
     runs-on: ubuntu-24.04
     # Each input runs under a memory cap and a deadline on both sides (docs/tasks/0624), so a heavy seed costs
-    # itself, not the runner; the steps have caps of their own well inside this one
-    timeout-minutes: 60
+    # itself, not the runner; the steps have caps of their own inside this one, which leaves time for the upload
+    timeout-minutes: 75
 
     steps:
     - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -269,7 +269,7 @@ jobs:
 
     # Fails on an input without a C++ outcome, a replay crash or a baseline regression; divergences only report
     - name: Compare
-      timeout-minutes: 25
+      timeout-minutes: 30
       run: |
         set -o pipefail
         mkdir -p corpus baseline

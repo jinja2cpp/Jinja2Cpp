@@ -29,8 +29,9 @@ JINJA2CPP_EXPORT std::uint64_t SetIndexesMade() noexcept;
 namespace detail
 {
 // Per thread and not atomic: a lookup adds to it, and a counter shared by every thread would be a cache line they all
-// write. Not exported (a thread_local cannot be on Windows); tests read it through SetIndexSteps()
-extern thread_local std::uint64_t t_setIndexSteps;
+// write. Inline, so that an access needs no check for a dynamic initializer; not exported (a thread_local cannot be on
+// Windows), so tests read it through SetIndexSteps()
+inline thread_local std::uint64_t t_setIndexSteps = 0;
 } // namespace detail
 
 // The probes and slot visits the set index has made so far on this thread (docs/tasks/0616): a lookup is one, a

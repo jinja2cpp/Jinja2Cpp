@@ -110,8 +110,9 @@ instead of a divergence, so the heavy unit-test seeds (`f(40)`, `ns.s ~ ns.s` do
 cost themselves and not the runner (docs/tasks/0624). The script exits with status 1 when an
 input has no C++ outcome (`cpp_missing`), when the replay crashed (`cpp_crash`), or when an input
 C++ rendered in the `--baseline` run (an earlier `--save-outcomes` file; the nightly keeps the
-last green one in the Actions cache) now passes a bound (`resource_regressed`). Divergences only
-report.
+last green one in the Actions cache) now passes a bound (`resource_regressed`), or when more than half of the inputs pass a bound
+in C++. Divergences only report. A sanitizer build of the replay cannot start under the cap
+(ASan reserves its shadow memory up front): run it with `--memory-mb 0`.
 
 ## Continuous fuzzing
 

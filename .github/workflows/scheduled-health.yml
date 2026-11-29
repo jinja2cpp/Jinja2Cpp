@@ -30,6 +30,10 @@ on:
 permissions:
   contents: read
 
+# Two runs at once could open the same issue twice
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || 'issues' }}
+
 jobs:
   health:
     name: scheduled workflows on master

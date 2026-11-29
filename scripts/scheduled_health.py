@@ -89,7 +89,7 @@ def decide(name, run, jobs, issue, now):
         if issue is None:
             return "open", body
         # One comment per red run, not one per day
-        if run is not None and str(run["id"]) in issue.get("seen", ""):
+        if run is not None and run_marker(run) in issue.get("seen", ""):
             return None
         return "comment", body
     return ("close", body) if issue is not None else None

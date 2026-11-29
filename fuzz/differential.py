@@ -204,6 +204,8 @@ def replay_cpp(replay, files, megabytes, seconds, chunk=500):
                     row = json.loads(line)
                     results[row["file"]] = (row["kind"], bytes.fromhex(row["output"]).decode("utf-8", "replace"))
                     done += 1
+                    # What the replay printed to stderr before belongs to the inputs it has finished
+                    errors = b""
                     deadline = time.monotonic() + seconds
         if failed is not None:
             proc.kill()
@@ -212,13 +214,14 @@ def replay_cpp(replay, files, megabytes, seconds, chunk=500):
         proc.stdout.close()
         proc.stderr.close()
         position += done
-        if done == len(batch) and proc.returncode == 0:
+        # A replay that reported every input of its chunk and then failed on its way out blames none of them
+        if done == len(batch):
             continue
         if position >= len(names):
             break
         # The input after the last one reported is the one the replay hung or died on
         if failed is None:
-            failed = RESOURCE if b"bad_alloc" in errors or b"memory" in errors.lower() else CRASH
+            failed = RESOURCE if b"std::bad_alloc" in errors or b"out of memory" in errors.lower() else CRASH
         name = names[position]
         results[name] = (failed, "")
         reason = "timed out" if failed == RESOURCE and proc.returncode == -signal.SIGKILL else f"exited {proc.returncode}"
@@ -328,6 +331,10 @@ def main():
         failures.append(f"the C++ replay crashed on {stats['cpp_crash']} input(s); replay them with jinja2cpp_fuzz_replay")
     if regressed:
         failures.append(f"{len(regressed)} input(s) C++ rendered on the baseline run now pass a bound: {', '.join(regressed[:10])}")
+    # A replay that cannot start under the cap (an ASan build reserves terabytes of address space: use --memory-mb 0)
+    # would otherwise pass as a corpus of inputs past their bounds
+    if compared >= 10 and stats["resource_cpp"] * 2 > compared:
+        failures.append(f"{stats['resource_cpp']} of {compared} inputs passed a bound in C++: is the replay able to run under --memory-mb?")
     for failure in failures:
         print(f"::error::differential check: {failure}", file=sys.stderr)
     return 1 if failures else 0
