@@ -9,15 +9,26 @@ The corpus may be a fuzz corpus or templates from fuzz/generate_templates.py (do
 report gives the share of inputs that both engines render, the inputs that teach the check most.
 
     python3 fuzz/differential.py build/jinja2cpp_fuzz_replay CORPUS_DIR [--out report.md] [--title TITLE]
+
+Both engines run each input under a memory cap (RLIMIT_AS, --memory-mb) and a deadline (--input-timeout), each
+Python input in a forked worker and the C++ replay in a process that reports one JSON line per input. An input that
+passes either bound counts as `resource` on that side, not as a divergence, and costs only itself: a replay that
+hangs or dies is killed and restarted after the last input it reported (docs/tasks/0624). The run fails (exit
+status 1) when C++ reported no outcome for an input, when the C++ replay crashed, or when an input C++ rendered in
+the --baseline run now passes a bound.
 """
 import argparse
 import collections
 import copy
 import json
+import os
 import pathlib
+import resource
+import selectors
 import signal
 import subprocess
 import sys
+import time
 
 import jinja2
 import jinja2.ext
@@ -43,23 +54,97 @@ MAX_INPUT_SIZE = 4096
 REJECTIONS = (Exception,)
 
 
+RESOURCE = "resource"
+# Per side, on top of the outcome kinds: the C++ replay died on an input (a crash: the fuzzers' job, but it hides
+# the input from this check)
+CRASH = "crash"
+
+
 class Timeout(BaseException):
-    pass
+    """Not an Exception, so that REJECTIONS does not take it for Jinja2 rejecting the template"""
 
 
 def on_alarm(signum, frame):
     raise Timeout()
 
 
-def render_python(source):
-    signal.signal(signal.SIGALRM, on_alarm)
-    signal.alarm(5)
+def limit_memory(megabytes):
+    """RLIMIT_AS for the calling process: past it an allocation fails (MemoryError, std::bad_alloc)"""
+    if megabytes:
+        limit = megabytes * 1024 * 1024
+        resource.setrlimit(resource.RLIMIT_AS, (limit, limit))
+
+
+def python_worker(source, megabytes, seconds, out):
+    """Runs in a forked child: renders one input and writes its outcome to the pipe `out`, then exits"""
+    data = json.dumps([RESOURCE, ""]).encode()
     try:
-        return render_python_unguarded(source)
-    except Timeout:
-        return "timeout", ""
-    finally:
+        limit_memory(megabytes)
+        # The child's own deadline lets it answer; the parent's SIGKILL a little later is the hard one
+        signal.signal(signal.SIGALRM, on_alarm)
+        signal.alarm(seconds)
+        try:
+            kind, output = render_python_unguarded(source)
+        except (MemoryError, Timeout):
+            kind, output = RESOURCE, ""
         signal.alarm(0)
+        data = json.dumps([kind, output]).encode()
+    except BaseException:  # noqa: BLE001: a child must never return into the parent's loop
+        pass
+    try:
+        while data:
+            data = data[os.write(out, data):]
+    finally:
+        os._exit(0)
+
+
+def render_python_all(sources, megabytes, seconds, jobs):
+    """{name: (kind, output)}: each input in a forked worker, `jobs` at a time. A worker past the memory cap or the
+    deadline (or killed by the kernel) is a `resource` outcome"""
+    results = {}
+    pending = sorted(sources.items(), reverse=True)
+    running = {}  # read end of the pipe -> [name, pid, deadline, chunks]
+    selector = selectors.DefaultSelector()
+
+    def finish(fd, outcome):
+        name, pid = running[fd][0], running[fd][1]
+        selector.unregister(fd)
+        os.close(fd)
+        if outcome is None:
+            try:
+                outcome = tuple(json.loads(b"".join(running[fd][3])))
+            except ValueError:
+                outcome = (RESOURCE, "")
+        else:
+            os.kill(pid, signal.SIGKILL)
+        os.waitpid(pid, 0)
+        del running[fd]
+        results[name] = outcome
+
+    while pending or running:
+        while pending and len(running) < jobs:
+            name, source = pending.pop()
+            read_fd, write_fd = os.pipe()
+            sys.stdout.flush()
+            sys.stderr.flush()
+            pid = os.fork()
+            if pid == 0:
+                os.close(read_fd)
+                python_worker(source, megabytes, seconds, write_fd)
+            os.close(write_fd)
+            running[read_fd] = [name, pid, time.monotonic() + seconds + 5, []]
+            selector.register(read_fd, selectors.EVENT_READ)
+        timeout = max(0.0, min(entry[2] for entry in running.values()) - time.monotonic())
+        for key, _ in selector.select(timeout):
+            chunk = os.read(key.fd, 1 << 16)
+            if chunk:
+                running[key.fd][3].append(chunk)
+            else:
+                finish(key.fd, None)
+        now = time.monotonic()
+        for fd in [fd for fd, entry in running.items() if now >= entry[2]]:
+            finish(fd, (RESOURCE, ""))
+    return results
 
 
 def render_python_unguarded(source):
@@ -69,18 +154,85 @@ def render_python_unguarded(source):
     env.globals["bar"] = 23
     try:
         template = env.from_string(source)
+    except MemoryError:
+        raise
     except REJECTIONS as error:
         return "parse_error", type(error).__name__ + ": " + str(error)[:200]
     try:
         # a deep copy: `{% do l.append(1) %}` must not leak into the next input
         return "rendered", template.render(copy.deepcopy(CONTEXT))
+    except MemoryError:
+        raise
     except REJECTIONS as error:
         return "render_error", type(error).__name__ + ": " + str(error)[:200]
 
 
+def replay_cpp(replay, files, megabytes, seconds, chunk=500):
+    """{name: (kind, output)} from `replay --json`, which prints one line per input as it finishes. An input that
+    passes the deadline is killed and counts as `resource`, one the replay dies on as `resource` when it ran out of
+    memory (std::bad_alloc) and as `crash` otherwise; the replay restarts after it, so one input costs only itself"""
+    results = {}
+    names = sorted(files)
+    position = 0
+    while position < len(names):
+        batch = names[position:position + chunk]
+        proc = subprocess.Popen([replay, "--json", *(str(files[n]) for n in batch)], stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE, preexec_fn=lambda: limit_memory(megabytes))
+        selector = selectors.DefaultSelector()
+        selector.register(proc.stdout, selectors.EVENT_READ, "out")
+        selector.register(proc.stderr, selectors.EVENT_READ, "err")
+        buffer, errors, done, failed = b"", b"", 0, None
+        deadline = time.monotonic() + seconds
+        open_streams = 2
+        while open_streams and failed is None:
+            events = selector.select(max(0.0, deadline - time.monotonic()))
+            if not events:
+                failed = RESOURCE
+                break
+            for key, _ in events:
+                chunk_bytes = os.read(key.fileobj.fileno(), 1 << 16)
+                if not chunk_bytes:
+                    selector.unregister(key.fileobj)
+                    open_streams -= 1
+                    continue
+                if key.data == "err":
+                    errors = (errors + chunk_bytes)[-4096:]
+                    continue
+                buffer += chunk_bytes
+                *lines, buffer = buffer.split(b"\n")
+                for line in lines:
+                    row = json.loads(line)
+                    results[row["file"]] = (row["kind"], bytes.fromhex(row["output"]).decode("utf-8", "replace"))
+                    done += 1
+                    deadline = time.monotonic() + seconds
+        if failed is not None:
+            proc.kill()
+        proc.wait()
+        selector.close()
+        proc.stdout.close()
+        proc.stderr.close()
+        position += done
+        if done == len(batch) and proc.returncode == 0:
+            continue
+        if position >= len(names):
+            break
+        # The input after the last one reported is the one the replay hung or died on
+        if failed is None:
+            failed = RESOURCE if b"bad_alloc" in errors or b"memory" in errors.lower() else CRASH
+        name = names[position]
+        results[name] = (failed, "")
+        reason = "timed out" if failed == RESOURCE and proc.returncode == -signal.SIGKILL else f"exited {proc.returncode}"
+        print(f"replay {reason} on {name} ({failed}): {errors.decode('utf-8', 'replace')[-300:]!r}", file=sys.stderr)
+        position += 1
+    return results
+
+
 def classify(source, cpp_kind, cpp_output, py_kind, py_output):
-    if py_kind == "timeout":
-        return "py_timeout"
+    if cpp_kind == CRASH:
+        return "cpp_crash"
+    if cpp_kind == RESOURCE or py_kind == RESOURCE:
+        # Counted per side in main(); never a divergence
+        return "resource"
     # Random (lipsum, random) and address-dependent (object reprs) output cannot match
     if py_kind == "rendered" and (" object at 0x" in py_output or "lipsum" in source or "random" in source):
         return "nondeterministic"
@@ -98,46 +250,48 @@ def main():
     parser.add_argument("replay", help="path to jinja2cpp_fuzz_replay")
     parser.add_argument("corpus", type=pathlib.Path)
     parser.add_argument("--out", type=pathlib.Path, help="write the divergent inputs to this markdown report")
-    parser.add_argument("--timeout", type=int, default=600)
+    parser.add_argument("--input-timeout", type=int, default=20,
+                        help="seconds one input may take on either side before it counts as `resource`")
+    parser.add_argument("--memory-mb", type=int, default=1024,
+                        help="address-space cap of each side (RLIMIT_AS); 0 for none")
+    parser.add_argument("--jobs", type=int, default=os.cpu_count() or 1, help="Python workers at a time")
     parser.add_argument("--title", default="Differential fuzzing report", help="heading of the report")
     parser.add_argument("--known", type=pathlib.Path, action="append", default=[],
                         help="corpus whose inputs are not reported, e.g. the seeds: parity cases already list theirs")
+    parser.add_argument("--baseline", type=pathlib.Path,
+                        help="outcomes of an earlier run (--save-outcomes); an input C++ rendered there must not pass a bound now")
+    parser.add_argument("--save-outcomes", type=pathlib.Path, help="write each input's outcome per side as JSON")
     args = parser.parse_args()
 
     known = {p.name for directory in args.known for p in directory.iterdir()}
     files = {}
+    sources = {}
     for path in args.corpus.iterdir():
         if not path.is_file() or path.stat().st_size > MAX_INPUT_SIZE or path.name in known:
             continue
         try:
             # Python sees text, Jinja2C++ bytes: invalid UTF-8 only shows that difference
-            path.read_bytes().decode("utf-8")
+            sources[path.name] = path.read_bytes().decode("utf-8")
         except UnicodeDecodeError:
             continue
         files[path.name] = path
-    cpp = {}
     names = sorted(files)
-    # Batches keep one crash or hang from losing the whole corpus
-    for start in range(0, len(names), 200):
-        batch = [str(files[n]) for n in names[start:start + 200]]
-        try:
-            proc = subprocess.run([args.replay, "--json", *batch], capture_output=True, timeout=args.timeout)
-        except subprocess.TimeoutExpired:
-            print(f"replay timed out on a batch starting at {names[start]}", file=sys.stderr)
-            continue
-        for line in proc.stdout.decode().splitlines():
-            row = json.loads(line)
-            cpp[row["file"]] = (row["kind"], bytes.fromhex(row["output"]).decode("utf-8", "replace"))
+    cpp = replay_cpp(args.replay, files, args.memory_mb, args.input_timeout)
+    python = render_python_all(sources, args.memory_mb, args.input_timeout, args.jobs)
 
     stats = collections.Counter()
     divergent = collections.defaultdict(list)
     both_rendered = 0
+    outcomes = {}
     for name in names:
         if name not in cpp:
             stats["cpp_missing"] += 1
             continue
-        source = files[name].read_bytes().decode("utf-8")
-        py_kind, py_output = render_python(source)
+        source = sources[name]
+        py_kind, py_output = python[name]
+        outcomes[name] = {"cpp": cpp[name][0], "py": py_kind}
+        stats["resource_cpp"] += cpp[name][0] == RESOURCE
+        stats["resource_py"] += py_kind == RESOURCE
         kind = classify(source, cpp[name][0], cpp[name][1], py_kind, py_output)
         stats[kind] += 1
         if cpp[name][0] == "rendered" and py_kind == "rendered":
@@ -145,17 +299,39 @@ def main():
         if kind not in ("match", "nondeterministic"):
             divergent[kind].append((name, source, cpp[name], (py_kind, py_output)))
 
-    compared = sum(v for k, v in stats.items() if k != "cpp_missing")
+    # Inputs C++ rendered on the baseline run and now passes a bound on: a regression the cap hides otherwise
+    regressed = []
+    if args.baseline and args.baseline.is_file():
+        before = json.loads(args.baseline.read_text(encoding="utf-8"))
+        regressed = sorted(name for name, now in outcomes.items()
+                           if now["cpp"] == RESOURCE and before.get(name, {}).get("cpp") == "rendered")
+    stats["resource_regressed"] = len(regressed)
+    if args.save_outcomes:
+        args.save_outcomes.write_text(json.dumps(outcomes, sort_keys=True), encoding="utf-8")
+
+    compared = sum(v for k, v in stats.items() if k not in ("cpp_missing", "resource_cpp", "resource_py", "resource_regressed"))
     share = f"both engines render {both_rendered} of {compared} inputs ({100 * both_rendered / max(compared, 1):.1f}%)"
     print(" ".join(f"{k}={v}" for k, v in sorted(stats.items())) + "; " + share)
     if args.out:
         with args.out.open("w", encoding="utf-8") as report:
             report.write(f"# {args.title}\n\n" + ", ".join(f"{k}: {v}" for k, v in sorted(stats.items())) + "\n\n" + share.capitalize() + ".\n")
+            if regressed:
+                report.write("\n## C++ rendered these on the baseline run and now passes a bound\n\n" + "".join(f"- {n}\n" for n in regressed))
             for kind, rows in sorted(divergent.items()):
                 report.write(f"\n## {kind} ({len(rows)})\n")
                 for name, source, (ck, co), (pk, po) in sorted(rows, key=lambda r: len(r[1])):
                     report.write(f"\n### {name}\n\n```jinja\n{source}\n```\n\n- C++ {ck}: `{co[:300]!r}`\n- Python {pk}: `{po[:300]!r}`\n")
+    failures = []
+    if stats["cpp_missing"]:
+        failures.append(f"{stats['cpp_missing']} input(s) without a C++ outcome")
+    if stats["cpp_crash"]:
+        failures.append(f"the C++ replay crashed on {stats['cpp_crash']} input(s); replay them with jinja2cpp_fuzz_replay")
+    if regressed:
+        failures.append(f"{len(regressed)} input(s) C++ rendered on the baseline run now pass a bound: {', '.join(regressed[:10])}")
+    for failure in failures:
+        print(f"::error::differential check: {failure}", file=sys.stderr)
+    return 1 if failures else 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

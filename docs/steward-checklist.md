@@ -86,6 +86,11 @@ when the PR is marked ready (`ready_for_review`) and on every push after that. C
 - A runner-cancelled job (for example fuzz `render_wide` at about 45 minutes): `rerun_failed_jobs`
   once on that run id, merge only when its siblings pass, and record the gap in the merge message.
 - A red job goes to `ci-triage` first; read its summary, not the log.
+- **Read the open `nightly-red` issues at every wake** (docs/tasks/0612). `scheduled-health.yml`
+  keeps one per scheduled workflow whose last run on master is red, or that stopped running on
+  schedule, and closes it when the workflow is green again. A new one goes to `ci-triage`, then
+  to a task or a fix thread; never let one sit: the nightly differential check was red for 18
+  nights before anyone looked (0624).
 - Job deadlines (#982): every job has `timeout-minutes` (60; 90 for sanitizers and clang-tidy)
   and Windows ctest runs `--timeout 600` per test, so a hang fails within an hour. A new slow
   MSVC Debug test failing on that cap is the signal docs/tasks/0565 wanted.

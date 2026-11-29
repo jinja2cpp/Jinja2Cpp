@@ -1,0 +1,56 @@
+name: scheduled-health
+
+# Keeps one open issue labelled `nightly-red` per scheduled workflow whose last run on master is red, and closes it
+# when the workflow is green again (docs/tasks/0612, scripts/scheduled_health.py). Scheduled runs report to nobody:
+# the nightly differential check was red for 18 nights before anyone looked (docs/tasks/0624). The merge steward
+# reads the open issues at every wake (docs/steward-checklist.md). Runs after the nightlies (fuzz 02:17, benchmark
+# and parity-oracles 03:xx; fuzz takes up to about two hours).
+
+on:
+  schedule:
+    - cron: '47 6 * * *'
+  workflow_dispatch:
+    inputs:
+      include-dispatch:
+        description: Count manual runs on master too (to check this workflow with a deliberately red dispatch)
+        type: boolean
+        default: false
+      dry-run:
+        description: Print the actions, change no issue
+        type: boolean
+        default: false
+  pull_request:
+    branches:
+      - master
+      - main
+    paths:
+      - 'scripts/scheduled_health.py'
+      - '.github/workflows/scheduled-health.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  health:
+    name: scheduled workflows on master
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+    - name: Self-test
+      run: python3 scripts/scheduled_health.py --self-test
+
+    # A pull request only reads: it prints what a run would do
+    - name: Open, update or close the nightly-red issues
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        python3 scripts/scheduled_health.py --repo "${{ github.repository }}" --branch master \
+          ${{ inputs.include-dispatch && '--include-dispatch' || '' }} \
+          ${{ (github.event_name == 'pull_request' || inputs.dry-run) && '--dry-run' || '' }} | tee -a "$GITHUB_STEP_SUMMARY"

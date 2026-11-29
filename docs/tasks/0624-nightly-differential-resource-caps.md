@@ -1,5 +1,5 @@
 ---
-status: open
+status: in-progress
 priority: high
 area: robustness
 touches: [fuzz/differential.py, fuzz/replay_main.cpp, fuzz/make_corpus.py, .github/workflows/fuzz.yml, timeout-ebcfce85e15736a561ef7fe8e6ab8b181e1abada]
@@ -43,3 +43,22 @@ differential job green within its cap. Its summary shows `cpp_missing=0` and a s
 `resource` count, and the 11 heavy seeds appear there instead of killing the runner.
 
 **Next.** 0612 adds an alert so a red scheduled run is not missed again.
+
+**Result (batch 17 A).** `fuzz/differential.py` renders each Python input in a forked worker
+under `RLIMIT_AS` (`--memory-mb`, 1024) with its own 20 s alarm and a parent-side SIGKILL 5 s
+later; a `MemoryError`, the deadline or a worker the kernel killed is a `resource` outcome.
+The C++ replay runs in chunks of 500 under the same cap; `jinja2cpp_fuzz_replay --json` flushes
+one line per input and reports a `std::bad_alloc` as `resource`, and the script restarts the
+replay after the last reported input when one passes the 20 s deadline (`resource`) or kills it
+(`crash`). The summary counts `resource_cpp`, `resource_py`, `cpp_crash`, `cpp_missing` and
+`resource_regressed`; the job fails on the last three (the nightly keeps the outcomes of its last
+green run as `--baseline` in the Actions cache). The Compare steps have their own caps (25 and
+20 minutes). The stray `timeout-ebcfce85...` file is deleted. `make_corpus.py` is unchanged: the
+heavy seeds stay, they now cost only themselves.
+
+Measured locally on master 4bfbf1b (Release replay, 2 Python workers, a loaded 4-core
+container): the 4362 non-parity seeds take 355 s with `cpp_missing=0`, `resource_cpp=5`,
+`resource_py=37`, no crash; the five C++ `resource` inputs (`f(40)`, `ns.l + ns.l` and
+`l.extend(l)` doubled 40 times, `range(2**26)|list`, 100000 appends of `range(65536)|list`)
+pass the bounds in Python too. 5000 generated templates take 46 s. Before, the same corpus
+lost a 200-input batch (`cpp_missing=200`) and took the runner down.

@@ -102,6 +102,17 @@ parity corpus). Inputs the parity corpus already covers (`--known`) and invalid 
 skipped. A divergence worth keeping becomes a parity case (`test/parity/cases/`), listed in
 `test/parity/divergences/<area>.txt` until it is fixed.
 
+Both engines run each input under an address-space cap (`--memory-mb`, 1024 by default) and a
+deadline (`--input-timeout`, 20 s): Python in a forked worker per input, the C++ replay in a
+process that prints one line per input and is restarted after the last one it reported. An
+input past either bound is counted as `resource` on that side (`resource_cpp`, `resource_py`)
+instead of a divergence, so the heavy unit-test seeds (`f(40)`, `ns.s ~ ns.s` doubled 40 times)
+cost themselves and not the runner (docs/tasks/0624). The script exits with status 1 when an
+input has no C++ outcome (`cpp_missing`), when the replay crashed (`cpp_crash`), or when an input
+C++ rendered in the `--baseline` run (an earlier `--save-outcomes` file; the nightly keeps the
+last green one in the Actions cache) now passes a bound (`resource_regressed`). Divergences only
+report.
+
 ## Continuous fuzzing
 
 `.github/workflows/fuzz.yml` runs in two modes (docs/tasks/0185):
@@ -116,6 +127,8 @@ skipped. A divergence worth keeping becomes a parity case (`test/parity/cases/`)
   it finds fails that run and uploads its reproducer; fix it or file it as a task, and add
   the input to `regressions/`, which every build replays. The differential job also renders
   5000 generated templates, with the run number as the grammar's seed.
+- A red scheduled run opens a `nightly-red` issue (`scheduled-health.yml`,
+  `scripts/scheduled_health.py`, docs/tasks/0612), which the merge steward reads.
 
 Replay the corpus locally the way a pull request does:
 
