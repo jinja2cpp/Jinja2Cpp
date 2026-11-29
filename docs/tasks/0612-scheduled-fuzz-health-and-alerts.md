@@ -54,8 +54,17 @@ Two cycles through a loop frame escaped the render's collector (src/statements.c
    `lastChanged` list without noting the store; `CallLoopChanged` now notes each argument as
    `list.append` does.
 2. A loop over a list the body appends `loop` to holds its own frame among its items once the
-   list is gone. A frame kept past its loop (or left by an error) that holds a template object is
-   now noted (`NoteKeptFrame`), and `LoopFrame::Clear` drops what `Traverse` reports.
+   list is gone. A frame kept past its loop (or left by an error) whose bounded walk (depth 3, 64
+   objects) reaches the frame itself is now noted (`NoteKeptFrame`, after the rest of a stopped
+   loop is collected), and `LoopFrame::Clear` drops what `Traverse` reports. Other kept frames,
+   recursive loops over lists and dicts among them, stay unnoted, so the notes keep no tree
+   (`LimitsEnvTest.DroppedNestedClosuresGiveTheirTreesBack` rows). When the note cannot be
+   allocated the frame is cleared and the render fails (or is failing already), instead of
+   leaking: 5400 allocation-failure inputs over nine loop templates replay clean under ASan, and
+   `fuzz/regressions/alloc-failure-loop-own-items.j2` pins one.
+
+Filed: 0633 (a cycle through a frame that the host also holds leaks once the host drops it;
+the same before this fix).
 
 The CI logs printed no `Base64:` for these inputs, so the templates were rebuilt from the stacks
 and checked to leak before the fix (ASan and valgrind); that they are the exact CI inputs is
