@@ -3,7 +3,7 @@ status: open
 priority: low
 area: perf
 depends: [0578]
-touches: [src/render_context.h, src/template_impl.h, src/statements.cpp, src/recursion_guard.h]
+touches: [src/render_context.h, src/template_impl.h, src/statements.cpp, src/recursion_guard.h, src/template_module.cpp]
 ---
 # Render rows crept +1-2% in the week to 2026-11-23, in steps under the bar
 
@@ -34,3 +34,28 @@ loop costs first.
 
 **Done when.** The rows in the table are within +0.5% of 37c378c in `bench/count.py` (plain_text
 within +10 Ir), no new allocations, and no other row above +0.3%.
+
+## Update 2026-11-30 (perf scout)
+
+Against 37c378c, on the CI trend at 42ead1f (= master 1095a70's engine):
+
+| Row | Then (to 5e3c63f) | Now | Note |
+|---|---:|---:|---|
+| Render/inheritance | +1.99% | **-2.82%** | met: #1041 (0607-0609) -5.01% |
+| Render/plain_text | +21 Ir | **-1 Ir** (950) | met: 0164 (#1039) |
+| RenderSink/plain_text | +4.00% | +0.46% | met within +10 Ir (+3) |
+| Render/chat_llama | +1.23% | +0.83% | #997 -0.44, #1027 -0.40 |
+| Render/macros | +1.01% | +1.11% | #1027 -0.43, #1041 +0.53 |
+| Render/hf_gpt_oss | +1.09% | +2.39% | 0578 takes #940's part; 0635 the week's list-walk and list-copy part |
+| Module/keep | (not listed) | +1.63% (+3.63% since 5e3c63f) | added below |
+
+`Module/keep` was left out on 2026-11-23 ("fold into 0579 if it passes +2%"); since 5e3c63f it
+went 6,989 to 7,243 Ir, all in accepted steps: #993 +1.33 (0411+0557), #997 +1.14 (0381 P0),
+#1015 +0.71, #1027 +0.33, #1041 +0.21. Callgrind of 784eab1 against 1095a70 per call (+254 Ir):
+`TemplateModuleState::Call` split into an out-of-line lambda and `invoke_result` frame (+425
+against -360), `KeptObjects::ReleaseUnreached` +77, `BorrowedCell::FindHolders` +59 (against
+`IsUnheld` -35), `pthread_mutex_trylock` +38 (against `lock` -44), a string copy +25.
+
+Remaining scope: `chat_llama`, `macros`, `hf_gpt_oss` (after 0578 and 0635) and `Module/keep`
+back within +0.5% of 37c378c; inline the call lambda again and test the kept-object walk's
+emptiness before `ReleaseUnreached`. The inheritance and plain_text items are done.
