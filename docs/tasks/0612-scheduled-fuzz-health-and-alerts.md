@@ -83,3 +83,19 @@ that has not run on schedule for 9 days) and close it when green; `--self-test` 
 decisions. Still to do after the merge: a deliberately red dispatch that opens an issue and a
 green rerun that closes it (a workflow can be dispatched only once it is on master), and three
 consecutive green nights of `fuzz.yml` with the corpus saved.
+
+**After the merge.** The red dispatch check passed on 2026-11-29: a red `hub-sweep` dispatch
+opened #1049 and a green one closed it. It also opened a false alarm for `scheduled-health`
+itself, which had not run yet; #1051 fixed that (a workflow with no run is red only once it is
+9 days old). Night 1 (2026-11-30, run 46410557475) was green on every job with the corpus saved.
+Night 2 (2026-12-01, run 46724150229) was red on three jobs:
+- `prompt_escape` found a special token leaking through prompt-mode escaping. It reproduces
+  only in the clang RelWithDebInfo fuzz build: filed 0636.
+- `loader` reported out of memory after its resident size grew over the run. The input it
+  blamed is fine on its own: filed 0637.
+- The differential check's Compare step hit its 30-minute limit. Reading the replay's output
+  re-split the whole buffer on every 64 KiB read, which is quadratic in a long output line:
+  one chunk of 250 inputs took 198 s instead of 2 s. That is fixed here, and the replays now
+  run `--jobs` at a time. On the 4373-input local corpus the C++ side went from 260 s to 50 s,
+  with identical outcomes.
+The three-night count restarts once 0636 and 0637 are fixed, or the nights are green without them.

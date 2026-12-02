@@ -19,6 +19,7 @@ the --baseline run now passes a bound.
 """
 import argparse
 import collections
+import concurrent.futures
 import copy
 import json
 import os
@@ -178,6 +179,18 @@ def render_python_unguarded(source):
         return "render_error", type(error).__name__ + ": " + str(error)[:200]
 
 
+def replay_cpp_all(replay, files, megabytes, seconds, jobs):
+    """replay_cpp over `jobs` interleaved slices of the inputs at once, so the inputs that run to the deadline do not
+    add up in one replay (the Compare step has 30 minutes)"""
+    names = sorted(files)
+    slices = [names[i::jobs] for i in range(max(1, jobs)) if names[i::jobs]]
+    results = {}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, len(slices))) as pool:
+        for part in pool.map(lambda part: replay_cpp(replay, {n: files[n] for n in part}, megabytes, seconds), slices):
+            results.update(part)
+    return results
+
+
 def replay_cpp(replay, files, megabytes, seconds, chunk=500):
     """{name: (kind, output)} from `replay --json`, which prints one line per input as it finishes. An input that
     passes the deadline is killed and counts as `resource`, one the replay dies on as `resource` when it ran out of
@@ -192,7 +205,7 @@ def replay_cpp(replay, files, megabytes, seconds, chunk=500):
         selector = selectors.DefaultSelector()
         selector.register(proc.stdout, selectors.EVENT_READ, "out")
         selector.register(proc.stderr, selectors.EVENT_READ, "err")
-        buffer, errors, done, failed = b"", b"", 0, None
+        pieces, errors, done, failed = [], b"", 0, None
         deadline = time.monotonic() + seconds
         open_streams = 2
         while open_streams and failed is None:
@@ -209,8 +222,13 @@ def replay_cpp(replay, files, megabytes, seconds, chunk=500):
                 if key.data == "err":
                     errors = (errors + chunk_bytes)[-4096:]
                     continue
-                buffer += chunk_bytes
-                *lines, buffer = buffer.split(b"\n")
+                # Split only on a read that ends a line: re-splitting the whole buffer on every 64 KiB read was
+                # quadratic in a long output line, 190 s for one chunk of the render corpus (2026-12-01)
+                pieces.append(chunk_bytes)
+                if b"\n" not in chunk_bytes:
+                    continue
+                *lines, rest = b"".join(pieces).split(b"\n")
+                pieces = [rest]
                 for line in lines:
                     row = json.loads(line)
                     results[row["file"]] = (row["kind"], bytes.fromhex(row["output"]).decode("utf-8", "replace"))
@@ -268,7 +286,7 @@ def main():
                         help="seconds one input may take on either side before it counts as `resource`")
     parser.add_argument("--memory-mb", type=int, default=1024,
                         help="address-space cap of each side (RLIMIT_AS); 0 for none")
-    parser.add_argument("--jobs", type=int, default=os.cpu_count() or 1, help="Python workers at a time")
+    parser.add_argument("--jobs", type=int, default=os.cpu_count() or 1, help="replays and Python workers at a time")
     parser.add_argument("--title", default="Differential fuzzing report", help="heading of the report")
     parser.add_argument("--known", type=pathlib.Path, action="append", default=[],
                         help="corpus whose inputs are not reported, e.g. the seeds: parity cases already list theirs")
@@ -290,8 +308,12 @@ def main():
             continue
         files[path.name] = path
     names = sorted(files)
-    cpp = replay_cpp(args.replay, files, args.memory_mb, args.input_timeout)
+    started = time.monotonic()
+    cpp = replay_cpp_all(args.replay, files, args.memory_mb, args.input_timeout, args.jobs)
+    cpp_seconds = time.monotonic() - started
     python = render_python_all(sources, args.memory_mb, args.input_timeout, args.jobs)
+    print(f"{len(names)} inputs: Jinja2C++ {cpp_seconds:.0f} s, Python {time.monotonic() - started - cpp_seconds:.0f} s "
+          f"({args.jobs} at a time)", file=sys.stderr)
 
     stats = collections.Counter()
     divergent = collections.defaultdict(list)
