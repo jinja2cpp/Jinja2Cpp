@@ -12,10 +12,14 @@ are reported only, unless --strict is given: the targets that run under limits
 (docs/tasks/0267) treat both as findings.
 """
 import argparse
+import concurrent.futures
+import os
 import pathlib
 import shutil
 import subprocess
 import sys
+import threading
+import time
 
 BATCH = 256
 FLAGS = ["-timeout=25", "-rss_limit_mb=2560", "-runs=1"]
@@ -31,14 +35,22 @@ def classify(log):
     return "crash"
 
 
+OUTPUT_LOCK = threading.Lock()
+
+
 def replay(binary, files, artifacts, log_file, flags, strict):
     outcomes = {"crash": [], "timeout": [], "oom": []}
     pos = 0
     while pos < len(files):
         batch = files[pos:pos + BATCH]
+        started = time.monotonic()
         proc = subprocess.run([binary, *flags, *map(str, batch)], stdout=subprocess.PIPE,
                               stderr=subprocess.STDOUT, text=True, errors="replace")
-        log_file.write(proc.stdout)
+        with OUTPUT_LOCK:
+            log_file.write(proc.stdout)
+            # The step's own log shows the progress: the log file is only in the artifact
+            print(f"{len(batch)} inputs from {batch[0].name}: status {proc.returncode}, "
+                  f"{time.monotonic() - started:.0f} s", flush=True)
         if proc.returncode == 0:
             pos += len(batch)
             continue
@@ -53,7 +65,8 @@ def replay(binary, files, artifacts, log_file, flags, strict):
         outcomes[kind].append(culprit)
         if kind == "crash" or strict:
             shutil.copyfile(culprit, artifacts / f"{kind}-{culprit.name}")
-            print(proc.stdout[proc.stdout.rfind("Running: " + str(culprit)):][-6000:])
+            with OUTPUT_LOCK:
+                print(proc.stdout[proc.stdout.rfind("Running: " + str(culprit)):][-6000:], flush=True)
         pos = index + 1
     return outcomes
 
@@ -68,13 +81,22 @@ def main():
     parser.add_argument("--strict", action="store_true",
                         help="timeouts and out-of-memory inputs fail the run too (the limits-on targets)")
     parser.add_argument("--timeout", type=int, default=25, help="libFuzzer -timeout, seconds per input")
+    parser.add_argument("--jobs", type=int, default=os.cpu_count() or 1,
+                        help="replays at a time, each over an interleaved slice of the inputs")
     args = parser.parse_args()
 
     files = sorted(f for c in args.corpus for f in (c.iterdir() if c.is_dir() else [c]) if f.is_file())
     args.artifacts.mkdir(parents=True, exist_ok=True)
     with args.log.open("w") as log_file:
         flags = [f"-timeout={args.timeout}", *FLAGS[1:]]
-        outcomes = replay(args.binary, files, args.artifacts, log_file, flags, args.strict)
+        # One replay at a time passed the pull-request job's 45 minutes on the grown loader corpus (2026-12-02)
+        slices = [files[i::args.jobs] for i in range(max(1, args.jobs)) if files[i::args.jobs]]
+        outcomes = {"crash": [], "timeout": [], "oom": []}
+        with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, len(slices))) as pool:
+            for part in pool.map(lambda part: replay(args.binary, part, args.artifacts, log_file, flags, args.strict),
+                                 slices):
+                for kind, found in part.items():
+                    outcomes[kind] += found
 
     name = pathlib.Path(args.binary).name
     lines = [f"### replay {name}", "",
