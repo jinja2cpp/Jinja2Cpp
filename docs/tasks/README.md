@@ -692,3 +692,5 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0631](0631-prime-lookup-cache-on-new-set.md) | Prime the lookup cache when a set adds a new name | perf | low | open |
 | [0632](0632-bench-row-page-style-root-sets.md) | Add a page-style bench row with root sets, extends, blocks and include | perf | low | open |
 | [0633](0633-host-held-loop-cycle-leak.md) | A cycle through a loop frame that the host also holds leaks | robustness | medium | open |
+| [0636](0636-prompt-escape-leak-release-build.md) | Prompt-mode escaping lets a special token through in a clang RelWithDebInfo build | security | high | open |
+| [0637](0637-loader-fuzz-memory-growth.md) | The loader fuzz target's memory grows until libFuzzer reports out-of-memory | robustness | medium | open |
