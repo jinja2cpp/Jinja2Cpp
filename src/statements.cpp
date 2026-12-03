@@ -3329,10 +3329,21 @@ void RenderContext::CaptureClosuresImpl(const FrameEnd& end) // NOLINT(readabili
                 names->emplace(std::string(param.name), param.value);
             }
         }
-        // A scoped block call's copy of every name it saw (BlockStatement::Render): also those of an imported module's
-        // importer, below the scopes, as context.derived() copies them (docs/tasks/0626)
+        // A scoped block call's copy of every name it saw (BlockStatement::Render): also the render's params and an
+        // imported module's importer names, below the scopes and in that order, as context.derived() copies them: a
+        // `self` stored in a global and called by an outer render reads them there (docs/tasks/0626)
         else if (m_ownsDerivedCaptures && end.copyFrom == 0)
         {
+            if (m_params)
+            {
+                for (const auto& param : *m_params)
+                {
+                    if (keeps.readsAll || keeps.Reads(HashedName::Hash(param.name)))
+                    {
+                        names->emplace(std::string(param.name), param.value);
+                    }
+                }
+            }
             if (m_externalScope)
             {
                 for (const auto& entry : *m_externalScope)
