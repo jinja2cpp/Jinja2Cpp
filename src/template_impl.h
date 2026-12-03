@@ -129,7 +129,8 @@ JINJA2CPP_NOINLINE inline std::shared_ptr<const GlobalsSnapshot> ConvertGlobalsS
     for (const auto* running = workspace.Running(); running; running = running->outer)
     {
         const auto& globals = *running->owner;
-        if (globals && globals->generation == generation)
+        // An entry without a collector has not started: it reads no snapshot others may share
+        if (running->collector && globals && globals->generation == generation)
         {
             return globals;
         }
@@ -822,7 +823,15 @@ public:
             // The tables of the params and the top scope are lent by the thread's workspace and
             // go back to it, emptied, when the render ends (docs/tasks/0160)
             const WorkspaceMaps maps;
-            const auto globals = m_env && !hostGlobals ? GetGlobalsSnapshot(maps.Workspace(), *detail::TemplateEnvAccess::GetImpl(*m_env)) : nullptr;
+            // The render registers before it takes the snapshot, so that a render its params start (a GenericMap's
+            // accessors) sees it as running, with no collector until it starts (docs/tasks/0611)
+            std::shared_ptr<const GlobalsSnapshot> globals;
+            RendererCallback callback(this);
+            callback.Enter(maps.Workspace(), globals);
+            if (m_env && !hostGlobals)
+            {
+                globals = GetGlobalsSnapshot(maps.Workspace(), *detail::TemplateEnvAccess::GetImpl(*m_env));
+            }
             auto& intParams = maps.Params();
             // A render started inside another one that shares its globals: a value it stores in a
             // global outlives it in the outer render, which keeps this template and copies of the
@@ -830,7 +839,7 @@ public:
             // (docs/tasks/0481). Decided before the params are converted, so that they are converted
             // once. One compare for a render that runs inside no other one
             CycleCollector* keeper = nullptr;
-            if (JINJA2CPP_CELL_UNLIKELY(maps.Workspace().Running() != nullptr) && globals)
+            if (JINJA2CPP_CELL_UNLIKELY(callback.Running().outer != nullptr) && globals)
             {
                 keeper = KeepForOuterRender(maps.Workspace(), *globals);
             }
@@ -867,8 +876,7 @@ public:
             {
                 MarkPromptSafeParams(*safeParams, intParams);
             }
-            RendererCallback callback(this);
-            callback.SetGlobals(maps.Workspace(), globals, cycles);
+            callback.Start(globals.get(), cycles);
             if (keeper)
             {
                 callback.SetKeeper(keeper);
@@ -1334,13 +1342,20 @@ private:
         // The render reads `globals` (null without an environment); the renders started inside it
         // find them here (GetGlobalsSnapshot, docs/tasks/0324). The callback is the render's own
         // object whose address the render hands out anyway, so naming them costs it no reloads
-        void SetGlobals(RenderWorkspace& workspace, const std::shared_ptr<const GlobalsSnapshot>& globals, CycleCollector& collector) noexcept
+        // Enter registers the render with no collector, before its snapshot is taken: its params may run host code
+        // that renders (docs/tasks/0611). Start names the snapshot and the collector once the params are converted
+        void Enter(RenderWorkspace& workspace, const std::shared_ptr<const GlobalsSnapshot>& globals) noexcept
         {
-            m_globals = globals.get();
             m_workspace = &workspace;
-            m_running = { &globals, workspace.Running(), &collector };
+            m_running = { &globals, workspace.Running(), nullptr };
             workspace.SetRunning(&m_running);
         }
+        void Start(const GlobalsSnapshot* globals, CycleCollector& collector) noexcept
+        {
+            m_globals = globals;
+            m_running.collector = &collector;
+        }
+        [[nodiscard]] const RenderWorkspace::RunningGlobals& Running() const noexcept { return m_running; }
         // A module's callback outlives the call that made it, so it names its globals to no render
         void SetGlobals(const GlobalsSnapshot* globals) noexcept { m_globals = globals; }
         // The outer render that counts the templates this one loads (SharedSnapshotKeeper). Its values name trees the

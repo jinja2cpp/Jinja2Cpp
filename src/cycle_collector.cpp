@@ -522,7 +522,7 @@ CycleCollector* CycleCollector::SnapshotOwner() noexcept
     const auto* owner = running;
     for (const auto* outer = running->outer; outer; outer = outer->outer)
     {
-        if (outer->owner && outer->owner->get() == snapshot)
+        if (outer->collector && outer->owner && outer->owner->get() == snapshot)
         {
             owner = outer;
         }
