@@ -23,7 +23,7 @@ its own identity for `sameas` while `IsEqual` keeps comparing the object and the
 
 **Done (batch 18 B).** `Callable` carries which read of a bound method a copy is (`m_read`, in the padding after
 `m_kind`). `IsSame` of a bound method needs the same function, read and object; `IsEqual` compares only the object and
-the name. A template's attribute or item read (`SubscriptExpression`, `NoteItemRead`) copies a stored bound method whose
+the name. A template's attribute or item read (`SubscriptRead`, `NoteItemRead` in `SubscriptExpression`) copies a stored bound method whose
 box another value shares as a new read; a method made for the read (`loop.cycle`) is one already, and a call
 (`c.next()`) reads no value, so it allocates nothing more. A module's cycler or joiner read in another render
 (`BindLiveObjectMethod`) is a new read each time. Tests: `UserCallableTest.BoundMethodReadsAreNewObjects`,
