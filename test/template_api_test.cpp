@@ -195,6 +195,91 @@ TEST(TemplateApiTest, GlobalsChangedBetweenRenders)
     EXPECT_EQ("other", otherTpl.RenderAsString({}).value());
 }
 
+// A snapshot the thread's cache drops while a render reads it goes with that render: no earlier, as the render
+// still calls what it holds, and no later, as nothing else keeps the callables it captured (docs/tasks/0611)
+namespace
+{
+std::string RenderIn(TemplateEnv& env, const std::string& source)
+{
+    Template tpl(&env);
+    EXPECT_TRUE(!!tpl.Load(source));
+    auto result = tpl.RenderAsString({});
+    EXPECT_TRUE(!!result);
+    return result ? result.value() : std::string();
+}
+
+// A callable that answers `text` and keeps `token` as long as it lives
+Value TokenCallable(std::shared_ptr<int> token, std::string text)
+{
+    return MakeCallable([held = std::move(token), text = std::move(text)]() { return Value(text); });
+}
+} // namespace
+
+TEST(TemplateApiTest, ReplacedGlobalsGoWithTheirLastRender)
+{
+    // The outer render replaces a global in its own environment from a callable and renders again there: the
+    // nested render converts the globals anew, and drops the snapshot the outer render still reads
+    {
+        TemplateEnv env;
+        auto token = std::make_shared<int>(1);
+        const std::weak_ptr<int> watch = token;
+        env.AddGlobal("tok", TokenCallable(std::move(token), "t1"));
+        std::string during;
+        env.AddGlobal("swap", MakeCallable([&env]() {
+                          env.AddGlobal("tok", TokenCallable(std::make_shared<int>(2), "t2"));
+                          return Value(RenderIn(env, "{{ tok() }}"));
+                      }));
+        env.AddGlobal("check", MakeCallable([&watch, &during]() {
+                          during = watch.expired() ? "expired" : "alive";
+                          return Value(std::string());
+                      }));
+        EXPECT_EQ("t1t2t1", RenderIn(env, "{{ tok() }}{{ swap() }}{{ tok() }}{{ check() }}"));
+        EXPECT_EQ("alive", during);
+        EXPECT_TRUE(watch.expired());
+    }
+    // Renders of two environments in turn inside an environment-less render: a snapshot no render reads is freed
+    // when the next one replaces it
+    {
+        TemplateEnv first;
+        TemplateEnv second;
+        auto token = std::make_shared<int>(1);
+        const std::weak_ptr<int> watch = token;
+        first.AddGlobal("tok", TokenCallable(std::move(token), "a"));
+        second.AddGlobal("tok", TokenCallable(std::make_shared<int>(2), "b"));
+        std::vector<std::string> seen;
+        Template outer;
+        ASSERT_TRUE(!!outer.Load("{{ run() }}"));
+        ValuesMap params;
+        params["run"] = MakeCallable([&]() {
+            std::string text = RenderIn(first, "{{ tok() }}");
+            // Only the thread's snapshot of the first environment holds its callable now
+            first.AddGlobal("tok", Value(std::string("plain")));
+            seen.push_back(watch.expired() ? "expired" : "alive");
+            text += RenderIn(second, "{{ tok() }}");
+            seen.push_back(watch.expired() ? "expired" : "alive");
+            return Value(text);
+        });
+        auto result = outer.RenderAsString(params);
+        ASSERT_TRUE(!!result);
+        EXPECT_EQ("ab", result.value());
+        EXPECT_EQ((std::vector<std::string>{ "alive", "expired" }), seen);
+    }
+    // The outer render wrote a global first, which dropped its snapshot from the cache already
+    {
+        TemplateEnv env;
+        auto token = std::make_shared<int>(1);
+        const std::weak_ptr<int> watch = token;
+        env.AddGlobal("l", ValuesList{});
+        env.AddGlobal("tok", TokenCallable(std::move(token), "t1"));
+        env.AddGlobal("swap", MakeCallable([&env]() {
+                          env.AddGlobal("tok", TokenCallable(std::make_shared<int>(2), "t2"));
+                          return Value(RenderIn(env, "{{ tok() }}"));
+                      }));
+        EXPECT_EQ("t2[1]t1", RenderIn(env, "{% set _ = l.append(1) %}{{ swap() }}{{ l }}{{ tok() }}"));
+        EXPECT_TRUE(watch.expired());
+    }
+}
+
 // A global the template changes in place is changed for that render only
 TEST(TemplateApiTest, GlobalChangedInPlaceForOneRender)
 {

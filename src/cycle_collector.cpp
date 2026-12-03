@@ -512,17 +512,17 @@ CycleCollector* CycleCollector::SnapshotOwner() noexcept
     // The chain starts at the running render's own entry: none for code of a module's call, or of
     // a render called back from inside another one (Reentry)
     const auto* running = RenderWorkspace::ForThisThread().Running();
-    if (!running || running->collector != collector || !running->owner || !*running->owner)
+    if (!running || running->collector != collector || !running->globals)
     {
         return nullptr;
     }
     // The outermost render that shares the snapshot, past renders of other environments between them, as
     // SharedSnapshotKeeper finds it: that render reads the write once the ones between have ended (docs/tasks/0491)
-    const auto* snapshot = running->owner->get();
+    const auto* snapshot = running->globals;
     const auto* owner = running;
     for (const auto* outer = running->outer; outer; outer = outer->outer)
     {
-        if (outer->collector && outer->owner && outer->owner->get() == snapshot)
+        if (outer->collector && outer->globals == snapshot)
         {
             owner = outer;
         }
