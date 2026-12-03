@@ -23,6 +23,9 @@ a macro reads is already the derived one (0626); only its other names are live. 
 block's body reads the snapshot (BlockStatement::RenderBody copies from DerivedCopyFrom when the context owns the derived
 captures).
 
+The same holds for a macro defined in a scoped block of an included template: it reads the include's top level live
+(the verifier of 0626 saw `3` where Jinja2 prints `1`, master the same), with no corpus line yet: add one with the fix.
+
 **Proposal.** Let the inner block's end copy the top level for its closures when it runs in the body of a scoped block
 called at the top level, as the scoped block's own body does (RenderBody's `blockEnd`, `OwnsDerivedCaptures`): mark the
 inner block's context as seeing the scoped call's derived context, without changing which scopes its lookups see.

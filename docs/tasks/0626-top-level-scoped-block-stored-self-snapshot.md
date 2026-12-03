@@ -3,7 +3,7 @@ status: open
 priority: low
 area: parity
 depends: [0607]
-touches: [src/statements.cpp#FindSelf, src/statements.cpp#BlockStatement::Render, src/render_context.h#OwnsDerivedCapture]
+touches: [src/statements.cpp#FindSelf, src/statements.cpp#BlockStatement::Render, src/statements.cpp#SelfBlockCall, src/statements.cpp#CaptureClosuresImpl, src/statements.cpp#ClosureSite::CaptureOwnedBy, src/render_context.h#OwnsDerivedCapture]
 shares: [test/parity/cases/statements.py, test/parity/divergences/statements.txt]
 ---
 # A `self` stored in a scoped block at the template's top level reads the top level live

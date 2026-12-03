@@ -2,7 +2,7 @@
 status: open
 priority: medium
 area: robustness
-touches: [src/statements.cpp#LoopFrame, src/cycle_collector.cpp]
+touches: [src/statements.cpp#LoopFrame, src/statements.cpp#LoopAccessor, test/public_host_object_test.cpp]
 ---
 # A cycle through a loop frame that the host also holds leaks
 
