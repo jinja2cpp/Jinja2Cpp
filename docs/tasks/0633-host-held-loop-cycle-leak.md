@@ -30,3 +30,9 @@ Pin it with a host-surface fuzz regression and an LSan unit test.
 
 **Done when.** Both templates above, with the host keeping and later dropping `loop`, leak
 nothing under LeakSanitizer, and the host's copy still reads the same values.
+
+**Fix (batch 18 A).** The host's copy of `loop` is a `LoopHostCopy` when a render made it (`CycleCollector::ExportToken`),
+as a list's or dict's is a `HostCopy` (0424): when the host's last copy goes after the render has ended, it hands the
+frame to `CycleCollector::CollectExport`, whose walk empties the frame (`LoopFrame::Clear`) when nothing but its own
+cycle holds it. Pinned by `PublicHostObjectTest.KeptLoopInACycleGoesWithTheHostsValue` (both templates above, kept once
+and twice, dropped on the render's thread and on another one), which leaks under LeakSanitizer without the fix.

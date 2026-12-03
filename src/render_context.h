@@ -959,6 +959,9 @@ public:
     // the one of the scoped block call whose derived context this block sees. Defined in statements.cpp
     InternalValue MakeSelfAt(const TemplateFrame& frame, size_t depth, RenderContext* derivedHome);
     LookupResult DerivedBlockSelf(const TemplateFrame& frame);
+    // The `self` of a scoped block called at its template's top level (`block`, MarkDerived there), which the call's
+    // context keeps (TopLevelBlockSelf). Defined in statements.cpp
+    LookupResult TopLevelBlockSelf(const TemplateFrame& frame, RenderContext& block);
     // Whether the block running in the scopes from the self depth up has no `self` of its own
     // (BlockStatement::SetSelfFromContext); returns the previous setting
     bool SetSelfFromContext(bool fromContext) { return std::exchange(m_selfFromContext, fromContext); }
@@ -2651,6 +2654,11 @@ public:
     // The closure reads the names of `reads` (ClosureCapture::reads), every name for `readsAll`.
     // Throws std::bad_alloc
     [[nodiscard]] std::shared_ptr<ClosureCapture> CaptureOnEnd(RenderContext& context, Span<const std::size_t> reads, bool readsAll);
+    // CaptureOnEnd with a capture of its own that `owner` ends: the `self` of a scoped block called at its template's
+    // top level, whose derived context is a snapshot of the top level when the call ends, while the other closures
+    // there see it live (RenderContext::TopLevelBlockSelf, docs/tasks/0626). Reads every name. Defined in
+    // statements.cpp. Throws std::bad_alloc
+    [[nodiscard]] std::shared_ptr<ClosureCapture> CaptureOwnedBy(RenderContext& owner);
     // Whether the closure runs in `context`, a module's that ends with the host's call that made it
     // (RenderContext::SetEndsWithCall): a value that outlives that call and reaches the closure keeps the module
     // (docs/tasks/0312), and so does one defined on a context made on the module's (docs/tasks/0586). Defined in
