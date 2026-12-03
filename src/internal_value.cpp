@@ -846,6 +846,22 @@ inline void ResolveCallOperator(InternalValue& result, RenderContext* values)
         ResolveMapCallOperator(result, *map, values);
     }
 }
+
+// As ResolveCallOperator, for a value a template reads from `container` (NoteItemRead): a map or a callable takes the
+// same one comparison a map alone did
+inline void ResolveReadItem(InternalValue& result, const InternalValue& container, RenderContext& values)
+{
+    if (detail::InternalValueAccess::Data(result).index() < detail::IndexOf<detail::MapHandle>)
+    {
+        return;
+    }
+    if (auto map = AsMap(result))
+    {
+        ResolveMapCallOperator(result, *map, &values);
+        return;
+    }
+    NoteItemRead(result, container);
+}
 } // namespace
 
 InternalValue Subscript(const InternalValue& val, const InternalValue& subscript, RenderContext* values)
@@ -876,6 +892,19 @@ void NoteBoundMethodRead(InternalValue& value, const InternalValue& container)
     Callable read(*callable);
     read.NewRead();
     value = InternalValue(std::move(read));
+}
+
+InternalValue SubscriptRead(const InternalValue& val, const std::string& subscript, RenderContext& values)
+{
+    if (auto map = AsMap(val))
+    {
+        auto result = SubscriptionVisitor::GetField(*map, subscript);
+        ResolveReadItem(result, val, values);
+        return result;
+    }
+    auto result = Subscript(val, InternalValue(subscript), &values);
+    NoteItemRead(result, val);
+    return result;
 }
 
 InternalValue Subscript(const InternalValue& val, const std::string& subscript, RenderContext* values)

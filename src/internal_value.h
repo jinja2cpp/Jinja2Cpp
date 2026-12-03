@@ -2622,6 +2622,8 @@ inline void NoteItemRead(InternalValue& value, const InternalValue& container)
         NoteBoundMethodRead(value, container);
     }
 }
+// Subscript(val, name, &values) for a template's read of x.name, which also notes the read (NoteItemRead)
+InternalValue SubscriptRead(const InternalValue& val, const std::string& subscript, RenderContext& values);
 // The call operator of an engine object (joiner(), loop) is the engine's slot, which the call path
 // reads with Subscript(fn, "operator()"); x['operator()'] does not see it, as Python's objects
 // have no such item. A namespace's attributes are its own (docs/tasks/0420)

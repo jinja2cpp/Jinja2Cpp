@@ -521,13 +521,16 @@ InternalValue SubscriptExpression::LookupDefinedIndex(const InternalValue& cur, 
             return std::move(*replacement);
         }
     }
-    auto result = !key ? (idx.maybeMethod ? methods::GetAttr(cur, idx.attrName, &values) : Subscript(cur, idx.attrName, &values))
+    auto result = !key ? (idx.maybeMethod ? methods::GetAttr(cur, idx.attrName, &values) : SubscriptRead(cur, idx.attrName, values))
                        : methods::GetItem(cur, *key, &values);
     if (result.IsUndefined() && !GetUndefinedInfo(result))
     {
         result = MakeUndefined(&values, cur, key ? *key : InternalValue(idx.attrName));
     }
-    NoteItemRead(result, cur);
+    else if (key || idx.maybeMethod)
+    {
+        NoteItemRead(result, cur);
+    }
     return result;
 }
 
@@ -577,12 +580,11 @@ InternalValue SubscriptExpression::Evaluate(RenderContext& values)
         const auto& idx = m_subscriptExprs[0];
         if (idx.isAttr && !idx.maybeDictMethod && AsMap(*root))
         {
-            auto result = Subscript(*root, idx.attrName, &values);
+            auto result = SubscriptRead(*root, idx.attrName, values);
             if (result.IsUndefined())
             {
                 MakeMissingAttr(result, *root, idx.attrName, values);
             }
-            NoteItemRead(result, *root);
             if (root->ShouldExtendLifetime())
             {
                 result.SetParentData(*root);
