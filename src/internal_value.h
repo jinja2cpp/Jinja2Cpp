@@ -2258,6 +2258,9 @@ public:
     [[nodiscard]] virtual const char* GetClassName() const = 0;
     // The repr of the object (<LoopContext 1/2>)
     [[nodiscard]] virtual std::string Repr() const = 0;
+    // The identity of the object (IMapAccessor::GetIdentity) that stores the method and gives a new one on each read of
+    // the attribute, as a cycler's `next` (NoteItemRead); null when each read makes the method anew (loop.cycle)
+    [[nodiscard]] virtual const void* StoringObject() const noexcept { return nullptr; }
 };
 
 struct BoundMethodCall;
@@ -2358,6 +2361,9 @@ public:
     }
     // The object of a bound method's repr; null for other callables
     [[nodiscard]] const std::shared_ptr<const IBoundReceiver>& GetBoundReceiver() const { return m_boundReceiver; }
+    // Marks this copy of a bound method as another read of it, which Python makes a new object: not `sameas` an earlier
+    // read whose function it shares (a cycler's stored `next`), still == to it (docs/tasks/0625)
+    void NewRead() noexcept;
     // The name of a bound method; null for other callables
     [[nodiscard]] const char* GetBoundMethod() const { return m_boundMethod; }
 
@@ -2429,6 +2435,8 @@ private:
     }
 
     Kind m_kind;
+    // Which read of a bound method this copy is (NewRead); 0 for a callable read as it was made. In the padding after m_kind
+    std::uint32_t m_read = 0;
     std::shared_ptr<const CallableHolder> m_callable;
     std::shared_ptr<const InternalValueMap> m_attributes;
     const void* m_boundSelf = nullptr;
@@ -2603,6 +2611,17 @@ std::vector<std::basic_string_view<CharT>> SplitCodePoints(std::basic_string_vie
 
 InternalValue Subscript(const InternalValue& val, const InternalValue& subscript, RenderContext* values);
 InternalValue Subscript(const InternalValue& val, const std::string& subscript, RenderContext* values);
+// `value`, an attribute or item a template read from `container` (x.name, x[key]), as a new read of it: a method of the
+// object that stores it, such as a cycler's `next`, becomes another object for `is sameas`, as Python makes one per
+// read; a method stored in a list or another object's attribute stays the object it was (docs/tasks/0625)
+void NoteBoundMethodRead(InternalValue& value, const InternalValue& container);
+inline void NoteItemRead(InternalValue& value, const InternalValue& container)
+{
+    if (GetIf<Callable>(&value))
+    {
+        NoteBoundMethodRead(value, container);
+    }
+}
 // The call operator of an engine object (joiner(), loop) is the engine's slot, which the call path
 // reads with Subscript(fn, "operator()"); x['operator()'] does not see it, as Python's objects
 // have no such item. A namespace's attributes are its own (docs/tasks/0420)

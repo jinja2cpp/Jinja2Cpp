@@ -352,6 +352,7 @@ struct UtilsObjectReceiver final : IBoundReceiver
 
     [[nodiscard]] const char* GetClassName() const override { return className; }
     [[nodiscard]] std::string Repr() const override { return fmt::format("<jinja2.utils.{} object at {}>", className, address); }
+    [[nodiscard]] const void* StoringObject() const noexcept override { return address; }
 
     const char* className;
     const void* address = nullptr;

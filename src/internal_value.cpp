@@ -857,6 +857,27 @@ InternalValue Subscript(const InternalValue& val, const InternalValue& subscript
     return result;
 }
 
+void NoteBoundMethodRead(InternalValue& value, const InternalValue& container)
+{
+    const auto* callable = GetIf<Callable>(&value);
+    const auto* box = detail::InternalValueAccess::Object(value);
+    // A method made for this read (loop.cycle, a module's cycler) is a read already; one the object stores is copied as a
+    // new read
+    if (!callable || !callable->GetBoundReceiver() || !box || box->use_count() == 1)
+    {
+        return;
+    }
+    const void* object = callable->GetBoundReceiver()->StoringObject();
+    const auto map = object ? AsMap(container) : std::nullopt;
+    if (!map || map->GetIdentity() != object)
+    {
+        return;
+    }
+    Callable read(*callable);
+    read.NewRead();
+    value = InternalValue(std::move(read));
+}
+
 InternalValue Subscript(const InternalValue& val, const std::string& subscript, RenderContext* values)
 {
     // x.name of a mapping, the common case, without making the name a value first
@@ -2300,9 +2321,11 @@ InternalValue BindLiveObjectMethod(InternalValue item, const char* objectClass, 
     {
         return item;
     }
-    // The copy shares the function (Callable's holder): only the bound method's name and object are its own
+    // The copy shares the function (Callable's holder): only the bound method's name and object are its own, and it is
+    // a read of its own (docs/tasks/0625)
     Callable bound(*callable);
     bound.SetBoundMethod(receiver->Identity(), method, receiver);
+    bound.NewRead();
     return InternalValue(std::move(bound));
 }
 } // namespace
@@ -7069,15 +7092,24 @@ Callable::Identity Callable::GetIdentity() const
     return { m_callable.get(), nullptr, nullptr, 0 };
 }
 
+void Callable::NewRead() noexcept
+{
+    // Wraps after 2^32 reads on the thread: two reads that far apart compare as one, which no template can observe in
+    // practice
+    thread_local std::uint32_t reads = 0;
+    m_read = ++reads;
+}
+
 bool Callable::IsSame(const Callable& other) const
 {
+    if (m_boundSelf)
+    {
+        // One read of the method and its copies: a read makes the function anew (loop.cycle) or marks a stored one (NewRead)
+        return m_callable == other.m_callable && m_read == other.m_read && m_boundSelf == other.m_boundSelf && m_boundMethod == other.m_boundMethod;
+    }
     if (m_callable == other.m_callable)
     {
         return true;
-    }
-    if (m_boundSelf)
-    {
-        return m_boundSelf == other.m_boundSelf && m_boundMethod == other.m_boundMethod;
     }
     // Each lookup of a user callable in the context may convert it anew
     if (m_kind != UserCallable || other.m_kind != UserCallable || GetType() != Type::Expression || other.GetType() != Type::Expression)
@@ -7091,6 +7123,11 @@ bool Callable::IsSame(const Callable& other) const
 
 bool Callable::IsEqual(const Callable& other) const
 {
+    if (m_boundSelf)
+    {
+        // Each read of a method of one object equals the others, as Python's bound methods compare
+        return m_boundSelf == other.m_boundSelf && m_boundMethod == other.m_boundMethod;
+    }
     if (IsSame(other))
     {
         return true;

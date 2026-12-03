@@ -527,6 +527,7 @@ InternalValue SubscriptExpression::LookupDefinedIndex(const InternalValue& cur, 
     {
         result = MakeUndefined(&values, cur, key ? *key : InternalValue(idx.attrName));
     }
+    NoteItemRead(result, cur);
     return result;
 }
 
@@ -581,6 +582,7 @@ InternalValue SubscriptExpression::Evaluate(RenderContext& values)
             {
                 MakeMissingAttr(result, *root, idx.attrName, values);
             }
+            NoteItemRead(result, *root);
             if (root->ShouldExtendLifetime())
             {
                 result.SetParentData(*root);

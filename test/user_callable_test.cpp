@@ -90,6 +90,18 @@ MULTISTR_TEST(UserCallableTest, CallableEqualsItself, R"({% set a = f %}{{ f == 
     params["g"] = std::move(g);
 }
 
+// Python makes a bound method anew on each read: two reads are equal but not one object, and a read held in a name
+// is itself (docs/tasks/0625)
+MULTISTR_TEST(UserCallableTest, BoundMethodReadsAreNewObjects,
+              R"({% set c = cycler(1, 2) %}{% set f = c.next %}{{ c.next is sameas c.next }} {{ c.next == c.next }} {{ f is sameas f }} {{ [f][0] is sameas f }} {{ f is sameas c.next }} {{ f == c.next }} {{ c['next'] is sameas c['next'] }} {{ f() }}{{ c.next() }} )"
+              R"({% set ns = namespace(f=c.next) %}{% set d = {'a': c.next} %}{{ ns.f is sameas ns.f }} {{ d.a is sameas d['a'] }} )"
+              R"({% set j = joiner() %}{{ j.__call__ is sameas j.__call__ }} {{ j.__call__ == j.__call__ }} )"
+              R"({% for x in [1] %}{% set g = loop.cycle %}{{ g is sameas g }} {{ loop.cycle is sameas loop.cycle }} {{ loop.cycle == loop.cycle }} {{ loop.changed is sameas loop.changed }}{% endfor %})",
+              //------------
+              R"(False True True True False True False 12 True True False True True False True False)")
+{
+}
+
 MULTISTR_TEST(UserCallableTest, SimpleUserCallableWithParams1,
               R"(
 {{ test('Hello', 'World!') }}
