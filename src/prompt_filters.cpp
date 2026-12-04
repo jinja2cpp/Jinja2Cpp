@@ -16,6 +16,7 @@
 #include <cstdint>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -264,8 +265,9 @@ InternalValue detail::PromptEscape(const InternalValue& val, const PromptEscaper
 
 namespace
 {
+// The part with the separator back at each end it was cut at, or nothing when it needs none
 template<typename CharT>
-InternalValue GuardPart(std::basic_string_view<CharT> source, std::basic_string_view<CharT> part, const detail::PromptEscaperImpl& escaper)
+std::optional<std::basic_string<CharT>> GuardPart(std::basic_string_view<CharT> source, std::basic_string_view<CharT> part, const detail::PromptEscaperImpl& escaper)
 {
     // A part that is a substring of source starts where source does exactly when source starts with it: a part that
     // starts later and also matches source's start shows the same front text, which was guarded in source
@@ -274,9 +276,9 @@ InternalValue GuardPart(std::basic_string_view<CharT> source, std::basic_string_
     std::basic_string<CharT> guarded;
     if ((cutFront || cutBack) && escaper.GuardCut(part, cutFront, cutBack, guarded))
     {
-        return InternalValue(std::move(guarded));
+        return guarded;
     }
-    return InternalValue::FromText(part);
+    return std::nullopt;
 }
 
 template<typename CharT>
@@ -289,23 +291,31 @@ bool SameButAsciiCase(std::basic_string_view<CharT> lhs, std::basic_string_view<
 
 InternalValue detail::PromptGuardPart(const InternalValue& source, const InternalValue& part, const PromptEscaperImpl& escaper)
 {
-    InternalValue result = part;
+    // The part itself, shared, unless a separator goes in
+    auto guard = [&part](auto guarded) {
+        if (!guarded)
+        {
+            return part;
+        }
+        InternalValue result(std::move(*guarded));
+        result.SetMarkup(part.IsMarkup());
+        return result;
+    };
     if (const auto from = AsStringView<char>(source))
     {
         if (const auto text = AsStringView<char>(part))
         {
-            result = GuardPart(*from, *text, escaper);
+            return guard(GuardPart(*from, *text, escaper));
         }
     }
     else if (const auto wideFrom = AsStringView<wchar_t>(source))
     {
         if (const auto text = AsStringView<wchar_t>(part))
         {
-            result = GuardPart(*wideFrom, *text, escaper);
+            return guard(GuardPart(*wideFrom, *text, escaper));
         }
     }
-    result.SetMarkup(part.IsMarkup());
-    return result;
+    return part;
 }
 
 InternalValue detail::PromptRecheckCase(const InternalValue& source, const InternalValue& result, const PromptEscaperImpl& escaper, IRendererCallback* callback)

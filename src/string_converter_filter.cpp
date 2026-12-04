@@ -1803,11 +1803,17 @@ std::basic_string_view<CharT> GuardCutEnd(const detail::PromptEscaperImpl* promp
 template<typename CharT>
 bool HasOtherLineBreak(std::basic_string_view<CharT> text)
 {
-    const auto chars = SplitCodePoints(text);
-    return std::any_of(chars.begin(), chars.end(), [](auto ch) {
-        const auto cp = CodePointValue(ch);
-        return cp != '\n' && IsLineBreak(cp);
-    });
+    for (std::size_t start = 0; start != text.size();)
+    {
+        const auto end = NextCodePoint(text, start);
+        const auto cp = CodePointValue(text.substr(start, end - start));
+        if (cp != '\n' && IsLineBreak(cp))
+        {
+            return true;
+        }
+        start = end;
+    }
+    return false;
 }
 } // namespace
 
