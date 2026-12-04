@@ -1,0 +1,32 @@
+---
+status: open
+priority: medium
+area: robustness
+depends: [0626]
+touches: [src/statements.cpp#SelfBlockCall]
+---
+# A call of a stored `self` block rebuilds the whole `self` on every call
+
+**Problem.** Found by the security review of 0626 (batch 18 A, PR #1058). `SelfBlockCall` renders the block of a
+`self` that resolves through kept frames (a `self` stored past an include, a module, or since 0626 the derived `self`
+of a scoped block at the top level) in a frame of its own, and makes that frame's `self` with `MakeSelfOf` on every
+call: one wrapped callable per block of the template. The cost is blocks × calls. On master the top-level case reused
+the template frame's one `self`; the include and module cases already paid it.
+
+```jinja
+{% set ns = namespace(f=none) %}{% block x scoped %}{% set ns.f = self.b0 %}{% block b0 %}.{% endblock %}{% endblock %}
+{# 800 empty {% block bbN %}{% endblock %} #}
+{% for i in range(2000) %}{{ ns.f() }}{% endfor %}
+```
+
+ASan timings: master 0.042 s, branch 3.06 s (200 blocks: 0.038 s against 0.87 s); a `self` stored past an include,
+800 blocks: 4.08 s on master too. Each call costs a few `maxRenderSteps` steps, and `UntrustedLimits()` sets no time
+limit, so a template with many blocks can make a long render out of few steps: a CPU amplification.
+
+**Proposal.** Make the frame's `self` once per kept site rather than per call: lazily, only when the block's body reads
+`self` (the frame's `self` is read through FindSelf), or cached where it does not close a reference cycle (the
+capture's copy holds `self` weakly, as WeakenCapture does; SelfBlocks and the capture must not hold a `self` that
+keeps them). Or charge the `self` it makes against `maxRenderSteps` per block.
+
+**Done when.** The template above with 800 blocks renders within 2x of the unscoped equivalent, a stored `self`
+called after an include likewise, and the 0596, 0607 and 0626 corpus cases still match.
