@@ -684,13 +684,17 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0623](0623-release-launch-plan.md) | A launch plan for 2.0 | release | medium | open |
 | [0624](0624-nightly-differential-resource-caps.md) | Make the nightly differential check survive memory-hungry seeds | robustness | high | done |
 | [0625](0625-bound-method-sameas.md) | A bound method read twice is one object (`is sameas`) | parity | low | open |
-| [0626](0626-top-level-scoped-block-stored-self-snapshot.md) | A `self` stored in a scoped block at the template's top level reads the top level live | parity | low | open |
+| [0626](0626-top-level-scoped-block-stored-self-snapshot.md) | A `self` stored in a scoped block at the template's top level reads the top level live | parity | low | done |
 | [0627](0627-nested-render-closure-bookkeeping-instructions.md) | Win back the nested-render instructions batch 16 A's closure bookkeeping costs | perf | low | open |
 | [0628](0628-namespace-attr-store-cached-base.md) | Find a namespace attribute store's base through the lookup cache | perf | medium | open |
 | [0629](0629-namespace-attr-store-without-string.md) | Store a namespace attribute without building a std::string and hashing it again | perf | low | open |
 | [0630](0630-tuple-target-small-vector.md) | Unpack tuple loop and set targets without a heap vector | perf | medium | open |
 | [0631](0631-prime-lookup-cache-on-new-set.md) | Prime the lookup cache when a set adds a new name | perf | low | open |
 | [0632](0632-bench-row-page-style-root-sets.md) | Add a page-style bench row with root sets, extends, blocks and include | perf | low | open |
-| [0633](0633-host-held-loop-cycle-leak.md) | A cycle through a loop frame that the host also holds leaks | robustness | medium | open |
+| [0633](0633-host-held-loop-cycle-leak.md) | A cycle through a loop frame that the host also holds leaks | robustness | medium | done |
+| [0634](0634-load-creep-name-resolver-2026-11.md) | Load rows crept +0.3-1.5% in the week to 2026-11-29, in steps under the bar | perf | low | open |
+| [0635](0635-list-walk-and-format-creep-2026-11.md) | Win back the list-walk, `%d` and list-copy costs the week's parity work added | perf | low | open |
 | [0636](0636-prompt-escape-leak-release-build.md) | Prompt-mode escaping lets a special token through in a clang RelWithDebInfo build | security | high | open |
 | [0637](0637-loader-fuzz-memory-growth.md) | The loader fuzz target's memory grows until libFuzzer reports out-of-memory | robustness | medium | open |
+| [0638](0638-macro-in-unscoped-block-of-top-level-scoped-block-reads-live.md) | A macro in an unscoped block inside a top-level scoped block reads the top level live | parity | low | open |
+| [0639](0639-stored-self-call-rebuilds-self-per-call.md) | A call of a stored `self` block rebuilds the whole `self` on every call | robustness | medium | open |
