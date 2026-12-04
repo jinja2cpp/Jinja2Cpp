@@ -2709,6 +2709,7 @@ struct SelfBlockCall
                     capture->frameSelf = MakeSelfOf(*endedFrame.blocks, owner, site, templateName, false);
                 }
                 endedFrame.self = capture->frameSelf;
+                endedFrame.selfKeepsNothing = true;
             }
             else
             {
@@ -2958,6 +2959,12 @@ LookupResult RenderContext::FindSelf(const std::string& name)
     if (!frame->self)
     {
         frame->self = MakeSelfAt(*frame, frame->baseDepth, nullptr);
+    }
+    else if (frame->selfKeepsNothing)
+    {
+        // Strong for this call only: the capture holds the cached one, which must not hold it (docs/tasks/0639)
+        frame->self = MacroStatement::StrengthenCapture(*frame->self);
+        frame->selfKeepsNothing = false;
     }
     return LookupResult(*frame->self);
 }

@@ -25,11 +25,15 @@ limit, so a template with many blocks can make a long render out of few steps: a
 
 **Partly fixed in PR #1058 (batch 18 A), Codex P2.** For a live stack (the 0626 top-level case) the frame's `self` is
 now made once per kept site and cached in its `ClosureCapture::frameSelf`, holding no capture (as `endedSelf` does);
-the 800-block template renders as fast as the unscoped one. What remains here: the ended path (a `self` stored past an
-include or a module) still makes one per call (4.08 s on master for 800 blocks, the same now). A `self` that the
-block's body reads and stores from the cached one keeps no capture, so once every holder of the original is gone it
-reads the caller's names, not the snapshot: strengthen it when stored (MacroStatement::StrengthenCapture) if a case
-shows it.
+the 800-block template renders as fast as the unscoped one. A block that reads `self` gets a copy of the cached one
+whose blocks keep the capture (`TemplateFrame::selfKeepsNothing`, FindSelf; Codex P2 #3: a block stored from the
+cached `self` lost its snapshot once the callable that ran was dropped, corpus case
+`stored_self_callable_of_top_level_scoped_block_outlives_first`). That copy is made per call, so a block that reads
+`self` still pays blocks × calls: the template above with `{{ self.bb0 is defined }}` in `b0` takes 2.07 s (Debug
+-O0) against 0.040 s for `.`. What remains here: that case, and the ended path (a `self` stored past an include or a
+module, which makes one per call: 4.08 s on master for 800 blocks, the same now). A fix for both: a `self` whose items
+strengthen on read (an item accessor over the cached weak map that sets the capture on the callable it returns), so
+nothing is rebuilt per call.
 
 **Proposal.** Make the frame's `self` once per kept site rather than per call: lazily, only when the block's body reads
 `self` (the frame's `self` is read through FindSelf), or cached where it does not close a reference cycle (the

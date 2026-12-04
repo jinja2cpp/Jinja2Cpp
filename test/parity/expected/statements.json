@@ -25014,6 +25014,46 @@
    "output": "[1][2]|[1][2]|False"
   },
   {
+   "id": "statements.stored_self_callable_of_top_level_scoped_block_outlives_first",
+   "template": "{% set ns = namespace(f=none, h=none) %}{% for _ in [1] %}{% endfor %}{% set t = 1 %}{% block a scoped %}{% set ns.f = self.c %}{% endblock %}{% block c %}{% set ns.h = self.b %}{% endblock %}{% block b %}[{{ t }}]{% endblock %}{% set t = 2 %}|{{ ns.f() }}{% set ns.f = none %}{% set t = 3 %}{{ ns.h() }}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {},
+   "output": "[1]|[1]"
+  },
+  {
    "id": "statements.from_import_in_loop_stored_macro",
    "template": "{% set ns = namespace(l=[]) %}{% for i in range(3) %}{% from \"y\" import f with context %}{% set _ = ns.l.append(f) %}{% endfor %}{% for f in ns.l %}{{ f() }}{% endfor %}",
    "context": {

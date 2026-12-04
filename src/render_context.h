@@ -90,6 +90,9 @@ struct TemplateFrame
     size_t baseDepth = 0;
     // The template's `self`, made when a name first asks for it (docs/tasks/0139)
     std::optional<InternalValue> self;
+    // `self` is a stored self's cached one (ClosureCapture::frameSelf), whose blocks keep nothing: a name reading it gets
+    // one whose blocks keep the capture, so a block stored from it outlives the callable that ran (docs/tasks/0639)
+    bool selfKeepsNothing = false;
     // The name `self` prints (Jinja2's context name): the template's own, the first of an
     // inheritance chain's for its parents; empty for a template loaded from a string. In the
     // tree of that template, which the render keeps
