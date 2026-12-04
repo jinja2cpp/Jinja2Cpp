@@ -90,6 +90,9 @@ struct TemplateFrame
     size_t baseDepth = 0;
     // The template's `self`, made when a name first asks for it (docs/tasks/0139)
     std::optional<InternalValue> self;
+    // `self` is a stored self's cached one (ClosureCapture::frameSelf), whose blocks keep nothing: a name reading it gets
+    // one whose blocks keep the capture, so a block stored from it outlives the callable that ran (docs/tasks/0639)
+    bool selfKeepsNothing = false;
     // The name `self` prints (Jinja2's context name): the template's own, the first of an
     // inheritance chain's for its parents; empty for a template loaded from a string. In the
     // tree of that template, which the render keeps
@@ -959,6 +962,9 @@ public:
     // the one of the scoped block call whose derived context this block sees. Defined in statements.cpp
     InternalValue MakeSelfAt(const TemplateFrame& frame, size_t depth, RenderContext* derivedHome);
     LookupResult DerivedBlockSelf(const TemplateFrame& frame);
+    // The `self` of a scoped block called at its template's top level (`block`, MarkDerived there), which the call's
+    // context keeps (TopLevelBlockSelf). Defined in statements.cpp
+    LookupResult TopLevelBlockSelf(const TemplateFrame& frame, RenderContext& block);
     // Whether the block running in the scopes from the self depth up has no `self` of its own
     // (BlockStatement::SetSelfFromContext); returns the previous setting
     bool SetSelfFromContext(bool fromContext) { return std::exchange(m_selfFromContext, fromContext); }
@@ -2499,6 +2505,10 @@ struct ClosureCapture
     // holds (TemplateRenderer::KeepEndedSelf): a block in one of its macros renders from its blocks (docs/tasks/0552).
     // Its blocks keep no capture, so it does not keep this one
     InternalValue endedSelf;
+    // The `self` that a call of a block of a `self` kept here renders with, made on the first call (SelfBlockCall,
+    // docs/tasks/0639): one per kept site, not one per call. Its blocks keep no capture either, as the call's `self`
+    // keeps this one while it runs
+    InternalValue frameSelf;
 
     // Adds the names of `hashes`, sorted and unique; NameResolver::AllNames among them reads all
     void AddReads(Span<const std::size_t> hashes);
@@ -2651,6 +2661,11 @@ public:
     // The closure reads the names of `reads` (ClosureCapture::reads), every name for `readsAll`.
     // Throws std::bad_alloc
     [[nodiscard]] std::shared_ptr<ClosureCapture> CaptureOnEnd(RenderContext& context, Span<const std::size_t> reads, bool readsAll);
+    // CaptureOnEnd with a capture of its own that `owner` ends: the `self` of a scoped block called at its template's
+    // top level, whose derived context is a snapshot of the top level when the call ends, while the other closures
+    // there see it live (RenderContext::TopLevelBlockSelf, docs/tasks/0626). Reads every name. Defined in
+    // statements.cpp. Throws std::bad_alloc
+    [[nodiscard]] std::shared_ptr<ClosureCapture> CaptureOwnedBy(RenderContext& owner);
     // Whether the closure runs in `context`, a module's that ends with the host's call that made it
     // (RenderContext::SetEndsWithCall): a value that outlives that call and reaches the closure keeps the module
     // (docs/tasks/0312), and so does one defined on a context made on the module's (docs/tasks/0586). Defined in

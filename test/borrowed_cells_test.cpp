@@ -2324,6 +2324,27 @@ TEST(BorrowedCellsSingle, NestedRenderSelfOutsideItsRender)
     EXPECT_EQ("blk", outer.RenderAsString(params).value());
 }
 
+TEST(BorrowedCellsSingle, NestedRenderScopedBlockSelfKeepsItsParams)
+{
+    // 0626: the `self` of a scoped block at a nested render's top level, stored in a global and called by the outer
+    // render, reads the nested render's params from the call's snapshot, not the outer render's of the same name
+    TemplateEnv env;
+    env.AddGlobal("g", ValuesList{});
+    ValuesMap params;
+    params["x"] = "outer";
+    params["inner"] = UserCallable(
+        [&env](const UserCallableParams&) {
+            auto tpl = std::make_unique<Template>(&env);
+            EXPECT_TRUE(!!tpl->Load("{% block b scoped %}{% set _ = g.append(self.b) %}[{{ x }}]{% endblock %}"));
+            EXPECT_EQ("[inner]", tpl->RenderAsString({ { "x", "inner" } }).value());
+            return Value(std::string());
+        },
+        {});
+    Template outer(&env);
+    ASSERT_TRUE(!!outer.Load("{{ inner() }}{{ g[-1]() }}"));
+    EXPECT_EQ("[inner]", outer.RenderAsString(params).value());
+}
+
 TEST(BorrowedCellsSingle, NestedRenderValueOutlivesItsTemplateInsideAnotherEnvironment)
 {
     // 0481: the render that keeps the nested template runs itself inside a render of another

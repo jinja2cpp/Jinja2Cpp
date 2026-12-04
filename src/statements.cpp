@@ -974,10 +974,7 @@ public:
         }
         return result;
     }
-    [[nodiscard]] GenericMap CreateGenericMap() const override
-    {
-        return GenericMap(std::make_shared<const LoopAccessor>(*this));
-    }
+    [[nodiscard]] GenericMap CreateGenericMap() const override;
     [[nodiscard]] bool ShouldExtendLifetime() const override { return true; }
     // An object, not a mapping: dictsort and items refuse it, pprint prints its repr
     [[nodiscard]] const char* GetObjectClass() const override { return "LoopContext"; }
@@ -1149,7 +1146,70 @@ private:
     LoopState* m_state;
     // Null for the accessor of a LoopFrame, which the frame owns
     ValueObjectPtr m_owner;
+
+    friend class LoopHostCopy;
 };
+
+// The host's copy of a `loop` that a render made (LoopAccessor::CreateGenericMap). A loop kept past its loop can be in
+// a cycle through its frame (loop.changed(loop), a list the body appends `loop` to); while the host holds the copy,
+// the render's walk counts the frame as held from outside, and once the render has ended nothing walks it again. So
+// the host's last reference walks from the frame when it goes, as HostCopy does for a list or dict: a frame held by
+// nothing but its own cycle then is freed (docs/tasks/0633). A copy made outside a render, or in a template module's
+// call, which walks its values when it goes, is a plain LoopAccessor
+class LoopHostCopy
+{
+public:
+    LoopHostCopy(const LoopAccessor& accessor, std::weak_ptr<const void> token)
+        : m_accessor(accessor)
+        , m_token(std::move(token))
+    {
+    }
+    LoopHostCopy(const LoopHostCopy&) = delete;
+    LoopHostCopy(LoopHostCopy&&) = delete;
+    LoopHostCopy& operator=(const LoopHostCopy&) = delete;
+    LoopHostCopy& operator=(LoopHostCopy&&) = delete;
+    ~LoopHostCopy()
+    {
+        // Read only once no render runs the loop: a render that still runs, on another thread too, walks the frame
+        // when it ends
+        if (!CycleCollector::HasEnded(m_token))
+        {
+            return;
+        }
+        std::vector<ValueObjectPtr> roots;
+        try
+        {
+            roots.reserve(1);
+        }
+        catch (const std::bad_alloc&)
+        {
+            // The frame goes with the copy's reference; a cycle it closes leaks
+            return;
+        }
+        // The walk's root holds the frame in place of the copy, so that the copy's reference is not counted as one
+        // from outside
+        roots.push_back(std::move(m_accessor.m_owner));
+        CycleCollector::CollectExport(std::move(roots));
+    }
+
+    [[nodiscard]] const LoopAccessor& Get() const noexcept { return m_accessor; }
+
+private:
+    LoopAccessor m_accessor;
+    std::weak_ptr<const void> m_token;
+};
+
+GenericMap LoopAccessor::CreateGenericMap() const
+{
+    auto token = CycleCollector::ExportToken();
+    if (!CycleCollector::IsToken(token))
+    {
+        return GenericMap(std::make_shared<const LoopAccessor>(*this));
+    }
+    // One allocation, as make_shared's: the accessor is the copy inside the holder
+    auto holder = std::make_shared<const LoopHostCopy>(*this, std::move(token));
+    return GenericMap(std::shared_ptr<const IMapItemAccessor>(holder, &holder->Get()));
+}
 
 } // namespace
 
@@ -2627,16 +2687,34 @@ struct SelfBlockCall
         // The template has ended (an include that stored `self`): its blocks, in a frame
         // of their own
         TemplateFrame endedFrame;
-        if (!frame && !owner->live)
+        // So too, with its stack, a template that still runs when `self` sees what its top level held as a scoped block's
+        // call ended (TopLevelBlockSelf, docs/tasks/0626): the frame of the template here, if any, sees the top level
+        // live, and its `self`, made on first use, would be homed at this call's context
+        if (!owner->live || home.kept == ClosureHome::Kept::Frames)
         {
-            endedFrame.blocks = &owner->ended;
-            endedFrame.baseDepth = home.link;
+            endedFrame.blocks = owner->live ? owner->live : &owner->ended;
+            // A live stack's top level is the copy CopyCaptured entered: its unscoped blocks see it (docs/tasks/0626)
+            endedFrame.baseDepth = owner->live ? blockContext.GetScopesCount() : home.link;
             endedFrame.name = templateName;
             endedFrame.outer = curFrame;
             // Its scopes have ended too: a `self` in the block renders the ended blocks, seeing what this one sees. The
             // blocks' own owner renders them, which holds the table they resolve in: one made of the stack it ended
             // with would hold the calling render's, and the trees the blocks are in could go (docs/tasks/0580)
-            endedFrame.self = MakeSelfOf(owner->ended, owner, site, templateName, true);
+            // Made once for the site of a live stack's `self` (TopLevelBlockSelf), not on every call: a template with
+            // many blocks would make one callable per block on each call (docs/tasks/0639)
+            if (const auto capture = owner->live ? site.Capture() : nullptr)
+            {
+                if (IsEmpty(capture->frameSelf))
+                {
+                    capture->frameSelf = MakeSelfOf(*endedFrame.blocks, owner, site, templateName, false);
+                }
+                endedFrame.self = capture->frameSelf;
+                endedFrame.selfKeepsNothing = true;
+            }
+            else
+            {
+                endedFrame.self = MakeSelfOf(*endedFrame.blocks, owner, site, templateName, true);
+            }
             frame = &endedFrame;
         }
         if (!frame)
@@ -2864,9 +2942,29 @@ LookupResult RenderContext::FindSelf(const std::string& name)
     {
         return DerivedBlockSelf(*frame);
     }
+    // In a scoped block called at the top level, `self` is the TemplateReference of the block's derived context too: a
+    // snapshot of the top level once the call has ended (docs/tasks/0626)
+    if (m_selfDepth == frame->baseDepth + 1)
+    {
+        auto* block = this;
+        while (block->m_parentDepth > frame->baseDepth && block->m_parent)
+        {
+            block = block->m_parent;
+        }
+        if (block->m_ownsDerivedCaptures && block->m_parentDepth == frame->baseDepth && block->m_templateFrame == frame)
+        {
+            return TopLevelBlockSelf(*frame, *block);
+        }
+    }
     if (!frame->self)
     {
         frame->self = MakeSelfAt(*frame, frame->baseDepth, nullptr);
+    }
+    else if (frame->selfKeepsNothing)
+    {
+        // Strong for this call only: the capture holds the cached one, which must not hold it (docs/tasks/0639)
+        frame->self = MacroStatement::StrengthenCapture(*frame->self);
+        frame->selfKeepsNothing = false;
     }
     return LookupResult(*frame->self);
 }
@@ -2903,6 +3001,19 @@ LookupResult RenderContext::DerivedBlockSelf(const TemplateFrame& frame)
         block->m_blockSelf = std::make_unique<InternalValue>(MakeSelfAt(frame, depth, block->OwnsDerivedCapture(depth) ? block : nullptr));
     }
     return LookupResult(*block->m_blockSelf);
+}
+
+LookupResult RenderContext::TopLevelBlockSelf(const TemplateFrame& frame, RenderContext& block)
+{
+    if (!block.m_blockSelf)
+    {
+        // Homed at the call's context, it reads the top level live while the call runs; the call's end copies the top
+        // level for it (BlockStatement::Render), as it does the frames a scoped block in a loop sees (docs/tasks/0596)
+        ClosureSite site(block, frame.baseDepth);
+        const auto capture = site.CaptureOwnedBy(block);
+        block.m_blockSelf = std::make_unique<InternalValue>(MakeTemplateSelf(*frame.blocks, site, frame.name, GetRendererCallback()));
+    }
+    return LookupResult(*block.m_blockSelf);
 }
 
 BlocksStack::~BlocksStack()
@@ -3051,6 +3162,19 @@ std::shared_ptr<ClosureCapture> ClosureSite::CaptureOnEnd(RenderContext& context
             capture->AddReads(reads);
         }
     }
+    m_capture = capture;
+    return capture;
+}
+
+std::shared_ptr<ClosureCapture> ClosureSite::CaptureOwnedBy(RenderContext& owner)
+{
+    // Counted against the render's memory budget, with the copies it keeps (docs/tasks/0508)
+    auto capture = std::allocate_shared<ClosureCapture>(CountedAllocator<ClosureCapture>());
+    capture->home = owner.Anchor();
+    capture->depth = m_depth;
+    capture->serial = owner.SerialBelow(m_depth);
+    capture->readsAll = true;
+    owner.AddClosureCapture(capture);
     m_capture = capture;
     return capture;
 }
@@ -3223,6 +3347,32 @@ void RenderContext::CaptureClosuresImpl(const FrameEnd& end) // NOLINT(readabili
             for (const auto& param : *m_params)
             {
                 names->emplace(std::string(param.name), param.value);
+            }
+        }
+        // A scoped block call's copy of every name it saw (BlockStatement::Render): also the render's params and an
+        // imported module's importer names, below the scopes and in that order, as context.derived() copies them: a
+        // `self` stored in a global and called by an outer render reads them there (docs/tasks/0626)
+        else if (m_ownsDerivedCaptures && end.copyFrom == 0)
+        {
+            if (m_params)
+            {
+                for (const auto& param : *m_params)
+                {
+                    if (keeps.readsAll || keeps.Reads(HashedName::Hash(param.name)))
+                    {
+                        names->emplace(std::string(param.name), param.value);
+                    }
+                }
+            }
+            if (m_externalScope)
+            {
+                for (const auto& entry : *m_externalScope)
+                {
+                    if (keeps.readsAll || keeps.Reads(HashedName::Hash(entry.first)))
+                    {
+                        names->emplace(entry.first, entry.second);
+                    }
+                }
             }
         }
         // Read as `self` in the scopes over the caller's top level (FindSelf), unless set there
@@ -3557,11 +3707,12 @@ void BlockStatement::Render(OutStream& os, RenderContext& values)
         blockContext.MarkDerived();
         // That context is a snapshot of the frames around the block: a `self` or super() made in the call and kept
         // past it (`set ns.f = self.b`, called after the loop) renders with what they held, also once they ended
-        // (docs/tasks/0596). Its captures end with the call, its body's scopes gone (OwnsDerivedCapture)
-        const auto derivedEnd = [frame] {
-            const size_t topLevel = DerivedCopyFrom(*frame);
-            return FrameEnd{ frame->baseDepth + 1, true, topLevel, topLevel };
-        };
+        // (docs/tasks/0596). Its captures end with the call, its body's scopes gone (OwnsDerivedCapture), and so does
+        // the one of a `self` made at the top level (TopLevelBlockSelf, docs/tasks/0626): the only capture of the
+        // top level this context has
+        // The copy holds every name the call saw, as context.derived() copies context.get_all(): a module or an include
+        // with context sees the importer's names below its top level (docs/tasks/0626)
+        const auto derivedEnd = [frame] { return FrameEnd{ frame->baseDepth, true, 0, 0 }; };
         RenderFailingFrame(blockContext, blockContext, [&] { RenderBlockAt(*frame->blocks, name, 0, os, blockContext); }, derivedEnd);
         blockContext.CaptureClosures(derivedEnd());
         return;
