@@ -262,5 +262,78 @@ InternalValue detail::PromptEscape(const InternalValue& val, const PromptEscaper
     return result;
 }
 
+namespace
+{
+template<typename CharT>
+InternalValue GuardPart(std::basic_string_view<CharT> source, std::basic_string_view<CharT> part, const detail::PromptEscaperImpl& escaper)
+{
+    // A part that is a substring of source starts where source does exactly when source starts with it: a part that
+    // starts later and also matches source's start shows the same front text, which was guarded in source
+    const bool cutFront = source.substr(0, part.size()) != part;
+    const bool cutBack = part.size() > source.size() || source.substr(source.size() - part.size()) != part;
+    std::basic_string<CharT> guarded;
+    if ((cutFront || cutBack) && escaper.GuardCut(part, cutFront, cutBack, guarded))
+    {
+        return InternalValue(std::move(guarded));
+    }
+    return InternalValue::FromText(part);
+}
+
+template<typename CharT>
+bool SameButAsciiCase(std::basic_string_view<CharT> lhs, std::basic_string_view<CharT> rhs)
+{
+    const auto fold = [](CharT ch) { return ch >= CharT('A') && ch <= CharT('Z') ? static_cast<CharT>(ch - CharT('A') + CharT('a')) : ch; };
+    return lhs.size() == rhs.size() && std::equal(lhs.begin(), lhs.end(), rhs.begin(), [&fold](CharT left, CharT right) { return fold(left) == fold(right); });
+}
+} // namespace
+
+InternalValue detail::PromptGuardPart(const InternalValue& source, const InternalValue& part, const PromptEscaperImpl& escaper)
+{
+    InternalValue result = part;
+    if (const auto from = AsStringView<char>(source))
+    {
+        if (const auto text = AsStringView<char>(part))
+        {
+            result = GuardPart(*from, *text, escaper);
+        }
+    }
+    else if (const auto wideFrom = AsStringView<wchar_t>(source))
+    {
+        if (const auto text = AsStringView<wchar_t>(part))
+        {
+            result = GuardPart(*wideFrom, *text, escaper);
+        }
+    }
+    result.SetMarkup(part.IsMarkup());
+    return result;
+}
+
+InternalValue detail::PromptRecheckCase(const InternalValue& source, const InternalValue& result, const PromptEscaperImpl& escaper, IRendererCallback* callback)
+{
+    if (const auto from = AsStringView<char>(source))
+    {
+        const auto text = AsStringView<char>(result);
+        if (text && SameButAsciiCase(*from, *text))
+        {
+            return result;
+        }
+    }
+    else if (const auto wideFrom = AsStringView<wchar_t>(source))
+    {
+        const auto text = AsStringView<wchar_t>(result);
+        if (text && SameButAsciiCase(*wideFrom, *text))
+        {
+            return result;
+        }
+    }
+    else
+    {
+        return result;
+    }
+    InternalValue neutralized = filters::NeutralizeValue(&escaper, TextValue(result, callback), callback);
+    neutralized.SetMarkup();
+    return neutralized;
+}
+
 } // namespace v2
 } // namespace jinja2

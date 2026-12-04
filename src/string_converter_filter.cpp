@@ -6,6 +6,7 @@
 #include "html_entities.h"
 #include "internal_value.h"
 #include "markup.h"
+#include "prompt_escape.h"
 #include "render_context.h"
 #include "span.h"
 #include "undefined.h"
@@ -1784,38 +1785,18 @@ InternalValue StringConverter::ApplyReplace(const InternalValue& baseVal, Render
 
 namespace
 {
-// Prompt mode: the part of a Markup text that a filter kept, with the separator back at each edge it cut off
-// (docs/tasks/0636). Without an escaper the part as it is
+// Prompt mode: the kept part of Markup text that truncate cut, with the separator back at its cut end (docs/tasks/0636)
 template<typename CharT>
-InternalValue GuardCutMarkup(const detail::PromptEscaperImpl* prompt, std::basic_string_view<CharT> kept, bool cutFront, bool cutBack)
+std::basic_string_view<CharT> GuardCutEnd(const detail::PromptEscaperImpl* prompt, std::basic_string_view<CharT> kept, std::basic_string<CharT>& storage)
 {
     if constexpr (std::is_same_v<CharT, char> || std::is_same_v<CharT, wchar_t>)
     {
-        std::basic_string<CharT> guarded;
-        if (prompt && prompt->GuardCut(kept, cutFront, cutBack, guarded))
+        if (prompt && prompt->GuardCut(kept, false, true, storage))
         {
-            return InternalValue(std::move(guarded));
+            return storage;
         }
     }
-    return InternalValue::FromText(kept);
-}
-
-// Whether two texts are the same but for the case of ASCII letters, which the prompt patterns ignore
-template<typename CharT>
-bool SameButAsciiCase(std::basic_string_view<CharT> lhs, std::basic_string_view<CharT> rhs)
-{
-    if (lhs.size() != rhs.size())
-    {
-        return false;
-    }
-    for (std::size_t idx = 0; idx != lhs.size(); ++idx)
-    {
-        if (AsciiWithCase<false>(lhs[idx]) != AsciiWithCase<false>(rhs[idx]))
-        {
-            return false;
-        }
-    }
-    return true;
+    return kept;
 }
 
 // Whether a text has a line boundary of str.splitlines() other than \n, which indent replaces with \n
@@ -1827,23 +1808,6 @@ bool HasOtherLineBreak(std::basic_string_view<CharT> text)
         const auto cp = CodePointValue(ch);
         return cp != '\n' && IsLineBreak(cp);
     });
-}
-
-// Whether two string values have the same text but for the case of ASCII letters; values of different character
-// types count as different
-bool SameButAsciiCaseValues(const InternalValue& lhs, const InternalValue& rhs)
-{
-    if (const auto left = AsStringView<char>(lhs))
-    {
-        const auto right = AsStringView<char>(rhs);
-        return right && SameButAsciiCase(*left, *right);
-    }
-    if (const auto left = AsStringView<wchar_t>(lhs))
-    {
-        const auto right = AsStringView<wchar_t>(rhs);
-        return right && SameButAsciiCase(*left, *right);
-    }
-    return false;
 }
 } // namespace
 
@@ -1905,14 +1869,7 @@ InternalValue StringConverter::ApplyTruncate(const InternalValue& baseVal, Rende
         if (baseVal.IsMarkup())
         {
             end = EscapeText<CharT>(end, context.GetRendererCallback());
-            // In prompt mode the cut end of the Markup gets its separator back (docs/tasks/0636)
-            if constexpr (std::is_same_v<CharT, char> || std::is_same_v<CharT, wchar_t>)
-            {
-                if (const auto* prompt = context.GetRendererCallback()->GetPromptEscaper(); prompt && prompt->GuardCut(truncated, false, true, guarded))
-                {
-                    truncated = guarded;
-                }
-            }
+            truncated = GuardCutEnd(context.GetRendererCallback()->GetPromptEscaper(), truncated, guarded);
         }
         return InternalValue::FromText<CharT>({ truncated, end });
     });
@@ -2223,7 +2180,7 @@ InternalValue StringConverter::Convert(const InternalValue& baseVal, RenderConte
     switch (m_mode)
     {
     case TrimMode:
-        return ConvertText(baseVal, [this, &baseVal, &context](auto srcStr) {
+        return ConvertText(baseVal, [this, &context](auto srcStr) {
             bool charsGiven = false;
             const auto charsVal = this->GetArgumentValue("chars", context, charsGiven);
             auto chars = GetAsSameString(srcStr, charsVal);
@@ -2232,16 +2189,7 @@ InternalValue StringConverter::Convert(const InternalValue& baseVal, RenderConte
             {
                 throw TemplateRuntimeError("strip arg must be None or str");
             }
-            const auto stripped = PythonStrip(srcStr, chars);
-            // Stripping Markup in prompt mode can cut off a separator, or expose half a special (docs/tasks/0636)
-            const auto* prompt = context.GetRendererCallback()->GetPromptEscaper();
-            if (!prompt || !baseVal.IsMarkup())
-            {
-                return InternalValue::FromText(stripped);
-            }
-            const bool cutFront = stripped.data() != srcStr.data();
-            const bool cutBack = stripped.data() + stripped.size() != srcStr.data() + srcStr.size();
-            return GuardCutMarkup(prompt, stripped, cutFront, cutBack);
+            return InternalValue::FromText(PythonStrip(srcStr, chars));
         });
     case TitleMode:
         return ConvertText(baseVal, [](auto srcStr) { return TitleCase(srcStr); });
@@ -2384,12 +2332,18 @@ InternalValue StringConverter::Filter(const InternalValue& baseVal, RenderContex
     {
         return detail::PromptEscape(resultVal, *prompt, callback);
     }
-    // A letter outside ASCII can change case into one a pattern matches (ſ upper is S, K lower is k), which the
-    // escaped text did not show: Markup whose case mapping changed more than ASCII case is neutralized again in
-    // prompt mode (docs/tasks/0636)
-    if (const auto* prompt = callback->GetPromptEscaper(); prompt && markup && (m_mode == UpperMode || m_mode == LowerMode || m_mode == CapitalMode) && !SameButAsciiCaseValues(baseVal, resultVal))
+    // Prompt mode: trim of Markup can cut off an edge separator, and a letter outside ASCII can change case into one a
+    // pattern matches (docs/tasks/0636)
+    if (const auto* prompt = callback->GetPromptEscaper(); prompt && markup)
     {
-        return detail::PromptEscape(resultVal, *prompt, callback);
+        if (m_mode == TrimMode)
+        {
+            return detail::PromptGuardPart(baseVal, resultVal.SetMarkup(), *prompt);
+        }
+        if (m_mode == UpperMode || m_mode == LowerMode || m_mode == CapitalMode)
+        {
+            return detail::PromptRecheckCase(baseVal, resultVal.SetMarkup(), *prompt, callback);
+        }
     }
     resultVal.SetMarkup(markup);
     return resultVal;

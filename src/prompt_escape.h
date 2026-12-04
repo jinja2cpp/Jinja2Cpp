@@ -47,6 +47,9 @@ public:
     [[nodiscard]] bool StartsWithSuffix(std::basic_string_view<CharT> text) const;
     // Whether text ends with a non-empty proper prefix of a special or a tag pattern
     [[nodiscard]] bool EndsWithPrefix(std::basic_string_view<CharT> text) const;
+    // Where a whole tag pattern (`<t`, `</t`) starts that ends where the text ends, or npos: the end of the text is a tag
+    // boundary, and the text after it is not seen
+    [[nodiscard]] std::size_t TagAtEnd(std::basic_string_view<CharT> text) const;
 
     // The length in code units of the code point at text[0]; a sequence that is not valid counts what is there
     static std::size_t CodePointLength(std::basic_string_view<CharT> text) noexcept;

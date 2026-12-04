@@ -2484,8 +2484,50 @@ InternalValue MarkupResult(InternalValue result)
 
 constexpr size_t NoEscapedArg = static_cast<size_t>(-1);
 
+// What prompt mode repairs in the result of a str method on Markup (docs/tasks/0636)
+enum class PromptRepair
+{
+    None,
+    Part,   // a substring (strip, removeprefix): the separator back at each end it cut off
+    Pieces, // a list of substrings (split, partition): each piece guarded at both ends
+    Case,   // case mapped: neutralized again when more than ASCII case changed
+};
+
+// Prompt mode: the result of a str method on Markup that cut or recased its text, repaired so that it cannot
+// complete a special the escaped text did not show (docs/tasks/0636)
+InternalValue RepairPromptResult(const InternalValue& self, InternalValue result, PromptRepair repair, RenderContext& context)
+{
+    auto* callback = context.GetRendererCallback();
+    const auto* prompt = callback->GetPromptEscaper();
+    if (!prompt || repair == PromptRepair::None)
+    {
+        return result;
+    }
+    if (repair == PromptRepair::Case)
+    {
+        return detail::PromptRecheckCase(self, result, *prompt, callback);
+    }
+    if (repair == PromptRepair::Part)
+    {
+        return detail::PromptGuardPart(self, result, *prompt);
+    }
+    auto list = AsList(result);
+    if (!list || result.Kind() != ValueKind::List)
+    {
+        return result;
+    }
+    InternalValueList items;
+    items.reserve(list->GetSize().value_or(0));
+    for (const auto& item : *list)
+    {
+        // A piece is cut at both ends unless it is the whole text; the empty pieces of partition stay empty
+        items.push_back(detail::PromptGuardPart(self, item, *prompt));
+    }
+    return list->IsTuple() ? MakeTuple(std::move(items)) : InternalValue(ListAdapter::CreateAdapter(std::move(items)));
+}
+
 // The str method fn on Markup; the positional argument escapedArg, if given, is escaped first
-template<MethodFn fn, size_t escapedArg = NoEscapedArg>
+template<MethodFn fn, size_t escapedArg = NoEscapedArg, PromptRepair repair = PromptRepair::None>
 InternalValue MarkupMethod(const InternalValue& self, const CallParams& params, RenderContext& context)
 {
     if constexpr (escapedArg != NoEscapedArg)
@@ -2494,10 +2536,10 @@ InternalValue MarkupMethod(const InternalValue& self, const CallParams& params, 
         {
             CallParams escaped = params;
             escaped.posParams[escapedArg] = MarkupEscape(params.posParams[escapedArg], context.GetRendererCallback());
-            return MarkupResult(fn(self, escaped, context));
+            return RepairPromptResult(self, MarkupResult(fn(self, escaped, context)), repair, context);
         }
     }
-    return MarkupResult(fn(self, params, context));
+    return RepairPromptResult(self, MarkupResult(fn(self, params, context)), repair, context);
 }
 
 // Markup.join escapes every item, so items of any type join
@@ -2547,18 +2589,18 @@ InternalValue MarkupFormatMap(const InternalValue& self, const CallParams& param
 }
 
 const MethodInfo MarkupMethods[] = {
-    { "upper", MarkupMethod<StrUpper>, false },
-    { "lower", MarkupMethod<StrLower>, false },
-    { "casefold", MarkupMethod<StrCasefold>, false },
-    { "swapcase", MarkupMethod<StrSwapcase>, false },
-    { "title", MarkupMethod<StrTitle>, false },
-    { "capitalize", MarkupMethod<StrCapitalize>, false },
-    { "strip", MarkupMethod<StrStrip>, false },
-    { "lstrip", MarkupMethod<StrLstrip>, false },
-    { "rstrip", MarkupMethod<StrRstrip>, false },
-    { "split", MarkupMethod<StrSplit>, false },
-    { "rsplit", MarkupMethod<StrRsplit>, false },
-    { "splitlines", MarkupMethod<StrSplitlines>, false },
+    { "upper", MarkupMethod<StrUpper, NoEscapedArg, PromptRepair::Case>, false },
+    { "lower", MarkupMethod<StrLower, NoEscapedArg, PromptRepair::Case>, false },
+    { "casefold", MarkupMethod<StrCasefold, NoEscapedArg, PromptRepair::Case>, false },
+    { "swapcase", MarkupMethod<StrSwapcase, NoEscapedArg, PromptRepair::Case>, false },
+    { "title", MarkupMethod<StrTitle, NoEscapedArg, PromptRepair::Case>, false },
+    { "capitalize", MarkupMethod<StrCapitalize, NoEscapedArg, PromptRepair::Case>, false },
+    { "strip", MarkupMethod<StrStrip, NoEscapedArg, PromptRepair::Part>, false },
+    { "lstrip", MarkupMethod<StrLstrip, NoEscapedArg, PromptRepair::Part>, false },
+    { "rstrip", MarkupMethod<StrRstrip, NoEscapedArg, PromptRepair::Part>, false },
+    { "split", MarkupMethod<StrSplit, NoEscapedArg, PromptRepair::Pieces>, false },
+    { "rsplit", MarkupMethod<StrRsplit, NoEscapedArg, PromptRepair::Pieces>, false },
+    { "splitlines", MarkupMethod<StrSplitlines, NoEscapedArg, PromptRepair::Pieces>, false },
     { "join", MarkupJoin, false },
     { "replace", MarkupMethod<StrReplace, 1>, false },
     { "startswith", StrStartswith, false },
@@ -2585,10 +2627,10 @@ const MethodInfo MarkupMethods[] = {
     { "center", MarkupMethod<StrCenter, 1>, false },
     { "ljust", MarkupMethod<StrLjust, 1>, false },
     { "rjust", MarkupMethod<StrRjust, 1>, false },
-    { "partition", MarkupMethod<StrPartition>, false },
-    { "rpartition", MarkupMethod<StrRpartition>, false },
-    { "removeprefix", MarkupMethod<StrRemoveprefix>, false },
-    { "removesuffix", MarkupMethod<StrRemovesuffix>, false },
+    { "partition", MarkupMethod<StrPartition, NoEscapedArg, PromptRepair::Pieces>, false },
+    { "rpartition", MarkupMethod<StrRpartition, NoEscapedArg, PromptRepair::Pieces>, false },
+    { "removeprefix", MarkupMethod<StrRemoveprefix, NoEscapedArg, PromptRepair::Part>, false },
+    { "removesuffix", MarkupMethod<StrRemovesuffix, NoEscapedArg, PromptRepair::Part>, false },
     { "format_map", MarkupFormatMap, false },
     { "expandtabs", MarkupMethod<StrExpandtabs>, false },
     // markupsafe wraps translate without escaping the table's strings; maketrans is str's

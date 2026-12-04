@@ -149,6 +149,14 @@ namespace detail
 // MarkupEscape in AutoescapeMode::Prompt: the str() of a value that is not Markup, neutralized, as Markup; what has
 // __html__ is trusted as in HTML mode (prompt_filters.cpp, docs/tasks/0358)
 InternalValue PromptEscape(const InternalValue& val, const PromptEscaperImpl& escaper, IRendererCallback* callback);
+
+// Prompt-mode repairs of Markup that a filter or a str method edited (docs/tasks/0636). part is a substring of the
+// string source: it gets the separator back at each end the edit cut off (strip, removeprefix). Any other value is
+// returned as it is
+InternalValue PromptGuardPart(const InternalValue& source, const InternalValue& part, const PromptEscaperImpl& escaper);
+// result is source with its letters' case changed: neutralized again when that changed more than the case of ASCII
+// letters, which the patterns ignore (ſ upper is S, the Kelvin sign lower is k)
+InternalValue PromptRecheckCase(const InternalValue& source, const InternalValue& result, const PromptEscaperImpl& escaper, IRendererCallback* callback);
 } // namespace detail
 
 // A string escaped with the active escaper: markupsafe.escape, or neutralized in prompt mode

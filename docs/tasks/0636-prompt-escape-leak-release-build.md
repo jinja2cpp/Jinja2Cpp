@@ -2,7 +2,7 @@
 status: in-progress
 priority: high
 area: security
-touches: [src/prompt_escape.cpp, src/prompt_escape.h, src/string_converter_filter.cpp, src/python_format.cpp, fuzz/prompt_escape_case.h, docs/cpp-only-filters.md]
+touches: [src/prompt_escape.cpp, src/prompt_escape.h, src/prompt_filters.cpp, src/markup.h, src/value_methods.cpp, src/string_converter_filter.cpp, src/python_format.cpp, fuzz/prompt_escape_case.h, docs/cpp-only-filters.md]
 ---
 # Prompt-mode escaping lets a special token through in a clang RelWithDebInfo build
 
@@ -61,6 +61,10 @@ same review found three more ways Markup edits make a special that the escaped t
 fixed here too: `upper`, `lower` and `capitalize` of a letter outside ASCII that maps to an ASCII one
 (`[inſt]|e|upper` was `[INST]`; the Kelvin sign lower is `k`), and `indent` of Markup with a string
 width that is not Markup, or with `\r\n` and the other `splitlines()` boundaries it turns into `\n`.
-Those neutralize the result again, trusted text included. The input is
+Those neutralize the result again, trusted text included. Verifier round 1 added: a cut that ends on a
+whole tag name (`<documents` cut to `<document`, then ` x`) is broken after the `<`, and the Markup str
+methods get the same repairs (`strip`, `lstrip`, `rstrip`, `removeprefix`, `removesuffix`, the pieces of
+`split`, `rsplit`, `splitlines`, `partition`, `rpartition`; `upper`, `lower`, `casefold`, `swapcase`,
+`title`, `capitalize`). The input is
 `fuzz/regressions/prompt-escape-trim-of-centered-markup.j2`; the rows are in `PromptMode` of
 `test/filters_test.cpp`, narrow and wide.

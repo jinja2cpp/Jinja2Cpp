@@ -188,9 +188,13 @@ with the environment's `PromptEscaper`, and Markup means "prompt-safe". `|safe`,
   together (`content|replace('\n', '')`). On Markup it is Markup's replace, as in HTML mode.
 - The precision of `%s` cuts the neutralized text, as markupsafe cuts the escaped one. A cut
   that ends in a proper prefix of a pattern gets the separator appended, as `neutralize` adds it
-  at an edge; so do `truncate` of Markup at its cut and `trim` of Markup at each end it strips
-  (docs/tasks/0636). With the special `<|>` and `x = 'a<|'`, `'%.3s>' % x` is `a<| >`.
-- `upper`, `lower` and `capitalize` of Markup that change a letter outside ASCII neutralize the
+  at an edge, and a cut that ends on a whole tag name `<t` is broken after its `<`; so do
+  `truncate` of Markup at its cut, `trim` of Markup at each end it strips, and the Markup
+  methods `strip`, `lstrip`, `rstrip`, `removeprefix`, `removesuffix` and the pieces of `split`,
+  `rsplit`, `splitlines`, `partition` and `rpartition` (docs/tasks/0636). With the special `<|>`
+  and `x = 'a<|'`, `'%.3s>' % x` is `a<| >`.
+- `upper`, `lower` and `capitalize` of Markup, and the Markup methods `upper`, `lower`,
+  `casefold`, `swapcase`, `title` and `capitalize`, that change a letter outside ASCII neutralize the
   result again, trusted text included: such a letter can turn into an ASCII one (`ſ` upper is
   `S`, the Kelvin sign lower is `k`) and complete a special the escaped text did not show.
   Changes of ASCII case alone keep the Markup as it is, as the patterns ignore ASCII case.
@@ -202,8 +206,8 @@ with the environment's `PromptEscaper`, and Markup means "prompt-safe". `|safe`,
 - One environment escapes for one mode: HTML and prompt templates use separate environments.
 
 The guarantee holds for the escaping and composing constructs. A template that edits escaped
-text on purpose can still join two halves: slicing or reversing Markup, `replace` of it, or
-`neutralize` with arguments of its own. As with `<|{{ role }}|>`, that is the template author's text.
+text on purpose can still join two halves: slicing or reversing Markup, `replace`, `translate`
+or `expandtabs` of it, or `neutralize` with arguments of its own. As with `<|{{ role }}|>`, that is the template author's text.
 
 `ConfigureForChatTemplates` does not switch prompt mode on: transformers renders with autoescape
 off.

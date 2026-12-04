@@ -366,6 +366,29 @@ bool PromptMatcher<CharT>::EndsWithPrefix(std::basic_string_view<CharT> text) co
     return false;
 }
 
+template<typename CharT>
+std::size_t PromptMatcher<CharT>::TagAtEnd(std::basic_string_view<CharT> text) const
+{
+    const auto size = text.size();
+    for (std::size_t start = size > m_maxPrefix ? size - m_maxPrefix : 0; start < size; ++start)
+    {
+        if (!m_first[static_cast<unsigned>(static_cast<Unit>(text[start]) & 0xFFU)])
+        {
+            continue;
+        }
+        std::uint32_t node = 0;
+        for (std::size_t idx = start; idx != size && node != None; ++idx)
+        {
+            node = Child(m_forward, node, Fold(static_cast<Unit>(text[idx])));
+        }
+        if (node != None && (m_forward[node].flags & TagEnd) != 0)
+        {
+            return start;
+        }
+    }
+    return std::basic_string_view<CharT>::npos;
+}
+
 template class PromptMatcher<char>;
 template class PromptMatcher<wchar_t>;
 
@@ -445,11 +468,16 @@ bool PromptEscaperImpl::Guard(const PromptMatcher<CharT>& matcher, const std::ba
     }
     const bool prepend = cutFront && matcher.StartsWithSuffix(text);
     const bool append = cutBack && matcher.EndsWithPrefix(text);
-    if (!prepend && !append)
+    // A whole tag name at a cut end was followed by more text, which neutralize did not take for a boundary; a
+    // space after it would be one (and the default separator is a space): it is broken as neutralize breaks a match
+    const auto tag = cutBack ? matcher.TagAtEnd(text) : std::basic_string_view<CharT>::npos;
+    const bool breakTag = tag != std::basic_string_view<CharT>::npos;
+    if (!prepend && !append && !breakTag)
     {
         return false;
     }
-    const std::uint64_t total = text.size() + (((prepend ? 1U : 0U) + (append ? 1U : 0U)) * static_cast<std::uint64_t>(separator.size()));
+    const auto insertions = (prepend ? 1U : 0U) + (append ? 1U : 0U) + (breakTag ? 1U : 0U);
+    const std::uint64_t total = text.size() + (insertions * static_cast<std::uint64_t>(separator.size()));
     CheckSequenceSize(total, "a neutralized string");
     out.clear();
     out.reserve(static_cast<std::size_t>(total));
@@ -457,7 +485,17 @@ bool PromptEscaperImpl::Guard(const PromptMatcher<CharT>& matcher, const std::ba
     {
         out.append(separator);
     }
-    out.append(text);
+    if (breakTag)
+    {
+        const auto split = tag + PromptMatcher<CharT>::CodePointLength(text.substr(tag));
+        out.append(text.substr(0, split));
+        out.append(separator);
+        out.append(text.substr(split));
+    }
+    else
+    {
+        out.append(text);
+    }
     if (append)
     {
         out.append(separator);
