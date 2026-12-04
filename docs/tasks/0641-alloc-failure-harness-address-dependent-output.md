@@ -1,9 +1,9 @@
 ---
-status: open
+status: done
 priority: medium
 area: robustness
 depends: []
-touches: [fuzz/alloc_failure_target.cpp]
+touches: [fuzz/alloc_failure_target.cpp, fuzz/CMakeLists.txt, src/printed_address.h, src/internal_value.cpp, src/value_visitors.h, src/global_functions.cpp, src/serialize_filters.cpp]
 ---
 # The allocation-failure fuzz target compares renders whose output hides an address
 
@@ -32,3 +32,11 @@ the comparison renders does not suffice: a different address often has the same 
 
 **Done when.** The input above replays clean in the `fuzz alloc_failure` job, and a regression input under
 `fuzz/regressions/` keeps it.
+
+**Done** (PR #1059). The input sits in master's nightly corpus, so every PR that touches the engine replayed it.
+Every repr that prints an address (functions, bound methods, generators, host and utils objects, the `tojson`
+recursion id) goes through `PrintedAddress`, which returns the object's address, or one fixed address once
+`UseStableAddressesForTesting()` ran. Only the allocation-failure target turns it on (process-wide), so its compared
+renders print the same reprs; identity checks never read the printed address. The input is kept as
+`fuzz/regressions/alloc-failure-address-digits.j2`. The harness keeps its `0x` check and now prints the input in hex
+and both runs on a mismatch.

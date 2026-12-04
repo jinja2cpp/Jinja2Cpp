@@ -6,6 +6,7 @@
 #include "hash_map.h"
 #include "host_object.h"
 #include "internal_value.h"
+#include "printed_address.h"
 #include "markup.h"
 #include "out_stream.h" // IWYU pragma: keep (GetStreamOnString returns an OutStream by value)
 #include "python_format.h"
@@ -151,7 +152,7 @@ struct PrettyPrinter : visitors::BaseVisitor<std::string>
     static std::string RecursionText(const char* typeName, const void* identity)
     {
         // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): an address as an integer, compared with stack bounds or printed as an identity, never converted back
-        return fmt::format("<Recursion on {} with id={}>", typeName, reinterpret_cast<std::uintptr_t>(identity));
+        return fmt::format("<Recursion on {} with id={}>", typeName, reinterpret_cast<std::uintptr_t>(PrintedAddress(identity)));
     }
 
     // A container on the context while it is printed, measured or broken over lines

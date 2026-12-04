@@ -1,4 +1,5 @@
 #include "internal_value.h"
+#include "printed_address.h"
 
 #include "big_int.h"
 #include "borrowed_cells.h"
@@ -2305,7 +2306,7 @@ struct LiveObjectReceiver final : IBoundReceiver
     }
 
     [[nodiscard]] const char* GetClassName() const override { return className; }
-    [[nodiscard]] std::string Repr() const override { return fmt::format("<jinja2.utils.{} object at {}>", className, address); }
+    [[nodiscard]] std::string Repr() const override { return fmt::format("<jinja2.utils.{} object at {}>", className, PrintedAddress(address)); }
     [[nodiscard]] const void* Identity() const noexcept { return address; }
 
     const char* className;
@@ -7200,6 +7201,22 @@ SuspensionMarks ValueSuspensionMarks() noexcept
     return marks;
 }
 } // namespace detail
+
+namespace
+{
+std::atomic<bool> g_stableAddresses{ false };
+} // namespace
+
+const void* PrintedAddress(const void* address) noexcept
+{
+    static const char stable = 0;
+    return g_stableAddresses.load(std::memory_order_relaxed) ? &stable : address;
+}
+
+void UseStableAddressesForTesting() noexcept
+{
+    g_stableAddresses.store(true, std::memory_order_relaxed);
+}
 
 } // namespace v2
 } // namespace jinja2

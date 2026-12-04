@@ -7,6 +7,7 @@
 #include "expression_evaluator.h"
 #include "host_object.h"
 #include "internal_value.h"
+#include "printed_address.h"
 #include "loop_attr.h"
 #include "recursion_guard.h"
 #include "engine_errors.h"
@@ -766,8 +767,8 @@ void ValueRendererBase<CharT>::operator()(const ListRef& list) const
     if (const char* iterator = IteratorTypeName(list.GetIteratorKind()))
     {
         const char* function = GeneratorFunctionName(list.GetIteratorKind());
-        AppendAscii(function ? fmt::format("<generator object {} at {}>", function, list.GetIdentity()).c_str()
-                             : fmt::format("<{} object at {}>", iterator, list.GetIdentity()).c_str());
+        AppendAscii(function ? fmt::format("<generator object {} at {}>", function, PrintedAddress(list.GetIdentity())).c_str()
+                             : fmt::format("<{} object at {}>", iterator, PrintedAddress(list.GetIdentity())).c_str());
         return;
     }
     if (const auto* range = list.GetRangeInfo())
@@ -890,7 +891,7 @@ void ValueRendererBase<CharT>::operator()(const MapRef& map) const // NOLINT(rea
         AppendAscii("<jinja2.utils.");
         AppendAscii(objectClass);
         AppendAscii(" object at ");
-        AppendAscii(fmt::format("{}", map.GetIdentity()));
+        AppendAscii(fmt::format("{}", PrintedAddress(map.GetIdentity())));
         AppendAscii(">");
         return;
     }
@@ -1092,13 +1093,13 @@ inline std::string FunctionRepr(const Callable& callable)
             {
                 address = map->GetIdentity();
             }
-            return fmt::format("<built-in method {} of {} object at {}>", method, Apply<PythonTypeNameGetter>(self->second), address);
+            return fmt::format("<built-in method {} of {} object at {}>", method, Apply<PythonTypeNameGetter>(self->second), PrintedAddress(address));
         }
     }
     const auto name = attributes->find("__name__");
     if (name != attributes->end() && IsStringValue(name->second))
     {
-        return fmt::format("<function {} at {}>", AsString(name->second), address);
+        return fmt::format("<function {} at {}>", AsString(name->second), PrintedAddress(address));
     }
     // A host callable, or an engine function without a Python name, prints nothing: its
     // Python repr would be the host's, with an address that differs on each run

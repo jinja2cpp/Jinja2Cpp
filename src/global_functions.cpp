@@ -5,6 +5,7 @@
 #include "function_base.h"
 #include "host_object.h"
 #include "internal_value.h"
+#include "printed_address.h"
 #include "markup.h"
 #include "python_format.h"
 #include "recursion_guard.h"
@@ -351,7 +352,7 @@ struct UtilsObjectReceiver final : IBoundReceiver
     }
 
     [[nodiscard]] const char* GetClassName() const override { return className; }
-    [[nodiscard]] std::string Repr() const override { return fmt::format("<jinja2.utils.{} object at {}>", className, address); }
+    [[nodiscard]] std::string Repr() const override { return fmt::format("<jinja2.utils.{} object at {}>", className, PrintedAddress(address)); }
     [[nodiscard]] const void* StoringObject() const noexcept override { return address; }
 
     const char* className;

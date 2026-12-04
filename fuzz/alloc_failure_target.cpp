@@ -14,6 +14,7 @@
 // so no failure is injected there.
 
 #include "fuzz_common.h"
+#include "printed_address.h"
 
 #include <jinja2cpp/filesystem_handler.h>
 #include <jinja2cpp/template.h>
@@ -167,7 +168,7 @@ Run LoadAndRender(jinja2::Template& tpl, const std::string& source, bool load)
     return run;
 }
 
-// A render whose result may change between runs: an address in the output (a bound method's repr), a time limit
+// A render whose result may change between runs: an address in the output (a host object's repr), a time limit
 // hit. The `random` filter is replaced (FuzzAllocFailure), so a computed name (`map('ran' ~ 'dom')`) is reproducible too
 bool Reproducible(const Run& run)
 {
@@ -211,6 +212,10 @@ void FuzzAllocFailure(const std::uint8_t* data, std::size_t size)
     const long succeed = static_cast<long>(data[0]) | (static_cast<long>(data[1]) << 8);
     const auto settingsByte = static_cast<std::uint8_t>(data[2] & ~settings_byte::Wide);
     const std::string source(reinterpret_cast<const char*>(data) + 3, size - 3);
+
+    // A repr's address changes between the renders compared below, and a template can turn it into output no `0x`
+    // check finds (the set of its digits), so every repr prints one fixed address (docs/tasks/0641)
+    jinja2::UseStableAddressesForTesting();
 
     jinja2::TemplateEnv env;
     ConfigureUntrustedEnv(env, settingsByte);
