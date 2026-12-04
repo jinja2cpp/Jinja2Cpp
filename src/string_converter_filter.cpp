@@ -1782,6 +1782,71 @@ InternalValue StringConverter::ApplyReplace(const InternalValue& baseVal, Render
     return replaced;
 }
 
+namespace
+{
+// Prompt mode: the part of a Markup text that a filter kept, with the separator back at each edge it cut off
+// (docs/tasks/0636). Without an escaper the part as it is
+template<typename CharT>
+InternalValue GuardCutMarkup(const detail::PromptEscaperImpl* prompt, std::basic_string_view<CharT> kept, bool cutFront, bool cutBack)
+{
+    if constexpr (std::is_same_v<CharT, char> || std::is_same_v<CharT, wchar_t>)
+    {
+        std::basic_string<CharT> guarded;
+        if (prompt && prompt->GuardCut(kept, cutFront, cutBack, guarded))
+        {
+            return InternalValue(std::move(guarded));
+        }
+    }
+    return InternalValue::FromText(kept);
+}
+
+// Whether two texts are the same but for the case of ASCII letters, which the prompt patterns ignore
+template<typename CharT>
+bool SameButAsciiCase(std::basic_string_view<CharT> lhs, std::basic_string_view<CharT> rhs)
+{
+    if (lhs.size() != rhs.size())
+    {
+        return false;
+    }
+    for (std::size_t idx = 0; idx != lhs.size(); ++idx)
+    {
+        if (AsciiWithCase<false>(lhs[idx]) != AsciiWithCase<false>(rhs[idx]))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+// Whether a text has a line boundary of str.splitlines() other than \n, which indent replaces with \n
+template<typename CharT>
+bool HasOtherLineBreak(std::basic_string_view<CharT> text)
+{
+    const auto chars = SplitCodePoints(text);
+    return std::any_of(chars.begin(), chars.end(), [](auto ch) {
+        const auto cp = CodePointValue(ch);
+        return cp != '\n' && IsLineBreak(cp);
+    });
+}
+
+// Whether two string values have the same text but for the case of ASCII letters; values of different character
+// types count as different
+bool SameButAsciiCaseValues(const InternalValue& lhs, const InternalValue& rhs)
+{
+    if (const auto left = AsStringView<char>(lhs))
+    {
+        const auto right = AsStringView<char>(rhs);
+        return right && SameButAsciiCase(*left, *right);
+    }
+    if (const auto left = AsStringView<wchar_t>(lhs))
+    {
+        const auto right = AsStringView<wchar_t>(rhs);
+        return right && SameButAsciiCase(*left, *right);
+    }
+    return false;
+}
+} // namespace
+
 InternalValue StringConverter::ApplyTruncate(const InternalValue& baseVal, RenderContext& context)
 {
     // Jinja2 asserts length >= len(end) first, so end must have a length
@@ -1836,9 +1901,18 @@ InternalValue StringConverter::ApplyTruncate(const InternalValue& baseVal, Rende
         // s[:n] + end, which an undefined end fails
         CheckUndefinedUse(endVal, UndefinedUse::Arithmetic);
         // Markup + end escapes end, with the active escaper
+        String guarded;
         if (baseVal.IsMarkup())
         {
             end = EscapeText<CharT>(end, context.GetRendererCallback());
+            // In prompt mode the cut end of the Markup gets its separator back (docs/tasks/0636)
+            if constexpr (std::is_same_v<CharT, char> || std::is_same_v<CharT, wchar_t>)
+            {
+                if (const auto* prompt = context.GetRendererCallback()->GetPromptEscaper(); prompt && prompt->GuardCut(truncated, false, true, guarded))
+                {
+                    truncated = guarded;
+                }
+            }
         }
         return InternalValue::FromText<CharT>({ truncated, end });
     });
@@ -1907,7 +1981,7 @@ InternalValue StringConverter::TruncateNonString(const InternalValue& baseVal, R
 
 TargetString StringConverter::ApplyIndent(const InternalValue& baseVal, RenderContext& context)
 {
-    return ApplyStringConverter(baseVal, [this, &context](auto srcStr) -> TargetString {
+    return ApplyStringConverter(baseVal, [this, &context, &baseVal](auto srcStr) -> TargetString {
         using CharT = typename decltype(srcStr)::value_type;
         auto width = this->GetArgumentValue("width", context);
         // Every line gets the indentation, so the result can be far longer than either
@@ -1935,6 +2009,16 @@ TargetString StringConverter::ApplyIndent(const InternalValue& baseVal, RenderCo
         }
         auto first = ConvertToBool(this->GetArgumentValue("first", context));
         auto blank = ConvertToBool(this->GetArgumentValue("blank", context));
+        // indent of Markup trusts a string width, and turns the other line boundaries into \n, which a special can
+        // contain: in prompt mode either neutralizes the result again (docs/tasks/0636)
+        if constexpr (std::is_same_v<CharT, char> || std::is_same_v<CharT, wchar_t>)
+        {
+            const auto* prompt = context.GetRendererCallback()->GetPromptEscaper();
+            if (prompt && baseVal.IsMarkup() && ((IsStringValue(width) && !width.IsMarkup()) || HasOtherLineBreak(srcStr)))
+            {
+                return detail::NeutralizeString(*prompt, Indent(srcStr, *indention, first, blank));
+            }
+        }
         return Indent(srcStr, *indention, first, blank);
     });
 }
@@ -2139,7 +2223,7 @@ InternalValue StringConverter::Convert(const InternalValue& baseVal, RenderConte
     switch (m_mode)
     {
     case TrimMode:
-        return ConvertText(baseVal, [this, &context](auto srcStr) {
+        return ConvertText(baseVal, [this, &baseVal, &context](auto srcStr) {
             bool charsGiven = false;
             const auto charsVal = this->GetArgumentValue("chars", context, charsGiven);
             auto chars = GetAsSameString(srcStr, charsVal);
@@ -2148,7 +2232,16 @@ InternalValue StringConverter::Convert(const InternalValue& baseVal, RenderConte
             {
                 throw TemplateRuntimeError("strip arg must be None or str");
             }
-            return InternalValue::FromText(PythonStrip(srcStr, chars));
+            const auto stripped = PythonStrip(srcStr, chars);
+            // Stripping Markup in prompt mode can cut off a separator, or expose half a special (docs/tasks/0636)
+            const auto* prompt = context.GetRendererCallback()->GetPromptEscaper();
+            if (!prompt || !baseVal.IsMarkup())
+            {
+                return InternalValue::FromText(stripped);
+            }
+            const bool cutFront = stripped.data() != srcStr.data();
+            const bool cutBack = stripped.data() + stripped.size() != srcStr.data() + srcStr.size();
+            return GuardCutMarkup(prompt, stripped, cutFront, cutBack);
         });
     case TitleMode:
         return ConvertText(baseVal, [](auto srcStr) { return TitleCase(srcStr); });
@@ -2288,6 +2381,13 @@ InternalValue StringConverter::Filter(const InternalValue& baseVal, RenderContex
     // urlize writes HTML, which is Markup for HTML: in prompt mode it is neutralized first (docs/tasks/0358)
     auto* callback = context.GetRendererCallback();
     if (const auto* prompt = callback->GetPromptEscaper(); prompt && markup && m_mode == UrlizeMode)
+    {
+        return detail::PromptEscape(resultVal, *prompt, callback);
+    }
+    // A letter outside ASCII can change case into one a pattern matches (ſ upper is S, K lower is k), which the
+    // escaped text did not show: Markup whose case mapping changed more than ASCII case is neutralized again in
+    // prompt mode (docs/tasks/0636)
+    if (const auto* prompt = callback->GetPromptEscaper(); prompt && markup && (m_mode == UpperMode || m_mode == LowerMode || m_mode == CapitalMode) && !SameButAsciiCaseValues(baseVal, resultVal))
     {
         return detail::PromptEscape(resultVal, *prompt, callback);
     }

@@ -910,6 +910,13 @@ private:
                 }
             }
             text = text.substr(0, cut);
+            // In prompt mode the cut end of the escaped text gets its separator back (docs/tasks/0636)
+            std::string guarded;
+            if (escape && prompt && prompt->GuardCut(text, false, true, guarded))
+            {
+                AppendPadded(out, guarded, spec, false);
+                return;
+            }
         }
         AppendPadded(out, text, spec, false);
     }

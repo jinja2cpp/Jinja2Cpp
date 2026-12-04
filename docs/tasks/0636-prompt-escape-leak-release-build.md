@@ -1,8 +1,8 @@
 ---
-status: open
+status: in-progress
 priority: high
 area: security
-touches: [src/prompt_escape.cpp, src/prompt_filters.cpp, src/string_converter_filter.cpp]
+touches: [src/prompt_escape.cpp, src/prompt_escape.h, src/string_converter_filter.cpp, src/python_format.cpp, fuzz/prompt_escape_case.h, docs/cpp-only-filters.md]
 ---
 # Prompt-mode escaping lets a special token through in a clang RelWithDebInfo build
 
@@ -42,3 +42,25 @@ eyUgZVsjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjI18oIyMj
 focused unit test in `test/filters_test.cpp` covers the construct, narrow and wide. The fix
 gets the security review CLAUDE.md asks for (escaping). `fuzz prompt_escape` runs green for its
 nightly budget.
+
+**Cause (2026-12-04).** No undefined behaviour: two separate things.
+
+1. The generator in `fuzz/prompt_escape_case.h` built different templates under GCC and Clang. Its
+   `"(" + inner() + " ~ " + inner() + ")"` reads input bytes in the operands of an overloaded `+`, which
+   C++17 leaves unsequenced; GCC reads them right to left, Clang left to right. So the GCC replay
+   rendered another template. Each byte is now read in a statement of its own, in Clang's order: Clang
+   gives the same templates as before (checked on 300 random inputs and the crash), and GCC now agrees.
+2. The leak is real in every build. `trim` of Markup keeps the Markup but can strip the edge
+   separator, or expose an edge that had none: `d0|center(9)|neutralize|trim` with `d0` a whole special
+   `XXX` gives `X<sep>XX`, whose `XX` end then meets the next value's `X`. `truncate` of Markup and the
+   precision of `%s` cut an edge the same way.
+
+**Fix.** `PromptEscaperImpl::GuardCut` puts the separator back at an edge a filter cut: `trim` at each
+end it strips, `truncate` at its cut before `end`, `%.Ns` at its cut (docs/cpp-only-filters.md). The
+same review found three more ways Markup edits make a special that the escaped text did not show,
+fixed here too: `upper`, `lower` and `capitalize` of a letter outside ASCII that maps to an ASCII one
+(`[inſt]|e|upper` was `[INST]`; the Kelvin sign lower is `k`), and `indent` of Markup with a string
+width that is not Markup, or with `\r\n` and the other `splitlines()` boundaries it turns into `\n`.
+Those neutralize the result again, trusted text included. The input is
+`fuzz/regressions/prompt-escape-trim-of-centered-markup.j2`; the rows are in `PromptMode` of
+`test/filters_test.cpp`, narrow and wide.

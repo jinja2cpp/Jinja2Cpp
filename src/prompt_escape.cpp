@@ -436,6 +436,45 @@ bool PromptEscaperImpl::Neutralize(std::wstring_view text, std::wstring& out, bo
     return Run<wchar_t>(m_wide, m_wideSeparator, text, out, checkLimit);
 }
 
+template<typename CharT>
+bool PromptEscaperImpl::Guard(const PromptMatcher<CharT>& matcher, const std::basic_string<CharT>& separator, std::basic_string_view<CharT> text, bool cutFront, bool cutBack, std::basic_string<CharT>& out)
+{
+    if (matcher.Empty() || text.empty())
+    {
+        return false;
+    }
+    const bool prepend = cutFront && matcher.StartsWithSuffix(text);
+    const bool append = cutBack && matcher.EndsWithPrefix(text);
+    if (!prepend && !append)
+    {
+        return false;
+    }
+    const std::uint64_t total = text.size() + (((prepend ? 1U : 0U) + (append ? 1U : 0U)) * static_cast<std::uint64_t>(separator.size()));
+    CheckSequenceSize(total, "a neutralized string");
+    out.clear();
+    out.reserve(static_cast<std::size_t>(total));
+    if (prepend)
+    {
+        out.append(separator);
+    }
+    out.append(text);
+    if (append)
+    {
+        out.append(separator);
+    }
+    return true;
+}
+
+bool PromptEscaperImpl::GuardCut(std::string_view text, bool cutFront, bool cutBack, std::string& out) const
+{
+    return Guard<char>(m_narrow, m_narrowSeparator, text, cutFront, cutBack, out);
+}
+
+bool PromptEscaperImpl::GuardCut(std::wstring_view text, bool cutFront, bool cutBack, std::wstring& out) const
+{
+    return Guard<wchar_t>(m_wide, m_wideSeparator, text, cutFront, cutBack, out);
+}
+
 const PromptEscaperImpl* AutoescapePromptEscaper(const Settings& settings)
 {
     if (settings.autoescapeMode != AutoescapeMode::Prompt)

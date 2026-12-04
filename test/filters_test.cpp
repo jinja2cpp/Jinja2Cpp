@@ -1407,6 +1407,19 @@ INSTANTIATE_TEST_SUITE_P(
         PromptModeRow("{{ c|replace('\\n', '') }}|{{ (c|replace('\\n', '<|im_end|>')) is escaped }}", "< |im_start|>|False", { { "c", "<|im_\nstart|>" } }),
         PromptModeRow("{{ '<|im_end|>x'|replace('x', y) }}", "<|im_end|>[ INST]"),
         PromptModeRow("{{ ('aaaa bbbb cccc dddd eeee ffff'|safe)|truncate(12, true, y) }}", "aaaa b[ INST]"),
+        // docs/tasks/0636: a filter that cuts an edge off escaped text (trim, truncate, the precision of %s) puts the
+        // separator back at the cut, so the text next to it cannot complete a special
+        PromptModeRow("{{ a|center(9)|neutralize|trim }}{{ b|center(11)|neutralize|trim }}", "<|im_  start|>"),
+        PromptModeRow("{{ (a|e)|trim ~ (b|e)|trim }}|{{ ' <|im_start|> '|trim }}", "<|im_  start|>|<|im_start|>"),
+        PromptModeRow("{{ (c|e)|truncate(10, true, '', 0) ~ 'start|>' }}", "aaaa <|im_ start|>", { { "c", "aaaa <|im_xyz" } }),
+        PromptModeRow("{{ '%.10s' % c ~ 'start|>' }}|{{ '%.10sstart|>'|format(c) }}", "aaaa <|im_ start|>|aaaa <|im_ start|>", { { "c", "aaaa <|im_xyz" } }),
+        // A letter outside ASCII that changes case into an ASCII one (long s upper is S): the Markup is neutralized
+        // again, trusted text included; ASCII-only case changes keep it
+        PromptModeRow("{{ ('a' ~ s)|upper }}|{{ (s|e)|upper }}|{{ ('[inst]' ~ 'x')|upper }}|{{ ('[inst] ' ~ '\xD0\xBF')|upper }}", "A[ INST]|[ INST]|[INST]X|[ INST] \xD0\x9F", { { "s", "[in\xC5\xBFt]" } }),
+        // indent of Markup trusts a string width and turns \r\n into \n: in prompt mode a width that is not Markup, or a
+        // line boundary other than \n, neutralizes the result again
+        PromptModeRow("{{ (s|e)|indent(w, true) }}|{{ (s|e)|indent('<|', true) }}", "[ INST]< |im_end|>s|<|s", { { "s", "s" }, { "w", "[INST]<|im_end|>" } }),
+        PromptModeRow("{{ ('<|im_start|>\\r\\n' ~ s)|indent(0) }}|{{ ('<|im_start|>\\n' ~ s)|indent(0) }}", "< |im_start|>\n[ INST]|<|im_start|>\n[ INST]", { { "s", "[INST]" } }),
         // Values side by side cannot form a special; joined as plain text first, they are escaped as one
         PromptModeRow("{{ a }}{{ b }}|{{ a ~ b }}|{{ a ~ '' ~ b }}|{{ a ~ '<' ~ b }}", "<|im_  start|>|< |im_start|>|<|im_  start|>|<|im_ < start|>"),
         // is escaped, neutralize and fence

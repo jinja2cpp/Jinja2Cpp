@@ -97,10 +97,19 @@ public:
     // written). checkLimit checks the size against the render's maxSequenceSize first (inside a render)
     bool Neutralize(std::string_view text, std::string& out, bool checkLimit) const;
     bool Neutralize(std::wstring_view text, std::wstring& out, bool checkLimit) const;
+    // A piece of escaped text that a filter cut an edge off (trim, truncate, the precision of %s) has lost the edge
+    // separator there, so the text next to it could complete a special (docs/tasks/0636). Writes the text into out with
+    // the separator prepended when cutFront and it starts with a proper suffix of a special, and appended when cutBack
+    // and it ends with a proper prefix of a pattern, and returns true; returns false when neither applies (out is not
+    // written). The size is checked against the render's maxSequenceSize
+    bool GuardCut(std::string_view text, bool cutFront, bool cutBack, std::string& out) const;
+    bool GuardCut(std::wstring_view text, bool cutFront, bool cutBack, std::wstring& out) const;
 
 private:
     template<typename CharT>
     bool Run(const PromptMatcher<CharT>& matcher, const std::basic_string<CharT>& separator, std::basic_string_view<CharT> text, std::basic_string<CharT>& out, bool checkLimit) const;
+    template<typename CharT>
+    static bool Guard(const PromptMatcher<CharT>& matcher, const std::basic_string<CharT>& separator, std::basic_string_view<CharT> text, bool cutFront, bool cutBack, std::basic_string<CharT>& out);
 
     PromptEscapeOptions m_options;
     PromptMatcher<char> m_narrow;
