@@ -2701,7 +2701,7 @@ struct SelfBlockCall
             // blocks' own owner renders them, which holds the table they resolve in: one made of the stack it ended
             // with would hold the calling render's, and the trees the blocks are in could go (docs/tasks/0580)
             // Made once for the site of a live stack's `self` (TopLevelBlockSelf), not on every call: a template with
-            // many blocks would make one callable per block on each call (docs/tasks/0639)
+            // many blocks would make one callable per block on each call (docs/tasks/0640)
             if (const auto capture = owner->live ? site.Capture() : nullptr)
             {
                 if (IsEmpty(capture->frameSelf))
@@ -2962,7 +2962,7 @@ LookupResult RenderContext::FindSelf(const std::string& name)
     }
     else if (frame->selfKeepsNothing)
     {
-        // Strong for this call only: the capture holds the cached one, which must not hold it (docs/tasks/0639)
+        // Strong for this call only: the capture holds the cached one, which must not hold it (docs/tasks/0640)
         frame->self = MacroStatement::StrengthenCapture(*frame->self);
         frame->selfKeepsNothing = false;
     }

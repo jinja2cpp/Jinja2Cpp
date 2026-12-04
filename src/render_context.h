@@ -91,7 +91,7 @@ struct TemplateFrame
     // The template's `self`, made when a name first asks for it (docs/tasks/0139)
     std::optional<InternalValue> self;
     // `self` is a stored self's cached one (ClosureCapture::frameSelf), whose blocks keep nothing: a name reading it gets
-    // one whose blocks keep the capture, so a block stored from it outlives the callable that ran (docs/tasks/0639)
+    // one whose blocks keep the capture, so a block stored from it outlives the callable that ran (docs/tasks/0640)
     bool selfKeepsNothing = false;
     // The name `self` prints (Jinja2's context name): the template's own, the first of an
     // inheritance chain's for its parents; empty for a template loaded from a string. In the
@@ -2506,7 +2506,7 @@ struct ClosureCapture
     // Its blocks keep no capture, so it does not keep this one
     InternalValue endedSelf;
     // The `self` that a call of a block of a `self` kept here renders with, made on the first call (SelfBlockCall,
-    // docs/tasks/0639): one per kept site, not one per call. Its blocks keep no capture either, as the call's `self`
+    // docs/tasks/0640): one per kept site, not one per call. Its blocks keep no capture either, as the call's `self`
     // keeps this one while it runs
     InternalValue frameSelf;
 
