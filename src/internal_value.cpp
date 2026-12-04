@@ -889,9 +889,10 @@ void NoteBoundMethodRead(InternalValue& value, const InternalValue& container)
     {
         return;
     }
-    Callable read(*callable);
-    read.NewRead();
-    value = InternalValue(std::move(read));
+    if (auto read = callable->NewReadCopy())
+    {
+        value = InternalValue(std::move(*read));
+    }
 }
 
 InternalValue SubscriptRead(const InternalValue& val, const std::string& subscript, RenderContext& values)
@@ -7128,6 +7129,24 @@ void Callable::NewRead() noexcept
     // method on two threads, may compare as one, which no template can observe in practice
     thread_local std::uint32_t reads = 0;
     m_read = ++reads;
+}
+
+std::optional<Callable> Callable::NewReadCopy() const
+{
+    if (GetType() != Type::Expression)
+    {
+        return std::nullopt;
+    }
+    const auto* call = GetExpressionCallable().target<BoundMethodCall>();
+    if (!call)
+    {
+        return std::nullopt;
+    }
+    // A holder shared by two boxes hides its receiver from the collector: a cycle through a stored `c.next` read would
+    // outlive the render
+    Callable read(*this);
+    read.m_callable = MakeHolder(ExpressionCallable(*call), 0);
+    return read;
 }
 
 bool Callable::IsSame(const Callable& other) const

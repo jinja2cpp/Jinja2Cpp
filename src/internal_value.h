@@ -2364,6 +2364,10 @@ public:
     // Marks this copy of a bound method as another read of it, which Python makes a new object: not `sameas` an earlier
     // read whose function it shares (a cycler's stored `next`), still == to it (docs/tasks/0625)
     void NewRead() noexcept;
+    // A new read of a bound method its object stores, as a method bound to a value (BoundMethodCall): a copy with a
+    // function of its own, so that each holder stays the sole owner of the receiver it holds and the cycle collector
+    // still follows it (TraverseBoxed); nullopt for any other callable (docs/tasks/0625)
+    [[nodiscard]] std::optional<Callable> NewReadCopy() const;
     // The name of a bound method; null for other callables
     [[nodiscard]] const char* GetBoundMethod() const { return m_boundMethod; }
 

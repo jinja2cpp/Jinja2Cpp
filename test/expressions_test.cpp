@@ -376,6 +376,12 @@ TEST(ExpressionTest, CyclesThroughObjects)
     EXPECT_EQ("1", render("{% set ns = namespace() %}{% set ns.l = [ns] %}{% set ns.f = ns.l.append %}{{ ns.l|length }}"));
     EXPECT_EQ("1", render("{% set l = [] %}{% set d = dict(a=l) %}{% for p in d|dictsort %}{% do l.append(p) %}{% endfor %}{{ l|length }}"));
     EXPECT_EQ("True", render("{% set ns = namespace() %}{% set ns.j = joiner(ns) %}{{ ns.j() }}{{ ns.j() is sameas ns }}"));
+    // A read of a cycler's or joiner's method is a copy of its own (docs/tasks/0625): a cycle through it is still collected
+    EXPECT_EQ("1", render("{% set l = [] %}{% set c = cycler(l) %}{% set _ = l.append(c) %}{% set _ = l.append(c.next) %}1"));
+    EXPECT_EQ("1", render("{% set l = [] %}{% set c = cycler(l) %}{% set d = {'k': c.reset} %}{% set _ = d.update({'d': d, 'n': c.next, 'c': c}) %}{% set _ = l.append(d) %}1"));
+    EXPECT_EQ("1", render("{% set ns = namespace(f=none) %}{% set c = cycler(ns) %}{% set ns.f = c.next %}{% set ns.g = c %}1"));
+    EXPECT_EQ("1", render("{% set s = [] %}{% set j = joiner(s) %}{% set _ = s.append(j.__call__) %}{% set _ = s.append(j.__call__) %}1"));
+    EXPECT_EQ("1", render("{% set l = [] %}{% set c = cycler(l) %}{% set _ = l.append(c|attr('next')) %}{% set _ = l.append([c]|map(attribute='reset')|first) %}1"));
     EXPECT_EQ("TrueFalse", render("{% set ns = namespace() %}{% for i in [1, 1] %}{{ loop.changed(ns) }}{% set ns.lp = loop %}{% endfor %}"));
     // loop.changed keeps its arguments in a list the frame holds: `loop` itself closes the cycle (docs/tasks/0612)
     EXPECT_EQ("TrueFalse", render("{% for i in [1, 1] %}{{ loop.changed(loop) }}{% endfor %}"));
