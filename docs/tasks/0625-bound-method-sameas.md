@@ -27,5 +27,5 @@ the name. A template's attribute or item read (`SubscriptRead`, `NoteItemRead` i
 box another value shares as a new read; a method made for the read (`loop.cycle`) is one already, and a call
 (`c.next()`) reads no value, so it allocates nothing more. A module's cycler or joiner read in another render
 (`BindLiveObjectMethod`) is a new read each time; the `attr` filter and `map(attribute=)` read as `x.name` does.
-A module's variable that holds such a method is not exported at all: filed as 0639. Tests: `UserCallableTest.BoundMethodReadsAreNewObjects`,
+A module's variable that holds such a method is not exported at all: filed as 0640. Tests: `UserCallableTest.BoundMethodReadsAreNewObjects`,
 `TemplateModuleTest.ObjectMethodsAreBoundInAnotherRender`, corpus case `tests.sameas_bound_method`.
