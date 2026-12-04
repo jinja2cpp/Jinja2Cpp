@@ -169,7 +169,19 @@ jobs:
     - name: ABI dump
       if: matrix.abi
       run: |
-        sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends abigail-tools
+        # As install-toolchain: a hung apt-get is killed and retried, not left to the job's 60 minutes (#1059)
+        apt_get() {
+          for attempt in 1 2 3; do
+            if sudo timeout --kill-after=30 300 apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=60 "$@"; then
+              return 0
+            fi
+            echo "::warning::apt-get $1 failed or timed out (attempt $attempt)"
+            sudo dpkg --configure -a || true
+            sleep 10
+          done
+          return 1
+        }
+        apt_get update -qq && apt_get install -y --no-install-recommends abigail-tools
         mkdir -p .abi
         abidw --headers-dir include --drop-private-types --no-show-locs \
           --suppressions abi/suppressions.ini \

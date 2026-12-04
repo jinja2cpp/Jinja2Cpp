@@ -1,4 +1,5 @@
 #include "internal_value.h"
+#include "printed_address.h"
 
 #include "big_int.h"
 #include "borrowed_cells.h"
@@ -846,6 +847,22 @@ inline void ResolveCallOperator(InternalValue& result, RenderContext* values)
         ResolveMapCallOperator(result, *map, values);
     }
 }
+
+// As ResolveCallOperator, for a value a template reads from `container` (NoteItemRead): a map or a callable takes the
+// same one comparison a map alone did
+inline void ResolveReadItem(InternalValue& result, const InternalValue& container, RenderContext& values)
+{
+    if (detail::InternalValueAccess::Data(result).index() < detail::IndexOf<detail::MapHandle>)
+    {
+        return;
+    }
+    if (auto map = AsMap(result))
+    {
+        ResolveMapCallOperator(result, *map, &values);
+        return;
+    }
+    NoteItemRead(result, container);
+}
 } // namespace
 
 InternalValue Subscript(const InternalValue& val, const InternalValue& subscript, RenderContext* values)
@@ -854,6 +871,41 @@ InternalValue Subscript(const InternalValue& val, const InternalValue& subscript
     const auto map = GetIf<Callable>(&subscript) ? AsMap(val) : std::nullopt;
     auto result = map ? map->FindItem(subscript).value_or(InternalValue()) : Apply2<SubscriptionVisitor>(val, subscript);
     ResolveCallOperator(result, values);
+    return result;
+}
+
+void NoteBoundMethodRead(InternalValue& value, const InternalValue& container)
+{
+    const auto* callable = GetIf<Callable>(&value);
+    const auto* box = detail::InternalValueAccess::Object(value);
+    // A method made for this read (loop.cycle, a module's cycler) is a read already; one the object stores is copied as a
+    // new read
+    if (!callable || !callable->GetBoundReceiver() || !box || box->use_count() == 1)
+    {
+        return;
+    }
+    const void* object = callable->GetBoundReceiver()->StoringObject();
+    const auto map = object ? AsMap(container) : std::nullopt;
+    if (!map || map->GetIdentity() != object)
+    {
+        return;
+    }
+    if (auto read = callable->NewReadCopy())
+    {
+        value = InternalValue(std::move(*read));
+    }
+}
+
+InternalValue SubscriptRead(const InternalValue& val, const std::string& subscript, RenderContext& values)
+{
+    if (auto map = AsMap(val))
+    {
+        auto result = SubscriptionVisitor::GetField(*map, subscript);
+        ResolveReadItem(result, val, values);
+        return result;
+    }
+    auto result = Subscript(val, InternalValue(subscript), &values);
+    NoteItemRead(result, val);
     return result;
 }
 
@@ -2254,7 +2306,7 @@ struct LiveObjectReceiver final : IBoundReceiver
     }
 
     [[nodiscard]] const char* GetClassName() const override { return className; }
-    [[nodiscard]] std::string Repr() const override { return fmt::format("<jinja2.utils.{} object at {}>", className, address); }
+    [[nodiscard]] std::string Repr() const override { return fmt::format("<jinja2.utils.{} object at {}>", className, PrintedAddress(address)); }
     [[nodiscard]] const void* Identity() const noexcept { return address; }
 
     const char* className;
@@ -2300,9 +2352,11 @@ InternalValue BindLiveObjectMethod(InternalValue item, const char* objectClass, 
     {
         return item;
     }
-    // The copy shares the function (Callable's holder): only the bound method's name and object are its own
+    // The copy shares the function (Callable's holder): only the bound method's name and object are its own, and it is
+    // a read of its own (docs/tasks/0625)
     Callable bound(*callable);
     bound.SetBoundMethod(receiver->Identity(), method, receiver);
+    bound.NewRead();
     return InternalValue(std::move(bound));
 }
 } // namespace
@@ -7069,15 +7123,43 @@ Callable::Identity Callable::GetIdentity() const
     return { m_callable.get(), nullptr, nullptr, 0 };
 }
 
+void Callable::NewRead() noexcept
+{
+    // Only uniqueness matters, so one counter per thread serves every render on it, a suspended one too (no
+    // RenderThreadState entry); it wraps after 2^32 reads, and two reads that far apart, or two reads of a module's
+    // method on two threads, may compare as one, which no template can observe in practice
+    thread_local std::uint32_t reads = 0;
+    m_read = ++reads;
+}
+
+std::optional<Callable> Callable::NewReadCopy() const
+{
+    if (GetType() != Type::Expression)
+    {
+        return std::nullopt;
+    }
+    const auto* call = GetExpressionCallable().target<BoundMethodCall>();
+    if (!call)
+    {
+        return std::nullopt;
+    }
+    // A holder shared by two boxes hides its receiver from the collector: a cycle through a stored `c.next` read would
+    // outlive the render
+    Callable read(*this);
+    read.m_callable = MakeHolder(ExpressionCallable(*call), 0);
+    return read;
+}
+
 bool Callable::IsSame(const Callable& other) const
 {
+    if (m_boundSelf)
+    {
+        // One read of the method and its copies: a read makes the function anew (loop.cycle) or marks a stored one (NewRead)
+        return m_callable == other.m_callable && m_read == other.m_read && m_boundSelf == other.m_boundSelf && m_boundMethod == other.m_boundMethod;
+    }
     if (m_callable == other.m_callable)
     {
         return true;
-    }
-    if (m_boundSelf)
-    {
-        return m_boundSelf == other.m_boundSelf && m_boundMethod == other.m_boundMethod;
     }
     // Each lookup of a user callable in the context may convert it anew
     if (m_kind != UserCallable || other.m_kind != UserCallable || GetType() != Type::Expression || other.GetType() != Type::Expression)
@@ -7091,6 +7173,11 @@ bool Callable::IsSame(const Callable& other) const
 
 bool Callable::IsEqual(const Callable& other) const
 {
+    if (m_boundSelf)
+    {
+        // Each read of a method of one object equals the others, as Python's bound methods compare
+        return m_boundSelf == other.m_boundSelf && m_boundMethod == other.m_boundMethod;
+    }
     if (IsSame(other))
     {
         return true;
@@ -7114,6 +7201,22 @@ SuspensionMarks ValueSuspensionMarks() noexcept
     return marks;
 }
 } // namespace detail
+
+namespace
+{
+std::atomic<bool> g_stableAddresses{ false };
+} // namespace
+
+const void* PrintedAddress(const void* address) noexcept
+{
+    static const char stable = 0;
+    return g_stableAddresses.load(std::memory_order_relaxed) ? &stable : address;
+}
+
+void UseStableAddressesForTesting() noexcept
+{
+    g_stableAddresses.store(true, std::memory_order_relaxed);
+}
 
 } // namespace v2
 } // namespace jinja2

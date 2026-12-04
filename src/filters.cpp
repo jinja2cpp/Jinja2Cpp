@@ -211,6 +211,7 @@ InternalValue GetAttributeByPath(const InternalValue& item, const InternalValueL
             // A missing step knows where it came from, like a missing attribute in an expression
             next = MakeUndefined(&context, result, part);
         }
+        NoteItemRead(next, result);
         result = std::move(next);
         if (result.IsUndefined() && !IsEmpty(defaultVal))
         {
@@ -632,6 +633,7 @@ InternalValue Attribute::Filter(const InternalValue& baseVal, RenderContext& con
         auto defaultVal = GetArgumentValue("default", context);
         return defaultVal.IsUndefined() ? MakeUndefined(&context, baseVal, attrNameVal) : defaultVal;
     }
+    NoteItemRead(result, baseVal);
     return result;
 }
 

@@ -1,4 +1,5 @@
 #include "render_workspace.h"
+#include "contracts.h"
 #include "internal_value.h"
 #include "slot_frame.h"
 
@@ -52,6 +53,27 @@ RenderWorkspace::RenderMaps& RenderWorkspace::LendNewMaps()
 {
     m_maps.push_back(std::make_unique<RenderMaps>());
     return *m_maps[m_lentMaps++];
+}
+
+void RenderWorkspace::DropGlobals(std::unique_ptr<const GlobalsSnapshot> dropped) noexcept
+{
+    if (!dropped)
+    {
+        return;
+    }
+    const RunningGlobals* holder = nullptr;
+    for (const auto* running = m_running; running; running = running->outer)
+    {
+        if (running->globals == dropped.get())
+        {
+            holder = running;
+        }
+    }
+    if (holder)
+    {
+        JINJA2CPP_ASSERT_NOEXCEPT(!holder->kept);
+        holder->kept = std::move(dropped);
+    }
 }
 
 bool RenderWorkspace::ReleaseCaches() noexcept

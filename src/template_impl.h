@@ -64,15 +64,6 @@ namespace jinja2
 inline namespace v2
 {
 
-// The globals of an environment converted for the renders of one thread (docs/tasks/0139)
-struct GlobalsSnapshot
-{
-    uint64_t generation = 0;
-    // The converted values refer to it, and their lists and maps share it (LendGlobal)
-    std::shared_ptr<const ValuesMap> source;
-    InternalValueMap values;
-};
-
 // Marks a render running on the thread for its whole scope: a Load meanwhile keeps the template
 // it replaces in the thread's workspace (RenderWorkspace::Retire, docs/tasks/0321)
 class RenderScope
@@ -113,28 +104,29 @@ private:
 };
 
 // The globals converted last on this thread
-inline std::shared_ptr<const GlobalsSnapshot>& ThreadGlobalsSnapshot()
+inline std::unique_ptr<const GlobalsSnapshot>& ThreadGlobalsSnapshot()
 {
     return RenderWorkspace::ForThisThread().Globals();
 }
 
 // GetGlobalsSnapshot when the thread's snapshot is not the one to read: out of line
-JINJA2CPP_NOINLINE inline std::shared_ptr<const GlobalsSnapshot> ConvertGlobalsSnapshot(RenderWorkspace& workspace, detail::TemplateEnvImpl& env, std::uint64_t generation)
+JINJA2CPP_NOINLINE inline const GlobalsSnapshot* ConvertGlobalsSnapshot(RenderWorkspace& workspace, detail::TemplateEnvImpl& env, std::uint64_t generation, RenderWorkspace::RunningGlobals& self)
 {
     auto& cached = workspace.Globals();
     // A render started inside another of the same environment shares its snapshot, with the
     // globals that one changed in place, as Jinja2's renders share the globals' objects: the
     // outer render no longer caches it (GlobalScopeWritten), and its adapters of the globals
-    // stay attached to its cells while this one runs (docs/tasks/0211, 0324)
-    for (const auto* running = workspace.Running(); running; running = running->outer)
+    // stay attached to its cells while this one runs (docs/tasks/0211, 0324). An entry without
+    // a collector has not started: it shares nothing
+    for (const auto* running = self.outer; running; running = running->outer)
     {
-        const auto& globals = *running->owner;
-        if (globals && globals->generation == generation)
+        if (running->collector && running->globals && running->globals->generation == generation)
         {
-            return globals;
+            self.globals = running->globals;
+            return self.globals;
         }
     }
-    auto snapshot = std::make_shared<GlobalsSnapshot>();
+    auto snapshot = std::make_unique<GlobalsSnapshot>();
     {
         const detail::ReaderLock lock(env.guard);
         snapshot->generation = env.globalsGeneration.load(std::memory_order_relaxed);
@@ -142,19 +134,27 @@ JINJA2CPP_NOINLINE inline std::shared_ptr<const GlobalsSnapshot> ConvertGlobalsS
     }
     // The values keep the map: a host callable or a value the template made may keep one
     // after the global is replaced and this snapshot goes. The snapshot outlives the render
-    const UncountedMemoryScope uncounted;
-    for (const auto& [name, value] : *snapshot->source)
     {
-        snapshot->values[name] = LendGlobal(value, snapshot->source);
+        const UncountedMemoryScope uncounted;
+        for (const auto& [name, value] : *snapshot->source)
+        {
+            snapshot->values[name] = LendGlobal(value, snapshot->source);
+        }
     }
-    cached = std::move(snapshot);
+    // The render reads the new snapshot before the old one is disposed of: a destructor in it may render, and
+    // drop ours from the cache, which then comes to this render (RenderWorkspace::DropGlobals)
+    auto old = std::exchange(cached, std::move(snapshot));
+    self.globals = cached.get();
     workspace.GlobalsConverted();
-    return cached;
+    workspace.DropGlobals(std::move(old));
+    return self.globals;
 }
 // The globals of `env` for a render on this thread (`workspace`): converted again only when they
-// changed since the last render here, or a render changed one in place. The render holds the
-// result, which a render it starts may replace. A render that attached a global to one of its
-// cells keeps its snapshot; one it starts with the same environment and generation reads that
+// changed since the last render here, or a render changed one in place. `self` is the render's entry in
+// the running chain, which must already be registered (RenderWorkspace::SetRunning): the render reads the
+// snapshot through a plain pointer, and a render it starts, or a host callable that renders, may make the
+// cache drop it, which then hands it to the outermost reader in the chain. A render that attached a global
+// to one of its cells keeps its snapshot; one it starts with the same environment and generation reads that
 // snapshot, and a later one converts its own. The hit is inline (docs/tasks/0513): forced for GCC,
 // which keeps it out of line otherwise; MSVC refuses __forceinline here (C4714, /WX)
 #ifdef _MSC_VER
@@ -162,27 +162,28 @@ JINJA2CPP_NOINLINE inline std::shared_ptr<const GlobalsSnapshot> ConvertGlobalsS
 #else
 #define JINJA2CPP_SNAPSHOT_INLINE JINJA2CPP_ALWAYS_INLINE
 #endif
-JINJA2CPP_SNAPSHOT_INLINE std::shared_ptr<const GlobalsSnapshot> GetGlobalsSnapshot(RenderWorkspace& workspace, detail::TemplateEnvImpl& env)
+JINJA2CPP_SNAPSHOT_INLINE const GlobalsSnapshot* GetGlobalsSnapshot(RenderWorkspace& workspace, detail::TemplateEnvImpl& env, RenderWorkspace::RunningGlobals& self)
 {
     const auto& cached = workspace.Globals();
     const auto generation = env.globalsGeneration.load(std::memory_order_acquire);
     if (JINJA2CPP_CELL_UNLIKELY(workspace.IsGlobalAttached() || !cached || cached->generation != generation))
     {
-        return ConvertGlobalsSnapshot(workspace, env, generation);
+        return ConvertGlobalsSnapshot(workspace, env, generation, self);
     }
-    return cached;
+    self.globals = cached.get();
+    return self.globals;
 }
 
 // The collector of the outermost render running on this thread whose snapshot of the globals is
 // `globals`: a render that shares it (GetGlobalsSnapshot) keeps there what its values need, as a
 // value it stores in a global can outlive it there (CycleCollector::KeepTree, docs/tasks/0481).
 // Null for a render that runs inside no other one, or that reads globals of its own
-inline CycleCollector* SharedSnapshotKeeper(const RenderWorkspace& workspace, const GlobalsSnapshot* globals) noexcept
+inline CycleCollector* SharedSnapshotKeeper(const RenderWorkspace::RunningGlobals& self, const GlobalsSnapshot* globals) noexcept
 {
     CycleCollector* keeper = nullptr;
-    for (const auto* running = workspace.Running(); running; running = running->outer)
+    for (const auto* running = self.outer; running; running = running->outer)
     {
-        if (running->collector && running->owner && running->owner->get() == globals)
+        if (running->collector && running->globals == globals)
         {
             keeper = running->collector;
         }
@@ -706,9 +707,9 @@ public:
     // shares its snapshot of the globals, which now keeps this template; null when none shares it. The
     // render then converts its params as copies (OwnedArgument), so that a value it stores in a global
     // outlives the host's data (SharedSnapshotKeeper, docs/tasks/0481)
-    JINJA2CPP_NOINLINE CycleCollector* KeepForOuterRender(const RenderWorkspace& workspace, const GlobalsSnapshot& globals) const
+    JINJA2CPP_NOINLINE CycleCollector* KeepForOuterRender(const RenderWorkspace::RunningGlobals& self, const GlobalsSnapshot& globals) const
     {
-        auto* keeper = SharedSnapshotKeeper(workspace, &globals);
+        auto* keeper = SharedSnapshotKeeper(self, &globals);
         if (keeper)
         {
             keeper->KeepNewTree(this->weak_from_this().lock());
@@ -822,7 +823,11 @@ public:
             // The tables of the params and the top scope are lent by the thread's workspace and
             // go back to it, emptied, when the render ends (docs/tasks/0160)
             const WorkspaceMaps maps;
-            const auto globals = m_env && !hostGlobals ? GetGlobalsSnapshot(maps.Workspace(), *detail::TemplateEnvAccess::GetImpl(*m_env)) : nullptr;
+            // The render registers before it takes the snapshot, so that a render its params start (a GenericMap's
+            // accessors) sees it as running, with no collector until it starts (docs/tasks/0611)
+            RendererCallback callback(this);
+            callback.Enter(maps.Workspace());
+            const GlobalsSnapshot* const globals = m_env && !hostGlobals ? GetGlobalsSnapshot(maps.Workspace(), *detail::TemplateEnvAccess::GetImpl(*m_env), callback.Running()) : nullptr;
             auto& intParams = maps.Params();
             // A render started inside another one that shares its globals: a value it stores in a
             // global outlives it in the outer render, which keeps this template and copies of the
@@ -830,9 +835,9 @@ public:
             // (docs/tasks/0481). Decided before the params are converted, so that they are converted
             // once. One compare for a render that runs inside no other one
             CycleCollector* keeper = nullptr;
-            if (JINJA2CPP_CELL_UNLIKELY(maps.Workspace().Running() != nullptr) && globals)
+            if (JINJA2CPP_CELL_UNLIKELY(callback.Running().outer != nullptr) && globals)
             {
-                keeper = KeepForOuterRender(maps.Workspace(), *globals);
+                keeper = KeepForOuterRender(callback.Running(), *globals);
             }
             // The params refer to the host's values and names, or own copies under a keeper
             auto convertParam = [keeper](const Value& value) {
@@ -867,8 +872,7 @@ public:
             {
                 MarkPromptSafeParams(*safeParams, intParams);
             }
-            RendererCallback callback(this);
-            callback.SetGlobals(maps.Workspace(), globals, cycles);
+            callback.Start(cycles);
             if (keeper)
             {
                 callback.SetKeeper(keeper);
@@ -1326,23 +1330,26 @@ private:
         {
             // The changed globals are this render's: the next one converts them again
             auto& cached = ThreadGlobalsSnapshot();
-            if (cached && cached.get() == m_globals)
+            if (cached && cached.get() == m_running.globals)
             {
-                cached.reset();
+                RenderWorkspace::ForThisThread().DropGlobals(std::move(cached));
             }
         }
         // The render reads `globals` (null without an environment); the renders started inside it
         // find them here (GetGlobalsSnapshot, docs/tasks/0324). The callback is the render's own
         // object whose address the render hands out anyway, so naming them costs it no reloads
-        void SetGlobals(RenderWorkspace& workspace, const std::shared_ptr<const GlobalsSnapshot>& globals, CycleCollector& collector) noexcept
+        // Enter registers the render with no collector, before its snapshot is taken: its params may run host code
+        // that renders (docs/tasks/0611). Start names the snapshot and the collector once the params are converted
+        void Enter(RenderWorkspace& workspace) noexcept
         {
-            m_globals = globals.get();
             m_workspace = &workspace;
-            m_running = { &globals, workspace.Running(), &collector };
+            m_running.outer = workspace.Running();
             workspace.SetRunning(&m_running);
         }
+        void Start(CycleCollector& collector) noexcept { m_running.collector = &collector; }
+        [[nodiscard]] RenderWorkspace::RunningGlobals& Running() noexcept { return m_running; }
         // A module's callback outlives the call that made it, so it names its globals to no render
-        void SetGlobals(const GlobalsSnapshot* globals) noexcept { m_globals = globals; }
+        void SetGlobals(const GlobalsSnapshot* globals) noexcept { m_running.globals = globals; }
         // The outer render that counts the templates this one loads (SharedSnapshotKeeper). Its values name trees the
         // host may free once the render returns, so each owns its tree, and the table `self` and super() resolve in
         // owns the trees it names (docs/tasks/0521). Throws std::bad_alloc
@@ -2043,6 +2050,9 @@ private:
         }
 
     private:
+        // First, so that it is destroyed last: the snapshot it keeps (RunningGlobals::kept) outlives what the
+        // render loaded and stored, as the render's own reference to it did (docs/tasks/0611)
+        RenderWorkspace::RunningGlobals m_running;
         const ThisType* m_host{};
         // What this render has loaded, by name: a template in a loop is looked up in the environment once, not on
         // every iteration (the environment's lock is shared by every thread rendering from it). Node-based, so
@@ -2410,10 +2420,7 @@ private:
         }
         // lipsum's generator: default-seeded, so each render draws the same text
         std::minstd_rand m_random;
-        // The globals this render uses, which it keeps alive; only compared
-        const GlobalsSnapshot* m_globals = nullptr;
         RenderWorkspace* m_workspace = nullptr;
-        RenderWorkspace::RunningGlobals m_running;
     };
 
     // Keeps the environment's state alive for as long as the template lives

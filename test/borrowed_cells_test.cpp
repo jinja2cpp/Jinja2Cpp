@@ -2171,6 +2171,54 @@ TEST(BorrowedCellsSingle, NestedGenericRenderAsksTheHostOnce)
     EXPECT_EQ(1, accessor.calls);
 }
 
+namespace
+{
+// Renders, in `env`, a template that writes a global when the outer render asks for `n`
+struct RenderingMapAccessor : IMapItemAccessor
+{
+    explicit RenderingMapAccessor(TemplateEnv& envToUse)
+        : env(envToUse)
+    {
+    }
+    [[nodiscard]] size_t GetSize() const override { return 1; }
+    [[nodiscard]] bool HasValue(const std::string& name) const override { return name == "n"; }
+    [[nodiscard]] Value GetValueByName(const std::string& name) const override
+    {
+        if (name != "n")
+        {
+            return Value();
+        }
+        Template tpl(&env);
+        EXPECT_TRUE(!!tpl.Load("{% set _ = g.append(1) %}{% macro m() %}M{% endmacro %}{% set _ = g.append(m) %}{{ g|length }}"));
+        auto result = tpl.RenderAsString(ValuesMap{});
+        EXPECT_TRUE(!!result);
+        return Value(result ? result.value() : std::string());
+    }
+    [[nodiscard]] std::vector<std::string> GetKeys() const override { return { "n" }; }
+
+    TemplateEnv& env;
+};
+} // namespace
+
+TEST(BorrowedCellsSingle, NestedRenderInAGenericParamOfItsOuterRender)
+{
+    // 0611: a render reads its snapshot of the globals from the start, while its GenericMap params run host
+    // code. A render started there writes a global and drops the snapshot the outer one reads. The outer render
+    // does not see the nested writes (master's output); the snapshot must outlive the nested render (ASan)
+    TemplateEnv env;
+    env.AddGlobal("g", ValuesList{});
+    Template tpl(&env);
+    ASSERT_TRUE(!!tpl.Load("{{ n }}|{{ g }}|{{ g[-1]() if g|length > 1 }}"));
+    for (int i = 0; i < 2; ++i)
+    {
+        RenderingMapAccessor accessor(env);
+        const GenericMap map([&accessor]() { return &accessor; });
+        auto result = tpl.RenderAsString(map);
+        ASSERT_TRUE(!!result);
+        EXPECT_EQ("2|[]|", result.value());
+    }
+}
+
 TEST(BorrowedCellsSingle, NestedRenderGenericParamsOutliveTheHost)
 {
     // 0524: a nested render's GenericList and GenericMap params, whose containers the host frees once that render

@@ -24,7 +24,15 @@ namespace jinja2
 inline namespace v2
 {
 class CycleCollector;
-struct GlobalsSnapshot;
+
+// The globals of an environment converted for the renders of one thread (docs/tasks/0139)
+struct GlobalsSnapshot
+{
+    uint64_t generation = 0;
+    // The converted values refer to it, and their lists and maps share it (LendGlobal)
+    std::shared_ptr<const ValuesMap> source;
+    InternalValueMap values;
+};
 
 namespace detail
 {
@@ -98,7 +106,9 @@ public:
     static constexpr std::size_t MaxLoopFrames = 16;
     std::vector<IntrusivePtr<detail::LoopFrame>>& LoopFrames() { return m_loopFrames; }
     // The globals converted last on this thread (template_impl.h)
-    std::shared_ptr<const GlobalsSnapshot>& Globals() { return m_globals; }
+    // The cache owns the snapshot alone: a render reads it through a plain pointer, and a snapshot the cache
+    // drops while a render reads it goes to that render (DropGlobals, docs/tasks/0611)
+    std::unique_ptr<const GlobalsSnapshot>& Globals() { return m_globals; }
     // A global's adapter was attached to a cell of the running render (CellLink::Link): a
     // render it starts converts the globals again rather than read that cell (docs/tasks/0331)
     void GlobalAttached() noexcept { m_globalAttached = true; }
@@ -111,12 +121,23 @@ public:
     // a render the host runs while it is suspended is not inside it
     struct RunningGlobals
     {
-        const std::shared_ptr<const GlobalsSnapshot>* owner = nullptr;
+        // The snapshot the render reads (null without an environment). A render registers before it takes it:
+        // it holds the pointer from then on, and a drop of the snapshot in that window must find it
+        const GlobalsSnapshot* globals = nullptr;
         const RunningGlobals* outer = nullptr;
         // The render's collector, whose registry holds the cells of the globals it writes: also
-        // those that a render sharing its snapshot writes first (CycleCollector::GlobalCells, 0463)
+        // those that a render sharing its snapshot writes first (CycleCollector::GlobalCells, 0463).
+        // Null until the render starts, after its params: an entry without one is not yet a render
+        // the chain's readers see (SharedSnapshotKeeper, SnapshotOwner, sharing)
         CycleCollector* collector = nullptr;
+        // The snapshot the cache dropped while this render was its outermost reader: it ends with the
+        // render, as the render's own reference did (DropGlobals)
+        mutable std::unique_ptr<const GlobalsSnapshot> kept;
     };
+    // The cache gives up `dropped`: the outermost running render that reads it keeps it until it ends, so that
+    // the values the renders made in it go before that render's collector does. Any other snapshot is freed
+    // at once, after the cache is consistent
+    void DropGlobals(std::unique_ptr<const GlobalsSnapshot> dropped) noexcept;
     [[nodiscard]] const RunningGlobals* Running() const noexcept { return m_running; }
     void SetRunning(const RunningGlobals* running) noexcept { m_running = running; }
 
@@ -251,7 +272,7 @@ private:
     std::vector<Record> m_frames;
     std::uint32_t m_lastGeneration = 0;
     std::vector<IntrusivePtr<detail::LoopFrame>> m_loopFrames;
-    std::shared_ptr<const GlobalsSnapshot> m_globals;
+    std::unique_ptr<const GlobalsSnapshot> m_globals;
     bool m_globalAttached = false;
     const RunningGlobals* m_running = nullptr;
     // Where the maps live never changes, so that the maps lent to a render stay in place

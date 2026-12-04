@@ -14,6 +14,7 @@
 // so no failure is injected there.
 
 #include "fuzz_common.h"
+#include "printed_address.h"
 
 #include <jinja2cpp/filesystem_handler.h>
 #include <jinja2cpp/template.h>
@@ -21,6 +22,7 @@
 #include <jinja2cpp/user_callable.h>
 #include <jinja2cpp/value.h>
 
+#include <algorithm>
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
@@ -166,7 +168,7 @@ Run LoadAndRender(jinja2::Template& tpl, const std::string& source, bool load)
     return run;
 }
 
-// A render whose result may change between runs: an address in the output (a bound method's repr), a time limit
+// A render whose result may change between runs: an address in the output (a host object's repr), a time limit
 // hit. The `random` filter is replaced (FuzzAllocFailure), so a computed name (`map('ran' ~ 'dom')`) is reproducible too
 bool Reproducible(const Run& run)
 {
@@ -179,9 +181,24 @@ bool Same(const Run& a, const Run& b)
     return a == b || a.code == jinja2::ErrorCode::ResourceLimitExceeded || b.code == jinja2::ErrorCode::ResourceLimitExceeded;
 }
 
-[[noreturn]] void Fail(const char* what, long succeed)
+void PrintRun(const char* name, const Run& run)
 {
-    std::fprintf(stderr, "allocation failure target: %s (allocation %ld failing)\n", what, succeed);
+    std::fprintf(stderr, "  %s: loaded %d, code %d, output %s%.*s%s\n", name, run.loaded ? 1 : 0, static_cast<int>(run.code), run.output ? "\"" : "none",
+                 run.output ? static_cast<int>(std::min<std::size_t>(run.output->size(), 2000)) : 0, run.output ? run.output->data() : "", run.output ? "\"" : "");
+}
+
+// What the replay log needs to triage a failure whose input it cannot ship (the CI corpus lives in a cache): the
+// input in hex and the two runs that differ
+[[noreturn]] void Fail(const char* what, long succeed, const std::uint8_t* data, std::size_t size, const Run& expected, const Run& actual)
+{
+    std::fprintf(stderr, "allocation failure target: %s (allocation %ld failing)\n  input hex: ", what, succeed);
+    for (std::size_t i = 0; i < size; ++i)
+    {
+        std::fprintf(stderr, "%02x", data[i]);
+    }
+    std::fprintf(stderr, "\n");
+    PrintRun("expected", expected);
+    PrintRun("actual", actual);
     std::abort();
 }
 } // namespace
@@ -195,6 +212,10 @@ void FuzzAllocFailure(const std::uint8_t* data, std::size_t size)
     const long succeed = static_cast<long>(data[0]) | (static_cast<long>(data[1]) << 8);
     const auto settingsByte = static_cast<std::uint8_t>(data[2] & ~settings_byte::Wide);
     const std::string source(reinterpret_cast<const char*>(data) + 3, size - 3);
+
+    // A repr's address changes between the renders compared below, and a template can turn it into output no `0x`
+    // check finds (the set of its digits), so every repr prints one fixed address (docs/tasks/0641)
+    jinja2::UseStableAddressesForTesting();
 
     jinja2::TemplateEnv env;
     ConfigureUntrustedEnv(env, settingsByte);
@@ -242,17 +263,22 @@ void FuzzAllocFailure(const std::uint8_t* data, std::size_t size)
     }
     if (fired && !threw && !Same(injected, expected))
     {
-        Fail("the failure was turned into another outcome", succeed);
+        Fail("the failure was turned into another outcome", succeed, data, size, expected, injected);
     }
     // The template and the environment stay usable
-    if (injected.loaded && !Same(LoadAndRender(tpl, source, false), expected))
+    if (injected.loaded)
     {
-        Fail("the template renders differently after the failure", succeed);
+        const Run rerun = LoadAndRender(tpl, source, false);
+        if (!Same(rerun, expected))
+        {
+            Fail("the template renders differently after the failure", succeed, data, size, expected, rerun);
+        }
     }
     jinja2::Template again(&env);
-    if (!Same(LoadAndRender(again, source, true), expected))
+    const Run fresh = LoadAndRender(again, source, true);
+    if (!Same(fresh, expected))
     {
-        Fail("the environment renders differently after the failure", succeed);
+        Fail("the environment renders differently after the failure", succeed, data, size, expected, fresh);
     }
 }
 

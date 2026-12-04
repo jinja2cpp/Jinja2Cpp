@@ -325,6 +325,8 @@ TEST_F(TemplateModuleTest, ObjectMethodsAreBoundInAnotherRender)
     // Still the module's methods: they advance the cycler and the joiner the module holds
     EXPECT_EQ("121|1||-", Render("{{ c.next() }}{{ c.next() }}{{ c.next() }}|{{ c.items.index(2) }}|{{ k.__call__() }}|{{ k() }}", params));
     EXPECT_EQ("None|1", Render("{{ c.reset() }}|{{ c.next() }}", params));
+    // Each read is a method object of its own, as in Python (docs/tasks/0625)
+    EXPECT_EQ("False|True|False", Render("{{ c.next is sameas c.next }}|{% set f = c.next %}{{ f is sameas f }}|{{ k.__call__ is sameas k.__call__ }}", params));
 
     // A host's tuple is one as a global too
     auto tuples = Load("{% set t = (1, (2, 3)) %}").MakeModule({}, {}, ObjectsOptions());

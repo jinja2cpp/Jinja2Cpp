@@ -396,6 +396,40 @@ protected:
     }
 };
 
+TEST_F(SuspendableRenderLimitsTest, GlobalsSnapshotOutlivesCacheChangesWhileSuspended)
+{
+    // 0611: the suspended render reads its snapshot of the globals while a render of another environment (from its
+    // own callable) replaces the thread's cached one, and the host changes the global and releases the caches
+    TemplateEnv env;
+    env.AddGlobal("g", "a");
+    TemplateEnv second;
+    second.AddGlobal("h", "x");
+    Template other(&second);
+    ASSERT_TRUE(!!other.Load("{{ h }}"));
+    env.AddGlobal("other", MakeCallable([&other]() { return Value(other.RenderAsString({}).value()); }));
+    Template tpl(&env);
+    ASSERT_TRUE(!!tpl.Load("{% for i in range(3) %}{{ g }}{{ other() }}|{% endfor %}"));
+    Template probe(&env);
+    ASSERT_TRUE(!!probe.Load("{{ g }}"));
+
+    LazyRender<char> lazy(tpl, {});
+    std::string text;
+    int step = 0;
+    while (!lazy.Done())
+    {
+        text += lazy.Next().value_or(std::string());
+        if (++step == 2)
+        {
+            env.AddGlobal("g", "b");
+            EXPECT_EQ("b", probe.RenderAsString({}).value());
+            EXPECT_TRUE(ReleaseThreadCaches());
+        }
+    }
+    EXPECT_EQ(ErrorText(lazy.Outcome()), "");
+    EXPECT_EQ("ax|ax|ax|", text);
+    EXPECT_TRUE(ReleaseThreadCaches());
+}
+
 TEST_F(SuspendableRenderLimitsTest, DeepRecursionOnSmallStackIsRecursionError)
 {
     // No depth count to stop it first: only the stack check, against the fiber's bounds, does
