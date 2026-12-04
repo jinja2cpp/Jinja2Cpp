@@ -1,5 +1,6 @@
 ---
-status: in-progress
+status: done
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1062
 priority: high
 area: security
 touches: [src/prompt_escape.cpp, src/prompt_escape.h, src/prompt_filters.cpp, src/markup.h, src/value_methods.cpp, src/string_converter_filter.cpp, src/python_format.cpp, fuzz/prompt_escape_case.h, docs/cpp-only-filters.md]
