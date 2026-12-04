@@ -2660,6 +2660,59 @@ TEST(PublicHostObjectTest, KeptSelfHoldingContainerGoesWithTheHostsValue)
     }
 }
 
+// 0633: a `loop` in a cycle through its frame, which a host callable keeps past the render, goes when the host lets go
+// of it (LSan), on another thread too; while the host keeps it, it reads what the loop left
+TEST(PublicHostObjectTest, KeptLoopInACycleGoesWithTheHostsValue)
+{
+    struct Row
+    {
+        const char* source;
+        const char* output;
+        // How many copies the host kept, each of the one loop, which reads as the loop ended: index 2 of 2
+        size_t copies;
+    };
+    // clang-format off
+    const Row rows[] = {
+        {"{% for x in [[1], [2]] %}{% set _ = keep(loop) %}{{ loop.changed(loop) }}{% endfor %}", "TrueFalse", 2},
+        {"{% set l = [1] %}{% for x in l %}{% set _ = keep(loop) %}{% if loop.first %}{% do l.append(loop) %}{% endif %}{% endfor %}", "", 2},
+        // Kept once, the cycle through loop.changed
+        {"{% for x in [[1], [2]] %}{% if loop.last %}{% set _ = keep(loop) %}{% endif %}{{ loop.changed(loop) }}{% endfor %}", "TrueFalse", 1},
+        // No cycle: the frame goes with the host's copy as before
+        {"{% for x in [1, 2] %}{% set _ = keep(loop) %}{% endfor %}", "", 2},
+    };
+    // clang-format on
+    for (const bool otherThread : { false, true })
+    {
+        for (const auto& row : rows)
+        {
+            SCOPED_TRACE(row.source);
+            SCOPED_TRACE(otherThread);
+            std::vector<Value> kept;
+            auto keep = Probe([&kept](const UserCallableParams& params) {
+                kept.push_back(params["x"]);
+                return Value();
+            });
+            EXPECT_EQ(row.output, Render(row.source, { { "keep", std::move(keep) } }));
+            ASSERT_EQ(row.copies, kept.size());
+            for (const auto& copy : kept)
+            {
+                const auto* map = copy.GetIf<GenericMap>();
+                ASSERT_TRUE(map);
+                const auto index = map->GetValueByName("index");
+                const auto length = map->GetValueByName("length");
+                ASSERT_TRUE(index.GetIf<int64_t>() && length.GetIf<int64_t>());
+                EXPECT_EQ(2, *index.GetIf<int64_t>());
+                EXPECT_EQ(2, *length.GetIf<int64_t>());
+            }
+            if (otherThread)
+            {
+                std::thread([taken = std::move(kept)]() mutable { taken.clear(); }).join();
+            }
+            kept.clear();
+        }
+    }
+}
+
 // The host hands a container it kept back to a template, and the render's own walk frees the
 // host's copy: that copy's walk runs after the render's on the same thread rather than waiting
 // for it, which hung (docs/tasks/0424)

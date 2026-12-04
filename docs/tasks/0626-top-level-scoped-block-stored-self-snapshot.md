@@ -3,7 +3,7 @@ status: open
 priority: low
 area: parity
 depends: [0607]
-touches: [src/statements.cpp#FindSelf, src/statements.cpp#BlockStatement::Render, src/render_context.h#OwnsDerivedCapture]
+touches: [src/statements.cpp#FindSelf, src/statements.cpp#BlockStatement::Render, src/statements.cpp#SelfBlockCall, src/statements.cpp#CaptureClosuresImpl, src/statements.cpp#ClosureSite::CaptureOwnedBy, src/render_context.h#OwnsDerivedCapture]
 shares: [test/parity/cases/statements.py, test/parity/divergences/statements.txt]
 ---
 # A `self` stored in a scoped block at the template's top level reads the top level live
@@ -28,3 +28,13 @@ the module and nested shapes in the corpus green.
 
 **Done when.** The five lines are gone from test/parity/divergences/statements.txt, narrow and wide, and the module and
 nested cases still match.
+
+**Fix (batch 18 A).** `RenderContext::TopLevelBlockSelf`: in a scoped block called at the top level, `self` is made per
+call, homed at the call's context with a capture of its own (`ClosureSite::CaptureOwnedBy`), not the template's live
+`self`. While the call runs it reads the top level live; the call's end (`derivedEnd`, now from `baseDepth`) copies
+every name the call saw, down to scope 0 and the module's importer names (`m_externalScope`), as `context.derived()`
+copies `get_all()`. `SelfBlockCall` renders such a `self`'s blocks in a frame of their own over that copy (the
+`endedFrame` path, with the live stack and the copy as its top level), not in the template's live frame, whose lazily
+made `self` would be homed at the call's context. The five lines are gone; four corpus cases added
+(re-entered through a macro, module and include with context, two `self`s of one call). Filed 0638 for a macro in an
+unscoped block inside such a block, which still reads the other top-level names live.
