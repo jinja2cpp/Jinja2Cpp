@@ -402,4 +402,6 @@ CASES = [
     ("module_object_items", "{% import 'out.j2' as m %}{{ m.items() }}", MODOBJ),
     ("module_object_dictsort", "{% import 'out.j2' as m %}{{ m|dictsort }}", MODOBJ),
     ("module_object_tojson", "{% import 'out.j2' as m %}{{ m|tojson }}", MODOBJ),
+    # A module's variable that holds a method read from its cycler (0639)
+    ("module_bound_method_variable", "{% import 'bm.j2' as m %}[{{ m.f() }}][{{ m.f is sameas m.f }}]", {"templates": {**T, "bm.j2": "{% set c = cycler(1, 2) %}{% set f = c.next %}"}}),
 ]

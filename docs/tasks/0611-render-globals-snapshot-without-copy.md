@@ -37,4 +37,5 @@ registers in the chain before it takes the snapshot, with no collector until its
 window in which a GenericMap accessor renders is covered (test `NestedRenderInAGenericParamOfItsOuterRender`).
 Tests: `ReplacedGlobalsGoWithTheirLastRender`, `GlobalsSnapshotOutlivesCacheChangesWhileSuspended`. Measured with
 `bench/count.py`: `Render/plain_text` 950 to 937 and `Render/substitute` 1,631 to 1,619 (-13 each, short of the
--25 estimated), no Render row worse than +0.18%.
+-25 estimated: the earlier registration, the `kept` slot and its check give back about 17 of the 30), no
+Render row worse than +0.18%. The rest of the Done-when line holds; the shortfall was reported with the PR.

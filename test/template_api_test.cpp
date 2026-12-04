@@ -254,9 +254,9 @@ TEST(TemplateApiTest, ReplacedGlobalsGoWithTheirLastRender)
             std::string text = RenderIn(first, "{{ tok() }}");
             // Only the thread's snapshot of the first environment holds its callable now
             first.AddGlobal("tok", Value(std::string("plain")));
-            seen.push_back(watch.expired() ? "expired" : "alive");
+            seen.emplace_back(watch.expired() ? "expired" : "alive");
             text += RenderIn(second, "{{ tok() }}");
-            seen.push_back(watch.expired() ? "expired" : "alive");
+            seen.emplace_back(watch.expired() ? "expired" : "alive");
             return Value(text);
         });
         auto result = outer.RenderAsString(params);

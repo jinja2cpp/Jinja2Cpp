@@ -7123,8 +7123,9 @@ Callable::Identity Callable::GetIdentity() const
 
 void Callable::NewRead() noexcept
 {
-    // Wraps after 2^32 reads on the thread: two reads that far apart compare as one, which no template can observe in
-    // practice
+    // Only uniqueness matters, so one counter per thread serves every render on it, a suspended one too (no
+    // RenderThreadState entry); it wraps after 2^32 reads, and two reads that far apart, or two reads of a module's
+    // method on two threads, may compare as one, which no template can observe in practice
     thread_local std::uint32_t reads = 0;
     m_read = ++reads;
 }
