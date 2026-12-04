@@ -103,6 +103,9 @@ public:
     {
     }
 
+    // Every input byte is read in the order the text is written, in statements of their own: the operands of an
+    // overloaded + are unsequenced, and GCC and Clang read them in opposite orders, so one input made two templates
+    // (docs/tasks/0636)
     std::string Expression(int depth)
     {
         static const char* const variables[] = { "d0", "d1", "d2", "d3", "l[0]", "l[1]", "l|join", "m.k" };
@@ -111,16 +114,24 @@ public:
             return m_in.Pick(3) == 0 ? Literal(m_in) : variables[m_in.Pick(8)];
         }
         const auto inner = [this, depth] { return Expression(depth - 1); };
+        std::string result;
         switch (m_in.Pick(26))
         {
         case 0:
             return Literal(m_in);
         case 1:
-            return "(" + inner() + " ~ " + inner() + ")";
+            result = "(" + inner();
+            result += " ~ " + inner() + ")";
+            return result;
         case 2:
-            return "(" + inner() + " ~ " + inner() + " ~ " + inner() + ")";
+            result = "(" + inner();
+            result += " ~ " + inner();
+            result += " ~ " + inner() + ")";
+            return result;
         case 3:
-            return "(" + inner() + " + " + inner() + ")";
+            result = "(" + inner();
+            result += " + " + inner() + ")";
+            return result;
         case 4:
             return "(" + inner() + ")|e";
         case 5:
@@ -128,23 +139,44 @@ public:
         case 6:
             return "(" + inner() + ")|neutralize";
         case 7:
-            return "(" + inner() + ")|" + std::string(m_in.Pick(2) == 0 ? "upper" : "lower");
+            result = "(" + inner() + ")|";
+            result += m_in.Pick(2) == 0 ? "upper" : "lower";
+            return result;
         case 8:
-            return "(" + inner() + ")|" + std::string(m_in.Pick(2) == 0 ? "trim" : "title");
+            result = "(" + inner() + ")|";
+            result += m_in.Pick(2) == 0 ? "trim" : "title";
+            return result;
         case 9:
             return "(" + inner() + ")|center(9)";
         case 10:
-            return "(" + inner() + ")|truncate(" + std::to_string(3 + m_in.Pick(6)) + ", true, " + Literal(m_in) + ", 0)";
+            result = "(" + inner() + ")|truncate(";
+            result += std::to_string(3 + m_in.Pick(6)) + ", true, ";
+            result += Literal(m_in) + ", 0)";
+            return result;
         case 11:
-            return "'{}" + SourceText(m_in, 2) + "{}'.format(" + inner() + ", " + inner() + ")";
+            result = "'{}" + SourceText(m_in, 2) + "{}'.format(";
+            result += inner() + ", ";
+            result += inner() + ")";
+            return result;
         case 12:
-            return "'%s" + SourceText(m_in, 2) + "%.2s'|format(" + inner() + ", " + inner() + ")";
+            result = "'%s" + SourceText(m_in, 2) + "%.2s'|format(";
+            result += inner() + ", ";
+            result += inner() + ")";
+            return result;
         case 13:
-            return "('%s|%s' % (" + inner() + ", " + inner() + "))";
+            result = "('%s|%s' % (" + inner() + ", ";
+            result += inner() + "))";
+            return result;
         case 14:
-            return "[" + inner() + ", " + inner() + "]|join(" + Literal(m_in) + ")";
+            result = "[" + inner() + ", ";
+            result += inner() + "]|join(";
+            result += Literal(m_in) + ")";
+            return result;
         case 15:
-            return Literal(m_in) + ".join([" + inner() + ", " + inner() + "])";
+            result = Literal(m_in) + ".join([";
+            result += inner() + ", ";
+            result += inner() + "])";
+            return result;
         case 16:
             return "(" + inner() + ")|tojson";
         case 17:
@@ -154,17 +186,25 @@ public:
         case 19:
             return "(" + inner() + ")|fence";
         case 20:
-            return "(" + inner() + " if d" + std::to_string(m_in.Pick(4)) + " else " + inner() + ")";
+            result = "(" + inner() + " if d";
+            result += std::to_string(m_in.Pick(4)) + " else ";
+            result += inner() + ")";
+            return result;
         case 21:
             return "mc(" + inner() + ")";
         case 22:
-            return "d" + std::to_string(m_in.Pick(4)) + "|replace(" + Literal(m_in) + ", " + Literal(m_in) + ")";
+            result = "d" + std::to_string(m_in.Pick(4)) + "|replace(";
+            result += Literal(m_in) + ", ";
+            result += Literal(m_in) + ")";
+            return result;
         case 23:
             return "(" + inner() + ")|string";
         case 24:
             return "(" + inner() + ")|indent(2, true)";
         default:
-            return "(" + inner() + ")|default(" + Literal(m_in) + ")";
+            result = "(" + inner() + ")|default(";
+            result += Literal(m_in) + ")";
+            return result;
         }
     }
 
@@ -185,16 +225,20 @@ public:
                 result += "{{ " + Expression(1 + static_cast<int>(m_in.Pick(3))) + " }}";
                 break;
             case 4:
-                result += "{% for c in d" + std::to_string(m_in.Pick(4)) + " %}{{ c }}" + SourceText(m_in, 1) + "{% endfor %}";
+                result += "{% for c in d" + std::to_string(m_in.Pick(4)) + " %}{{ c }}";
+                result += SourceText(m_in, 1) + "{% endfor %}";
                 break;
             case 5:
                 result += "{% for v in l %}" + Body(depth - 1) + "{% endfor %}";
                 break;
             case 6:
-                result += "{% set s %}" + Body(depth - 1) + "{% endset %}{{ s }}{{ s ~ " + Expression(1) + " }}";
+                result += "{% set s %}" + Body(depth - 1) + "{% endset %}{{ s }}{{ s ~ ";
+                result += Expression(1) + " }}";
                 break;
             case 7:
-                result += "{% if d" + std::to_string(m_in.Pick(4)) + " %}" + Body(depth - 1) + "{% else %}" + Body(depth - 1) + "{% endif %}";
+                result += "{% if d" + std::to_string(m_in.Pick(4)) + " %}";
+                result += Body(depth - 1) + "{% else %}";
+                result += Body(depth - 1) + "{% endif %}";
                 break;
             default:
                 // A runtime value: the volatile path of `~`

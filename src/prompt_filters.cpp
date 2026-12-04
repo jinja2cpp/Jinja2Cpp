@@ -16,6 +16,7 @@
 #include <cstdint>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -260,6 +261,88 @@ InternalValue detail::PromptEscape(const InternalValue& val, const PromptEscaper
     InternalValue result = filters::NeutralizeValue(&escaper, TextValue(val, callback), callback);
     result.SetMarkup();
     return result;
+}
+
+namespace
+{
+// The part with the separator back at each end it was cut at, or nothing when it needs none
+template<typename CharT>
+std::optional<std::basic_string<CharT>> GuardPart(std::basic_string_view<CharT> source, std::basic_string_view<CharT> part, const detail::PromptEscaperImpl& escaper)
+{
+    // A part that is a substring of source starts where source does exactly when source starts with it: a part that
+    // starts later and also matches source's start shows the same front text, which was guarded in source
+    const bool cutFront = source.substr(0, part.size()) != part;
+    const bool cutBack = part.size() > source.size() || source.substr(source.size() - part.size()) != part;
+    std::basic_string<CharT> guarded;
+    if ((cutFront || cutBack) && escaper.GuardCut(part, cutFront, cutBack, guarded))
+    {
+        return guarded;
+    }
+    return std::nullopt;
+}
+
+template<typename CharT>
+bool SameButAsciiCase(std::basic_string_view<CharT> lhs, std::basic_string_view<CharT> rhs)
+{
+    const auto fold = [](CharT ch) { return ch >= CharT('A') && ch <= CharT('Z') ? static_cast<CharT>(ch - CharT('A') + CharT('a')) : ch; };
+    return lhs.size() == rhs.size() && std::equal(lhs.begin(), lhs.end(), rhs.begin(), [&fold](CharT left, CharT right) { return fold(left) == fold(right); });
+}
+} // namespace
+
+InternalValue detail::PromptGuardPart(const InternalValue& source, const InternalValue& part, const PromptEscaperImpl& escaper)
+{
+    // The part itself, shared, unless a separator goes in
+    auto guard = [&part](auto guarded) {
+        if (!guarded)
+        {
+            return part;
+        }
+        InternalValue result(std::move(*guarded));
+        result.SetMarkup(part.IsMarkup());
+        return result;
+    };
+    if (const auto from = AsStringView<char>(source))
+    {
+        if (const auto text = AsStringView<char>(part))
+        {
+            return guard(GuardPart(*from, *text, escaper));
+        }
+    }
+    else if (const auto wideFrom = AsStringView<wchar_t>(source))
+    {
+        if (const auto text = AsStringView<wchar_t>(part))
+        {
+            return guard(GuardPart(*wideFrom, *text, escaper));
+        }
+    }
+    return part;
+}
+
+InternalValue detail::PromptRecheckCase(const InternalValue& source, const InternalValue& result, const PromptEscaperImpl& escaper, IRendererCallback* callback)
+{
+    if (const auto from = AsStringView<char>(source))
+    {
+        const auto text = AsStringView<char>(result);
+        if (text && SameButAsciiCase(*from, *text))
+        {
+            return result;
+        }
+    }
+    else if (const auto wideFrom = AsStringView<wchar_t>(source))
+    {
+        const auto text = AsStringView<wchar_t>(result);
+        if (text && SameButAsciiCase(*wideFrom, *text))
+        {
+            return result;
+        }
+    }
+    else
+    {
+        return result;
+    }
+    InternalValue neutralized = filters::NeutralizeValue(&escaper, TextValue(result, callback), callback);
+    neutralized.SetMarkup();
+    return neutralized;
 }
 
 } // namespace v2
