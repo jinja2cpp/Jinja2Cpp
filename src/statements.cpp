@@ -2700,7 +2700,20 @@ struct SelfBlockCall
             // Its scopes have ended too: a `self` in the block renders the ended blocks, seeing what this one sees. The
             // blocks' own owner renders them, which holds the table they resolve in: one made of the stack it ended
             // with would hold the calling render's, and the trees the blocks are in could go (docs/tasks/0580)
-            endedFrame.self = MakeSelfOf(*endedFrame.blocks, owner, site, templateName, true);
+            // Made once for the site of a live stack's `self` (TopLevelBlockSelf), not on every call: a template with
+            // many blocks would make one callable per block on each call (docs/tasks/0639)
+            if (const auto capture = owner->live ? site.Capture() : nullptr)
+            {
+                if (IsEmpty(capture->frameSelf))
+                {
+                    capture->frameSelf = MakeSelfOf(*endedFrame.blocks, owner, site, templateName, false);
+                }
+                endedFrame.self = capture->frameSelf;
+            }
+            else
+            {
+                endedFrame.self = MakeSelfOf(*endedFrame.blocks, owner, site, templateName, true);
+            }
             frame = &endedFrame;
         }
         if (!frame)

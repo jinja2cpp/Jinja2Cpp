@@ -2502,6 +2502,10 @@ struct ClosureCapture
     // holds (TemplateRenderer::KeepEndedSelf): a block in one of its macros renders from its blocks (docs/tasks/0552).
     // Its blocks keep no capture, so it does not keep this one
     InternalValue endedSelf;
+    // The `self` that a call of a block of a `self` kept here renders with, made on the first call (SelfBlockCall,
+    // docs/tasks/0639): one per kept site, not one per call. Its blocks keep no capture either, as the call's `self`
+    // keeps this one while it runs
+    InternalValue frameSelf;
 
     // Adds the names of `hashes`, sorted and unique; NameResolver::AllNames among them reads all
     void AddReads(Span<const std::size_t> hashes);
