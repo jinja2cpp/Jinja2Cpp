@@ -669,7 +669,7 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0608](0608-failure-in-macro-body-frame-keeps-closure-names.md) | A failure out of a loop or `with` in a macro body drops the names its stored closure reads | parity | low | done |
 | [0609](0609-import-loop-retention-and-small-gaps.md) | An import in a loop keeps ~5 KB per pass, and two small `super`/include gaps | robustness | low | done |
 | [0610](0610-module-object-method-in-another-render.md) | A module object's method read in another render prints empty, and a cycler's items is a list | parity | low | done |
-| [0611](0611-render-globals-snapshot-without-copy.md) | A render reads the thread's globals snapshot without a shared_ptr copy | perf | low | open |
+| [0611](0611-render-globals-snapshot-without-copy.md) | A render reads the thread's globals snapshot without a shared_ptr copy | perf | low | done |
 | [0612](0612-scheduled-fuzz-health-and-alerts.md) | Triage the nightly fuzz findings and alert on red scheduled runs | robustness | high | in-progress |
 | [0613](0613-rival-refresh-and-robustness-column.md) | Compare with today's rivals, including llama.cpp's own engine, and add a robustness column | perf | high | open |
 | [0614](0614-hub-chat-template-sweep.md) | Sweep the chat templates of the most-used Hugging Face models | parity | high | done |
@@ -683,7 +683,7 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0622](0622-more-package-managers.md) | Recipes for more package managers | release | low | open |
 | [0623](0623-release-launch-plan.md) | A launch plan for 2.0 | release | medium | open |
 | [0624](0624-nightly-differential-resource-caps.md) | Make the nightly differential check survive memory-hungry seeds | robustness | high | done |
-| [0625](0625-bound-method-sameas.md) | A bound method read twice is one object (`is sameas`) | parity | low | open |
+| [0625](0625-bound-method-sameas.md) | A bound method read twice is one object (`is sameas`) | parity | low | done |
 | [0626](0626-top-level-scoped-block-stored-self-snapshot.md) | A `self` stored in a scoped block at the template's top level reads the top level live | parity | low | done |
 | [0627](0627-nested-render-closure-bookkeeping-instructions.md) | Win back the nested-render instructions batch 16 A's closure bookkeeping costs | perf | low | open |
 | [0628](0628-namespace-attr-store-cached-base.md) | Find a namespace attribute store's base through the lookup cache | perf | medium | open |
@@ -698,3 +698,5 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0637](0637-loader-fuzz-memory-growth.md) | The loader fuzz target's memory grows until libFuzzer reports out-of-memory | robustness | medium | open |
 | [0638](0638-macro-in-unscoped-block-of-top-level-scoped-block-reads-live.md) | A macro in an unscoped block inside a top-level scoped block reads the top level live | parity | low | open |
 | [0639](0639-stored-self-call-rebuilds-self-per-call.md) | A call of a stored `self` block rebuilds the whole `self` on every call | robustness | medium | open |
+| [0640](0640-module-exports-bound-method-variable.md) | A module's variable that holds a bound method is exported | parity | low | open |
+| [0641](0641-alloc-failure-harness-address-dependent-output.md) | The allocation-failure fuzz target compares renders whose output hides an address | robustness | medium | done |
