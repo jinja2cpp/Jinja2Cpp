@@ -1,5 +1,6 @@
 ---
-status: open
+status: done
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1058
 priority: medium
 area: robustness
 touches: [src/statements.cpp#LoopFrame, src/statements.cpp#LoopAccessor, test/public_host_object_test.cpp]
