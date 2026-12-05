@@ -700,4 +700,4 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0639](0639-stored-self-call-rebuilds-self-per-call.md) | A call of a stored `self` block rebuilds the whole `self` on every call | robustness | medium | open |
 | [0640](0640-module-exports-bound-method-variable.md) | A module's variable that holds a bound method is exported | parity | low | open |
 | [0641](0641-alloc-failure-harness-address-dependent-output.md) | The allocation-failure fuzz target compares renders whose output hides an address | robustness | medium | done |
-| [0642](0642-prompt-escape-fuzz-str-methods.md) | Teach the prompt_escape fuzz grammar the Markup str methods | security | medium | open |
+| [0642](0642-prompt-escape-fuzz-str-methods.md) | Teach the prompt_escape fuzz grammar the Markup str methods | security | medium | done |
