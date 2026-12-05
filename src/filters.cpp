@@ -171,6 +171,10 @@ InternalValue SandboxedSubscript(const InternalValue& obj, const InternalValue& 
 // with `defaultVal` unless it is None or missing
 namespace
 {
+// What one argument a filter passes on costs when the filter it makes copies it (Map::Filter): its value, the slack of
+// the vector it is pushed to, and a keyword's name
+constexpr std::uint64_t ForwardedArgBytes = 2 * sizeof(InternalValue);
+
 bool IsClassName(const InternalValue& name)
 {
     if (const auto narrow = AsStringView<char>(name))
@@ -952,6 +956,10 @@ InternalValue Map::Filter(const InternalValue& baseVal, RenderContext& context) 
         return InternalValue();
     }
 
+    // The filter made here keeps a copy of the arguments passed on to it, one fewer at each map('map', ...) it nests:
+    // nested maps hold memory quadratic in the arguments, which unpacking (`*(['map'] * 5000)`) makes cheap to write.
+    // Counted against the render's memory budget while the filter lives (docs/tasks/0637)
+    const ScopedRenderMemory argsCopy(m_mappingParams.Count() * ForwardedArgBytes);
     FilterPtr filter;
     if (IsStringValue(filterName))
     {

@@ -181,6 +181,9 @@ std::vector<LimitCase> Cases()
         { "MemorySetIntersectionUpdateKeptTable", "{% set s = {}.keys() - [] %}{% for i in range(3000) %}{% set _ = s.add(i) %}{% endfor %}{% set _ = s.intersection_update(s) %}{{ 1 }}", [](auto& l) { l.maxRenderMemory = 690000; }, "maxRenderMemory" },
         { "MemorySetOpsGiveTheirTableBack", "{% set s = {1: 0, 2: 0, 3: 0}.keys() - [] %}{% for i in range(500) %}{% set _ = s.issubset(range(100)) %}{% set _ = s.intersection(range(100)) %}{% endfor %}{{ 1 }}", [](auto& l) { l.maxRenderMemory = 1 << 20; }, "" },
         { "MemorySortAfterClear", "{% for i in range(100) %}{% set x = range(1000)|list %}{% set _ = x.clear() %}{% set _ = x.sort() %}{% endfor %}{{ 1 }}", [](auto& l) { l.maxRenderMemory = 1 << 20; }, "" },
+        // Each map('map', ...) it nests keeps a copy of the arguments left: quadratic in them (docs/tasks/0637)
+        { "MemoryNestedMapArguments", "{{ 'a'|map(*(['map'] * 2000 + ['upper']))|list|length }}", [](auto& l) { l.maxRenderMemory = 1 << 20; }, "maxRenderMemory" },
+        { "MemoryNestedMapArgumentsGivenBack", "{% for i in range(200) %}{% set n = 'a'|map(*(['map'] * 100 + ['upper']))|list|length %}{% endfor %}{{ 1 }}", [](auto& l) { l.maxRenderMemory = 1 << 20; }, "" },
         { "MemorySortKeepsCount", "{% set ns = namespace(l=[]) %}{% for i in range(100) %}{% set x = range(1000)|list %}{% set _ = x.sort() %}{% set _ = ns.l.append(x) %}{% endfor %}", [](auto& l) { l.maxRenderMemory = 1 << 20; }, "maxRenderMemory" },
         // Every object counts, not only the slot that holds it (docs/tasks/0478): the lists below alone take at most
         // 16384 slots of 32 bytes, half the budget

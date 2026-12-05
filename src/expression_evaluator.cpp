@@ -2525,6 +2525,11 @@ void FillExtraArgs(const ArgInfoList& argsInfo, const P& params, std::size_t eat
         result.extraKwArgs[name] = value;
     }
 
+    // At their size: a filter that passes them on keeps them (docs/tasks/0637)
+    if (eatenPosArgs < params.posParams.size())
+    {
+        result.extraPosArgs.reserve(params.posParams.size() - eatenPosArgs);
+    }
     for (auto idx = eatenPosArgs; idx < params.posParams.size(); ++idx)
     {
         result.extraPosArgs.push_back(params.posParams[idx]);

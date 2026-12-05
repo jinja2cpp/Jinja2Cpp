@@ -227,10 +227,14 @@ inline const Delimiters& DelimitersOf(std::uint8_t settingsByte)
 // UntrustedLimits() (docs/tasks/0262) made tight enough that a template cannot legitimately take longer than the
 // fuzzer's timeout or more memory than its RSS limit, so that the targets running under them can treat a timeout or an
 // out-of-memory as a finding (docs/tasks/0267). Its memory budget bounds what a render keeps (docs/tasks/0459), so its
-// step and sequence limits stay as they are; the time limit is what is lowered here.
+// step and sequence limits stay as they are; the time limit is what is lowered here. So is the budget: a render that
+// fills 256 MiB of it peaks near 600 MB under ASan, and the freed memory ASan keeps (its quarantine, per-size free
+// lists) added to the next such render took one process past the 2560 MB RSS limit with no single input to blame
+// (docs/tasks/0637). 64 MiB tests the same budget checks
 inline jinja2::Settings::Limits FuzzLimits()
 {
     auto limits = jinja2::UntrustedLimits();
+    limits.maxRenderMemory = std::uint64_t{ 64 } << 20;
     limits.maxOutputSize = std::uint64_t{ 1 } << 20;
     limits.maxRenderTime = std::chrono::milliseconds(2000);
     limits.maxTemplateSize = std::uint64_t{ 1 } << 16;

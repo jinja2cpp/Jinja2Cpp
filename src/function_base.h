@@ -86,6 +86,11 @@ public:
     operator FunctionArgs() const { return m_values ? FunctionArgs(*m_values) : FunctionArgs(m_exprs); }
     [[nodiscard]] bool HasPositional() const { return m_values ? !m_values->posParams.empty() : !m_exprs.posParams.empty(); }
     [[nodiscard]] bool HasKeywords() const { return m_values ? !m_values->kwParams.empty() : !m_exprs.kwParams.empty(); }
+    // How many arguments: positional and keyword
+    [[nodiscard]] std::size_t Count() const
+    {
+        return m_values ? m_values->posParams.size() + m_values->kwParams.size() : m_exprs.posParams.size() + m_exprs.kwParams.size();
+    }
     // Makes them expressions, to fill
     CallParamsInfo& EmplaceExprs()
     {
