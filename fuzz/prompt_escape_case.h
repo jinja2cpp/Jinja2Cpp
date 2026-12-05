@@ -3,12 +3,15 @@
 // sample in test/filters_test.cpp.
 //
 // The input bytes choose a template from a grammar of the constructs that compose escaped values (output, `~`, `+`,
-// format, `%`, join, macros, set blocks, loops, the escaping and HTML filters, filters that keep Markup) and the data
-// strings. The specials are made of private-use code points U+E000-U+E007, which the template source never contains,
-// and the separator is U+E00F, which neither the template nor the data contains: so every special in the output comes
-// from the data, and the template cannot name the separator to remove it. Left out of the grammar are the ways a
-// template author trusts or edits escaped text on purpose (`safe`, `{% autoescape false %}`, `neutralize` with
-// arguments, slicing, `reverse` and `replace` of Markup), which the guarantee leaves to the author.
+// format, `%`, join, macros, set blocks, loops, the escaping and HTML filters, filters that keep Markup, the str
+// methods of Markup that cut or change case) and the data strings. The specials begin and end with private-use code
+// points U+E000-U+E007, which the template source never contains, and may have ASCII letters inside; the tags are
+// `document` and `task`, whose `<` the template text never writes; the separator is U+E00F, which neither the template
+// nor the data contains. So every special or tag in the output comes from the data (the guarantee leaves out one that
+// begins and ends in trusted text), and the template cannot name the separator to remove it. Left out of the grammar
+// are the ways a template author trusts or edits escaped text on purpose (`safe`, `{% autoescape false %}`,
+// `neutralize` with arguments, slicing, `reverse` and `replace` of Markup), which the guarantee leaves to the author.
+// Data letters include `ſ` and the Kelvin sign, whose case maps to ASCII `S` and `k`.
 #ifndef JINJA2CPP_FUZZ_PROMPT_ESCAPE_CASE_H
 #define JINJA2CPP_FUZZ_PROMPT_ESCAPE_CASE_H
 
@@ -21,6 +24,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -76,11 +80,76 @@ inline std::string PrivateUse(unsigned index)
     return result;
 }
 
+// The number of code points of UTF-8 text, and the byte offset of the code point at `index`
+inline std::size_t CodePoints(const std::string& text)
+{
+    std::size_t count = 0;
+    for (const char byte : text)
+    {
+        count += (static_cast<unsigned char>(byte) & 0xC0U) == 0x80U ? 0 : 1;
+    }
+    return count;
+}
+
+inline std::size_t CodePointOffset(const std::string& text, std::size_t index)
+{
+    std::size_t pos = 0;
+    for (std::size_t count = 0; pos < text.size(); ++pos)
+    {
+        if ((static_cast<unsigned char>(text[pos]) & 0xC0U) != 0x80U && count++ == index)
+        {
+            break;
+        }
+    }
+    return pos;
+}
+
+inline std::string AsciiLower(std::string text)
+{
+    for (auto& byte : text)
+    {
+        if (byte >= 'A' && byte <= 'Z')
+        {
+            byte = static_cast<char>(byte - 'A' + 'a');
+        }
+    }
+    return text;
+}
+
+// A special, or `<tag` or `</tag` followed by a tag boundary, ASCII case ignored, as the escaper matches them
+inline bool HasPattern(const std::string& text, const std::vector<std::string>& specials, const std::vector<std::string>& tags, const std::string& separator)
+{
+    const auto lower = AsciiLower(text);
+    for (const auto& special : specials)
+    {
+        if (lower.find(AsciiLower(special)) != std::string::npos)
+        {
+            return true;
+        }
+    }
+    for (const auto& tag : tags)
+    {
+        for (const auto& opening : { "<" + tag, "</" + tag })
+        {
+            for (auto pos = lower.find(opening); pos != std::string::npos; pos = lower.find(opening, pos + 1))
+            {
+                const auto end = pos + opening.size();
+                if (end == lower.size() || std::string_view(">/ \t\r\n").find(lower[end]) != std::string_view::npos || lower.compare(end, separator.size(), separator) == 0)
+                {
+                    return true;
+                }
+            }
+        }
+    }
+    return false;
+}
+
 // Text of the template: printable ASCII without what starts a tag or ends a literal, so no private-use code point
-// and nothing that changes the template's structure
+// and nothing that changes the template's structure. No `<` either: `<{{ x }}` with `x = "task>"` is a tag the
+// template writes around a value, which the escaper cannot see (docs/cpp-only-filters.md, "Guarantee")
 inline std::string SourceText(ByteReader& in, std::size_t maxLength)
 {
-    static const char alphabet[] = "ab <>|/[]_-\n.x";
+    static const char alphabet[] = "ab (>|/[]_-\n.x";
     std::string result;
     const std::size_t length = in.Pick(maxLength + 1);
     for (std::size_t idx = 0; idx < length; ++idx)
@@ -114,8 +183,16 @@ public:
             return m_in.Pick(3) == 0 ? Literal(m_in) : variables[m_in.Pick(8)];
         }
         const auto inner = [this, depth] { return Expression(depth - 1); };
+        // A str method's receiver, escaped or not: a plain string calls str's method and is escaped on output
+        const auto receiver = [this, &inner] {
+            std::string text = "(" + inner();
+            text += m_in.Pick(2) == 0 ? ")" : ")|e";
+            return "(" + text + ")";
+        };
+        // An argument from the data, so that it can hold the specials' code points and letters
+        const auto argument = [this] { return "a" + std::to_string(m_in.Pick(3)); };
         std::string result;
-        switch (m_in.Pick(26))
+        switch (m_in.Pick(32))
         {
         case 0:
             return Literal(m_in);
@@ -201,6 +278,58 @@ public:
             return "(" + inner() + ")|string";
         case 24:
             return "(" + inner() + ")|indent(2, true)";
+        case 25:
+        {
+            // Cuts at the edges, with the default whitespace or the characters of an argument
+            static const char* const methods[] = { ".strip(", ".lstrip(", ".rstrip(" };
+            result = receiver();
+            result += methods[m_in.Pick(3)];
+            result += m_in.Pick(2) == 0 ? ")" : argument() + ")";
+            return result;
+        }
+        case 26:
+            result = receiver();
+            result += m_in.Pick(2) == 0 ? ".removeprefix(" : ".removesuffix(";
+            result += argument() + ")";
+            return result;
+        case 27:
+        {
+            // The pieces of a split, joined again or one of them
+            static const char* const methods[] = { ".split(", ".rsplit(" };
+            result = receiver();
+            result += methods[m_in.Pick(2)];
+            const auto args = m_in.Pick(3);
+            if (args == 1)
+            {
+                result += argument();
+            }
+            else if (args == 2)
+            {
+                result += argument();
+                result += ", " + std::to_string(m_in.Pick(3));
+            }
+            result += ")";
+            result += m_in.Pick(2) == 0 ? "|last" : "|join(" + Literal(m_in) + ")";
+            return result;
+        }
+        case 28:
+            result = receiver();
+            result += m_in.Pick(2) == 0 ? ".splitlines()" : ".splitlines(true)";
+            result += "|join(" + Literal(m_in) + ")";
+            return result;
+        case 29:
+            result = receiver();
+            result += m_in.Pick(2) == 0 ? ".partition(" : ".rpartition(";
+            result += argument() + ")";
+            result += "[" + std::to_string(m_in.Pick(3)) + "]";
+            return result;
+        case 30:
+        {
+            static const char* const methods[] = { ".upper()", ".lower()", ".casefold()", ".swapcase()", ".title()", ".capitalize()" };
+            result = receiver();
+            result += methods[m_in.Pick(6)];
+            return result;
+        }
         default:
             result = "(" + inner() + ")|default(";
             result += Literal(m_in) + ")";
@@ -252,67 +381,100 @@ public:
 private:
     ByteReader& m_in;
 };
+// One to four specials of two to four code points: the first and the last from U+E000-U+E007, an inner one also an
+// ASCII letter, so that a case change of the data can complete one
+inline std::vector<std::string> MakeSpecials(ByteReader& in)
+{
+    static const char* const letters[] = { "s", "k", "S", "K" };
+    std::vector<std::string> result;
+    const std::size_t specials = 1 + in.Pick(4);
+    for (std::size_t idx = 0; idx < specials; ++idx)
+    {
+        std::string special;
+        const std::size_t length = 2 + in.Pick(3);
+        for (std::size_t unit = 0; unit < length; ++unit)
+        {
+            const auto pick = in.Pick(12);
+            const bool edge = unit == 0 || unit + 1 == length;
+            special += edge || pick < 8 ? PrivateUse(static_cast<unsigned>(pick % 8)) : std::string(letters[pick - 8]);
+        }
+        result.push_back(std::move(special));
+    }
+    return result;
+}
+
+// Data from an alphabet with the specials' code points, ASCII, letters whose case maps to ASCII (long s, Kelvin sign),
+// tag forms, and whole specials and their halves, so that pieces of data can meet; the separator U+E00F is not in it
+inline std::string DataString(ByteReader& in, const std::vector<std::string>& specials, std::size_t maxLength)
+{
+    static const char* const alphabet[] = { "a", "<", ">", " ", "|", "\n", "/", "\xC3\xA9", "s", "k", "t", "S", "K",
+                                            "\xC5\xBF" /* long s */, "\xE2\x84\xAA" /* Kelvin sign */, "<task", "</TAsk",
+                                            "<document", "<ta\xC5\xBFk", "<tas\xE2\x84\xAA" };
+    static constexpr std::size_t alphabetSize = sizeof(alphabet) / sizeof(alphabet[0]);
+    std::string text;
+    const std::size_t length = in.Pick(maxLength + 1);
+    for (std::size_t idx = 0; idx < length; ++idx)
+    {
+        const auto pick = in.Pick(8 + alphabetSize + 3);
+        if (pick < 8)
+        {
+            text += PrivateUse(static_cast<unsigned>(pick));
+            continue;
+        }
+        if (pick < 8 + alphabetSize)
+        {
+            text += alphabet[pick - 8];
+            continue;
+        }
+        const auto& special = specials[in.Pick(specials.size())];
+        const std::size_t half = 1 + in.Pick(CodePoints(special) - 1); // whole code points, a proper part
+        const auto split = CodePointOffset(special, half);
+        if (pick == 8 + alphabetSize)
+        {
+            text += special;
+        }
+        else
+        {
+            text += pick == 9 + alphabetSize ? special.substr(0, split) : special.substr(split);
+        }
+    }
+    return text;
+}
 } // namespace detail
 
 inline PromptEscapeCase MakePromptEscapeCase(const std::uint8_t* data, std::size_t size)
 {
     detail::ByteReader in(data, size);
     PromptEscapeCase result;
-    // One to four specials of two or three private-use code points from U+E000-U+E007
-    const std::size_t specials = 1 + in.Pick(4);
-    for (std::size_t idx = 0; idx < specials; ++idx)
-    {
-        std::string special;
-        const std::size_t length = 2 + in.Pick(2);
-        for (std::size_t unit = 0; unit < length; ++unit)
-        {
-            special += detail::PrivateUse(static_cast<unsigned>(in.Pick(8)));
-        }
-        result.specials.push_back(std::move(special));
-    }
-    // Data from an alphabet with the specials' code points, ASCII and a two-byte letter, and whole specials and their
-    // halves, so that pieces of data can meet; the separator U+E00F is not in it
-    auto dataString = [&in, &result] {
-        static const char* const ascii[] = { "a", "<", ">", " ", "|", "\n", "\xC3\xA9" };
-        std::string text;
-        const std::size_t length = in.Pick(8);
-        for (std::size_t idx = 0; idx < length; ++idx)
-        {
-            const auto pick = in.Pick(18);
-            const auto& special = result.specials[in.Pick(result.specials.size())];
-            const std::size_t half = 3 * (1 + in.Pick((special.size() / 3) - 1)); // whole code points, a proper part
-            if (pick < 8)
-            {
-                text += detail::PrivateUse(static_cast<unsigned>(pick));
-            }
-            else if (pick < 15)
-            {
-                text += ascii[pick - 8];
-            }
-            else if (pick == 15)
-            {
-                text += special;
-            }
-            else
-            {
-                text += pick == 16 ? special.substr(0, half) : special.substr(half);
-            }
-        }
-        return text;
-    };
+    result.specials = detail::MakeSpecials(in);
+    auto dataString = [&in, &result](std::size_t maxLength) { return detail::DataString(in, result.specials, maxLength); };
     for (const char* name : { "d0", "d1", "d2", "d3" })
     {
-        result.params[name] = dataString();
+        result.params[name] = dataString(7);
     }
-    result.params["l"] = jinja2::ValuesList{ dataString(), dataString() };
-    result.params["m"] = jinja2::ValuesMap{ { "k", dataString() } };
+    auto item0 = dataString(7);
+    auto item1 = dataString(7);
+    result.params["l"] = jinja2::ValuesList{ std::move(item0), std::move(item1) };
+    result.params["m"] = jinja2::ValuesMap{ { "k", dataString(7) } };
+    // The arguments of str methods: short, and never empty, as an empty separator is an error
+    for (const char* name : { "a0", "a1", "a2" })
+    {
+        auto argument = dataString(1);
+        result.params[name] = argument.empty() ? std::string("a") : argument;
+    }
     result.params["t"] = true;
     detail::Generator generator(in);
-    result.source = "{% macro mc(p) %}<{{ p }}>{{ caller() if caller }}{% endmacro %}" + generator.Body(2);
+    result.source = "{% macro mc(p) %}[{{ p }}]{{ caller() if caller }}{% endmacro %}" + generator.Body(2);
     return result;
 }
 
-// Renders the case in prompt mode, narrow or wide, and checks the output for the specials
+// The tags the case registers: `task` meets the long s and the Kelvin sign of the data
+inline std::vector<std::string> PromptEscapeTags()
+{
+    return { "document", "task" };
+}
+
+// Renders the case in prompt mode, narrow or wide, and checks the output for the specials and tags
 template<typename CharT>
 PromptEscapeResult RenderPromptEscapeCase(const PromptEscapeCase& escapeCase)
 {
@@ -322,7 +484,7 @@ PromptEscapeResult RenderPromptEscapeCase(const PromptEscapeCase& escapeCase)
     settings.autoescapeMode = jinja2::AutoescapeMode::Prompt;
     jinja2::PromptEscapeOptions options;
     options.specialTokens = escapeCase.specials;
-    options.tags = { "document" };
+    options.tags = PromptEscapeTags();
     options.separator = detail::PrivateUse(0xF);
     settings.promptEscaper = jinja2::PromptEscaper(std::move(options));
     jinja2::BasicTemplate<CharT> tpl(&env);
@@ -336,14 +498,7 @@ PromptEscapeResult RenderPromptEscapeCase(const PromptEscapeCase& escapeCase)
         return PromptEscapeResult::NotRendered;
     }
     const auto output = jinja2::ConvertString<std::string>(*rendered);
-    for (const auto& special : escapeCase.specials)
-    {
-        if (output.find(special) != std::string::npos)
-        {
-            return PromptEscapeResult::Leaked;
-        }
-    }
-    return PromptEscapeResult::Clean;
+    return detail::HasPattern(output, escapeCase.specials, PromptEscapeTags(), detail::PrivateUse(0xF)) ? PromptEscapeResult::Leaked : PromptEscapeResult::Clean;
 }
 
 } // namespace jinja2_fuzz

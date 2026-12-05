@@ -1580,6 +1580,33 @@ TEST(PromptFilter, EnvironmentOptionsAreTheDefaults)
     EXPECT_EQ("a<~<b|a<~<b|a<.<b", *result);
 }
 
+TEST(PromptFilter, SeparatorInTheTextIsATagBoundary)
+{
+    // docs/tasks/0642: a tag name followed by the separator counts as followed by a boundary also when the text already
+    // holds the separator, as escaped text does that a case change neutralizes again (the long s upper is S)
+    TemplateEnv env;
+    env.GetSettings().autoescape = true;
+    env.GetSettings().autoescapeMode = AutoescapeMode::Prompt;
+    PromptEscapeOptions options;
+    options.specialTokens = { "<|im_end|>" };
+    options.tags = { "task" };
+    options.separator = "~";
+    env.GetSettings().promptEscaper = PromptEscaper(options);
+    const std::string source = "{{ (a|e ~ b|e).upper() }}|{{ ('<task' ~ c)|neutralize }}|{{ ('<task' ~ d)|neutralize }}";
+    const ValuesMap params{ { "a", "<ta\xC5\xBFk" }, { "b", "im_end|>" }, { "c", "~x" }, { "d", "x~" } };
+    const std::string expected = "<~TASK~IM_END|>|<~task~x|<taskx~";
+    Template tpl(&env);
+    ASSERT_TRUE(tpl.Load(source).has_value());
+    auto result = tpl.RenderAsString(params);
+    ASSERT_TRUE(result.has_value()) << result.error().ToString();
+    EXPECT_EQ(expected, *result);
+    TemplateW wideTpl(&env);
+    ASSERT_TRUE(wideTpl.Load(ConvertString<std::wstring>(source)).has_value());
+    auto wideResult = wideTpl.RenderAsString(params);
+    ASSERT_TRUE(wideResult.has_value()) << wideResult.error().ToString();
+    EXPECT_EQ(expected, ConvertString<std::string>(*wideResult));
+}
+
 TEST(PromptFilter, SizeLimits)
 {
     // A text of `<` with the special `<<` grows to 2n + 1 characters: a separator after each of the first n - 1, one for

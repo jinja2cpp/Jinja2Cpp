@@ -89,7 +89,8 @@ std::vector<std::basic_string<CharT>> ToWidth(const std::vector<std::string>& te
 } // namespace
 
 template<typename CharT>
-PromptMatcher<CharT>::PromptMatcher(const std::vector<std::basic_string<CharT>>& specials, const std::vector<std::basic_string<CharT>>& tags)
+PromptMatcher<CharT>::PromptMatcher(const std::vector<std::basic_string<CharT>>& specials, const std::vector<std::basic_string<CharT>>& tags, std::basic_string<CharT> separator)
+    : m_separator(std::move(separator))
 {
     auto unitsOf = [](std::basic_string_view<CharT> text) {
         std::vector<Unit> units;
@@ -201,7 +202,7 @@ bool PromptMatcher<CharT>::MatchesAt(const CharT* text, std::size_t remaining, b
         {
             return true;
         }
-        if ((flags & TagEnd) != 0 && (depth == remaining || IsBoundary(static_cast<Unit>(text[depth])) || (tagsFollowInsertions && InsertsAfterLastCodePoint(text, depth, remaining))))
+        if ((flags & TagEnd) != 0 && (depth == remaining || IsBoundary(static_cast<Unit>(text[depth])) || StartsWithSeparator(text + depth, remaining - depth) || (tagsFollowInsertions && InsertsAfterLastCodePoint(text, depth, remaining))))
         {
             return true;
         }
@@ -239,6 +240,12 @@ bool PromptMatcher<CharT>::InsertsAfterLastCodePoint(const CharT* text, std::siz
         }
     }
     return m_first[static_cast<unsigned>(static_cast<Unit>(text[last]) & 0xFFU)] && MatchesAt(text + last, remaining - last, false);
+}
+
+template<typename CharT>
+bool PromptMatcher<CharT>::StartsWithSeparator(const CharT* text, std::size_t remaining) const noexcept
+{
+    return !m_separator.empty() && remaining >= m_separator.size() && std::basic_string_view<CharT>(text, m_separator.size()) == m_separator;
 }
 
 template<typename CharT>
@@ -394,8 +401,8 @@ template class PromptMatcher<wchar_t>;
 
 PromptEscaperImpl::PromptEscaperImpl(PromptEscapeOptions options)
     : m_options(std::move(options))
-    , m_narrow(ToWidth<char>(m_options.specialTokens), ToWidth<char>(m_options.tags))
-    , m_wide(ToWidth<wchar_t>(m_options.specialTokens), ToWidth<wchar_t>(m_options.tags))
+    , m_narrow(ToWidth<char>(m_options.specialTokens), ToWidth<char>(m_options.tags), m_options.separator)
+    , m_wide(ToWidth<wchar_t>(m_options.specialTokens), ToWidth<wchar_t>(m_options.tags), ToWidth<wchar_t>(m_options.separator))
     , m_narrowSeparator(m_options.separator)
     , m_wideSeparator(ToWidth<wchar_t>(m_options.separator))
 {
