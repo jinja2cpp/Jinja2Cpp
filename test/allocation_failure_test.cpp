@@ -1840,3 +1840,53 @@ TEST_F(AllocationFailureTest, FailedStableMapCopyFreesItsSegments)
     EXPECT_LT(n, maxAllocations);
 }
 } // namespace
+
+// A call of a stored `self`'s block makes no `self` with one callable per block on each call: the allocations a call
+// makes do not grow with the template's blocks (docs/tasks/0639). A `self` stored past an include, one stored from a
+// top-level scoped block whose block reads `self`, and one past an include whose block reads it
+TEST_F(AllocationFailureTest, StoredSelfCallsDoNotRebuildSelf)
+{
+    JINJA2CPP_SKIP_UNREACHED_INJECTION();
+    const auto blocks = [](int count) {
+        std::string text;
+        for (int i = 0; i != count; ++i)
+        {
+            text += "{% block bb" + std::to_string(i) + " %}{% endblock %}";
+        }
+        return text;
+    };
+    const auto allocations = [](const std::string& source, const std::string& included) {
+        TemplateEnv env;
+        auto fs = std::make_shared<MemoryFileSystem>();
+        fs->AddFile("inc", included);
+        env.AddFilesystemHandler(std::string(), fs);
+        Template tpl(&env);
+        EXPECT_TRUE(!!tpl.Load(source));
+        // Counted, never failed
+        constexpr long budget = 1L << 40;
+        const Injection counting(budget);
+        const auto result = tpl.RenderAsString({});
+        EXPECT_TRUE(!!result) << (result ? std::string() : result.error().ToString());
+        return budget - g_countdown.load(std::memory_order_relaxed);
+    };
+    const std::string head = "{% set ns = namespace(f=none) %}";
+    const auto calls = [](int count) { return "{% for i in range(" + std::to_string(count) + ") %}{{ ns.f() }}{% endfor %}"; };
+    for (const char* body : { ".", "{{ self.b0 is defined }}" })
+    {
+        const std::string block = std::string("{% block b0 %}") + body + "{% endblock %}";
+        // Calls past the first, so the copies made once are left out
+        const auto perCalls = [&](int blockCount, bool scoped) {
+            const auto source = [&](int callCount) {
+                return scoped ? head + "{% block x scoped %}{% set ns.f = self.b0 %}" + block + "{% endblock %}" + blocks(blockCount) + calls(callCount)
+                              : head + "{% include 'inc' %}" + calls(callCount);
+            };
+            const std::string included = "{% set ns.f = self.b0 %}" + block + blocks(blockCount);
+            return allocations(source(201), included) - allocations(source(1), included);
+        };
+        for (const bool scoped : { false, true })
+        {
+            // 200 calls with 300 blocks more: one callable per block per call would be 60,000 allocations more
+            EXPECT_LE(perCalls(300, scoped), perCalls(0, scoped) + 2000) << body << (scoped ? " scoped" : " include");
+        }
+    }
+}

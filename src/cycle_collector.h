@@ -417,6 +417,8 @@ public:
     }
     ~CycleCollector()
     {
+        // First, while this collector runs: what only it held may note drops (Memo)
+        m_memo.reset();
         s_current = m_outer;
         if (m_notes)
         {
@@ -485,6 +487,44 @@ public:
     static bool KeepUntilEnd(std::shared_ptr<const void> object, std::weak_ptr<const void> owner, const InternalValueMap* names = nullptr);
     // The collector of the render running on this thread, or null
     [[nodiscard]] static CycleCollector* Current() noexcept { return s_current; }
+    // What the running render made of `original` (SetMemo), or null: what a render would make again and again, and must
+    // not keep past it (the `self` of a stored self whose blocks keep its capture, docs/tasks/0639)
+    [[nodiscard]] static const InternalValue* Memo(const InternalValue& original) noexcept
+    {
+        const auto* collector = s_current;
+        const auto* object = detail::InternalValueAccess::Object(original);
+        if (!collector || !collector->m_memo || !object)
+        {
+            return nullptr;
+        }
+        for (const auto& entry : collector->m_memo->entries)
+        {
+            if (detail::InternalValueAccess::Object(entry.first) == object)
+            {
+                return &entry.second;
+            }
+        }
+        return nullptr;
+    }
+    // Keeps `value`, made of `original`, until the running render ends or MemoSize newer ones push it out, so the
+    // memo stays bounded. It holds `original` too, so that no other object takes its address meanwhile. Nothing outside
+    // a render, or in a module's collector, whose values live across its calls. Throws std::bad_alloc
+    static void SetMemo(const InternalValue& original, InternalValue value)
+    {
+        auto* collector = s_current;
+        if (!collector || collector->m_module || !detail::InternalValueAccess::Object(original))
+        {
+            return;
+        }
+        if (!collector->m_memo)
+        {
+            collector->m_memo = std::make_unique<MemoEntries>();
+        }
+        auto& entries = collector->m_memo->entries;
+        // The oldest goes after the new one is in place: its drop may run anything
+        auto old = std::exchange(entries[collector->m_memo->next], std::make_pair(original, std::move(value)));
+        collector->m_memo->next = (collector->m_memo->next + 1) % MemoSize;
+    }
     // Whether the collector of the render running on this thread holds `object` as a candidate of its walk (NoteStore,
     // NoteDropped): one reference that goes when the render ends (KeptObjects::ReleaseUnreached)
     [[nodiscard]] static bool HoldsCandidate(const ValueObject* object)
@@ -718,6 +758,15 @@ private:
 
     CycleCollector* m_outer = s_current;
     std::unique_ptr<Notes> m_notes;
+    // SetMemo's; made on the first, as most renders keep none. A few, as a call may strengthen a `self` it copies and
+    // the one its block reads (docs/tasks/0639)
+    static constexpr std::size_t MemoSize = 4;
+    struct MemoEntries
+    {
+        std::array<std::pair<InternalValue, InternalValue>, MemoSize> entries;
+        std::size_t next = 0;
+    };
+    std::unique_ptr<MemoEntries> m_memo;
     // The cells and kept objects of a template module, which outlive the call (docs/tasks/0049,
     // 0373); null for a render
     const ModuleScope* m_module = nullptr;

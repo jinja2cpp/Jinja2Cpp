@@ -2700,9 +2700,10 @@ struct SelfBlockCall
             // Its scopes have ended too: a `self` in the block renders the ended blocks, seeing what this one sees. The
             // blocks' own owner renders them, which holds the table they resolve in: one made of the stack it ended
             // with would hold the calling render's, and the trees the blocks are in could go (docs/tasks/0580)
-            // Made once for the site of a live stack's `self` (TopLevelBlockSelf), not on every call: a template with
-            // many blocks would make one callable per block on each call (docs/tasks/0639)
-            if (const auto capture = owner->live ? site.Capture() : nullptr)
+            // Made once for the site, not on every call: a template with many blocks would make one callable per block
+            // on each call (docs/tasks/0639). A `self` of an ended stack (one stored past an include or a module) whose
+            // site keeps nothing has nothing to cache it in
+            if (const auto capture = site.Capture())
             {
                 if (IsEmpty(capture->frameSelf))
                 {
@@ -5217,6 +5218,13 @@ InternalValue MacroStatement::StrengthenCapture(const InternalValue& value, Self
     const auto* site = ClosureSiteOf<CallableBody>(value);
     if (!site)
     {
+        // The render keeps the copy for the next call that strengthens this `self`, which a loop of calls of a stored
+        // one would make again: one callable per block on each call (docs/tasks/0639). Looked up first, as telling a
+        // `self` (SelfBlocksOfValue) reads every block too
+        if (const auto* kept = CycleCollector::Memo(value))
+        {
+            return *kept;
+        }
         // A `self` WeakenCapture weakened keeps what its site keeps again (docs/tasks/0529)
         const auto strengthened = [](const Callable& callable) -> std::optional<std::shared_ptr<const void>> {
             if (callable.GetKeepAlive())
@@ -5233,6 +5241,7 @@ InternalValue MacroStatement::StrengthenCapture(const InternalValue& value, Self
         auto strong = RekeptSelf(value, strengthened, copies);
         if (strong)
         {
+            CycleCollector::SetMemo(value, *strong);
             return std::move(*strong);
         }
         return value;
