@@ -1,5 +1,5 @@
 ---
-status: open
+status: in-progress
 priority: low
 area: parity
 depends: [0626]
@@ -32,3 +32,11 @@ inner block's context as seeing the scoped call's derived context, without chang
 
 **Done when.** The line is gone from test/parity/divergences/statements.txt, narrow and wide, and the 0596, 0607 and
 0626 corpus cases still match.
+
+**Result (batch 19 A).** The inner block is not at the top level in the engine's terms: in a scoped block's body
+`InDerivedBlock` holds, so the inner block reads `self` from the scoped call (`SetSelfOf`). Its end copied the scopes
+from the template's top level up, without the top level itself, so its macros read that live. `BlockStatement::RenderBody`
+now copies from `DerivedCopyFrom` for a block that reads the scoped call's `self` (`ReadsSelfOfParent`), as the scoped
+block's own body does. The divergence line is deleted; new corpus cases match Jinja2 3.1.6:
+`macro_in_unscoped_block_of_scoped_block_of_include`, `macro_in_scoped_block_of_include`,
+`macro_in_unscoped_block_of_scoped_block_in_loop`, `macro_in_unscoped_block_of_scoped_block_called_twice`.

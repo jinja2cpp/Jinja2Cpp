@@ -1,5 +1,5 @@
 ---
-status: open
+status: in-progress
 priority: medium
 area: robustness
 depends: [0626]
@@ -42,3 +42,16 @@ keeps them). Or charge the `self` it makes against `maxRenderSteps` per block.
 
 **Done when.** The template above with 800 blocks renders within 2x of the unscoped equivalent, a stored `self`
 called after an include likewise, and the 0596, 0607 and 0626 corpus cases still match.
+
+**Result (batch 19 A).** Both remaining paths make no per-block `self` per call now:
+- The ended path (a `self` stored past an include or a module) caches the frame's `self` in the site's capture, as the
+  live path does (`ClosureCapture::frameSelf`, blocks keeping nothing).
+- A strengthened copy (`MacroStatement::StrengthenCapture` of a `self`: the copy `FindSelf` hands a block that reads
+  `self`, and the one `CopyCaptured` makes of an include's `self` name for every call) is kept by the render's
+  collector for the next call (`CycleCollector::Memo`, four entries, the original held too so no other object takes its
+  address; none in a module's collector, whose values live across calls). The memo is looked up before
+  `SelfBlocksOfValue`, which reads every block.
+ASan timings, 800 blocks, 2000 calls (before → after): top-level scoped `self` with a body reading `self` 1.89 s →
+0.023 s (no blocks: 0.014 s); `self` stored past an include 5.04 s → 0.031 s (no blocks: 0.017 s), with a body
+reading `self` 4.61 s → 0.035 s (0.025 s). `AllocationFailureTest.StoredSelfCallsDoNotRebuildSelf` counts the
+allocations of 200 calls with 300 blocks against none: 260,001 more before, within 2,000 after.
