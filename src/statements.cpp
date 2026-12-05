@@ -3780,8 +3780,9 @@ void BlockStatement::RenderBody(OutStream& os, RenderContext& values, size_t dep
         const size_t count = values.GetScopesCount();
         const size_t first = std::min(values.FirstOwnScope(), count);
         size_t root = frame ? std::min(frame->baseDepth, first - 1) : first - 1;
-        // A scoped block's derived context is a snapshot of the template's top level too (docs/tasks/0596)
-        if (frame && values.OwnsDerivedCaptures())
+        // A scoped block's derived context is a snapshot of the template's top level too (docs/tasks/0596), and so is
+        // the context of an unscoped block called in its body, which Jinja2 passes that derived context (docs/tasks/0638)
+        if (frame && (values.OwnsDerivedCaptures() || values.ReadsSelfOfParent()))
         {
             root = std::min(root, DerivedCopyFrom(*frame));
         }
