@@ -1684,6 +1684,12 @@ INSTANTIATE_TEST_SUITE_P(Templates,
                                          Case{ "{% include 'header.j2' %}{% from 'macros.j2' import item %}{% for i in items[:2] %}{{ item(i) }}{% endfor %}",
                                                "<h1>REPORT</h1>[1], [2], " },
                                          Case{ "{% extends 'base.j2' %}{% block body %}{{ super() }}+{{ title }}{% endblock %}", "<base+Report>" },
+                                         // The strengthened `self` copies the render keeps for the next call (docs/tasks/0639)
+                                         Case{ "{% set ns = namespace(f=none) %}{% block x scoped %}{% set ns.f = self.b0 %}{% block b0 %}{{ self.b1 is defined }}"
+                                               "{% endblock %}{% endblock %}{% block b1 %}{% endblock %}{% for i in range(3) %}{{ ns.f() }}{% endfor %}",
+                                               "TrueTrueTrueTrue" },
+                                         // Nested maps charge the arguments they pass on (docs/tasks/0637)
+                                         Case{ "{{ 'a'|map(*(['map'] * 3 + ['upper']))|list|length }}", "1" },
                                          // A set's erased slots and its index rebuilt after them (docs/tasks/0587)
                                          Case{ "{% set s = {1: 0, 2: 0, 3: 0, 4: 0, 5: 0}.keys() - [] %}{% set _ = s.pop() %}{{ 3 in s }}"
                                                "{% set _ = s.discard(4) %}{% set _ = s.update([6, 7]) %}{{ s|length }}{{ s|sort }}",
@@ -1840,3 +1846,67 @@ TEST_F(AllocationFailureTest, FailedStableMapCopyFreesItsSegments)
     EXPECT_LT(n, maxAllocations);
 }
 } // namespace
+
+// A call of a stored `self`'s block makes no `self` with one callable per block on each call: the allocations a call
+// makes do not grow with the template's blocks (docs/tasks/0639). A `self` stored past an include, one stored from a
+// top-level scoped block whose block reads `self`, and one past an include whose block reads it
+TEST_F(AllocationFailureTest, StoredSelfCallsDoNotRebuildSelf)
+{
+    JINJA2CPP_SKIP_UNREACHED_INJECTION();
+    const auto blocks = [](int count) {
+        std::string text;
+        for (int i = 0; i != count; ++i)
+        {
+            text += "{% block bb" + std::to_string(i) + " %}{% endblock %}";
+        }
+        return text;
+    };
+    const auto allocations = [](const std::string& source, const std::string& included) {
+        TemplateEnv env;
+        auto fs = std::make_shared<MemoryFileSystem>();
+        fs->AddFile("inc", included);
+        env.AddFilesystemHandler(std::string(), fs);
+        Template tpl(&env);
+        EXPECT_TRUE(!!tpl.Load(source));
+        // Counted, never failed
+        constexpr long budget = 1L << 30; // fits MSVC's 32-bit long
+        const Injection counting(budget);
+        const auto result = tpl.RenderAsString({});
+        EXPECT_TRUE(!!result) << (result ? std::string() : result.error().ToString());
+        return budget - g_countdown.load(std::memory_order_relaxed);
+    };
+    const std::string head = "{% set ns = namespace(f=none) %}";
+    const auto calls = [](int count) { return "{% for i in range(" + std::to_string(count) + ") %}{{ ns.f() }}{% endfor %}"; };
+    for (const char* body : { ".", "{{ self.b0 is defined }}" })
+    {
+        const std::string block = std::string("{% block b0 %}") + body + "{% endblock %}";
+        // Calls past the first, so the copies made once are left out
+        const auto perCalls = [&](int blockCount, bool scoped) {
+            const auto source = [&](int callCount) {
+                std::string text = head;
+                if (scoped)
+                {
+                    text += "{% block x scoped %}{% set ns.f = self.b0 %}";
+                    text += block;
+                    text += "{% endblock %}";
+                    text += blocks(blockCount);
+                }
+                else
+                {
+                    text += "{% include 'inc' %}";
+                }
+                text += calls(callCount);
+                return text;
+            };
+            std::string included = "{% set ns.f = self.b0 %}";
+            included += block;
+            included += blocks(blockCount);
+            return allocations(source(201), included) - allocations(source(1), included);
+        };
+        for (const bool scoped : { false, true })
+        {
+            // 200 calls with 300 blocks more: one callable per block per call would be 60,000 allocations more
+            EXPECT_LE(perCalls(300, scoped), perCalls(0, scoped) + 2000) << body << (scoped ? " scoped" : " include");
+        }
+    }
+}

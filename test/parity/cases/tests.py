@@ -58,6 +58,9 @@ CASES = [
     ("select_unread_extra_arg", "{% set r = [1, 2]|select('odd', 1) %}ok"),
     # A bound method is made anew on each read: two reads are equal but not the same object (0625)
     ("sameas_bound_method", "{% set c = cycler(1, 2) %}{{ c.next is sameas c.next }}|{{ c.next == c.next }}{% for x in [1] %}|{{ loop.cycle is sameas loop.cycle }}|{{ loop.cycle == loop.cycle }}{% endfor %}"),
+    # a bound method's __self__ is its receiver, a class's method one function (0643)
+    ("sameas_bound_method_self", "{% set c = cycler(1, 2) %}{{ c.next.__self__ is sameas c }}"),
+    ("sameas_class_method", "{{ cycler.next is sameas cycler.next }}"),
     ("sameas_computed_list", "{% set a = range(3) %}{% set b = a %}{{ 'T' if a is sameas b else 'F' }}{{ 'T' if range(3) is sameas range(3) else 'F' }}"),
     ("sameas_generator_copy", "{% set a = [1, 2, 3]|select('odd') %}{% set b = a %}{{ 'T' if a is sameas b else 'F' }}"),
     ("sequence", "{{ 'T' if l is sequence else 'F' }}{{ 'T' if s is sequence else 'F' }}{{ 'T' if x is sequence else 'F' }}"),

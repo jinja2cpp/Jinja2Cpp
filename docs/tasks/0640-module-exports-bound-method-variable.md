@@ -1,5 +1,6 @@
 ---
-status: open
+status: in-progress
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1066
 priority: low
 area: parity
 depends: []
@@ -21,3 +22,10 @@ Callable with `GetBoundMethod()`, likely taken for a macro or the template's own
 the stored value, so its reads stay one object (Callable::IsSame, docs/tasks/0625).
 
 **Done when.** The corpus case matches Python and its divergence line is deleted.
+
+**Result (batch 19 A).** `ImportedModule::ExportsToObject` and `from ... import` left out any callable that was not
+a macro (a bound method, a global function such as `range`, a joiner); Jinja2 exports whatever the module set. Both
+now export any value whose name does not start with an underscore and that the module did not import. The divergence
+line is deleted; `loader.module_callable_variables_exported` and `loader.from_import_bound_method_variable` are new
+corpus cases. The two related reads (`c.next.__self__ is sameas c`, `cycler.next is sameas cycler.next`) still differ:
+filed as 0643.

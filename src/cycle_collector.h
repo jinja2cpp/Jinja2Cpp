@@ -485,6 +485,45 @@ public:
     static bool KeepUntilEnd(std::shared_ptr<const void> object, std::weak_ptr<const void> owner, const InternalValueMap* names = nullptr);
     // The collector of the render running on this thread, or null
     [[nodiscard]] static CycleCollector* Current() noexcept { return s_current; }
+    // What the running render made of `original` (SetMemo), or null: what a render would make again and again, and must
+    // not keep past it (the `self` of a stored self whose blocks keep its capture, docs/tasks/0639)
+    [[nodiscard]] static const InternalValue* Memo(const InternalValue& original) noexcept
+    {
+        const auto* collector = s_current;
+        const auto* object = detail::InternalValueAccess::Object(original);
+        if (!collector || !collector->m_notes || !collector->m_notes->memo || !object)
+        {
+            return nullptr;
+        }
+        for (const auto& entry : collector->m_notes->memo->entries)
+        {
+            if (detail::InternalValueAccess::Object(entry.first) == object)
+            {
+                return &entry.second;
+            }
+        }
+        return nullptr;
+    }
+    // Keeps `value`, made of `original`, until the running render ends or MemoSize newer ones push it out, so the
+    // memo stays bounded. It holds `original` too, so that no other object takes its address meanwhile. Nothing outside
+    // a render, or in a module's collector, whose values live across its calls. Throws std::bad_alloc
+    static void SetMemo(const InternalValue& original, InternalValue value)
+    {
+        auto* collector = s_current;
+        if (!collector || collector->m_module || !detail::InternalValueAccess::Object(original))
+        {
+            return;
+        }
+        auto& notes = collector->NotesForKeep();
+        if (!notes.memo)
+        {
+            notes.memo = std::make_unique<MemoEntries>();
+        }
+        auto& memo = *notes.memo;
+        // The oldest goes after the new one is in place: its drop may run anything
+        auto old = std::exchange(memo.entries[memo.next], std::make_pair(original, std::move(value)));
+        memo.next = (memo.next + 1) % MemoSize;
+    }
     // Whether the collector of the render running on this thread holds `object` as a candidate of its walk (NoteStore,
     // NoteDropped): one reference that goes when the render ends (KeptObjects::ReleaseUnreached)
     [[nodiscard]] static bool HoldsCandidate(const ValueObject* object)
@@ -656,6 +695,14 @@ private:
     // The collector of the render running on this thread, or null
     static inline thread_local CycleCollector* s_current = nullptr;
 
+    // SetMemo's: a few, as a call may strengthen a `self` it copies and the one its block reads (docs/tasks/0639)
+    static constexpr std::size_t MemoSize = 4;
+    struct MemoEntries
+    {
+        std::array<std::pair<InternalValue, InternalValue>, MemoSize> entries;
+        std::size_t next = 0;
+    };
+
     // What a render noted, made on the first note: most renders store no container in another
     struct Notes
     {
@@ -698,6 +745,8 @@ private:
         CycleCollector* keeper = nullptr;
         // The huge host BigInts the render converted (docs/tasks/0566); made on the first
         std::unique_ptr<HugeHostInts> hugeInts;
+        // SetMemo's, made on the first
+        std::unique_ptr<MemoEntries> memo;
     };
 
 public:

@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <initializer_list>
 #include <memory>
 #include <optional>
@@ -86,6 +87,19 @@ public:
     operator FunctionArgs() const { return m_values ? FunctionArgs(*m_values) : FunctionArgs(m_exprs); }
     [[nodiscard]] bool HasPositional() const { return m_values ? !m_values->posParams.empty() : !m_exprs.posParams.empty(); }
     [[nodiscard]] bool HasKeywords() const { return m_values ? !m_values->kwParams.empty() : !m_exprs.kwParams.empty(); }
+    // What a copy of them takes: `perArg` bytes for each argument, and a keyword's name besides (docs/tasks/0637)
+    [[nodiscard]] std::uint64_t CopyBytes(std::uint64_t perArg) const
+    {
+        const auto bytes = [perArg](const auto& params) {
+            std::uint64_t total = params.posParams.size() * perArg;
+            for (const auto& entry : params.kwParams)
+            {
+                total += perArg + entry.first.size();
+            }
+            return total;
+        };
+        return m_values ? bytes(*m_values) : bytes(m_exprs);
+    }
     // Makes them expressions, to fill
     CallParamsInfo& EmplaceExprs()
     {

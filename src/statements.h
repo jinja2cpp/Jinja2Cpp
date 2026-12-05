@@ -701,7 +701,7 @@ public:
     // underscore are the caller's to leave out
     [[nodiscard]] bool Exports(std::string_view name) const { return std::find(m_imports.begin(), m_imports.end(), name) == m_imports.end(); }
     // Whether the `import ... as m` object has `name`, one of Names() holding `value`: an export that does not start
-    // with an underscore and is not a callable other than a macro, as Jinja2 exports. Defined in statements.cpp
+    // with an underscore, as Jinja2 exports. Defined in statements.cpp
     [[nodiscard]] bool ExportsToObject(std::string_view name, const InternalValue& value) const noexcept;
     // The `import ... as m` object: the exported names as attributes, which prints as
     // Jinja2's TemplateModule, its output as str() and <TemplateModule 'name'> as repr()

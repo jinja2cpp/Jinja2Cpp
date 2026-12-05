@@ -429,6 +429,27 @@ inline void ReleaseRenderMemory(std::uint64_t bytes) noexcept
     }
 }
 
+// Counts `bytes` against the running render's memory budget while it lives, as ChargeRenderMemory does (throws
+// ResourceLimitError when they do not fit), and gives them back when it goes: storage that a render holds for a
+// scope it can measure but does not allocate through a counted container (docs/tasks/0637)
+class ScopedRenderMemory
+{
+public:
+    explicit ScopedRenderMemory(std::uint64_t bytes)
+        : m_bytes(RenderMemoryCounted() ? bytes : 0)
+    {
+        ChargeRenderMemory(m_bytes);
+    }
+    ScopedRenderMemory(const ScopedRenderMemory&) = delete;
+    ScopedRenderMemory(ScopedRenderMemory&&) = delete;
+    ScopedRenderMemory& operator=(const ScopedRenderMemory&) = delete;
+    ScopedRenderMemory& operator=(ScopedRenderMemory&&) = delete;
+    ~ScopedRenderMemory() { ReleaseRenderMemory(m_bytes); }
+
+private:
+    std::uint64_t m_bytes;
+};
+
 namespace detail
 {
 // The header of a block CountedAllocator allocates: the bytes it charged, 0 for none. As large as the strictest

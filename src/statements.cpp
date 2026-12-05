@@ -2700,9 +2700,10 @@ struct SelfBlockCall
             // Its scopes have ended too: a `self` in the block renders the ended blocks, seeing what this one sees. The
             // blocks' own owner renders them, which holds the table they resolve in: one made of the stack it ended
             // with would hold the calling render's, and the trees the blocks are in could go (docs/tasks/0580)
-            // Made once for the site of a live stack's `self` (TopLevelBlockSelf), not on every call: a template with
-            // many blocks would make one callable per block on each call (docs/tasks/0639)
-            if (const auto capture = owner->live ? site.Capture() : nullptr)
+            // Made once for the site, not on every call: a template with many blocks would make one callable per block
+            // on each call (docs/tasks/0639). A `self` of an ended stack (one stored past an include or a module) whose
+            // site keeps nothing has nothing to cache it in
+            if (const auto capture = site.Capture())
             {
                 if (IsEmpty(capture->frameSelf))
                 {
@@ -3779,8 +3780,9 @@ void BlockStatement::RenderBody(OutStream& os, RenderContext& values, size_t dep
         const size_t count = values.GetScopesCount();
         const size_t first = std::min(values.FirstOwnScope(), count);
         size_t root = frame ? std::min(frame->baseDepth, first - 1) : first - 1;
-        // A scoped block's derived context is a snapshot of the template's top level too (docs/tasks/0596)
-        if (frame && values.OwnsDerivedCaptures())
+        // A scoped block's derived context is a snapshot of the template's top level too (docs/tasks/0596), and so is
+        // the context of an unscoped block called in its body, which Jinja2 passes that derived context (docs/tasks/0638)
+        if (frame && (values.OwnsDerivedCaptures() || values.ReadsSelfOfParent()))
         {
             root = std::min(root, DerivedCopyFrom(*frame));
         }
@@ -4498,25 +4500,11 @@ void ImportStatement::Render(OutStream& /*os*/, RenderContext& values)
     ImportNames(values, nodes, module, name);
 }
 
-namespace
+bool ImportedModule::ExportsToObject(std::string_view name, const InternalValue& /*value*/) const noexcept
 {
-// Whether importing `value` gives it: a macro, which runs in its module wherever it is called
-// (ClosureSite), and any value but another callable
-bool IsImported(const InternalValue& value)
-{
-    const auto* callable = GetIf<Callable>(&value);
-    if (!callable)
-    {
-        return true;
-    }
-    return callable->GetKind() == Callable::Macro;
-}
-} // namespace
-
-bool ImportedModule::ExportsToObject(std::string_view name, const InternalValue& value) const noexcept
-{
-    // Jinja2 exports no name that starts with an underline
-    return !name.empty() && name[0] != '_' && IsImported(value) && Exports(name);
+    // Jinja2 exports no name that starts with an underline. Any value, a callable that is not a macro too: a bound
+    // method or a global function the module set (`{% set f = c.next %}`) is the object it stored (docs/tasks/0640)
+    return !name.empty() && name[0] != '_' && Exports(name);
 }
 
 namespace
@@ -4559,7 +4547,7 @@ void ImportStatement::ImportNames(RenderContext& values, const ArenaView& nodes,
             // undefined, as Jinja2 binds it, hiding the same name outside. Either way the alias
             // is an import, which this module does not export
             auto& bound = scope.ForName({ nodes.Text(name.alias), name.aliasHash });
-            const bool exported = p != moduleNames.end() && IsImported(p->second) && module.Exports(p->first);
+            const bool exported = p != moduleNames.end() && module.Exports(p->first);
             if (exported)
             {
                 bound = p->second;
@@ -5217,6 +5205,13 @@ InternalValue MacroStatement::StrengthenCapture(const InternalValue& value, Self
     const auto* site = ClosureSiteOf<CallableBody>(value);
     if (!site)
     {
+        // The render keeps the copy for the next call that strengthens this `self`, which a loop of calls of a stored
+        // one would make again: one callable per block on each call (docs/tasks/0639). Looked up first, as telling a
+        // `self` (SelfBlocksOfValue) reads every block too
+        if (const auto* kept = CycleCollector::Memo(value))
+        {
+            return *kept;
+        }
         // A `self` WeakenCapture weakened keeps what its site keeps again (docs/tasks/0529)
         const auto strengthened = [](const Callable& callable) -> std::optional<std::shared_ptr<const void>> {
             if (callable.GetKeepAlive())
@@ -5233,6 +5228,7 @@ InternalValue MacroStatement::StrengthenCapture(const InternalValue& value, Self
         auto strong = RekeptSelf(value, strengthened, copies);
         if (strong)
         {
+            CycleCollector::SetMemo(value, *strong);
             return std::move(*strong);
         }
         return value;
