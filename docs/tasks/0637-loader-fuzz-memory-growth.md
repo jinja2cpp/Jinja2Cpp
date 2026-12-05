@@ -1,5 +1,6 @@
 ---
 status: in-progress
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1066
 priority: medium
 area: robustness
 touches: [fuzz/fuzz_targets.cpp, src/statements.cpp#LoopFrame]
