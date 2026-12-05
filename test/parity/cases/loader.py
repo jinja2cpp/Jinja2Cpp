@@ -404,4 +404,7 @@ CASES = [
     ("module_object_tojson", "{% import 'out.j2' as m %}{{ m|tojson }}", MODOBJ),
     # A module's variable that holds a method read from its cycler (0640)
     ("module_bound_method_variable", "{% import 'bm.j2' as m %}[{{ m.f() }}][{{ m.f is sameas m.f }}]", {"templates": {**T, "bm.j2": "{% set c = cycler(1, 2) %}{% set f = c.next %}"}}),
+    # any callable a module sets is exported, not only its macros (0640)
+    ("module_callable_variables_exported", "{% import 'bm.j2' as m %}[{{ m.g() }}][{{ m.r(2)|list }}][{{ m.j() }}{{ m.j() }}][{{ m.f is sameas m.f }}]", {"templates": {**T, "bm.j2": "{% set g = 'x'.upper %}{% set r = range %}{% set j = joiner('-') %}{% set f = g %}"}}),
+    ("from_import_bound_method_variable", "{% from 'bm.j2' import f, g %}[{{ f() }}{{ f() }}][{{ g() }}]", {"templates": {**T, "bm.j2": "{% set c = cycler(1, 2) %}{% set f = c.next %}{% set g = 'x'.upper %}"}}),
 ]

@@ -4500,25 +4500,11 @@ void ImportStatement::Render(OutStream& /*os*/, RenderContext& values)
     ImportNames(values, nodes, module, name);
 }
 
-namespace
+bool ImportedModule::ExportsToObject(std::string_view name, const InternalValue& /*value*/) const noexcept
 {
-// Whether importing `value` gives it: a macro, which runs in its module wherever it is called
-// (ClosureSite), and any value but another callable
-bool IsImported(const InternalValue& value)
-{
-    const auto* callable = GetIf<Callable>(&value);
-    if (!callable)
-    {
-        return true;
-    }
-    return callable->GetKind() == Callable::Macro;
-}
-} // namespace
-
-bool ImportedModule::ExportsToObject(std::string_view name, const InternalValue& value) const noexcept
-{
-    // Jinja2 exports no name that starts with an underline
-    return !name.empty() && name[0] != '_' && IsImported(value) && Exports(name);
+    // Jinja2 exports no name that starts with an underline. Any value, a callable that is not a macro too: a bound
+    // method or a global function the module set (`{% set f = c.next %}`) is the object it stored (docs/tasks/0640)
+    return !name.empty() && name[0] != '_' && Exports(name);
 }
 
 namespace
@@ -4561,7 +4547,7 @@ void ImportStatement::ImportNames(RenderContext& values, const ArenaView& nodes,
             // undefined, as Jinja2 binds it, hiding the same name outside. Either way the alias
             // is an import, which this module does not export
             auto& bound = scope.ForName({ nodes.Text(name.alias), name.aliasHash });
-            const bool exported = p != moduleNames.end() && IsImported(p->second) && module.Exports(p->first);
+            const bool exported = p != moduleNames.end() && module.Exports(p->first);
             if (exported)
             {
                 bound = p->second;
