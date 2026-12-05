@@ -1,5 +1,6 @@
 ---
 status: in-progress
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1064
 priority: medium
 area: security
 touches: [fuzz/prompt_escape_case.h, fuzz/README.md, src/prompt_escape.h, src/prompt_escape.cpp, test/filters_test.cpp, docs/cpp-only-filters.md]
