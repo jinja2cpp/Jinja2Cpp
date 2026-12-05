@@ -92,9 +92,14 @@ thread_local ExportWalk* ExportWalk::s_held = nullptr;
 
 void CycleCollector::Finish() noexcept
 {
-    // First: the caches credit the budgets that paid for their objects, before the walk (docs/tasks/0566, 0639)
-    m_notes->memo.reset();
+    // First: the cache credits the budgets that paid for its objects, before the walk (docs/tasks/0566)
     m_notes->hugeInts.reset();
+    // The `self` copies a render kept (SetMemo) go uncounted: the limits in place now are an outer render's, once a
+    // nested render's are gone, which never paid for them (docs/tasks/0639, 0646). Crediting nothing is safe
+    {
+        const UncountedMemoryScope uncounted;
+        m_notes->memo.reset();
+    }
     // What the closures stored in the outer render's globals still need lives as long as that render (KeepForOuter)
     if (auto* keeper = m_notes->keeper)
     {

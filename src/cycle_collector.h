@@ -524,32 +524,6 @@ public:
         auto old = std::exchange(memo.entries[memo.next], std::make_pair(original, std::move(value)));
         memo.next = (memo.next + 1) % MemoSize;
     }
-    // Calls ReleaseMemo when it goes: made after the render's limits, so that it goes before them
-    class MemoScope
-    {
-    public:
-        explicit MemoScope(CycleCollector& collector) noexcept
-            : m_collector(collector)
-        {
-        }
-        MemoScope(const MemoScope&) = delete;
-        MemoScope(MemoScope&&) = delete;
-        MemoScope& operator=(const MemoScope&) = delete;
-        MemoScope& operator=(MemoScope&&) = delete;
-        ~MemoScope() { m_collector.ReleaseMemo(); }
-
-    private:
-        CycleCollector& m_collector;
-    };
-    // Drops what SetMemo keeps: called by the render while its limits are in place, so that what the copies took is given
-    // back to its own budget (Finish drops it too, for a render that ends otherwise)
-    void ReleaseMemo() noexcept
-    {
-        if (m_notes)
-        {
-            m_notes->memo.reset();
-        }
-    }
     // Whether the collector of the render running on this thread holds `object` as a candidate of its walk (NoteStore,
     // NoteDropped): one reference that goes when the render ends (KeptObjects::ReleaseUnreached)
     [[nodiscard]] static bool HoldsCandidate(const ValueObject* object)

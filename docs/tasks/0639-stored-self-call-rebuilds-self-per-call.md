@@ -49,7 +49,8 @@ called after an include likewise, and the 0596, 0607 and 0626 corpus cases still
 - A strengthened copy (`MacroStatement::StrengthenCapture` of a `self`: the copy `FindSelf` hands a block that reads
   `self`, and the one `CopyCaptured` makes of an include's `self` name for every call) is kept by the render's
   collector for the next call (`CycleCollector::Memo`, four entries, the original held too so no other object takes its
-  address; none in a module's collector, whose values live across calls). The memo is looked up before
+  address; none in a module's collector, whose values live across calls; kept in the collector's lazily made notes, so
+a render that keeps none pays nothing, and freed uncounted, as a nested render's limits are gone by then, 0646). The memo is looked up before
   `SelfBlocksOfValue`, which reads every block.
 ASan timings, 800 blocks, 2000 calls (before → after): top-level scoped `self` with a body reading `self` 1.89 s →
 0.023 s (no blocks: 0.014 s); `self` stored past an include 5.04 s → 0.031 s (no blocks: 0.017 s), with a body
