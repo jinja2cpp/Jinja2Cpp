@@ -407,4 +407,6 @@ CASES = [
     # any callable a module sets is exported, not only its macros (0640)
     ("module_callable_variables_exported", "{% import 'bm.j2' as m %}[{{ m.g() }}][{{ m.r(2)|list }}][{{ m.j() }}{{ m.j() }}][{{ m.f is sameas m.f }}]", {"templates": {**T, "bm.j2": "{% set g = 'x'.upper %}{% set r = range %}{% set j = joiner('-') %}{% set f = g %}"}}),
     ("from_import_bound_method_variable", "{% from 'bm.j2' import f, g %}[{{ f() }}{{ f() }}][{{ g() }}]", {"templates": {**T, "bm.j2": "{% set c = cycler(1, 2) %}{% set f = c.next %}{% set g = 'x'.upper %}"}}),
+    ("module_bound_method_kept_after_import_loop", "{% set ns = namespace(f=none) %}{% for i in [1] %}{% import 'bm.j2' as m %}{% set ns.f = m.f %}{% endfor %}{{ ns.f() }}{{ ns.f() }}", {"templates": {**T, "bm.j2": "{% set c = cycler(1, 2) %}{% set f = c.next %}"}}),
+    ("module_bound_method_in_own_cycle", "{% import 'cy.j2' as m %}{% set k = m.a %}{{ m.l|length }}{% set _ = k(2) %}{{ m.l|length }}", {"templates": {**T, "cy.j2": "{% set l = [1] %}{% set a = l.append %}{% set _ = a(a) %}"}}),
 ]

@@ -183,6 +183,8 @@ std::vector<LimitCase> Cases()
         { "MemorySortAfterClear", "{% for i in range(100) %}{% set x = range(1000)|list %}{% set _ = x.clear() %}{% set _ = x.sort() %}{% endfor %}{{ 1 }}", [](auto& l) { l.maxRenderMemory = 1 << 20; }, "" },
         // Each map('map', ...) it nests keeps a copy of the arguments left: quadratic in them (docs/tasks/0637)
         { "MemoryNestedMapArguments", "{{ 'a'|map(*(['map'] * 2000 + ['upper']))|list|length }}", [](auto& l) { l.maxRenderMemory = 1 << 20; }, "maxRenderMemory" },
+        // A keyword's name is copied at each level too
+        { "MemoryNestedMapKeywordNames", "{% set d = {} %}{% for i in range(20) %}{% set _ = d.update({('k' * 2000) ~ i: i}) %}{% endfor %}{{ 'a'|map(*(['map'] * 50 + ['upper']), **d)|list|length }}", [](auto& l) { l.maxRenderMemory = 1 << 20; }, "maxRenderMemory" },
         { "MemoryNestedMapArgumentsGivenBack", "{% for i in range(200) %}{% set n = 'a'|map(*(['map'] * 100 + ['upper']))|list|length %}{% endfor %}{{ 1 }}", [](auto& l) { l.maxRenderMemory = 1 << 20; }, "" },
         { "MemorySortKeepsCount", "{% set ns = namespace(l=[]) %}{% for i in range(100) %}{% set x = range(1000)|list %}{% set _ = x.sort() %}{% set _ = ns.l.append(x) %}{% endfor %}", [](auto& l) { l.maxRenderMemory = 1 << 20; }, "maxRenderMemory" },
         // Every object counts, not only the slot that holds it (docs/tasks/0478): the lists below alone take at most
@@ -268,10 +270,11 @@ TEST_P(LimitsTest, DefaultsRender)
 {
     const auto& param = GetParam();
     if (param.name == "StepsMacro" || param.name == "RenderDepthStackOnly" || param.name == "RepeatAboveCap" || param.name == "StepsMaxWithTime" || param.name == "CenterAboveCap"
-        || param.name == "MemoryHugeListUpFront")
+        || param.name == "MemoryHugeListUpFront" || param.name == "MemoryNestedMapKeywordNames")
     {
         // 2^40 calls and 10^9 iterations would render, in time; 400 levels pass the default depth; the
-        // above-cap rows fail on the internal cap without a limit; a list of 2^26 items takes 2 GiB
+        // above-cap rows fail on the internal cap without a limit; a list of 2^26 items takes 2 GiB; `upper` takes
+        // none of the keywords the nested maps pass on
         return;
     }
     bool failedAtLoad = false;

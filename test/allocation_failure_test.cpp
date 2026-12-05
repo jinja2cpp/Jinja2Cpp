@@ -1684,6 +1684,12 @@ INSTANTIATE_TEST_SUITE_P(Templates,
                                          Case{ "{% include 'header.j2' %}{% from 'macros.j2' import item %}{% for i in items[:2] %}{{ item(i) }}{% endfor %}",
                                                "<h1>REPORT</h1>[1], [2], " },
                                          Case{ "{% extends 'base.j2' %}{% block body %}{{ super() }}+{{ title }}{% endblock %}", "<base+Report>" },
+                                         // The strengthened `self` copies the render keeps for the next call (docs/tasks/0639)
+                                         Case{ "{% set ns = namespace(f=none) %}{% block x scoped %}{% set ns.f = self.b0 %}{% block b0 %}{{ self.b1 is defined }}"
+                                               "{% endblock %}{% endblock %}{% block b1 %}{% endblock %}{% for i in range(3) %}{{ ns.f() }}{% endfor %}",
+                                               "TrueTrueTrueTrue" },
+                                         // Nested maps charge the arguments they pass on (docs/tasks/0637)
+                                         Case{ "{{ 'a'|map(*(['map'] * 3 + ['upper']))|list|length }}", "1" },
                                          // A set's erased slots and its index rebuilt after them (docs/tasks/0587)
                                          Case{ "{% set s = {1: 0, 2: 0, 3: 0, 4: 0, 5: 0}.keys() - [] %}{% set _ = s.pop() %}{{ 3 in s }}"
                                                "{% set _ = s.discard(4) %}{% set _ = s.update([6, 7]) %}{{ s|length }}{{ s|sort }}",
@@ -1877,10 +1883,24 @@ TEST_F(AllocationFailureTest, StoredSelfCallsDoNotRebuildSelf)
         // Calls past the first, so the copies made once are left out
         const auto perCalls = [&](int blockCount, bool scoped) {
             const auto source = [&](int callCount) {
-                return scoped ? head + "{% block x scoped %}{% set ns.f = self.b0 %}" + block + "{% endblock %}" + blocks(blockCount) + calls(callCount)
-                              : head + "{% include 'inc' %}" + calls(callCount);
+                std::string text = head;
+                if (scoped)
+                {
+                    text += "{% block x scoped %}{% set ns.f = self.b0 %}";
+                    text += block;
+                    text += "{% endblock %}";
+                    text += blocks(blockCount);
+                }
+                else
+                {
+                    text += "{% include 'inc' %}";
+                }
+                text += calls(callCount);
+                return text;
             };
-            const std::string included = "{% set ns.f = self.b0 %}" + block + blocks(blockCount);
+            std::string included = "{% set ns.f = self.b0 %}";
+            included += block;
+            included += blocks(blockCount);
             return allocations(source(201), included) - allocations(source(1), included);
         };
         for (const bool scoped : { false, true })

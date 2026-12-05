@@ -92,7 +92,8 @@ thread_local ExportWalk* ExportWalk::s_held = nullptr;
 
 void CycleCollector::Finish() noexcept
 {
-    // First: the cache credits the budgets that paid for its objects, before the walk (docs/tasks/0566)
+    // First: the caches credit the budgets that paid for their objects, before the walk (docs/tasks/0566, 0639)
+    m_notes->memo.reset();
     m_notes->hugeInts.reset();
     // What the closures stored in the outer render's globals still need lives as long as that render (KeepForOuter)
     if (auto* keeper = m_notes->keeper)

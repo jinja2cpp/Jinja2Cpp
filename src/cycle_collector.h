@@ -417,8 +417,6 @@ public:
     }
     ~CycleCollector()
     {
-        // First, while this collector runs: what only it held may note drops (Memo)
-        m_memo.reset();
         s_current = m_outer;
         if (m_notes)
         {
@@ -493,11 +491,11 @@ public:
     {
         const auto* collector = s_current;
         const auto* object = detail::InternalValueAccess::Object(original);
-        if (!collector || !collector->m_memo || !object)
+        if (!collector || !collector->m_notes || !collector->m_notes->memo || !object)
         {
             return nullptr;
         }
-        for (const auto& entry : collector->m_memo->entries)
+        for (const auto& entry : collector->m_notes->memo->entries)
         {
             if (detail::InternalValueAccess::Object(entry.first) == object)
             {
@@ -516,14 +514,41 @@ public:
         {
             return;
         }
-        if (!collector->m_memo)
+        auto& notes = collector->NotesForKeep();
+        if (!notes.memo)
         {
-            collector->m_memo = std::make_unique<MemoEntries>();
+            notes.memo = std::make_unique<MemoEntries>();
         }
-        auto& entries = collector->m_memo->entries;
+        auto& memo = *notes.memo;
         // The oldest goes after the new one is in place: its drop may run anything
-        auto old = std::exchange(entries[collector->m_memo->next], std::make_pair(original, std::move(value)));
-        collector->m_memo->next = (collector->m_memo->next + 1) % MemoSize;
+        auto old = std::exchange(memo.entries[memo.next], std::make_pair(original, std::move(value)));
+        memo.next = (memo.next + 1) % MemoSize;
+    }
+    // Calls ReleaseMemo when it goes: made after the render's limits, so that it goes before them
+    class MemoScope
+    {
+    public:
+        explicit MemoScope(CycleCollector& collector) noexcept
+            : m_collector(collector)
+        {
+        }
+        MemoScope(const MemoScope&) = delete;
+        MemoScope(MemoScope&&) = delete;
+        MemoScope& operator=(const MemoScope&) = delete;
+        MemoScope& operator=(MemoScope&&) = delete;
+        ~MemoScope() { m_collector.ReleaseMemo(); }
+
+    private:
+        CycleCollector& m_collector;
+    };
+    // Drops what SetMemo keeps: called by the render while its limits are in place, so that what the copies took is given
+    // back to its own budget (Finish drops it too, for a render that ends otherwise)
+    void ReleaseMemo() noexcept
+    {
+        if (m_notes)
+        {
+            m_notes->memo.reset();
+        }
     }
     // Whether the collector of the render running on this thread holds `object` as a candidate of its walk (NoteStore,
     // NoteDropped): one reference that goes when the render ends (KeptObjects::ReleaseUnreached)
@@ -696,6 +721,14 @@ private:
     // The collector of the render running on this thread, or null
     static inline thread_local CycleCollector* s_current = nullptr;
 
+    // SetMemo's: a few, as a call may strengthen a `self` it copies and the one its block reads (docs/tasks/0639)
+    static constexpr std::size_t MemoSize = 4;
+    struct MemoEntries
+    {
+        std::array<std::pair<InternalValue, InternalValue>, MemoSize> entries;
+        std::size_t next = 0;
+    };
+
     // What a render noted, made on the first note: most renders store no container in another
     struct Notes
     {
@@ -738,6 +771,8 @@ private:
         CycleCollector* keeper = nullptr;
         // The huge host BigInts the render converted (docs/tasks/0566); made on the first
         std::unique_ptr<HugeHostInts> hugeInts;
+        // SetMemo's, made on the first
+        std::unique_ptr<MemoEntries> memo;
     };
 
 public:
@@ -758,15 +793,6 @@ private:
 
     CycleCollector* m_outer = s_current;
     std::unique_ptr<Notes> m_notes;
-    // SetMemo's; made on the first, as most renders keep none. A few, as a call may strengthen a `self` it copies and
-    // the one its block reads (docs/tasks/0639)
-    static constexpr std::size_t MemoSize = 4;
-    struct MemoEntries
-    {
-        std::array<std::pair<InternalValue, InternalValue>, MemoSize> entries;
-        std::size_t next = 0;
-    };
-    std::unique_ptr<MemoEntries> m_memo;
     // The cells and kept objects of a template module, which outlive the call (docs/tasks/0049,
     // 0373); null for a render
     const ModuleScope* m_module = nullptr;

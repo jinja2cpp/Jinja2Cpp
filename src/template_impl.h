@@ -817,6 +817,9 @@ public:
             const auto poll = InstallPoll(pollScope, hooks);
             // Before anything else the render does, the conversion of the params included
             const RenderLimitsScope limitsScope(RenderLimitsOf(poll), m_settings->bigIntBackend);
+            // Gone before the limits: the `self` copies the render kept give their bytes back to its own budget, not to
+            // an outer render's (docs/tasks/0639)
+            const CycleCollector::MemoScope memoScope(cycles);
             // Under the limits and in the error boundary, as the params are: a host global may be a big integer past the cap
             std::conditional_t<hasHooks, InternalValueMap, NoGlobals> convertedGlobals;
             const InternalValueMap* hostGlobals = GlobalsOf(convertedGlobals, hooks);
