@@ -695,9 +695,13 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0634](0634-load-creep-name-resolver-2026-11.md) | Load rows crept +0.3-1.5% in the week to 2026-11-29, in steps under the bar | perf | low | open |
 | [0635](0635-list-walk-and-format-creep-2026-11.md) | Win back the list-walk, `%d` and list-copy costs the week's parity work added | perf | low | open |
 | [0636](0636-prompt-escape-leak-release-build.md) | Prompt-mode escaping lets a special token through in a clang RelWithDebInfo build | security | high | done |
-| [0637](0637-loader-fuzz-memory-growth.md) | The loader fuzz target's memory grows until libFuzzer reports out-of-memory | robustness | medium | open |
-| [0638](0638-macro-in-unscoped-block-of-top-level-scoped-block-reads-live.md) | A macro in an unscoped block inside a top-level scoped block reads the top level live | parity | low | open |
-| [0639](0639-stored-self-call-rebuilds-self-per-call.md) | A call of a stored `self` block rebuilds the whole `self` on every call | robustness | medium | open |
-| [0640](0640-module-exports-bound-method-variable.md) | A module's variable that holds a bound method is exported | parity | low | open |
+| [0637](0637-loader-fuzz-memory-growth.md) | The loader fuzz target's memory grows until libFuzzer reports out-of-memory | robustness | medium | done |
+| [0638](0638-macro-in-unscoped-block-of-top-level-scoped-block-reads-live.md) | A macro in an unscoped block inside a top-level scoped block reads the top level live | parity | low | done |
+| [0639](0639-stored-self-call-rebuilds-self-per-call.md) | A call of a stored `self` block rebuilds the whole `self` on every call | robustness | medium | done |
+| [0640](0640-module-exports-bound-method-variable.md) | A module's variable that holds a bound method is exported | parity | low | done |
 | [0641](0641-alloc-failure-harness-address-dependent-output.md) | The allocation-failure fuzz target compares renders whose output hides an address | robustness | medium | done |
 | [0642](0642-prompt-escape-fuzz-str-methods.md) | Teach the prompt_escape fuzz grammar the Markup str methods | security | medium | done |
+| [0643](0643-bound-method-self-and-class-method-sameas.md) | A bound method's `__self__` and a class's method read twice are not `sameas` | parity | low | open |
+| [0644](0644-self-block-call-in-scoped-body-reads-top-level-live.md) | A block that `self.b()` calls in a scoped block's body reads the top level live | parity | low | open |
+| [0645](0645-stored-super-reads-parent-top-level-undefined.md) | A stored `super` called later reads the parent's top-level names as undefined | parity | low | open |
+| [0646](0646-nested-render-frees-credit-outer-budget.md) | What a nested render's collector frees at its end credits the outer render's memory budget | robustness | medium | open |
