@@ -35,7 +35,7 @@ public:
     using Unit = std::make_unsigned_t<CharT>;
 
     PromptMatcher() = default;
-    PromptMatcher(const std::vector<std::basic_string<CharT>>& specials, const std::vector<std::basic_string<CharT>>& tags);
+    PromptMatcher(const std::vector<std::basic_string<CharT>>& specials, const std::vector<std::basic_string<CharT>>& tags, std::basic_string<CharT> separator);
 
     [[nodiscard]] bool Empty() const noexcept { return m_forward.size() == 1; }
 
@@ -70,10 +70,12 @@ private:
     static bool IsBoundary(Unit unit) noexcept { return unit == '>' || unit == '/' || unit == ' ' || unit == '\t' || unit == '\r' || unit == '\n'; }
     static std::uint32_t Child(const Trie& trie, std::uint32_t node, Unit unit) noexcept;
     static void Insert(Trie& trie, const std::vector<Unit>& units, std::uint8_t flags);
-    // Whether a pattern starts at text; with tagsFollowInsertions, a tag name followed by the separator a match
-    // inside it gets counts as followed by a boundary
+    // Whether a pattern starts at text. A tag name followed by the separator counts as followed by a boundary: one the
+    // text already holds (escaped text that a case change or a filter neutralizes again, docs/tasks/0642) and, with
+    // tagsFollowInsertions, the one a match inside it gets
     [[nodiscard]] bool MatchesAt(const CharT* text, std::size_t remaining, bool tagsFollowInsertions) const noexcept;
     [[nodiscard]] bool InsertsAfterLastCodePoint(const CharT* text, std::size_t tagLength, std::size_t remaining) const noexcept;
+    [[nodiscard]] bool StartsWithSeparator(const CharT* text, std::size_t remaining) const noexcept;
 
     Trie m_forward = Trie(1);
     Trie m_reverse = Trie(1);
@@ -83,6 +85,7 @@ private:
     bool m_last[256] = {};
     std::size_t m_maxPrefix = 0; // the longest pattern
     std::size_t m_maxSuffix = 0; // the longest special, less its first unit
+    std::basic_string<CharT> m_separator;
 };
 
 // What a PromptEscaper shares between copies: the options, and the matchers and separators of both widths

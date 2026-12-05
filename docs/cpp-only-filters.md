@@ -134,7 +134,8 @@ of the 2.0 contract:
    name may be longer than 256 bytes; anything
    else is an argument error (and `PromptEscaper`'s constructor throws `std::invalid_argument`).
    A tag name followed in the output by a separator counts as followed by a boundary, so a
-   special that starts with a tag name's last letter cannot turn `<ab` into the tag `<a b`.
+   special that starts with a tag name's last letter cannot turn `<ab` into the tag `<a b`; so
+   does a separator the text already holds, as escaped text that is neutralized again does.
 
 A zero-width separator (`separator='\u2060'`) is accepted, but it is a control character (Unicode
 category Cf) that BERT-style text cleaning and many text pipelines delete, which puts the special
