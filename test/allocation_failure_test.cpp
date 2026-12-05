@@ -1869,7 +1869,7 @@ TEST_F(AllocationFailureTest, StoredSelfCallsDoNotRebuildSelf)
         Template tpl(&env);
         EXPECT_TRUE(!!tpl.Load(source));
         // Counted, never failed
-        constexpr long budget = 1L << 40;
+        constexpr long budget = 1L << 30; // fits MSVC's 32-bit long
         const Injection counting(budget);
         const auto result = tpl.RenderAsString({});
         EXPECT_TRUE(!!result) << (result ? std::string() : result.error().ToString());
