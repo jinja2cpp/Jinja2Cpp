@@ -381,71 +381,73 @@ public:
 private:
     ByteReader& m_in;
 };
+// One to four specials of two to four code points: the first and the last from U+E000-U+E007, an inner one also an
+// ASCII letter, so that a case change of the data can complete one
+inline std::vector<std::string> MakeSpecials(ByteReader& in)
+{
+    static const char* const letters[] = { "s", "k", "S", "K" };
+    std::vector<std::string> result;
+    const std::size_t specials = 1 + in.Pick(4);
+    for (std::size_t idx = 0; idx < specials; ++idx)
+    {
+        std::string special;
+        const std::size_t length = 2 + in.Pick(3);
+        for (std::size_t unit = 0; unit < length; ++unit)
+        {
+            const auto pick = in.Pick(12);
+            const bool edge = unit == 0 || unit + 1 == length;
+            special += edge || pick < 8 ? PrivateUse(static_cast<unsigned>(pick % 8)) : std::string(letters[pick - 8]);
+        }
+        result.push_back(std::move(special));
+    }
+    return result;
+}
+
+// Data from an alphabet with the specials' code points, ASCII, letters whose case maps to ASCII (long s, Kelvin sign),
+// tag forms, and whole specials and their halves, so that pieces of data can meet; the separator U+E00F is not in it
+inline std::string DataString(ByteReader& in, const std::vector<std::string>& specials, std::size_t maxLength)
+{
+    static const char* const alphabet[] = { "a", "<", ">", " ", "|", "\n", "/", "\xC3\xA9", "s", "k", "t", "S", "K",
+                                            "\xC5\xBF" /* long s */, "\xE2\x84\xAA" /* Kelvin sign */, "<task", "</TAsk",
+                                            "<document", "<ta\xC5\xBFk", "<tas\xE2\x84\xAA" };
+    static constexpr std::size_t alphabetSize = sizeof(alphabet) / sizeof(alphabet[0]);
+    std::string text;
+    const std::size_t length = in.Pick(maxLength + 1);
+    for (std::size_t idx = 0; idx < length; ++idx)
+    {
+        const auto pick = in.Pick(8 + alphabetSize + 3);
+        if (pick < 8)
+        {
+            text += PrivateUse(static_cast<unsigned>(pick));
+            continue;
+        }
+        if (pick < 8 + alphabetSize)
+        {
+            text += alphabet[pick - 8];
+            continue;
+        }
+        const auto& special = specials[in.Pick(specials.size())];
+        const std::size_t half = 1 + in.Pick(CodePoints(special) - 1); // whole code points, a proper part
+        const auto split = CodePointOffset(special, half);
+        if (pick == 8 + alphabetSize)
+        {
+            text += special;
+        }
+        else
+        {
+            text += pick == 9 + alphabetSize ? special.substr(0, split) : special.substr(split);
+        }
+    }
+    return text;
+}
 } // namespace detail
 
 inline PromptEscapeCase MakePromptEscapeCase(const std::uint8_t* data, std::size_t size)
 {
     detail::ByteReader in(data, size);
     PromptEscapeCase result;
-    // One to four specials of two to four code points: the first and the last from U+E000-U+E007, an inner one also an
-    // ASCII letter, so that a case change of the data can complete one
-    static const char* const letters[] = { "s", "k", "S", "K" };
-    const std::size_t specials = 1 + in.Pick(4);
-    for (std::size_t idx = 0; idx < specials; ++idx)
-    {
-        std::vector<std::string> codePoints;
-        const std::size_t length = 2 + in.Pick(3);
-        for (std::size_t unit = 0; unit < length; ++unit)
-        {
-            const auto pick = in.Pick(12);
-            const bool edge = unit == 0 || unit + 1 == length;
-            codePoints.push_back(edge || pick < 8 ? detail::PrivateUse(static_cast<unsigned>(pick % 8)) : letters[pick - 8]);
-        }
-        std::string special;
-        for (const auto& codePoint : codePoints)
-        {
-            special += codePoint;
-        }
-        result.specials.push_back(std::move(special));
-    }
-    // Data from an alphabet with the specials' code points, ASCII, letters whose case maps to ASCII (long s, Kelvin
-    // sign), tag forms, and whole specials and their halves, so that pieces of data can meet; the separator U+E00F is not
-    // in it
-    static const char* const alphabet[] = { "a", "<", ">", " ", "|", "\n", "/", "\xC3\xA9", "s", "k", "t", "S", "K",
-                                            "\xC5\xBF" /* long s */, "\xE2\x84\xAA" /* Kelvin sign */, "<task", "</TAsk",
-                                            "<document", "<ta\xC5\xBFk", "<tas\xE2\x84\xAA" };
-    constexpr std::size_t alphabetSize = sizeof(alphabet) / sizeof(alphabet[0]);
-    auto dataString = [&in, &result](std::size_t maxLength) {
-        std::string text;
-        const std::size_t length = in.Pick(maxLength + 1);
-        for (std::size_t idx = 0; idx < length; ++idx)
-        {
-            const auto pick = in.Pick(8 + alphabetSize + 3);
-            if (pick < 8)
-            {
-                text += detail::PrivateUse(static_cast<unsigned>(pick));
-                continue;
-            }
-            if (pick < 8 + alphabetSize)
-            {
-                text += alphabet[pick - 8];
-                continue;
-            }
-            const auto& special = result.specials[in.Pick(result.specials.size())];
-            const std::size_t codePoints = detail::CodePoints(special);
-            const std::size_t half = 1 + in.Pick(codePoints - 1); // whole code points, a proper part
-            const auto split = detail::CodePointOffset(special, half);
-            if (pick == 8 + alphabetSize)
-            {
-                text += special;
-            }
-            else
-            {
-                text += pick == 9 + alphabetSize ? special.substr(0, split) : special.substr(split);
-            }
-        }
-        return text;
-    };
+    result.specials = detail::MakeSpecials(in);
+    auto dataString = [&in, &result](std::size_t maxLength) { return detail::DataString(in, result.specials, maxLength); };
     for (const char* name : { "d0", "d1", "d2", "d3" })
     {
         result.params[name] = dataString(7);
