@@ -59,3 +59,32 @@ against -360), `KeptObjects::ReleaseUnreached` +77, `BorrowedCell::FindHolders` 
 Remaining scope: `chat_llama`, `macros`, `hf_gpt_oss` (after 0578 and 0635) and `Module/keep`
 back within +0.5% of 37c378c; inline the call lambda again and test the kept-object walk's
 emptiness before `ReleaseUnreached`. The inheritance and plain_text items are done.
+
+## Update 2026-12-07 (perf scout)
+
+Against 37c378c, on the CI trend at a41d5e1 (= master 462abaf's engine). The week (42ead1f to
+a41d5e1: #1058, #1059, #1062, #1064, #1066) moved no row by more than +0.5%:
+
+| Row | 2026-11-30 | Now | Week's steps of 0.2% or more |
+|---|---:|---:|---|
+| Render/chat_llama | +0.83% | +1.00% | none (+0.17% in sub-0.2 steps) |
+| Render/macros | +1.11% | **+0.67%** | #1058 -0.48, #1059 +0.53, #1066 -0.48 |
+| Render/hf_gpt_oss | +2.39% | +2.46% | none |
+| Module/keep | +1.63% | +1.52% | #1059 +0.33, #1066 -0.25 |
+| Render/hf_qwen3 | (not listed) | +1.20% | #1059 +0.44 (0625) |
+| Render/hf_deepseek_v31 | (not listed) | +0.59% | #1059 +0.32 (0625) |
+
+The week's Render rises (`hf_qwen3` +0.40%, `inheritance` +0.37%, `hf_deepseek_v31` +0.32%,
+`many_tags` +0.24%) come mostly from #1059's 0625 step, the per-read bound-method note: `SubscriptRead`
+(`ResolveReadItem`, `NoteItemRead`) now wraps every template `x.name` read. Callgrind of 42ead1f
+against a41d5e1 per render (local build) shows a redistribution, not one new frame: net +261 Ir on
+`hf_deepseek_v31` (`ValuesMapAdapter<ByRef>::GetItem` self +4,696 with the map read inlined into it,
+against `SharedDictAdapter::GetItem` -951, value destruction and delete -1,600, and `Subscript`'s
+self moving to `SubscriptRead`), +235 on `inheritance`, -110 on `hf_qwen3` (local and CI differ by
+0.32% on that row: code layout). `ResolveReadItem` already keeps plain values to one index
+comparison, so the lead to try is the read's split into an out-of-line `SubscriptRead`:
+force-inline its map branch and compare.
+`hf_qwen3` is added to this task's rows.
+
+Remaining scope: `chat_llama`, `macros` (now within +0.7%), `hf_gpt_oss` (after 0578 and 0635),
+`hf_qwen3` and `Module/keep` back within +0.5% of 37c378c.
