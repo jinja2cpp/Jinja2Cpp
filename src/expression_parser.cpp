@@ -967,6 +967,13 @@ NodeRef<Expression> ExpressionParser::MakeSelfRef()
     return SelfRefExpression::Make(m_nodes);
 }
 
+void ExpressionParser::NoteSuperRead(LexScanner& lexer)
+{
+    // `super()` called where it is read ends with the block's call; any other read, or one in a closure, may keep it
+    // past it (docs/tasks/0645)
+    m_nodes.NoteSuperRead(m_names.ReadsOpen() || lexer.PeekNextToken() != Token::LBracket);
+}
+
 ExpressionParser::ParseResult<NodeRef<Expression>> ExpressionParser::ParseValueExpression(LexScanner& lexer, bool withFilter)
 {
     // The operand's subscripts are the chain's too (ParseFiltersAndTests)
@@ -991,7 +998,7 @@ ExpressionParser::ParseResult<NodeRef<Expression>> ExpressionParser::ParseValueE
             value = MakeSelfRef();
             break;
         }
-        m_nodes.NoteNameRead(name);
+        NoteNameRead(lexer, name);
         auto ref = ValueRefExpression::Make(m_nodes, name);
         m_readsName = true;
         ++m_nameReads;

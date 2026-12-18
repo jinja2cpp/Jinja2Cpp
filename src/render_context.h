@@ -735,6 +735,8 @@ public:
     // passes it the derived context, whose `self` it reads (FindSelf, docs/tasks/0607)
     void SetSelfOf(RenderContext& owner) { m_selfOwner = &owner; }
     [[nodiscard]] bool ReadsSelfOfParent() const { return m_selfOwner != nullptr; }
+    // The context whose `self` an unscoped block's reads (SetSelfOf), else null
+    [[nodiscard]] RenderContext* SelfOwner() const { return m_selfOwner; }
     // Whether this context is such a call's own (MarkDerived), not one made from it: it owns the captures of the scopes
     // its derived context holds, which a `self` or super() made in the block keeps (CaptureOfScope), and copies them
     // when the call ends, as Jinja2's derived context is a snapshot of them (EndDerivedCaptures, docs/tasks/0596)

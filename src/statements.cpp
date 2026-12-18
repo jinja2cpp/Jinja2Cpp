@@ -2663,25 +2663,16 @@ struct SelfBlockCall
     {
         CheckBlockCallParams(params);
         auto* curFrame = context.GetTemplateFrame();
-        TemplateFrame* frame = nullptr;
-        for (auto* f = curFrame; f && owner->live; f = f->outer)
-        {
-            if (f->blocks == owner->live)
-            {
-                frame = f;
-                break;
-            }
-        }
         const auto home = site.Resolve(context);
-        // A frame of a context that is alive is in place: its guard restores the one before
-        if (!frame && owner->live)
-        {
-            if (auto* homeFrame = home.context->GetTemplateFrame(); homeFrame && homeFrame->blocks == owner->live)
-            {
-                frame = homeFrame;
-            }
-        }
+        TemplateFrame* frame = LiveFrame(curFrame, home);
         RenderContext blockContext(*home.context, home.link);
+        // The `self` of a scoped block call that still runs (TopLevelBlockSelf, DerivedBlockSelf): Jinja2 calls the block
+        // with that call's derived context, so the block's end copies the top level for its closures, as an unscoped
+        // block in the scoped one's body does (docs/tasks/0644)
+        if (home.kept != ClosureHome::Kept::Frames && home.context->OwnsDerivedCaptures())
+        {
+            blockContext.SetSelfOf(*home.context);
+        }
         // Its template has ended: the block sees what that saw (ClosureCapture, 0323)
         CopyCaptured(blockContext, site, home);
         // The template has ended (an include that stored `self`): its blocks, in a frame
@@ -2730,6 +2721,25 @@ struct SelfBlockCall
         // self.b() returns the block's output: one item of generate(), as a macro's output is
         const OutStream::PieceHold pieceHold(stream);
         RenderBlockAt(*frame->blocks, name, 0, stream, blockContext);
+    }
+
+    // The frame of the template `self` came from while that runs: one the call is in, else the frame of a context that
+    // is alive, which is in place (its guard restores the one before)
+    [[nodiscard]] TemplateFrame* LiveFrame(TemplateFrame* curFrame, const ClosureHome& home) const
+    {
+        if (!owner->live)
+        {
+            return nullptr;
+        }
+        for (auto* f = curFrame; f; f = f->outer)
+        {
+            if (f->blocks == owner->live)
+            {
+                return f;
+            }
+        }
+        auto* homeFrame = home.context->GetTemplateFrame();
+        return homeFrame && homeFrame->blocks == owner->live ? homeFrame : nullptr;
     }
 };
 
@@ -3353,7 +3363,8 @@ void RenderContext::CaptureClosuresImpl(const FrameEnd& end) // NOLINT(readabili
         // A scoped block call's copy of every name it saw (BlockStatement::Render): also the render's params and an
         // imported module's importer names, below the scopes and in that order, as context.derived() copies them: a
         // `self` stored in a global and called by an outer render reads them there (docs/tasks/0626)
-        else if (m_ownsDerivedCaptures && end.copyFrom == 0)
+        // So too the copy of an unscoped block's context that reads such a call's `self` (SetSelfOf, docs/tasks/0644)
+        else if ((m_ownsDerivedCaptures || m_selfOwner) && end.copyFrom == 0)
         {
             if (m_params)
             {
@@ -3650,6 +3661,69 @@ size_t DerivedCopyFrom(const TemplateFrame& frame)
 {
     return frame.baseDepth == 0 ? 0 : frame.baseDepth - 1;
 }
+
+// The scoped block call at its template's top level whose derived context the block of `values` runs with: that call's
+// own context, or the one an unscoped block called in its body reads `self` of (SetSelfOf). Null for any other block
+RenderContext* TopLevelDerivedCall(RenderContext& values, const TemplateFrame& frame)
+{
+    auto* call = &values;
+    while (call && !call->OwnsDerivedCaptures())
+    {
+        call = call->SelfOwner();
+    }
+    if (!call || call->GetTemplateFrame() != &frame || call->DerivedDepth() != frame.baseDepth || call->FirstOwnScope() != frame.baseDepth + 1)
+    {
+        return nullptr;
+    }
+    return call;
+}
+
+// The context an unscoped block's super() is homed at: its template's top level, which Jinja2 renders the parent block
+// with, so that a super() stored past the block reads it live while the template runs, not the block's context, which
+// has gone (docs/tasks/0645). Not in a frame of a call's own (a stored super() or `self` of a template that has ended
+// renders in one, over the copy of what its top level held): there the block's context is the only home
+RenderContext* TopLevelSuperHome(RenderContext& values, const TemplateFrame& frame)
+{
+    if (values.InDerivedBlock() || values.ReadsSelfOfParent() || values.FirstOwnScope() != frame.baseDepth + 1)
+    {
+        return nullptr;
+    }
+    auto* topLevel = values.SelfHome(frame.baseDepth);
+    return topLevel != &values && topLevel->GetTemplateFrame() == &frame ? topLevel : nullptr;
+}
+
+// super() of the block `name` at `depth` of `stack`, made in the context `values` of the block's call
+// (BlockStatement::RenderBody)
+InternalValue MakeSuperBlock(RenderContext& values, const TemplateFrame& frame, const BlocksStack& stack, std::string_view name, size_t depth, bool escapes)
+{
+    // super() may outlive the stack (stored past an include): it renders what the
+    // stack held then, as `self` does
+    SelfBlocksOf(stack, values.GetRendererCallback());
+    auto* topLevel = TopLevelSuperHome(values, frame);
+    auto& siteHome = topLevel ? *topLevel : values;
+    ClosureSite site = topLevel ? ClosureSite(siteHome, frame.baseDepth) : ClosureSite(values);
+    // Stored past an include, it sees what the include's top level held as it ended (0373), as `self` does;
+    // elsewhere the frames it sees end with the render, and nothing is kept
+    std::shared_ptr<const void> capture;
+    // So too in the derived context of a scoped block in a loop, whose frames end before the render, when the
+    // body names `super` (0596)
+    const bool inDerivedFrames = values.InDerivedBlock() && values.DerivedDepth() > frame.baseDepth;
+    if ((siteHome.EndsBeforeRender() || inDerivedFrames) && site.OutlivesItsFrames(siteHome))
+    {
+        capture = site.CaptureOnEnd(siteHome, {}, true);
+    }
+    // In a scoped block called at the top level, or an unscoped one in its body: the derived context is a snapshot of
+    // the top level once the call has ended, which the call's own capture holds, as for its `self` (TopLevelBlockSelf,
+    // docs/tasks/0645). Only for a `super` that may outlive the call: one called on the spot needs no capture
+    else if (auto* call = escapes ? TopLevelDerivedCall(values, frame) : nullptr)
+    {
+        site = ClosureSite(*call, frame.baseDepth);
+        capture = site.CaptureOwnedBy(*call);
+    }
+    Callable super(Callable::Macro, SuperBlockCall{ std::string(name), depth, stack.self, std::move(site) });
+    super.SetKeepAlive(std::move(capture));
+    return InternalValue(std::move(super));
+}
 } // namespace
 
 void BlockStatement::Render(OutStream& os, RenderContext& values)
@@ -3737,23 +3811,7 @@ void BlockStatement::RenderBody(OutStream& os, RenderContext& values, size_t dep
         auto p = stack->blocks.find(name);
         if (p != stack->blocks.end() && depth + 1 < p->second.size())
         {
-            // super() may outlive the stack (stored past an include): it renders what the
-            // stack held then, as `self` does
-            SelfBlocksOf(*stack, values.GetRendererCallback());
-            ClosureSite site(values);
-            // Stored past an include, it sees what the block saw there, as a macro defined in the block does
-            // (0373); elsewhere the frames it sees end with the render, and nothing is kept
-            std::shared_ptr<const void> capture;
-            // So too in the derived context of a scoped block in a loop, whose frames end before the render, when the
-            // body names `super` (0596)
-            const bool inDerivedFrames = values.InDerivedBlock() && values.DerivedDepth() > frame->baseDepth;
-            if ((values.EndsBeforeRender() || inDerivedFrames) && site.OutlivesItsFrames(values))
-            {
-                capture = site.CaptureOnEnd(values, {}, true);
-            }
-            Callable super(Callable::Macro, SuperBlockCall{ std::string(name), depth, stack->self, std::move(site) });
-            super.SetKeepAlive(std::move(capture));
-            parentBlock.emplace(std::move(super));
+            parentBlock.emplace(MakeSuperBlock(values, *frame, *stack, name, depth, m_superEscapes));
         }
         else
         {
