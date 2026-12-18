@@ -819,9 +819,11 @@ public:
             // which did not pay for it (docs/tasks/0646). Before everything else, so that it ends once nothing of the
             // render holds values any more. It also keeps the render's copies of the host's data (docs/tasks/0049)
             CycleCollector cycles;
-            // The limits this render installed name its collector (RenderLimits::collector, docs/tasks/0492); a
-            // render that installed none (not scoped) runs under no budget a collector is charged to
-            if (detail::t_renderLimits.scoped)
+            // The limits this render installed name its collector (RenderLimits::collector, docs/tasks/0492), also the
+            // defaults of a render without limits inside one with them: named after the outer collector they would
+            // hide the outer render's budget from a charge to it (a kept tree). A render that installed none leaves
+            // the outer render's limits as they are
+            if (limitsScope.Installed())
             {
                 detail::t_renderLimits.collector = &cycles;
             }

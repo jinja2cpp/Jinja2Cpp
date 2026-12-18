@@ -1014,6 +1014,49 @@ TEST(LimitsCachesTest, NestedRenderEndCreditsNoOuterBudget)
         EXPECT_EQ(before, after);
     }
 }
+
+// A render without limits nested in one with them installs default limits that name its own collector: a charge to the
+// outer render's collector (a tree the outer render keeps, docs/tasks/0492) still reaches the outer budget through
+// them. Named after the outer collector, they answered for it with no budget, and an include loop of distinct
+// templates kept 20 MB under a 2 MiB outer budget (verifier of docs/tasks/0646)
+TEST(LimitsCachesTest, ChargeToOuterCollectorFromUnlimitedNestedRender)
+{
+    Settings outerSettings;
+    outerSettings.limits.maxRenderMemory = std::uint64_t{ 1 } << 20;
+    TemplateEnv outerEnv;
+    outerEnv.SetSettings(outerSettings);
+    TemplateEnv innerEnv;
+    Template inner(&innerEnv);
+    ASSERT_TRUE(inner.Load("{{ probe() }}").has_value());
+    Template outer(&outerEnv);
+    ASSERT_TRUE(outer.Load("{{ run() }}").has_value());
+    const void* outerCollector = nullptr;
+    std::uint64_t leftBefore = 0;
+    std::uint64_t leftCharged = 0;
+    std::uint64_t taken = 0;
+    bool fits = false;
+    const ValuesMap innerParams{ { "probe", MakeCallable([&] {
+                                       fits = detail::ChargeRenderMemoryOf(outerCollector, 1000, &taken);
+                                       leftCharged = detail::RenderMemoryLeftOf(outerCollector);
+                                       detail::ReleaseRenderMemoryOf(outerCollector, taken);
+                                       return Value(std::string()); }) } };
+    std::string innerText;
+    const ValuesMap params{ { "run", MakeCallable([&] {
+                                  outerCollector = CycleCollector::Current();
+                                  leftBefore = detail::RenderMemoryLeftOf(outerCollector);
+                                  auto result = inner.RenderAsString(innerParams);
+                                  innerText = result ? result.value() : result.error().ToString();
+                                  return Value(std::string());
+                              }) } };
+    const auto result = outer.RenderAsString(params);
+    ASSERT_TRUE(result.has_value()) << result.error().ToString();
+    EXPECT_EQ("", innerText);
+    ASSERT_NE(nullptr, outerCollector);
+    EXPECT_LT(leftBefore, outerSettings.limits.maxRenderMemory + 1);
+    EXPECT_TRUE(fits);
+    EXPECT_EQ(1000U, taken);
+    EXPECT_EQ(leftBefore - 1000, leftCharged);
+}
 #endif
 
 // UntrustedLimits() bounds what a render keeps: the template of docs/tasks/0459 kept about 1 GB before the step
