@@ -341,6 +341,8 @@ private:
     ParseResult<NodeRef<Expression>> ParseValueExpression(LexScanner& lexer, bool withFilter);
     // The `self` name expression, noted as read (ParseValueExpression)
     NodeRef<Expression> MakeSelfRef();
+    // Notes a read of the name `name`, just taken from `lexer`, for the arena's counts of `super` (NodeArena::NoteNameRead)
+    void NoteNameRead(LexScanner& lexer, std::string_view name);
     ParseResult<NodeRef<Expression>> ParsePostfix(LexScanner& lexer, NodeRef<Expression> valueRef);
     ParseResult<NodeRef<Expression>> ParseFiltersAndTests(LexScanner& lexer, NodeRef<Expression> valueRef, unsigned foldFrom);
     ParseResult<NodeRef<Expression>> ParseTest(LexScanner& lexer, NodeRef<Expression> valueRef);
