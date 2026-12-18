@@ -23,9 +23,11 @@ as `ChargeRenderMemoryOf` does for kept trees, 0521).
 **Done when.** A test with a nested render inside a budgeted outer one shows the outer budget unchanged by the nested
 render's end, and the LimitsEnvTest nested-render rows still pass.
 
-**Resolution.** `CycleCollector::End` does what the destructor did (finish, then drop the notes) once; `RenderCore`
-makes a `CycleCollector::EndScope` right after its `RenderLimitsScope`, so the collector finishes, and its notes go,
-while the render's own limits are in place: what it frees credits the nested render's own budget (or none, for a
-nested render without one), never the outer render's. The collector itself is still made first, as the limits name
-it (`RenderLimits::collector`). Test: `LimitsCachesTest.NestedRenderEndCreditsNoOuterBudget` (an inner template
-including 300 macros and blocks, with and without a budget of its own: on master the outer budget came back to full).
+**Resolution.** `RenderCore` makes its `CycleCollector` after its `RenderLimitsScope` (and the poll scope), so the
+collector finishes, and its notes go, while the render's own limits are in place: what it frees credits the nested
+render's own budget (or none, for a nested render without one), never the outer render's. The limits a render
+installed then name its collector (`RenderLimits::collector`, set when `scoped`). Test:
+`LimitsCachesTest.NestedRenderEndCreditsNoOuterBudget` (an inner template including 300 macros and blocks, with and
+without a budget of its own: on master the outer budget came back to full). The module paths in
+`template_module.cpp` keep their collector before their limits; the verifier measured at most ~1 KiB credited per call
+loop there, the same on master, filed as 0647.

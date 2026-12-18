@@ -922,8 +922,8 @@ TEST(LimitsCachesTest, FreeingUncountedObjectsGivesNoBudget)
     EXPECT_LE(t_renderLimits.memoryLeft, afterGrowth + 256);
 }
 
-// A nested render's cache of huge host BigInts ends after its limits do, and then credits no budget: the render that
-// called the host callable keeps the memory it had left (docs/tasks/0566). Bytes the cache's objects took from the
+// A nested render's cache of huge host BigInts ends under its own limits (docs/tasks/0646) and credits only its own
+// budget: the render that called the host callable keeps the memory it had left (docs/tasks/0566). Bytes the cache's objects took from the
 // nested budget must not come back to the outer one
 TEST(LimitsCachesTest, NestedRenderHugeHostIntsCreditNoOuterBudget)
 {
