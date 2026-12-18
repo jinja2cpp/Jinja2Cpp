@@ -1088,6 +1088,9 @@ public:
     // The references to the name `super`: a block whose body has none needs no super() that outlives its call
     void NoteNameRead(std::string_view name) { m_superReads += name == "super" ? 1U : 0U; }
     [[nodiscard]] std::uint32_t SuperReads() const { return m_superReads; }
+    // A `super` that may outlive its block's call: not called on the spot, or read in a closure (docs/tasks/0645)
+    void NoteSuperEscape() { ++m_superEscapes; }
+    [[nodiscard]] std::uint32_t SuperEscapes() const { return m_superEscapes; }
     // `count` of the reads of `loop` lie in the body of an outermost for loop, where the loop's own `loop` is read
     void NoteLoopReadsInFor(std::uint32_t count) { m_loopReadsInFor += count; }
     // The reads of `loop` outside every for loop's body: those of the `loop` somebody else binds
@@ -1486,6 +1489,7 @@ private:
     std::uint32_t m_loopReads = 0;
     std::uint32_t m_loopReadsInFor = 0;
     std::uint32_t m_superReads = 0;
+    std::uint32_t m_superEscapes = 0;
     SelfUse m_selfUse = SelfUse::None;
     bool m_sealed = false;
     detail::TemplateOriginPtr m_origin = nullptr;
