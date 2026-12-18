@@ -30,4 +30,4 @@ installed then name its collector (`RenderLimits::collector`, set when `scoped`)
 `LimitsCachesTest.NestedRenderEndCreditsNoOuterBudget` (an inner template including 300 macros and blocks, with and
 without a budget of its own: on master the outer budget came back to full). The module paths in
 `template_module.cpp` keep their collector before their limits; the verifier measured at most ~1 KiB credited per call
-loop there, the same on master, filed as 0647.
+loop there, the same on master, filed as 0649.
