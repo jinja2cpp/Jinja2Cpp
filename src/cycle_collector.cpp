@@ -94,8 +94,9 @@ void CycleCollector::Finish() noexcept
 {
     // First: the cache credits the budgets that paid for its objects, before the walk (docs/tasks/0566)
     m_notes->hugeInts.reset();
-    // The `self` copies a render kept (SetMemo) go uncounted: the limits in place now are an outer render's, once a
-    // nested render's are gone, which never paid for them (docs/tasks/0639, 0646). Crediting nothing is safe
+    // The `self` copies a render kept (SetMemo) go uncounted: a collector that ends after its render's limits (a
+    // template module's) finishes under whatever limits are in place then, which may never have paid for them
+    // (docs/tasks/0639, 0646). Crediting nothing is safe
     {
         const UncountedMemoryScope uncounted;
         m_notes->memo.reset();

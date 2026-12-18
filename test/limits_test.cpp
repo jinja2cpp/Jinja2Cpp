@@ -976,8 +976,8 @@ TEST(LimitsCachesTest, FreeingUncountedObjectsGivesNoBudget)
     EXPECT_LE(t_renderLimits.memoryLeft, afterGrowth + 256);
 }
 
-// A nested render's cache of huge host BigInts ends after its limits do, and then credits no budget: the render that
-// called the host callable keeps the memory it had left (docs/tasks/0566). Bytes the cache's objects took from the
+// A nested render's cache of huge host BigInts ends under its own limits (docs/tasks/0646) and credits only its own
+// budget: the render that called the host callable keeps the memory it had left (docs/tasks/0566). Bytes the cache's objects took from the
 // nested budget must not come back to the outer one
 TEST(LimitsCachesTest, NestedRenderHugeHostIntsCreditNoOuterBudget)
 {
@@ -1014,6 +1014,102 @@ TEST(LimitsCachesTest, NestedRenderHugeHostIntsCreditNoOuterBudget)
     EXPECT_EQ("20", innerText.substr(innerText.size() - 2));
     EXPECT_LT(before, budget);
     EXPECT_EQ(before, after);
+}
+
+// What a nested render's collector still holds when the render ends (the copies KeepUntilEnd keeps for the closures of
+// an included template, the cells, the memo of `self`) is freed while the nested render's own limits are in place: it
+// gives the outer render's budget nothing back, as the outer render never paid for it (docs/tasks/0646). Each call
+// once credited the outer render with what the nested render's include held, so a template calling it in a loop ran
+// past its budget
+TEST(LimitsCachesTest, NestedRenderEndCreditsNoOuterBudget)
+{
+    using detail::t_renderLimits;
+    std::string blocks;
+    for (int n = 0; n != 300; ++n)
+    {
+        blocks += "{% macro m" + std::to_string(n) + "() %}{{ s }}{% endmacro %}{% block b" + std::to_string(n) + " %}{{ s|length }}{% endblock %}";
+    }
+    auto fs = std::make_shared<MemoryFileSystem>();
+    fs->AddFile("blocks", "{% set s = 'z' * 2000 %}" + blocks);
+    // The nested render with a budget of its own, and without one inside a render that has one
+    for (const bool innerBudget : { true, false })
+    {
+        SCOPED_TRACE(innerBudget ? "inner budget" : "no inner budget");
+        Settings innerSettings;
+        innerSettings.limits.maxRenderMemory = innerBudget ? std::uint64_t{ 64 } << 20 : 0;
+        TemplateEnv innerEnv;
+        innerEnv.SetSettings(innerSettings);
+        innerEnv.AddFilesystemHandler("", fs);
+        Template inner(&innerEnv);
+        ASSERT_TRUE(inner.Load("{% include 'blocks' %}{% set t = 'y' * 3000 %}{{ t|length }}").has_value());
+        std::uint64_t before = 0;
+        std::uint64_t after = 0;
+        std::uint64_t budget = 0;
+        std::string innerText;
+        Settings outerSettings;
+        outerSettings.limits.maxRenderMemory = std::uint64_t{ 2 } << 20;
+        TemplateEnv outerEnv;
+        outerEnv.SetSettings(outerSettings);
+        Template outer(&outerEnv);
+        ASSERT_TRUE(outer.Load("{% set s = 'x' * 1000 %}{{ run() }}{{ s|length }}").has_value());
+        const ValuesMap params{ { "run", MakeCallable([&] {
+                                      before = t_renderLimits.memoryLeft;
+                                      budget = t_renderLimits.memoryBudget;
+                                      auto result = inner.RenderAsString({});
+                                      after = t_renderLimits.memoryLeft;
+                                      innerText = result ? result.value() : result.error().ToString();
+                                      return Value(std::string());
+                                  }) } };
+        const auto result = outer.RenderAsString(params);
+        ASSERT_TRUE(result.has_value()) << result.error().ToString();
+        EXPECT_EQ("1000", result.value());
+        EXPECT_EQ("3000", innerText.substr(innerText.size() - 4));
+        EXPECT_LT(before, budget);
+        EXPECT_EQ(before, after);
+    }
+}
+
+// A render without limits nested in one with them installs default limits that name its own collector: a charge to the
+// outer render's collector (a tree the outer render keeps, docs/tasks/0492) still reaches the outer budget through
+// them. Named after the outer collector, they answered for it with no budget, and an include loop of distinct
+// templates kept 20 MB under a 2 MiB outer budget (verifier of docs/tasks/0646)
+TEST(LimitsCachesTest, ChargeToOuterCollectorFromUnlimitedNestedRender)
+{
+    Settings outerSettings;
+    outerSettings.limits.maxRenderMemory = std::uint64_t{ 1 } << 20;
+    TemplateEnv outerEnv;
+    outerEnv.SetSettings(outerSettings);
+    TemplateEnv innerEnv;
+    Template inner(&innerEnv);
+    ASSERT_TRUE(inner.Load("{{ probe() }}").has_value());
+    Template outer(&outerEnv);
+    ASSERT_TRUE(outer.Load("{{ run() }}").has_value());
+    const void* outerCollector = nullptr;
+    std::uint64_t leftBefore = 0;
+    std::uint64_t leftCharged = 0;
+    std::uint64_t taken = 0;
+    bool fits = false;
+    const ValuesMap innerParams{ { "probe", MakeCallable([&] {
+                                       fits = detail::ChargeRenderMemoryOf(outerCollector, 1000, &taken);
+                                       leftCharged = detail::RenderMemoryLeftOf(outerCollector);
+                                       detail::ReleaseRenderMemoryOf(outerCollector, taken);
+                                       return Value(std::string()); }) } };
+    std::string innerText;
+    const ValuesMap params{ { "run", MakeCallable([&] {
+                                  outerCollector = CycleCollector::Current();
+                                  leftBefore = detail::RenderMemoryLeftOf(outerCollector);
+                                  auto result = inner.RenderAsString(innerParams);
+                                  innerText = result ? result.value() : result.error().ToString();
+                                  return Value(std::string());
+                              }) } };
+    const auto result = outer.RenderAsString(params);
+    ASSERT_TRUE(result.has_value()) << result.error().ToString();
+    EXPECT_EQ("", innerText);
+    ASSERT_NE(nullptr, outerCollector);
+    EXPECT_LT(leftBefore, outerSettings.limits.maxRenderMemory + 1);
+    EXPECT_TRUE(fits);
+    EXPECT_EQ(1000U, taken);
+    EXPECT_EQ(leftBefore - 1000, leftCharged);
 }
 #endif
 
