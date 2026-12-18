@@ -702,9 +702,10 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0641](0641-alloc-failure-harness-address-dependent-output.md) | The allocation-failure fuzz target compares renders whose output hides an address | robustness | medium | done |
 | [0642](0642-prompt-escape-fuzz-str-methods.md) | Teach the prompt_escape fuzz grammar the Markup str methods | security | medium | done |
 | [0643](0643-bound-method-self-and-class-method-sameas.md) | A bound method's `__self__` and a class's method read twice are not `sameas` | parity | low | open |
-| [0644](0644-self-block-call-in-scoped-body-reads-top-level-live.md) | A block that `self.b()` calls in a scoped block's body reads the top level live | parity | low | open |
-| [0645](0645-stored-super-reads-parent-top-level-undefined.md) | A stored `super` called later reads the parent's top-level names as undefined | parity | low | open |
+| [0644](0644-self-block-call-in-scoped-body-reads-top-level-live.md) | A block that `self.b()` calls in a scoped block's body reads the top level live | parity | low | done |
+| [0645](0645-stored-super-reads-parent-top-level-undefined.md) | A stored `super` called later reads the parent's top-level names as undefined | parity | low | done |
 | [0646](0646-nested-render-frees-credit-outer-budget.md) | What a nested render's collector frees at its end credits the outer render's memory budget | robustness | medium | done |
 | [0647](0647-nightly-fuzz-oom-inner-strings.md) | Nightly fuzzing red since 2026-12-06: inner render strings pass the limits, ASan keeps freed memory, the differential check outgrows its cap | robustness | high | done |
 | [0648](0648-nightly-corpus-merge-never-finishes.md) | The nightly corpus merge never finishes in its 20 minutes, so the fuzz corpora only grow | robustness | medium | open |
 | [0649](0649-module-collector-ends-after-its-limits.md) | A template module's call collector ends after its limits, crediting the budget in place then | robustness | low | open |
+| [0650](0650-scoped-block-closure-of-include-reads-later-top-level-set.md) | A macro a scoped block of an include defines reads a name the include's top level sets after the block | parity | low | open |
