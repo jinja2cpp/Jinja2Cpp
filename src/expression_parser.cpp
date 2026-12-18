@@ -967,15 +967,11 @@ NodeRef<Expression> ExpressionParser::MakeSelfRef()
     return SelfRefExpression::Make(m_nodes);
 }
 
-void ExpressionParser::NoteNameRead(LexScanner& lexer, std::string_view name)
+void ExpressionParser::NoteSuperRead(LexScanner& lexer)
 {
-    m_nodes.NoteNameRead(name);
     // `super()` called where it is read ends with the block's call; any other read, or one in a closure, may keep it
     // past it (docs/tasks/0645)
-    if (name == "super" && (m_names.ReadsOpen() || lexer.PeekNextToken() != Token::LBracket))
-    {
-        m_nodes.NoteSuperEscape();
-    }
+    m_nodes.NoteSuperRead(m_names.ReadsOpen() || lexer.PeekNextToken() != Token::LBracket);
 }
 
 ExpressionParser::ParseResult<NodeRef<Expression>> ExpressionParser::ParseValueExpression(LexScanner& lexer, bool withFilter)
@@ -1002,7 +998,10 @@ ExpressionParser::ParseResult<NodeRef<Expression>> ExpressionParser::ParseValueE
             value = MakeSelfRef();
             break;
         }
-        NoteNameRead(lexer, name);
+        if (name == "super")
+        {
+            NoteSuperRead(lexer);
+        }
         auto ref = ValueRefExpression::Make(m_nodes, name);
         m_readsName = true;
         ++m_nameReads;
