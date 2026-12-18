@@ -1429,7 +1429,7 @@ private:
         {
             using string_t = std::basic_string<CharT>;
             str = string_t();
-            return OutStream(std::get<string_t>(str));
+            return OutStream(std::get<string_t>(str), OutStream::InnerString{});
         }
 
         [[nodiscard]] const LoadTemplateResult& LoadTemplate(const std::string& fileName) const override
