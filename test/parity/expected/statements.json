@@ -25678,6 +25678,48 @@
    "output": "C1"
   },
   {
+   "id": "statements.macro_in_scoped_block_of_include_reads_snapshot_not_later_set",
+   "template": "{% set ns = namespace(f=none) %}{% set t = 1 %}{% include 'y' %}{% set t = 3 %}|{{ ns.f() }}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "y": "{% block a scoped %}{% macro m() %}<{{ t }}>{% endmacro %}{% set ns.f = m %}{% endblock %}{% set t = 8 %}"
+   },
+   "output": "|<1>"
+  },
+  {
    "id": "statements.import_scoped_block_of_module_self_sees_importer_snapshot",
    "template": "{% set ns = namespace(f=none) %}{% set t = 1 %}{% import \"y\" as m with context %}{% set t = 2 %}{{ ns.f() }}",
    "context": {

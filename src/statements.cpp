@@ -3364,7 +3364,7 @@ void RenderContext::CaptureClosuresImpl(const FrameEnd& end) // NOLINT(readabili
         // imported module's importer names, below the scopes and in that order, as context.derived() copies them: a
         // `self` stored in a global and called by an outer render reads them there (docs/tasks/0626)
         // So too the copy of an unscoped block's context that reads such a call's `self` (SetSelfOf, docs/tasks/0644)
-        else if ((m_ownsDerivedCaptures || m_selfOwner != nullptr) && end.copyFrom == 0)
+        else if ((m_ownsDerivedCaptures || m_selfOwner) && end.copyFrom == 0)
         {
             if (m_params)
             {
@@ -3667,11 +3667,11 @@ size_t DerivedCopyFrom(const TemplateFrame& frame)
 RenderContext* TopLevelDerivedCall(RenderContext& values, const TemplateFrame& frame)
 {
     auto* call = &values;
-    while (call != nullptr && !call->OwnsDerivedCaptures())
+    while (call && !call->OwnsDerivedCaptures())
     {
         call = call->SelfOwner();
     }
-    if (call == nullptr || call->GetTemplateFrame() != &frame || call->DerivedDepth() != frame.baseDepth || call->FirstOwnScope() != frame.baseDepth + 1)
+    if (!call || call->GetTemplateFrame() != &frame || call->DerivedDepth() != frame.baseDepth || call->FirstOwnScope() != frame.baseDepth + 1)
     {
         return nullptr;
     }
@@ -3700,8 +3700,8 @@ InternalValue MakeSuperBlock(RenderContext& values, const TemplateFrame& frame, 
     // stack held then, as `self` does
     SelfBlocksOf(stack, values.GetRendererCallback());
     auto* topLevel = TopLevelSuperHome(values, frame);
-    auto& siteHome = topLevel != nullptr ? *topLevel : values;
-    ClosureSite site = topLevel != nullptr ? ClosureSite(siteHome, frame.baseDepth) : ClosureSite(values);
+    auto& siteHome = topLevel ? *topLevel : values;
+    ClosureSite site = topLevel ? ClosureSite(siteHome, frame.baseDepth) : ClosureSite(values);
     // Stored past an include, it sees what the include's top level held as it ended (0373), as `self` does;
     // elsewhere the frames it sees end with the render, and nothing is kept
     std::shared_ptr<const void> capture;
