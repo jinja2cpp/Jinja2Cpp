@@ -998,10 +998,7 @@ ExpressionParser::ParseResult<NodeRef<Expression>> ExpressionParser::ParseValueE
             value = MakeSelfRef();
             break;
         }
-        if (name == "super")
-        {
-            NoteSuperRead(lexer);
-        }
+        NoteNameRead(lexer, name);
         auto ref = ValueRefExpression::Make(m_nodes, name);
         m_readsName = true;
         ++m_nameReads;
