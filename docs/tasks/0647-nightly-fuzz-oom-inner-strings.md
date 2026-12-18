@@ -12,7 +12,7 @@ and `differential check against Python Jinja2` passed its 30-minute Compare cap 
 the eight distinct reproducers alone showed three causes:
 
 1. **A real limit bypass.** A string a render makes inside itself (a macro or call result, a `{% set %}` capture, a
-   filter block; `RenderToString`) grew without any check until it became a value: a macro looping 700 times over
+   filter block, an imported module's body; `RenderToString`) grew without any check until it became a value: a macro looping 700 times over
    `'x' * 100000` built a 100 MB buffer (and its doubling copies) under `maxOutputSize` 1 MiB, `maxSequenceSize`
    1 Mi characters and `maxRenderMemory` 64 MiB. Only the render's own output string was bounded (maxOutputSize).
    Reproducer `oom-56167ed3539cfe8a3d685f0d81e4cc3986d23fa5` (alloc_failure) peaked at 1477 MB alone.
@@ -27,15 +27,21 @@ the eight distinct reproducers alone showed three causes:
 
 **Proposal / as built.**
 1. `OutStream(target, OutStream::InnerString{})`, made by `GetStreamOnString` (so every `RenderToString`): after each
-   append to the target the stream checks its length against `maxSequenceSize` and charges the target's capacity to
+   write to the target (AppendToTarget, WriteLong, and WriteValueTo's RenderValue of a list or dict repr) the stream checks its length against `maxSequenceSize` and charges the target's capacity to
    the memory budget, giving it back when the stream goes (the string is charged again when it becomes a value).
-   The render's output string and the module renders keep `maxOutputSize` only. Test
-   `LimitsEnvTest.InnerStringsCountAsTheyGrow` (macro, capture, filter block, call block; narrow and wide; fails on
-   master with the body's later error instead of the limit).
-2. `ASAN_OPTIONS=quarantine_size_mb=64` for the fuzz jobs: 3f5ea1a8 alone 663 MB, the 17.5k seeds 890 MB.
-3. `differential.py --python-cache`: Python's outcomes keyed by the input's SHA-256 and the oracle's fingerprint (this
-   file, the interpreter, jinja2 and markupsafe versions), kept in the Actions cache from master runs, red ones too.
-   Compare's cap goes to 45 minutes so that a run with an empty cache still fits.
+   The render's output string and a host's call into a module keep `maxOutputSize` only. Without limits an inner
+   string now stops at the built-in 2^26 cap, as any other string does. Test `LimitsEnvTest.InnerStringsCountAsTheyGrow`
+   (macro, capture, filter block, call block; a long string, short text through the buffer, a list repr; narrow and
+   wide; fails on master with the body's later error instead of the limit).
+2. `ASAN_OPTIONS=quarantine_size_mb=64` for the fuzz jobs: 3f5ea1a8 alone 663 MB, the 17.5k seeds 890 MB. A
+   deliberate trade-off: a use after free is still caught while the freed block is among the last 64 MB freed, which
+   covers any one input's working set here (a few MB), not frees from far earlier in the process.
+3. `differential.py --python-cache`: Python's outcomes keyed by the input's SHA-256 under the oracle's fingerprint
+   (this file, --memory-mb and --input-timeout, the interpreter, jinja2 and markupsafe versions), rewritten every 1000
+   rendered inputs so that a run cut short keeps its progress, outputs over 64 KiB not cached. Saved to the Actions
+   cache right after Compare on master, red or timed-out runs too. Compare's cap goes to 45 minutes so that a run
+   with an empty cache still fits. A `resource` outcome is cached like the others: a one-off kill hides that input
+   until the fingerprint changes.
 
 **Done when.** The regression test passes, the eight reproducers stay under 700 MB each, and three scheduled fuzz
 runs after the merge are green (also counts towards 0612).

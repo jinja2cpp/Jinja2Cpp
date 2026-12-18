@@ -822,13 +822,20 @@ TEST_F(LimitsEnvTest, MemoryBudget)
 // reaches only if the whole string was built first
 TEST_F(LimitsEnvTest, InnerStringsCountAsTheyGrow)
 {
-    const std::string loop = "{% for i in range(3000) %}{{ 'x' * 1000 }}{% endfor %}{{ fail() }}";
-    const std::string bodies[] = {
-        "{% macro m() %}" + loop + "{% endmacro %}{{ m()|length }}",
-        "{% set c %}" + loop + "{% endset %}{{ c|length }}",
-        "{% filter upper %}" + loop + "{% endfilter %}",
-        "{% macro w() %}{{ caller()|length }}{% endmacro %}{% call w() %}" + loop + "{% endcall %}",
+    // A long string (WriteLong), short ones through the buffer, and a list's repr (RenderValue)
+    const std::string loops[] = {
+        "{% for i in range(3000) %}{{ 'x' * 1000 }}{% endfor %}{{ fail() }}",
+        "{% for i in range(300000) %}xxxxxxxxxx{% endfor %}{{ fail() }}",
+        "{% for i in range(3000) %}{{ ['x' * 1000] }}{% endfor %}{{ fail() }}",
     };
+    std::vector<std::string> bodies;
+    for (const auto& loop : loops)
+    {
+        bodies.push_back("{% macro m() %}" + loop + "{% endmacro %}{{ m()|length }}");
+        bodies.push_back("{% set c %}" + loop + "{% endset %}{{ c|length }}");
+        bodies.push_back("{% filter upper %}" + loop + "{% endfilter %}");
+        bodies.push_back("{% macro w() %}{{ caller()|length }}{% endmacro %}{% call w() %}" + loop + "{% endcall %}");
+    }
     const auto expectLimit = [this](const std::string& source, const char* limit) {
         Template narrow(&m_env);
         ASSERT_TRUE(narrow.Load(source).has_value()) << source;

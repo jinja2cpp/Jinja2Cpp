@@ -294,6 +294,15 @@ jobs:
           --baseline baseline/corpus.json --save-outcomes outcomes-corpus.json \
           --python-cache python-cache/corpus.json | tee -a "$GITHUB_STEP_SUMMARY"
 
+    # Right after Compare, from a red or timed-out one too: Python's outcomes do not depend on Jinja2C++, and
+    # differential.py rewrites the file as it goes
+    - name: Save Python outcomes
+      if: ${{ !cancelled() && github.ref == 'refs/heads/master' && hashFiles('python-cache/corpus.json') != '' }}
+      uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      with:
+        path: python-cache
+        key: differential-python-${{ github.run_id }}
+
     # Every generated template parses in Python, so each difference is a divergence, not a rejected input; a new seed
     # each run reaches new combinations. The report gives the share both engines render (docs/tasks/0095)
     - name: Compare generated templates
@@ -315,14 +324,6 @@ jobs:
           differential-generated.md
           outcomes-corpus.json
         if-no-files-found: ignore
-
-    # From a red check too: Python's outcomes do not depend on Jinja2C++
-    - name: Save Python outcomes
-      if: ${{ !cancelled() && github.ref == 'refs/heads/master' && hashFiles('python-cache/corpus.json') != '' }}
-      uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-      with:
-        path: python-cache
-        key: differential-python-${{ github.run_id }}
 
     # Only from a green check, so that a regression stays red until it is fixed
     - name: Keep the outcomes as the next baseline

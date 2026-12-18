@@ -400,6 +400,10 @@ void OutStream::WriteValueTo(const InternalValue& val)
     }
     FlushBuffer();
     RenderValue(val, *static_cast<string_t*>(m_target));
+    if (m_inner)
+    {
+        NoteInnerGrowth();
+    }
 }
 
 // Through the buffer: such values are mostly short (a float, None), and each would otherwise

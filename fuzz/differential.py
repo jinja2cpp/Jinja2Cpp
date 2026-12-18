@@ -26,6 +26,7 @@ import collections
 import concurrent.futures
 import copy
 import hashlib
+import importlib.metadata
 import json
 import os
 import pathlib
@@ -38,7 +39,6 @@ import time
 
 import jinja2
 import jinja2.ext
-import markupsafe
 
 # Mirrors fuzz/fuzz_common.h: AddSupportTemplates, ConfigureEnv and MakeContext. `d` keeps the
 # insertion order of MakeContext, as ValuesMap does since docs/tasks/0043.
@@ -165,11 +165,18 @@ def render_python_all(sources, megabytes, seconds, jobs):
     return results
 
 
-def oracle_fingerprint():
-    """What a cached Python outcome depends on besides the input: this file (the context, the environment, the
-    bounds), the interpreter and the pinned packages"""
+# An output longer than this is not cached: a few such inputs would make most of the cache file
+CACHED_OUTPUT_LIMIT = 1 << 16
+# The cache is rewritten after each this many rendered inputs, so that a run cut short keeps what it rendered
+CACHE_CHUNK = 1000
+
+
+def oracle_fingerprint(megabytes, seconds):
+    """What a cached Python outcome depends on besides the input: this file (the context, the environment), the
+    bounds a `resource` outcome came from, the interpreter and the pinned packages"""
     digest = hashlib.sha256(pathlib.Path(__file__).read_bytes())
-    digest.update(f"{sys.version}|{jinja2.__version__}|{markupsafe.__version__}".encode())
+    packages = "|".join(f"{name}={importlib.metadata.version(name)}" for name in ("jinja2", "markupsafe"))
+    digest.update(f"{sys.version}|{packages}|{megabytes}|{seconds}".encode())
     return digest.hexdigest()
 
 
@@ -178,30 +185,47 @@ def source_key(source):
 
 
 def load_python_cache(path, fingerprint):
-    """{source key: (kind, output)} from an earlier run with the same oracle; empty when there is none"""
+    """{source key: (kind, output)} from an earlier run with the same oracle; empty when there is none or it is
+    unreadable"""
     if not path or not path.is_file():
         return {}
     try:
         cached = json.loads(path.read_text(encoding="utf-8"))
-    except ValueError:
+        if cached.get("oracle") != fingerprint:
+            return {}
+        return {key: (kind, output) for key, (kind, output) in cached["outcomes"].items()
+                if isinstance(kind, str) and isinstance(output, str)}
+    except (ValueError, TypeError, AttributeError, KeyError):
         return {}
-    if not isinstance(cached, dict) or cached.get("oracle") != fingerprint:
-        return {}
-    return {key: tuple(value) for key, value in cached.get("outcomes", {}).items()}
+
+
+def save_python_cache(path, fingerprint, outcomes):
+    temporary = path.with_name(path.name + ".tmp")
+    temporary.write_text(json.dumps({"oracle": fingerprint, "outcomes": outcomes}, sort_keys=True), encoding="utf-8")
+    temporary.replace(path)
 
 
 def render_python_cached(sources, megabytes, seconds, jobs, cache_path):
-    """render_python_all over the inputs `cache_path` does not hold, the rest from it; rewrites it with this corpus's
-    outcomes only, so that it does not outgrow the corpus"""
-    fingerprint = oracle_fingerprint()
+    """render_python_all over the inputs `cache_path` does not hold, the rest from it. Rewrites it as it goes, with
+    this corpus's outcomes only so that it does not outgrow the corpus; a `resource` outcome is kept like any other
+    (the bounds are in the fingerprint), an output past CACHED_OUTPUT_LIMIT is not"""
+    fingerprint = oracle_fingerprint(megabytes, seconds)
     cached = load_python_cache(cache_path, fingerprint)
     keys = {name: source_key(source) for name, source in sources.items()}
-    missing = {name: source for name, source in sources.items() if keys[name] not in cached}
-    rendered = render_python_all(missing, megabytes, seconds, jobs)
-    results = {name: rendered[name] if name in rendered else cached[keys[name]] for name in sources}
-    if cache_path:
-        outcomes = {keys[name]: list(outcome) for name, outcome in results.items()}
-        cache_path.write_text(json.dumps({"oracle": fingerprint, "outcomes": outcomes}, sort_keys=True), encoding="utf-8")
+    kept = {keys[name]: cached[keys[name]] for name in sources if keys[name] in cached}
+    missing = sorted(name for name in sources if keys[name] not in cached)
+    rendered = {}
+    for start in range(0, len(missing), CACHE_CHUNK):
+        chunk = render_python_all({name: sources[name] for name in missing[start:start + CACHE_CHUNK]}, megabytes,
+                                  seconds, jobs)
+        rendered.update(chunk)
+        if cache_path:
+            kept.update({keys[name]: list(outcome) for name, outcome in chunk.items()
+                         if len(outcome[1]) <= CACHED_OUTPUT_LIMIT})
+            save_python_cache(cache_path, fingerprint, kept)
+    if cache_path and not missing:
+        save_python_cache(cache_path, fingerprint, kept)
+    results = {name: tuple(rendered[name]) if name in rendered else tuple(cached[keys[name]]) for name in sources}
     return results, len(sources) - len(missing)
 
 

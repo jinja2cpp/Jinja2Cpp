@@ -52,9 +52,10 @@ public:
         , m_charSize(sizeof(wchar_t))
         , m_end(m_buffer + sizeof(m_buffer))
     {}
-    // A string a render makes inside itself (a macro or call result, a block capture, a filter block): RenderToString.
-    // Its target grows past no maxSequenceSize and counts against the render's memory budget while the stream lives,
-    // as a string value does (docs/tasks/0647); the render's own output string has maxOutputSize instead
+    // A string a render makes inside itself (a macro or call result, a block capture, a filter block, an imported
+    // module's body): RenderToString. Its target grows past no maxSequenceSize and counts against the render's memory
+    // budget while the stream lives, as a string value does (docs/tasks/0647). Every write to the target checks it:
+    // AppendToTarget, WriteLong and WriteValueTo's RenderValue. The render's own output string has maxOutputSize
     struct InnerString
     {
     };
