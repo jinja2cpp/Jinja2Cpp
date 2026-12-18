@@ -17,7 +17,7 @@ hangs or dies is killed and restarted after the last input it reported (docs/tas
 status 1) when C++ reported no outcome for an input, when the C++ replay crashed, or when an input C++ rendered in
 the --baseline run now passes a bound.
 
-Python's outcome depends on the input alone, so --python-cache keeps it between runs (docs/tasks/0647): a nightly run
+Python's outcome depends on the input and the bounds alone, so --python-cache keeps it between runs (docs/tasks/0647): a nightly run
 renders only the inputs the growing corpus gained, where rendering them all, a fifth of them to the deadline, took
 past the job's half hour.
 """
