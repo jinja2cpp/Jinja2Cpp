@@ -992,6 +992,11 @@ ExpressionParser::ParseResult<NodeRef<Expression>> ExpressionParser::ParseValueE
             break;
         }
         m_nodes.NoteNameRead(name);
+        // `super()` called where it is read ends with the block's call; any other read may keep it past it
+        if (name == "super" && (m_names.ReadsOpen() || lexer.PeekNextToken() != Token::LBracket))
+        {
+            m_nodes.NoteSuperEscape();
+        }
         auto ref = ValueRefExpression::Make(m_nodes, name);
         m_readsName = true;
         ++m_nameReads;

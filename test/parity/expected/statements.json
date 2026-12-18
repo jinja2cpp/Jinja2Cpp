@@ -25678,6 +25678,48 @@
    "output": "C1"
   },
   {
+   "id": "statements.stored_macro_calling_super_of_scoped_block_reads_snapshot",
+   "template": "{% set ns = namespace(f=none) %}{% extends 'base' %}{% block b %}{% macro m() %}{{ super() }}{% endmacro %}{% set ns.f = m %}{{ super() }}{% endblock %}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "base": "{% set t = 1 %}{% block b scoped %}B{{ t }}{% endblock %}{% set t = 7 %}|{{ ns.f() }}"
+   },
+   "output": "B1|B1"
+  },
+  {
    "id": "statements.macro_in_scoped_block_of_include_reads_snapshot_not_later_set",
    "template": "{% set ns = namespace(f=none) %}{% set t = 1 %}{% include 'y' %}{% set t = 3 %}|{{ ns.f() }}",
    "context": {

@@ -1160,6 +1160,7 @@ StatementsParser::ParseResult StatementsParser::ParseBlock(LexScanner& lexer, St
     // A block is a body of its own for `self`: the enclosing one does not see into it
     statementInfo.outerSelfUse = m_nodes.ExchangeSelfUse(NodeArena::SelfUse::None);
     statementInfo.superReads = m_nodes.SuperReads();
+    statementInfo.superEscapes = m_nodes.SuperEscapes();
     statementInfo.renderer = blockRenderer;
     Push(statementsInfo, std::move(statementInfo));
     return ParseResult();
@@ -1195,6 +1196,7 @@ StatementsParser::ParseResult StatementsParser::ParseEndBlock(LexScanner& lexer,
     blockStmt.SetMainBody(TakeBody(info));
     blockStmt.SetSelfFromContext(m_nodes.ExchangeSelfUse(info.outerSelfUse) == NodeArena::SelfUse::Store);
     blockStmt.SetReadsSuper(m_nodes.SuperReads() != info.superReads);
+    blockStmt.SetSuperEscapes(m_nodes.SuperEscapes() != info.superEscapes);
     m_bodies.Add(info.renderer, info.tagOffset);
 
     return ParseResult();

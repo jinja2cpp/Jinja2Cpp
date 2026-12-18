@@ -3694,7 +3694,7 @@ RenderContext* TopLevelSuperHome(RenderContext& values, const TemplateFrame& fra
 
 // super() of the block `name` at `depth` of `stack`, made in the context `values` of the block's call
 // (BlockStatement::RenderBody)
-InternalValue MakeSuperBlock(RenderContext& values, const TemplateFrame& frame, const BlocksStack& stack, std::string_view name, size_t depth)
+InternalValue MakeSuperBlock(RenderContext& values, const TemplateFrame& frame, const BlocksStack& stack, std::string_view name, size_t depth, bool escapes)
 {
     // super() may outlive the stack (stored past an include): it renders what the
     // stack held then, as `self` does
@@ -3714,8 +3714,8 @@ InternalValue MakeSuperBlock(RenderContext& values, const TemplateFrame& frame, 
     }
     // In a scoped block called at the top level, or an unscoped one in its body: the derived context is a snapshot of
     // the top level once the call has ended, which the call's own capture holds, as for its `self` (TopLevelBlockSelf,
-    // docs/tasks/0645)
-    else if (auto* call = TopLevelDerivedCall(values, frame))
+    // docs/tasks/0645). Only for a `super` that may outlive the call: one called on the spot needs no capture
+    else if (auto* call = escapes ? TopLevelDerivedCall(values, frame) : nullptr)
     {
         site = ClosureSite(*call, frame.baseDepth);
         capture = site.CaptureOwnedBy(*call);
@@ -3811,7 +3811,7 @@ void BlockStatement::RenderBody(OutStream& os, RenderContext& values, size_t dep
         auto p = stack->blocks.find(name);
         if (p != stack->blocks.end() && depth + 1 < p->second.size())
         {
-            parentBlock.emplace(MakeSuperBlock(values, *frame, *stack, name, depth));
+            parentBlock.emplace(MakeSuperBlock(values, *frame, *stack, name, depth, m_superEscapes));
         }
         else
         {
