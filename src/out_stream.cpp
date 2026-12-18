@@ -1,6 +1,7 @@
 #include "out_stream.h"
 
 #include "internal_value.h"
+#include "recursion_guard.h"
 #include "value_visitors.h"
 
 #include <jinja2cpp/template.h>
@@ -11,6 +12,7 @@
 #include <string>
 #include <string_view>
 #include <type_traits>
+#include <utility>
 #include <variant>
 
 namespace jinja2
@@ -107,6 +109,37 @@ void OutStream::AppendToTarget(const void* ptr, size_t bytes)
     {
         static_cast<std::wstring*>(m_target)->append(static_cast<const wchar_t*>(ptr), bytes / sizeof(wchar_t));
     }
+    if (m_inner)
+    {
+        NoteInnerGrowth();
+    }
+}
+
+void OutStream::NoteInnerGrowth()
+{
+    // Checked after the append, as the render's output is: the string passes the limit by one buffer or fragment at
+    // most, each bounded itself
+    const size_t size = TargetSize();
+    if (size > detail::t_renderLimits.maxSequenceSize)
+    {
+        ThrowSequenceTooLong(size, "a rendered string");
+    }
+    if (!RenderMemoryCounted())
+    {
+        return;
+    }
+    const size_t capacity = m_charSize == 1 ? static_cast<const std::string*>(m_target)->capacity() : static_cast<const std::wstring*>(m_target)->capacity();
+    const std::uint64_t bytes = std::uint64_t{ capacity } * m_charSize;
+    if (bytes > m_charged)
+    {
+        ChargeRenderMemory(bytes - m_charged);
+        m_charged = bytes;
+    }
+}
+
+void OutStream::ReleaseCharged() noexcept
+{
+    ReleaseRenderMemory(std::exchange(m_charged, 0));
 }
 
 inline void OutStream::WriteToSink(const void* ptr, size_t bytes)
@@ -174,6 +207,10 @@ void OutStream::WriteLong(const void* ptr, size_t length)
             m_cur = m_buffer;
         }
         str.append(static_cast<const char*>(ptr), length);
+        if (m_inner)
+        {
+            NoteInnerGrowth();
+        }
         return;
     }
     FlushBuffer();

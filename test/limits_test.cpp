@@ -817,6 +817,53 @@ TEST_F(LimitsEnvTest, MemoryBudget)
     }
 }
 
+// A string the render makes inside itself (a macro or call result, a capture, a filter block) counts as it grows,
+// not only once it becomes a value (docs/tasks/0647): each body below ends in an error after its loop, which it
+// reaches only if the whole string was built first
+TEST_F(LimitsEnvTest, InnerStringsCountAsTheyGrow)
+{
+    const std::string loop = "{% for i in range(3000) %}{{ 'x' * 1000 }}{% endfor %}{{ fail() }}";
+    const std::string bodies[] = {
+        "{% macro m() %}" + loop + "{% endmacro %}{{ m()|length }}",
+        "{% set c %}" + loop + "{% endset %}{{ c|length }}",
+        "{% filter upper %}" + loop + "{% endfilter %}",
+        "{% macro w() %}{{ caller()|length }}{% endmacro %}{% call w() %}" + loop + "{% endcall %}",
+    };
+    const auto expectLimit = [this](const std::string& source, const char* limit) {
+        Template narrow(&m_env);
+        ASSERT_TRUE(narrow.Load(source).has_value()) << source;
+        auto result = narrow.RenderAsString({});
+        ASSERT_FALSE(result.has_value()) << source;
+        EXPECT_EQ(ErrorCode::ResourceLimitExceeded, result.error().GetCode()) << source;
+        EXPECT_EQ(limit, ToString(result.error().GetExtraParams()[1])) << source;
+        TemplateW wide(&m_env);
+        ASSERT_TRUE(wide.Load(std::wstring(source.begin(), source.end())).has_value()) << source;
+        auto wideResult = wide.RenderAsString({});
+        ASSERT_FALSE(wideResult.has_value()) << source;
+        EXPECT_EQ(ErrorCode::ResourceLimitExceeded, wideResult.error().GetCode()) << source;
+    };
+    Settings settings;
+    settings.limits.maxSequenceSize = 1 << 16;
+    m_env.SetSettings(settings);
+    for (const auto& source : bodies)
+    {
+        expectLimit(source, "maxSequenceSize");
+    }
+    settings.limits.maxSequenceSize = 0;
+    settings.limits.maxRenderMemory = 1 << 20;
+    m_env.SetSettings(settings);
+    for (const auto& source : bodies)
+    {
+        expectLimit(source, "maxRenderMemory");
+    }
+    // Under the limits the strings are made, again and again: what a stream charged is given back
+    Template tpl(&m_env);
+    ASSERT_TRUE(tpl.Load("{% macro m() %}{% for i in range(500) %}{{ 'x' * 1000 }}{% endfor %}{% endmacro %}{% for n in range(20) %}{{ m()|length }},{% endfor %}").has_value());
+    const auto rendered = tpl.RenderAsString({});
+    ASSERT_TRUE(rendered.has_value()) << rendered.error().ToString();
+    EXPECT_EQ(140U, rendered.value().size());
+}
+
 // What outlives a render is not counted against the render that makes it (docs/tasks/0478): the thread's snapshot of
 // the globals and a loaded template are made by the first render and kept for those after it. On a fresh thread, so
 // that this thread's snapshot of another environment does not decide it

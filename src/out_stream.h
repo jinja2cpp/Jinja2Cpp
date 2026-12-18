@@ -52,6 +52,22 @@ public:
         , m_charSize(sizeof(wchar_t))
         , m_end(m_buffer + sizeof(m_buffer))
     {}
+    // A string a render makes inside itself (a macro or call result, a block capture, a filter block): RenderToString.
+    // Its target grows past no maxSequenceSize and counts against the render's memory budget while the stream lives,
+    // as a string value does (docs/tasks/0647); the render's own output string has maxOutputSize instead
+    struct InnerString
+    {
+    };
+    OutStream(std::string& target, InnerString /*tag*/)
+        : OutStream(target)
+    {
+        m_inner = true;
+    }
+    OutStream(std::wstring& target, InnerString /*tag*/)
+        : OutStream(target)
+    {
+        m_inner = true;
+    }
     // Writes to `sink`, which must outlive the stream, as a string target is appended to:
     // what is written before a render throws stays written
     explicit OutStream(OutputSink& sink)
@@ -69,7 +85,13 @@ public:
     OutStream(OutStream&&) = delete;
     OutStream& operator=(const OutStream&) = delete;
     OutStream& operator=(OutStream&&) = delete;
-    ~OutStream() = default;
+    ~OutStream()
+    {
+        if (m_charged != 0)
+        {
+            ReleaseCharged();
+        }
+    }
 
     // `length` counts characters of the target's type
     void WriteBuffer(const void* ptr, size_t length)
@@ -312,6 +334,9 @@ private:
         return m_charSize == 1 ? static_cast<const std::string*>(m_target)->size() : static_cast<const std::wstring*>(m_target)->size();
     }
     void AppendToTarget(const void* ptr, size_t bytes);
+    // An inner string target grew (InnerString): checks its length and charges its new room
+    void NoteInnerGrowth();
+    void ReleaseCharged() noexcept;
     void WriteToSink(const void* ptr, size_t bytes);
     void EndPiece(bool writeEmpty);
     // What a mark keeps from the sink (Mark): the bytes in the spill, and the spill's ends
@@ -350,6 +375,8 @@ private:
     static constexpr size_t HoldSpilled = 1;
     static constexpr size_t HoldPerMark = 2;
     size_t m_hold = 0;
+    // The bytes of an inner string target's room charged to the render's memory budget (InnerString)
+    std::uint64_t m_charged = 0;
     // [m_buffer, m_cur) is output not yet in the target, [m_cur, m_end) the room left. A
     // narrow stream uses the first BufferLength bytes only. A writer stream has no room, so
     // every write takes the slow path to the writer
@@ -358,6 +385,8 @@ private:
     unsigned char* m_end = m_buffer + BufferLength;
     // Last: before m_buffer it pads to the alignas, which MSVC reports (C4324)
     bool m_eachPiece = false;
+    // The target is a string the render makes inside itself (InnerString)
+    bool m_inner = false;
     // A PieceHold of a stream that writes each piece lives: a statement's end ends no piece
     bool m_holding = false;
 };

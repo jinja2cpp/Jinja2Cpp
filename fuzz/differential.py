@@ -16,11 +16,16 @@ passes either bound counts as `resource` on that side, not as a divergence, and 
 hangs or dies is killed and restarted after the last input it reported (docs/tasks/0624). The run fails (exit
 status 1) when C++ reported no outcome for an input, when the C++ replay crashed, or when an input C++ rendered in
 the --baseline run now passes a bound.
+
+Python's outcome depends on the input alone, so --python-cache keeps it between runs (docs/tasks/0647): a nightly run
+renders only the inputs the growing corpus gained, where rendering them all, a fifth of them to the deadline, took
+past the job's half hour.
 """
 import argparse
 import collections
 import concurrent.futures
 import copy
+import hashlib
 import json
 import os
 import pathlib
@@ -33,6 +38,7 @@ import time
 
 import jinja2
 import jinja2.ext
+import markupsafe
 
 # Mirrors fuzz/fuzz_common.h: AddSupportTemplates, ConfigureEnv and MakeContext. `d` keeps the
 # insertion order of MakeContext, as ValuesMap does since docs/tasks/0043.
@@ -157,6 +163,46 @@ def render_python_all(sources, megabytes, seconds, jobs):
         for fd in [fd for fd, entry in running.items() if now >= entry[2]]:
             finish(fd, (RESOURCE, ""))
     return results
+
+
+def oracle_fingerprint():
+    """What a cached Python outcome depends on besides the input: this file (the context, the environment, the
+    bounds), the interpreter and the pinned packages"""
+    digest = hashlib.sha256(pathlib.Path(__file__).read_bytes())
+    digest.update(f"{sys.version}|{jinja2.__version__}|{markupsafe.__version__}".encode())
+    return digest.hexdigest()
+
+
+def source_key(source):
+    return hashlib.sha256(source.encode("utf-8", "surrogatepass")).hexdigest()
+
+
+def load_python_cache(path, fingerprint):
+    """{source key: (kind, output)} from an earlier run with the same oracle; empty when there is none"""
+    if not path or not path.is_file():
+        return {}
+    try:
+        cached = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError:
+        return {}
+    if not isinstance(cached, dict) or cached.get("oracle") != fingerprint:
+        return {}
+    return {key: tuple(value) for key, value in cached.get("outcomes", {}).items()}
+
+
+def render_python_cached(sources, megabytes, seconds, jobs, cache_path):
+    """render_python_all over the inputs `cache_path` does not hold, the rest from it; rewrites it with this corpus's
+    outcomes only, so that it does not outgrow the corpus"""
+    fingerprint = oracle_fingerprint()
+    cached = load_python_cache(cache_path, fingerprint)
+    keys = {name: source_key(source) for name, source in sources.items()}
+    missing = {name: source for name, source in sources.items() if keys[name] not in cached}
+    rendered = render_python_all(missing, megabytes, seconds, jobs)
+    results = {name: rendered[name] if name in rendered else cached[keys[name]] for name in sources}
+    if cache_path:
+        outcomes = {keys[name]: list(outcome) for name, outcome in results.items()}
+        cache_path.write_text(json.dumps({"oracle": fingerprint, "outcomes": outcomes}, sort_keys=True), encoding="utf-8")
+    return results, len(sources) - len(missing)
 
 
 def render_python_unguarded(source):
@@ -293,6 +339,8 @@ def main():
     parser.add_argument("--baseline", type=pathlib.Path,
                         help="outcomes of an earlier run (--save-outcomes); an input C++ rendered there must not pass a bound now")
     parser.add_argument("--save-outcomes", type=pathlib.Path, help="write each input's outcome per side as JSON")
+    parser.add_argument("--python-cache", type=pathlib.Path,
+                        help="Python outcomes of earlier runs, read and rewritten: only inputs it lacks are rendered")
     args = parser.parse_args()
 
     known = {p.name for directory in args.known for p in directory.iterdir()}
@@ -311,9 +359,9 @@ def main():
     started = time.monotonic()
     cpp = replay_cpp_all(args.replay, files, args.memory_mb, args.input_timeout, args.jobs)
     cpp_seconds = time.monotonic() - started
-    python = render_python_all(sources, args.memory_mb, args.input_timeout, args.jobs)
+    python, reused = render_python_cached(sources, args.memory_mb, args.input_timeout, args.jobs, args.python_cache)
     print(f"{len(names)} inputs: Jinja2C++ {cpp_seconds:.0f} s, Python {time.monotonic() - started - cpp_seconds:.0f} s "
-          f"({args.jobs} at a time)", file=sys.stderr)
+          f"for {len(names) - reused} ({reused} cached, {args.jobs} at a time)", file=sys.stderr)
 
     stats = collections.Counter()
     divergent = collections.defaultdict(list)

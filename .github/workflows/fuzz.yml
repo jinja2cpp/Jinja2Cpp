@@ -80,6 +80,11 @@ jobs:
       SEED_PREFIX: ${{ contains(fromJSON('["untrusted", "host", "loader", "alloc_failure"]'), matrix.target) && format('--prefix {0}', matrix.target) || '' }}
       # bytes turns the structure-aware mutator off (fuzz/template_mutator.h)
       JINJA2CPP_FUZZ_MUTATOR: ${{ inputs.mutator || 'structure' }}
+      # ASan keeps freed memory in its quarantine and then in per-size free lists it never returns, so a process that
+      # runs many inputs ratchets up to the sum of each size's peak: a render that legitimately concatenates a string
+      # until its time limit (12 GB allocated, 4 MB live) left 1.6 GB resident, and the next input of a fork child took the blame
+      # for the 2560 MB RSS limit every night (docs/tasks/0647). A 64 MB quarantine still covers any one render's frees
+      ASAN_OPTIONS: quarantine_size_mb=64
 
     steps:
     - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -230,7 +235,7 @@ jobs:
     runs-on: ubuntu-24.04
     # Each input runs under a memory cap and a deadline on both sides (docs/tasks/0624), so a heavy seed costs
     # itself, not the runner; the steps have caps of their own inside this one, which leaves time for the upload
-    timeout-minutes: 75
+    timeout-minutes: 80
 
     steps:
     - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -267,16 +272,27 @@ jobs:
         key: differential-baseline-${{ github.run_id }}
         restore-keys: differential-baseline-
 
-    # Fails on an input without a C++ outcome, a replay crash or a baseline regression; divergences only report
+    # Python's outcomes of the inputs earlier runs rendered (differential.py --python-cache, docs/tasks/0647)
+    - name: Restore Python outcomes
+      uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      with:
+        path: python-cache
+        key: differential-python-${{ github.run_id }}
+        restore-keys: differential-python-
+
+    # Fails on an input without a C++ outcome, a replay crash or a baseline regression; divergences only report.
+    # With the Python outcomes cached a run renders only the new inputs in Python; the cap leaves room for a run
+    # without them (about 25 minutes for the 21k inputs of 2026-12)
     - name: Compare
-      timeout-minutes: 30
+      timeout-minutes: 45
       run: |
         set -o pipefail
-        mkdir -p corpus baseline
+        mkdir -p corpus baseline python-cache
         python3 fuzz/make_corpus.py corpus
         python3 fuzz/make_corpus.py --parity-only seeds-parity
         python fuzz/differential.py build/jinja2cpp_fuzz_replay corpus --known seeds-parity --out differential.md \
-          --baseline baseline/corpus.json --save-outcomes outcomes-corpus.json | tee -a "$GITHUB_STEP_SUMMARY"
+          --baseline baseline/corpus.json --save-outcomes outcomes-corpus.json \
+          --python-cache python-cache/corpus.json | tee -a "$GITHUB_STEP_SUMMARY"
 
     # Every generated template parses in Python, so each difference is a divergence, not a rejected input; a new seed
     # each run reaches new combinations. The report gives the share both engines render (docs/tasks/0095)
@@ -299,6 +315,14 @@ jobs:
           differential-generated.md
           outcomes-corpus.json
         if-no-files-found: ignore
+
+    # From a red check too: Python's outcomes do not depend on Jinja2C++
+    - name: Save Python outcomes
+      if: ${{ !cancelled() && github.ref == 'refs/heads/master' && hashFiles('python-cache/corpus.json') != '' }}
+      uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      with:
+        path: python-cache
+        key: differential-python-${{ github.run_id }}
 
     # Only from a green check, so that a regression stays red until it is fixed
     - name: Keep the outcomes as the next baseline
