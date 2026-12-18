@@ -415,18 +415,43 @@ public:
     {
         s_current = this;
     }
-    ~CycleCollector()
+    ~CycleCollector() { End(); }
+    CycleCollector(const CycleCollector&) = delete;
+    CycleCollector(CycleCollector&&) = delete;
+    CycleCollector& operator=(const CycleCollector&) = delete;
+    CycleCollector& operator=(CycleCollector&&) = delete;
+
+    // Ends the collector before it goes: frees what it holds and hands the rest to the outer collector. A render ends
+    // it while its own limits are still in place (EndScope), so that what that frees credits the render's own budget
+    // and not the one of the render it interrupted, which never paid for it (docs/tasks/0646). Once only; the
+    // destructor ends one that was not
+    void End() noexcept
     {
         s_current = m_outer;
         if (m_notes)
         {
             Finish();
+            m_notes.reset();
         }
     }
-    CycleCollector(const CycleCollector&) = delete;
-    CycleCollector(CycleCollector&&) = delete;
-    CycleCollector& operator=(const CycleCollector&) = delete;
-    CycleCollector& operator=(CycleCollector&&) = delete;
+
+    // Ends `collector` when it goes (End): made after the render's RenderLimitsScope, so that it goes before that
+    class EndScope
+    {
+    public:
+        explicit EndScope(CycleCollector& collector) noexcept
+            : m_collector(collector)
+        {
+        }
+        ~EndScope() { m_collector.End(); }
+        EndScope(const EndScope&) = delete;
+        EndScope(EndScope&&) = delete;
+        EndScope& operator=(const EndScope&) = delete;
+        EndScope& operator=(EndScope&&) = delete;
+
+    private:
+        CycleCollector& m_collector;
+    };
 
     // `container` (a list, dict or namespace the template owns) is about to get a value that
     // may refer back to it. Called before the store, so that a note that fails to allocate

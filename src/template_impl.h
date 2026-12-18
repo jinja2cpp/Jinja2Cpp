@@ -809,14 +809,17 @@ public:
 
         try
         {
-            // First, so that it ends last: when nothing of the render holds values any more
-            // It also keeps the render's copies of the host's data (docs/tasks/0049)
+            // First, so that the limits name it (RenderLimits::collector); endCycles ends it once nothing of the render
+            // holds values any more. It also keeps the render's copies of the host's data (docs/tasks/0049)
             CycleCollector cycles;
             // Before the limits, which start counting the steps to the first poll. Nothing at all for an ordinary render
             std::conditional_t<hasHooks, std::optional<HostPollScope>, NoPollScope> pollScope;
             const auto poll = InstallPoll(pollScope, hooks);
             // Before anything else the render does, the conversion of the params included
             const RenderLimitsScope limitsScope(RenderLimitsOf(poll), m_settings->bigIntBackend);
+            // Ends the collector before the limits go: what it frees then (the copies it kept, the cells, a walk's
+            // garbage) credits this render's budget, not the one of a render this one interrupted (docs/tasks/0646)
+            const CycleCollector::EndScope endCycles(cycles);
             // Under the limits and in the error boundary, as the params are: a host global may be a big integer past the cap
             std::conditional_t<hasHooks, InternalValueMap, NoGlobals> convertedGlobals;
             const InternalValueMap* hostGlobals = GlobalsOf(convertedGlobals, hooks);

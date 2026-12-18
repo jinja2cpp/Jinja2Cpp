@@ -961,6 +961,59 @@ TEST(LimitsCachesTest, NestedRenderHugeHostIntsCreditNoOuterBudget)
     EXPECT_LT(before, budget);
     EXPECT_EQ(before, after);
 }
+
+// What a nested render's collector still holds when the render ends (the copies KeepUntilEnd keeps for the closures of
+// an included template, the cells, the memo of `self`) is freed while the nested render's own limits are in place: it
+// gives the outer render's budget nothing back, as the outer render never paid for it (docs/tasks/0646). Each call
+// once credited the outer render with what the nested render's include held, so a template calling it in a loop ran
+// past its budget
+TEST(LimitsCachesTest, NestedRenderEndCreditsNoOuterBudget)
+{
+    using detail::t_renderLimits;
+    std::string blocks;
+    for (int n = 0; n != 300; ++n)
+    {
+        blocks += "{% macro m" + std::to_string(n) + "() %}{{ s }}{% endmacro %}{% block b" + std::to_string(n) + " %}{{ s|length }}{% endblock %}";
+    }
+    auto fs = std::make_shared<MemoryFileSystem>();
+    fs->AddFile("blocks", "{% set s = 'z' * 2000 %}" + blocks);
+    // The nested render with a budget of its own, and without one inside a render that has one
+    for (const bool innerBudget : { true, false })
+    {
+        SCOPED_TRACE(innerBudget ? "inner budget" : "no inner budget");
+        Settings innerSettings;
+        innerSettings.limits.maxRenderMemory = innerBudget ? std::uint64_t{ 64 } << 20 : 0;
+        TemplateEnv innerEnv;
+        innerEnv.SetSettings(innerSettings);
+        innerEnv.AddFilesystemHandler("", fs);
+        Template inner(&innerEnv);
+        ASSERT_TRUE(inner.Load("{% include 'blocks' %}{% set t = 'y' * 3000 %}{{ t|length }}").has_value());
+        std::uint64_t before = 0;
+        std::uint64_t after = 0;
+        std::uint64_t budget = 0;
+        std::string innerText;
+        Settings outerSettings;
+        outerSettings.limits.maxRenderMemory = std::uint64_t{ 2 } << 20;
+        TemplateEnv outerEnv;
+        outerEnv.SetSettings(outerSettings);
+        Template outer(&outerEnv);
+        ASSERT_TRUE(outer.Load("{% set s = 'x' * 1000 %}{{ run() }}{{ s|length }}").has_value());
+        const ValuesMap params{ { "run", MakeCallable([&] {
+                                      before = t_renderLimits.memoryLeft;
+                                      budget = t_renderLimits.memoryBudget;
+                                      auto result = inner.RenderAsString({});
+                                      after = t_renderLimits.memoryLeft;
+                                      innerText = result ? result.value() : result.error().ToString();
+                                      return Value(std::string());
+                                  }) } };
+        const auto result = outer.RenderAsString(params);
+        ASSERT_TRUE(result.has_value()) << result.error().ToString();
+        EXPECT_EQ("1000", result.value());
+        EXPECT_EQ("3000", innerText.substr(innerText.size() - 4));
+        EXPECT_LT(before, budget);
+        EXPECT_EQ(before, after);
+    }
+}
 #endif
 
 // UntrustedLimits() bounds what a render keeps: the template of docs/tasks/0459 kept about 1 GB before the step
