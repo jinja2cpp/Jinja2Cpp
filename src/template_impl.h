@@ -809,14 +809,24 @@ public:
 
         try
         {
-            // First, so that it ends last: when nothing of the render holds values any more
-            // It also keeps the render's copies of the host's data (docs/tasks/0049)
-            CycleCollector cycles;
             // Before the limits, which start counting the steps to the first poll. Nothing at all for an ordinary render
             std::conditional_t<hasHooks, std::optional<HostPollScope>, NoPollScope> pollScope;
             const auto poll = InstallPoll(pollScope, hooks);
             // Before anything else the render does, the conversion of the params included
             const RenderLimitsScope limitsScope(RenderLimitsOf(poll), m_settings->bigIntBackend);
+            // After the limits, so that it ends while they are in place: what it frees then (the copies it kept, the
+            // cells, a walk's garbage) credits this render's budget, never that of a render this one interrupted,
+            // which did not pay for it (docs/tasks/0646). Before everything else, so that it ends once nothing of the
+            // render holds values any more. It also keeps the render's copies of the host's data (docs/tasks/0049)
+            CycleCollector cycles;
+            // The limits this render installed name its collector (RenderLimits::collector, docs/tasks/0492), also the
+            // defaults of a render without limits inside one with them: named after the outer collector they would
+            // hide the outer render's budget from a charge to it (a kept tree). A render that installed none leaves
+            // the outer render's limits as they are
+            if (limitsScope.Installed())
+            {
+                detail::t_renderLimits.collector = &cycles;
+            }
             // Under the limits and in the error boundary, as the params are: a host global may be a big integer past the cap
             std::conditional_t<hasHooks, InternalValueMap, NoGlobals> convertedGlobals;
             const InternalValueMap* hostGlobals = GlobalsOf(convertedGlobals, hooks);
@@ -1429,7 +1439,7 @@ private:
         {
             using string_t = std::basic_string<CharT>;
             str = string_t();
-            return OutStream(std::get<string_t>(str));
+            return OutStream(std::get<string_t>(str), OutStream::InnerString{});
         }
 
         [[nodiscard]] const LoadTemplateResult& LoadTemplate(const std::string& fileName) const override

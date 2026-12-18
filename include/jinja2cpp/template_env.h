@@ -213,8 +213,8 @@ struct Settings
     {
         //! Items of a `range()`; 0 is no limit (Jinja2 sandbox `MAX_RANGE`)
         std::uint64_t maxRange = 0;
-        //! Items or characters one operation builds (a list, a string); 0 keeps the built-in cap of 2^26, which a
-        //! larger value does not raise
+        //! Items or characters one operation builds (a list, a string, the output a macro, call or capture block or
+        //! filter block renders); 0 keeps the built-in cap of 2^26, which a larger value does not raise
         std::uint64_t maxSequenceSize = 0;
         //! Characters one Render writes to its output, checked at every step: one expression may pass it by its own
         //! output. Text a template captures (`{% set %}` blocks, `caller()`, `{% filter %}`) is not output; 0 is

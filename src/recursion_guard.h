@@ -268,6 +268,10 @@ public:
     RenderLimitsScope(RenderLimitsScope&&) = delete;
     RenderLimitsScope& operator=(RenderLimitsScope&&) = delete;
 
+    // Whether this scope installed limits of its own: the render's, or the defaults of a render without any inside one
+    // with them (not `scoped` then)
+    [[nodiscard]] bool Installed() const noexcept { return m_saved.has_value(); }
+
 private:
     void Install(const Settings::Limits* limits, const BigIntBackend* bigInts);
 
