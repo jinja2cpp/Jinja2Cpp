@@ -25972,6 +25972,46 @@
    "output": "[1]|<1[1]>"
   },
   {
+   "id": "statements.macro_in_inner_level_of_recursive_loop_reads_outer_name",
+   "template": "{% set ns = namespace(l=[]) %}{% set t = 1 %}{% for i in [1] recursive %}{% macro m() %}<{{ t }}{{ i }}>{% endmacro %}{% set _ = ns.l.append(m) %}{{ loop([3]) if i == 1 }}{% endfor %}|{% for f in ns.l %}{{ f() }}{% endfor %}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {},
+   "output": "|<11><13>"
+  },
+  {
    "id": "statements.import_scoped_block_of_module_self_sees_importer_snapshot",
    "template": "{% set ns = namespace(f=none) %}{% set t = 1 %}{% import \"y\" as m with context %}{% set t = 2 %}{{ ns.f() }}",
    "context": {
