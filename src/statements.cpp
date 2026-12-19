@@ -3655,13 +3655,6 @@ void RenderContext::EnterCapturedScope(const ClosureKept& kept, size_t link, con
 
 namespace
 {
-// The scope a closure made in a `scoped` block call copies from once the call ends: the template's top level, as
-// Jinja2's derived context holds what context.get_all() gave at the call (docs/tasks/0596)
-size_t DerivedCopyFrom(const TemplateFrame& frame)
-{
-    return frame.baseDepth == 0 ? 0 : frame.baseDepth - 1;
-}
-
 // The scoped block call at its template's top level whose derived context the block of `values` runs with: that call's
 // own context, or the one an unscoped block called in its body reads `self` of (SetSelfOf). Null for any other block
 RenderContext* TopLevelDerivedCall(RenderContext& values, const TemplateFrame& frame)
@@ -3838,11 +3831,14 @@ void BlockStatement::RenderBody(OutStream& os, RenderContext& values, size_t dep
         const size_t count = values.GetScopesCount();
         const size_t first = std::min(values.FirstOwnScope(), count);
         size_t root = frame ? std::min(frame->baseDepth, first - 1) : first - 1;
-        // A scoped block's derived context is a snapshot of the template's top level too (docs/tasks/0596), and so is
-        // the context of an unscoped block called in its body, which Jinja2 passes that derived context (docs/tasks/0638)
+        // A scoped block's derived context is a snapshot of every name the call sees, as context.derived() copies
+        // context.get_all() (docs/tasks/0596), and so is the context of an unscoped block called in its body, which
+        // Jinja2 passes that derived context (docs/tasks/0638). In an included template that is what the includer
+        // passed it too, not only its top level, which may set a name the call read from the includer later
+        // (docs/tasks/0650)
         if (frame && (values.OwnsDerivedCaptures() || values.ReadsSelfOfParent()))
         {
-            root = std::min(root, DerivedCopyFrom(*frame));
+            root = 0;
         }
         return FrameEnd{ first, true, root, root };
     };
