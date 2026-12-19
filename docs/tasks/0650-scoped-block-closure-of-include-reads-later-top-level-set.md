@@ -1,5 +1,5 @@
 ---
-status: open
+status: in-progress
 priority: low
 area: parity
 depends: []
@@ -23,3 +23,14 @@ the include's end (`EndsBeforeRender`).
 
 **Done when.** The divergence line is gone, narrow and wide, and the 0596, 0626, 0638, 0644 and 0645 corpus cases
 still match.
+
+**Resolution.** The cause was the copy, not when it is made: the scoped call's captures did end with the call, but the
+end of the block body copied the scopes from the template's top level up only (`DerivedCopyFrom` gave
+`baseDepth - 1`). In an include that left out what the includer passed (`t = 1`), so the closure fell through to the
+include's own capture, made when the include ended, where the later `set t = 8` stood. `BlockStatement::RenderBody` now
+copies every scope the call sees (copy from 0, as for the main template), with the render's params and a module's
+importer names below them, as `context.derived(context.get_all())` does. The same for an unscoped block in the scoped
+body (0638). Corpus cases: the pinned one plus `macro_in_unscoped_block_in_scoped_block_of_include_reads_snapshot`,
+`macro_in_scoped_block_of_include_read_before_later_set`, `macro_in_scoped_block_of_include_in_loop_reads_loop_snapshot`,
+`macro_in_scoped_block_of_module_with_context_reads_snapshot` and
+`macro_calling_self_in_scoped_block_of_include_reads_snapshot`.
