@@ -65,9 +65,11 @@ Recipes (corrected from PRs #293-#345, measured in docs/tasks/0004):
 - Review: follow [REVIEW.md](REVIEW.md); the verifier checklist adds executable
   pre-push checks. Run it before marking an implementation PR ready and paste its
   verdict into the PR conversation.
-- Before every push of `src/`, `include/` or `test/`: `scripts/preflight.sh` (add
-  `--perf` when `src/` changed). It runs CI's changed-line and changed-file checks as CI runs them; 12 of
-  the 19 red-push causes in #346-#445 were those checks run locally in a narrower form.
+- Before the first verifier call and before every push of `src/`, `include/` or `test/`:
+  `scripts/preflight.sh` (add `--perf` when `src/` changed). It runs CI's changed-line and
+  changed-file checks as CI runs them; 12 of the 19 red-push causes in #346-#445 were those
+  checks run locally in a narrower form, and 4 verifier rounds in #987-#1079 were spent only
+  on clang-tidy hits it reports.
 - A red CI event: hand the job to `ci-triage` first and read its summary, not the log.
   A log read into the main session is paid for again on every later wake.
 - `advisor` (expensive: about $3-8 a consult) only when one of these holds: the verifier
@@ -82,7 +84,11 @@ cheap guard, CI the real one.
 
 In the PR description (the body, not a comment, so it can be collected; trains too),
 note which roles ran, how many verifier rounds it took and how many pushes went red in
-CI, with the cause of each red push.
+CI, with the cause of each red push. Before reporting final, also add the thread's cost so
+far: `Cost: $N list` from the `total_cost_usd` of the session's latest `result` event
+(`get_session` with no id names your session; read it with `list_events`, `kinds: ["result"]`), and put the same figure in
+the thread's memory note. Batch proposals price from these actuals (median of the last
+three batches), not from older estimates (workflow review 2026-12-19, section 3.2).
 
 ## External review (Codex)
 
