@@ -802,6 +802,8 @@ public:
     // The call succeeded: its values keep what they read now, or the call fails with
     // std::bad_alloc rather than hand out values that read the host's data
     void Complete() { m_scope.cells.PinExports(); }
+    // The call's collector, which the limits the call installed name (RenderLimits::collector, docs/tasks/0649)
+    [[nodiscard]] const CycleCollector& Collector() const noexcept { return m_collector; }
 
     ModuleCallCollector(const ModuleCallCollector&) = delete;
     ModuleCallCollector(ModuleCallCollector&&) = delete;
