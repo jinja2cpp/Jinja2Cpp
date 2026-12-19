@@ -1,5 +1,5 @@
 ---
-status: open
+status: in-progress
 priority: low
 area: robustness
 depends: []
@@ -22,3 +22,13 @@ credit comes from.
 
 **Done when.** A test with a module macro called many times from a host callable inside a budgeted render shows the
 outer budget unchanged by each call's end, and the LimitsEnvTest module rows still pass.
+
+**Resolution.** `Run` and `MakeModule` make their `ModuleCallCollector` after the limits scope and name it in
+`RenderLimits::collector` when the scope installed limits (`Installed()`, not `scoped`: the 0646 trap), as `RenderCore`
+does. `~TemplateModuleState` installs no poll and default limits of its own before its collector, so a module that a
+host callable lets go of inside a budgeted render gives that render nothing back. The residual credit was the module's
+end: dropping a module there credited the outer render up to its whole budget (2094976 to 2097152 bytes of 2 MiB).
+`LimitsCachesTest.ModuleCallEndCreditsNoOuterBudget` checks 400 calls (of a module made outside the render and one made
+in it), a MakeModule in the callable and the module's drop; on master only the drop fails. The call-path reorder is not
+measurable from the outer budget in this test (each call already left it unchanged on master), and the naming is pinned
+by `TemplateModuleTest.HugeHostItemConvertsOncePerCall`.

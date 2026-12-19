@@ -1111,6 +1111,94 @@ TEST(LimitsCachesTest, ChargeToOuterCollectorFromUnlimitedNestedRender)
     EXPECT_EQ(1000U, taken);
     EXPECT_EQ(leftBefore - 1000, leftCharged);
 }
+
+// A module's call ends under the limits it ran with (docs/tasks/0649): what its collector frees then (the cells the call
+// dropped, a walk's garbage, the copies it kept) credits the call's budget, never that of the render the host callable
+// calling it runs in, which did not pay for it. So do a MakeModule run in such a callable and the end of a module the
+// callable lets go of. Each call once gave the outer render up to about 1 KiB back
+TEST(LimitsCachesTest, ModuleCallEndCreditsNoOuterBudget)
+{
+    using detail::t_renderLimits;
+    const char* const moduleSource =
+        "{% set keep = ['k' * 500] %}{% set _ = keep.append(keep) %}"
+        "{% macro m(n, big) %}{% set l = [big] %}{% set _ = l.append(l) %}{% for i in range(n) %}{% set _ = l.append('w' * 100) %}{% endfor %}"
+        "{% set d = {'l': l} %}{% set _ = l.append(d) %}{{ l|length }}{% endmacro %}";
+    // The module with a budget of its own, and without one inside a render that has one
+    for (const bool moduleBudget : { true, false })
+    {
+        SCOPED_TRACE(moduleBudget ? "module budget" : "no module budget");
+        Settings moduleSettings;
+        moduleSettings.limits.maxRenderMemory = moduleBudget ? std::uint64_t{ 64 } << 20 : 0;
+        TemplateEnv moduleEnv;
+        moduleEnv.SetSettings(moduleSettings);
+        Template moduleTpl(&moduleEnv);
+        ASSERT_TRUE(moduleTpl.Load(moduleSource).has_value());
+        auto module = moduleTpl.MakeModule();
+        ASSERT_TRUE(module.has_value()) << module.error().ToString();
+        const auto& macro = module->exports["m"].As<UserCallable>();
+        const std::string big(4000, 'b');
+        std::uint64_t budget = 0;
+        std::vector<std::pair<std::uint64_t, std::uint64_t>> calls;
+        std::uint64_t beforeMake = 0;
+        std::uint64_t afterMake = 0;
+        std::uint64_t beforeDrop = 0;
+        std::uint64_t afterDrop = 0;
+        std::string callText;
+        std::optional<TemplateModule> made;
+        Settings outerSettings;
+        outerSettings.limits.maxRenderMemory = std::uint64_t{ 2 } << 20;
+        TemplateEnv outerEnv;
+        outerEnv.SetSettings(outerSettings);
+        Template outer(&outerEnv);
+        ASSERT_TRUE(outer.Load("{% set s = 'x' * 1000 %}{{ run() }}{{ s|length }}").has_value());
+        const ValuesMap params{ { "run", MakeCallable([&] {
+                                      budget = t_renderLimits.memoryBudget;
+                                      for (int call = 0; call != 300; ++call)
+                                      {
+                                          UserCallableParams callParams;
+                                          callParams.args["n"] = Value(call % 7);
+                                          callParams.args["big"] = Value(big);
+                                          const auto before = t_renderLimits.memoryLeft;
+                                          callText = macro.callable(callParams).AsString();
+                                          calls.emplace_back(before, t_renderLimits.memoryLeft);
+                                      }
+                                      beforeMake = t_renderLimits.memoryLeft;
+                                      auto again = moduleTpl.MakeModule();
+                                      afterMake = t_renderLimits.memoryLeft;
+                                      if (again)
+                                      {
+                                          made.emplace(std::move(again.value()));
+                                          // The calls of a module made in this render
+                                          const auto& madeMacro = made->exports["m"].As<UserCallable>();
+                                          for (int call = 0; call != 100; ++call)
+                                          {
+                                              UserCallableParams callParams;
+                                              callParams.args["n"] = Value(call % 7);
+                                              callParams.args["big"] = Value(big);
+                                              const auto before = t_renderLimits.memoryLeft;
+                                              callText = madeMacro.callable(callParams).AsString();
+                                              calls.emplace_back(before, t_renderLimits.memoryLeft);
+                                          }
+                                      }
+                                      beforeDrop = t_renderLimits.memoryLeft;
+                                      made.reset();
+                                      afterDrop = t_renderLimits.memoryLeft;
+                                      return Value(std::string());
+                                  }) } };
+        const auto result = outer.RenderAsString(params);
+        ASSERT_TRUE(result.has_value()) << result.error().ToString();
+        EXPECT_EQ("1000", result.value());
+        EXPECT_EQ("4", callText);
+        ASSERT_EQ(400U, calls.size());
+        EXPECT_LT(calls.front().first, budget);
+        for (std::size_t call = 0; call != calls.size(); ++call)
+        {
+            EXPECT_EQ(calls[call].first, calls[call].second) << "call " << call;
+        }
+        EXPECT_EQ(beforeMake, afterMake);
+        EXPECT_EQ(beforeDrop, afterDrop);
+    }
+}
 #endif
 
 // UntrustedLimits() bounds what a render keeps: the template of docs/tasks/0459 kept about 1 GB before the step

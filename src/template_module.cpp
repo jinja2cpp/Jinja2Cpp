@@ -741,7 +741,17 @@ struct TemplateModuleState : std::enable_shared_from_this<TemplateModuleState<Ch
         // the module's values (docs/tasks/0331)
         // What only the copies the closures kept held is freed rather than counted as held; a
         // cycle among it is noted first (docs/tasks/0407)
+        // The module may end in another render (a host callable letting go of it): its values were counted against the
+        // budget of the run that made them, so what they give back must not reach that render's budget, which did not
+        // pay for them (docs/tasks/0649). No poll and limits of its own, the defaults inside a render with limits,
+        // which count nothing: nothing here may stop
+        const HostPollScope noPoll(nullptr);
+        const RenderLimitsScope limitsScope(nullptr, impl->m_settings->bigIntBackend);
         CycleCollector cycles;
+        if (limitsScope.Installed())
+        {
+            detail::t_renderLimits.collector = &cycles;
+        }
         try
         {
             kept.NoteNames();
@@ -921,8 +931,21 @@ struct TemplateModuleState : std::enable_shared_from_this<TemplateModuleState<Ch
         std::optional<BasicErrorInfo<CharT>> error;
         try
         {
-            // First, so that it ends last: when nothing of the call holds values any more
+            // The host's poll of the module, before the limits, which start counting the steps to it
+            const HostPollScope pollScope(Poll());
+            // Before the limits, which keep a pointer to it
+            std::basic_string<CharT> output;
+            const auto limitsScope = MakeLimitsScope();
+            // After the limits, so that it ends while they are in place: what it frees then (the cells the call
+            // dropped, a walk's garbage, the copies it kept) credits this call's budget, never that of the render
+            // whose host callable made the call, which did not pay for it (docs/tasks/0646, 0649). Before the rest of
+            // the call, so that it ends last: when nothing of the call holds values any more
             ModuleCallCollector cycles(cells, kept, &LiveRoots, this);
+            // The limits this call installed name its collector, as a render's do (RenderCore)
+            if (limitsScope.Installed())
+            {
+                detail::t_renderLimits.collector = &cycles.Collector();
+            }
             // The containers of earlier calls the host let go of: this call's walk frees a cycle
             // among them (docs/tasks/0480)
             NoteDropped();
@@ -931,13 +954,8 @@ struct TemplateModuleState : std::enable_shared_from_this<TemplateModuleState<Ch
             // Then the module's context as the call found it, which a failed call would leave
             // with its scopes pushed
             const HomeCall::Restore restore(module->Context());
-            // The host's poll of the module, before the limits, which start counting the steps to it
-            const HostPollScope pollScope(Poll());
             // The call's policies, the outer call's again after it: a host's callable it calls may call the module back
             const PoliciesScope policiesScope(*callback, policies ? policies : filterPolicies.get());
-            // Before the limits, which keep a pointer to it
-            std::basic_string<CharT> output;
-            const auto limitsScope = MakeLimitsScope();
             auto result = std::forward<Body>(body)(output);
             if (impl->m_settings->hasRenderLimits)
             {
@@ -1346,8 +1364,13 @@ nonstd::expected<BasicTemplateModule<CharT>, BasicErrorInfo<CharT>> TemplateImpl
         {
             TemplateImpl::MarkPromptSafeParams(*safeParams, state->convertedParams);
         }
-        ModuleCallCollector cycles(state->cells, state->kept);
         const auto limitsScope = state->MakeLimitsScope();
+        // After the limits, so that it ends while they are in place, as a call's does (Run, docs/tasks/0649)
+        ModuleCallCollector cycles(state->cells, state->kept);
+        if (limitsScope.Installed())
+        {
+            detail::t_renderLimits.collector = &cycles.Collector();
+        }
         // Into result.body, which outlives the limits that keep a pointer to it
         state->Render(result.body);
         for (const auto& [name, value] : state->ExportedNames())
