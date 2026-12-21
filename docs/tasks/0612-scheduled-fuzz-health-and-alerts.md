@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1046
 priority: high
 area: robustness
@@ -99,3 +99,10 @@ Night 2 (2026-12-01, run 46724150229) was red on three jobs:
   run `--jobs` at a time. On the 4373-input local corpus the C++ side went from 260 s to 50 s,
   with identical outcomes.
 The three-night count restarts once 0636 and 0637 are fixed, or the nights are green without them.
+
+**Closed 2026-12-21.** After 0636 (#1062) and 0637 (#1066) the nights went red again from 2026-12-06 on other
+causes, fixed by 0647 (#1072, merged 2026-12-18). Since then three scheduled runs in a row were green on every job
+with the corpus saved: 2026-12-19 (run 50462168145), 2026-12-20 (50600144174) and 2026-12-21 (50764145655). The
+differential check's Python side ran cold on the first two nights (2155 s and 1414 s for about 21.1k inputs; the
+second found no usable cache, likely a new interpreter build in the fingerprint) and from the cache on the third
+(560 inputs rendered, 20647 cached, 61 s). The corpus merge still never finishes in its budget: 0648.
