@@ -1860,6 +1860,7 @@ void ForStatement::SetRecursiveBody(NodeArena& nodes, ArenaSpan<SlotName> stores
     // With an `else`, Jinja2's body function resets the names the body bound before it, as any loop does: the
     // closures read them as undefined, not as the last pass left them (docs/tasks/0651)
     m_keepsLastPass = !stores.empty() && !hasElse;
+    m_resetsBeforeElse = hasElse;
     const auto stored = nodes[stores];
     SmallVector<SlotName, 8> names;
     names.reserve(reads.size() + stored.size());
@@ -2029,7 +2030,7 @@ void ForStatement::RenderLoopInScopes(const InternalValue& loopVal, OutStream& o
     }
     else
     {
-        values.CaptureClosures(m_isRecursive ? RecursiveLoopEnd(endScopes, static_cast<bool>(m_elseBody), values.Nodes()[m_resetsAtEnd]) : FrameEnd::Soft(endScopes, values.Nodes()[m_resetsAtEnd]));
+        values.CaptureClosures(m_isRecursive ? RecursiveLoopEnd(endScopes, m_resetsBeforeElse, values.Nodes()[m_resetsAtEnd]) : FrameEnd::Soft(endScopes, values.Nodes()[m_resetsAtEnd]));
     }
     values.ExitScope(state->bodyScope);
 

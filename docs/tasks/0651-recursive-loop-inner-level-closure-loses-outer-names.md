@@ -29,5 +29,7 @@ does, so its closures see the scopes below the loop live, then kept as they end.
 85 templates: recursive levels in macros, blocks, scoped blocks, includes, imports, call blocks, extends, `self`,
 `super`, stored `loop`) found one more gap: a recursive loop with an `else` reset nothing as it ended, while Jinja2's
 body function resets the names the body bound before the `else`, as any loop does; it now ends as a plain loop
-(`RecursiveLoopEnd`, `SetRecursiveBody(..., hasElse)`). Every other difference was a listed deliberate divergence (0165
-`missing` sentinel). Pinned by 8 new statements corpus cases.
+(`RecursiveLoopEnd`, `SetRecursiveBody(..., hasElse)`). An `else` with nothing in it (a comment, whitespace
+trimmed away) is none to Jinja2 (`if node.else_`), so such a loop keeps its last pass as before. Every other difference was a listed deliberate divergence (0165
+`missing` sentinel). Pinned by 12 new statements corpus cases. The verifier found two older gaps, filed as 0654
+(loop(undefined) skips the `else`) and 0655 (a closure past a loop reads a global the body read).
