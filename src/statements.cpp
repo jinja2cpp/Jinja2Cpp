@@ -1772,6 +1772,9 @@ Callable ForStatement::MakeLoopRecursion(ForStatement* statement,
         InternalValue result(RenderToString(home.GetRendererCallback(), [&](OutStream& stream) {
             RenderFailingFrame(home, home, [&] { statement->RenderLoop(var, stream, home, level + 1, &site); }, [levelScopes, link] { return FrameEnd::Call(levelScopes, link); });
         }));
+        // So does one that ends: the closures of its body, kept by the level's loop end over this scope, see the scopes
+        // below the loop through the link, as the outermost level's see them (docs/tasks/0651)
+        home.CaptureClosures(FrameEnd::Call(levelScopes, link));
         result.SetMarkup(home.IsOutputAutoescape());
         if (isLinked)
         {
@@ -1811,6 +1814,18 @@ std::size_t RecursiveReadsCount(Span<const SlotName> names)
     return static_cast<std::size_t>(std::find_if(names.begin(), names.end(), [](const SlotName& name) { return !name.name.empty(); }) - names.begin());
 }
 
+// The end of a recursive loop that keeps no last pass. Its body is a function in Jinja2, which resets nothing as it
+// ends: its closures keep its names (docs/tasks/0526). With an `else` it resets the names the body bound before it, as
+// any loop does: the ones `names` has after its reads (docs/tasks/0651)
+FrameEnd RecursiveLoopEnd(size_t endScopes, bool hasElse, Span<const SlotName> names)
+{
+    if (!hasElse)
+    {
+        return FrameEnd::Stopped(endScopes);
+    }
+    return FrameEnd::Soft(endScopes, names.subspan(RecursiveReadsCount(names)));
+}
+
 // The end of a recursive loop whose body defines closures: they keep the names its last pass left, as Jinja2's body
 // function does (docs/tasks/0537). Out of line: few loops are recursive
 JINJA2CPP_NOINLINE void CaptureLastPass(RenderContext& values, ScopeRef& bodyScope, InternalValueMap& lastPass, size_t endScopes, Span<const SlotName> names)
@@ -1840,9 +1855,11 @@ JINJA2CPP_NOINLINE std::shared_ptr<ClosureCapture> CaptureRecursiveSite(ClosureS
 }
 } // namespace
 
-void ForStatement::SetRecursiveBody(NodeArena& nodes, ArenaSpan<SlotName> stores, Span<const std::size_t> reads)
+void ForStatement::SetRecursiveBody(NodeArena& nodes, ArenaSpan<SlotName> stores, Span<const std::size_t> reads, bool hasElse)
 {
-    m_keepsLastPass = !stores.empty();
+    // With an `else`, Jinja2's body function resets the names the body bound before it, as any loop does: the
+    // closures read them as undefined, not as the last pass left them (docs/tasks/0651)
+    m_keepsLastPass = !stores.empty() && !hasElse;
     const auto stored = nodes[stores];
     SmallVector<SlotName, 8> names;
     names.reserve(reads.size() + stored.size());
@@ -2012,7 +2029,7 @@ void ForStatement::RenderLoopInScopes(const InternalValue& loopVal, OutStream& o
     }
     else
     {
-        values.CaptureClosures(m_isRecursive ? FrameEnd::Stopped(endScopes) : FrameEnd::Soft(endScopes, values.Nodes()[m_resetsAtEnd]));
+        values.CaptureClosures(m_isRecursive ? RecursiveLoopEnd(endScopes, static_cast<bool>(m_elseBody), values.Nodes()[m_resetsAtEnd]) : FrameEnd::Soft(endScopes, values.Nodes()[m_resetsAtEnd]));
     }
     values.ExitScope(state->bodyScope);
 
