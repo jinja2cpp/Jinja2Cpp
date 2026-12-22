@@ -139,7 +139,8 @@ public:
      * \param prefix Optional, as above
      * \param countBatch Optional: `pack` measures its items in a few calls instead of one call per item, each over the
      * next items it considers (at most 1024, and about 256 KiB of text), passing no empty text. The items it keeps are
-     * those of the per-item path; a call can measure items the per-item path would not reach once the budget is spent.
+     * those of the per-item path. A call can measure items the per-item path would not reach once the budget is spent,
+     * which takes render steps and memory: a render limit, a cancel or a host error met there fails the render.
      * Throws std::invalid_argument when given without `count`
      */
     explicit Tokenizer(CountFunction count, PrefixFunction prefix, BatchCountFunction countBatch);

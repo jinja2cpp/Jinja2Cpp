@@ -2290,7 +2290,7 @@ TEST(TokenBudget, BatchCountCalls)
     EXPECT_EQ(4024u, calls->batchTexts.load());
     // and about 256 KiB of text: 64 KiB items go four to a call
     calls->batch = 0;
-    EXPECT_EQ("8", TokenRender<TemplateW>(env, "{{ ([x] * 8)|pack(100)|length }}", { { "x", std::string(64 * 1024, 'a') } }));
+    EXPECT_EQ("8", TokenRender<TemplateW>(env, "{{ ([x] * 8)|pack(100)|length }}", { { "x", std::string(std::size_t{ 64 } * 1024, 'a') } }));
     EXPECT_EQ(2u, calls->batch.load());
     // count_tokens and truncate_tokens still count one text at a time
     calls->batch = 0;
@@ -2335,6 +2335,31 @@ TEST(TokenBudget, BatchCountWithinRenderMemory)
     }
     // Each text is about 12 KB, so the byte bound ends a call after about 22 of them
     EXPECT_GT(calls->batch.load(), 100u);
+}
+
+// A cancel or limit raised while a batch measures ahead fails the render: only an item's own data errors wait for packing
+// to reach the item
+TEST(TokenBudget, BatchCountKeepsCancels)
+{
+    const auto calls = std::make_shared<TokenCalls>();
+    for (const auto kind : { TokenizerKind::Words, TokenizerKind::WordsBatch })
+    {
+        TemplateEnv env;
+        ConfigureTokenEnv(env, kind, calls);
+        Template tpl(&env);
+        ASSERT_TRUE(tpl.Load("{% set big = [[1]] * 1000 %}{{ ([big] * 200)|pack(100000000)|length }}").has_value());
+        int polls = 0;
+        RenderOptions options;
+        options.poll = [&polls] {
+            if (++polls == 5)
+            {
+                throw std::runtime_error("cancelled");
+            }
+        };
+        std::string out;
+        EXPECT_FALSE(tpl.RenderTo(out, {}, options).has_value());
+        EXPECT_EQ(5, polls);
+    }
 }
 
 TEST(TokenBudget, BatchCountResultSizeIsChecked)
