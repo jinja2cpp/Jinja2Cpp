@@ -6,6 +6,7 @@
 #include "lookup_result.h"
 #include "dialect.h"
 #include "node_arena.h"
+#include <jinja2cpp/sandbox_policy.h>
 #include <jinja2cpp/utils/ordered_map.h>
 #include "recursion_guard.h"
 #include "render_context.h"
@@ -764,6 +765,9 @@ public:
         UnaryMinus
     };
 
+    // The node for `oper expr`: a UnaryExpression, wrapped where the sandbox intercepts the operator
+    static NodeRef<Expression> Make(NodeArena& nodes, Operation oper, NodeRef<Expression> expr);
+
     UnaryExpression(Operation oper, NodeRef<Expression> expr)
         : m_oper(oper)
         , m_expr(expr)
@@ -892,7 +896,8 @@ public:
     };
 
     // The node for `left oper right`: a BinaryExpression, or for a literal list on the right
-    // of `in` or a literal format on the left of `%`, one that prepares it at Load
+    // of `in` or a literal format on the left of `%`, one that prepares it at Load. An operator the sandbox
+    // intercepts gives an InterceptedExpression over a plain one
     static NodeRef<Expression> Make(NodeArena& nodes, Operation oper, NodeRef<Expression> leftExpr, NodeRef<Expression> rightExpr);
 
     BinaryExpression(const NodeArena& nodes, Operation oper, NodeRef<Expression> leftExpr, NodeRef<Expression> rightExpr);
@@ -1140,6 +1145,33 @@ public:
 private:
     NodeRef<Expression> m_value;
     ArenaSpan<Item> m_items;
+};
+
+// An operation of an operator the sandbox intercepts (docs/tasks/0412): a plain node over its operands, which this one
+// evaluates and gives to IEngineSandboxPolicy::CallOperator, applying the plain node's operator where the policy
+// declines. Never folded, as Jinja2's as_const of one is Impossible. A template loaded with no operator intercepted
+// has none, so it pays nothing
+class InterceptedExpression final : public Expression
+{
+public:
+    static constexpr NodeKind Kind = NodeKind::InterceptedExpr;
+    void VisitRefs(detail::RefChecker& refs) const
+    {
+        refs(m_operation);
+    }
+
+    // `operation` is a UnaryExpression for a unary operator, else a BinaryExpression
+    InterceptedExpression(SandboxOperator op, NodeRef<Expression> operation)
+        : m_op(op)
+        , m_operation(operation)
+    {
+    }
+    InternalValue Evaluate(RenderContext&) override;
+    [[nodiscard]] NodeRef<Expression> GetOperation() const { return m_operation; }
+
+private:
+    SandboxOperator m_op;
+    NodeRef<Expression> m_operation;
 };
 
 class CallExpression final : public Expression

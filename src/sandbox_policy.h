@@ -3,6 +3,8 @@
 
 #include "internal_value.h"
 
+#include <jinja2cpp/sandbox_policy.h>
+
 #include <memory>
 #include <optional>
 #include <string>
@@ -20,7 +22,8 @@ class RenderContext;
 // (jinja2cpp/sandbox_policy.h, docs/tasks/0357 B7), which Settings::sandboxPolicy holds and one bridge
 // (MakeEngineSandboxPolicy) implements this over. An environment holds it as a shared_ptr<const IEngineSandboxPolicy>
 // (LoadSettings), the render context reaches it through its renderer callback, and a render without one pays a null
-// check where it would ask: after a method of a value is found, where an attribute is missing, and at str.format
+// check where it would ask: after a method of a value is found, where an attribute is missing, and at str.format.
+// An intercepted operator is a node of its own (InterceptedExpression), so a template without one asks nothing
 class IEngineSandboxPolicy
 {
 public:
@@ -38,9 +41,12 @@ public:
     // s.format(*args, **kwargs), or s.format_map(mapping) when `formatMap`, of a string of the engine; nullopt for the
     // engine's own str.format, which asks NativeAttribute about the attribute a field reads (SandboxedFormatter)
     virtual std::optional<InternalValue> Format(const InternalValue& self, bool formatMap, const CallParams& params, RenderContext& context) const = 0;
+    // The operators a template loaded now calls CallOperator for (docs/tasks/0412), asked once per Load
+    [[nodiscard]] virtual SandboxOperatorSet InterceptedOperators() const = 0;
+    // `left op right` or `op arg`, the one or two operands in params.posParams; nullopt for the engine's own operator
+    virtual std::optional<InternalValue> CallOperator(SandboxOperator op, const CallParams& params, RenderContext& context) const = 0;
 };
 
-class ISandboxPolicy;
 // The engine's policy over a public one (public_sandbox_policy.cpp)
 std::shared_ptr<const IEngineSandboxPolicy> MakeEngineSandboxPolicy(std::shared_ptr<const ISandboxPolicy> policy);
 

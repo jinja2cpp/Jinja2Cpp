@@ -10,6 +10,7 @@
 #include <jinja2cpp/value.h>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -1393,7 +1394,67 @@ public:
         return CallPython(wrapped.ptr(), params);
     }
 
+    [[nodiscard]] jinja2::SandboxOperatorSet InterceptedOperators() const override
+    {
+        // Jinja2's compiler asks `node.operator in self.environment.intercepted_binops`: a name that is no operator of
+        // those sets is never asked for. A set that cannot be asked fails the load
+        jinja2::SandboxOperatorSet intercepted = 0;
+        for (const bool isUnary : { false, true })
+        {
+            const auto names = Steal(PyObject_GetAttrString(m_environment, isUnary ? "intercepted_unops" : "intercepted_binops"));
+            for (const auto& [op, spelling] : OperatorSpellings)
+            {
+                if (IsUnaryOperator(op) != isUnary)
+                {
+                    continue;
+                }
+                const int found = PySequence_Contains(names.ptr(), MakeStr(spelling).ptr());
+                if (found < 0)
+                {
+                    ThrowPending();
+                }
+                if (found != 0)
+                {
+                    intercepted |= jinja2::SandboxOperatorBit(op);
+                }
+            }
+        }
+        return intercepted;
+    }
+
+    // environment.call_binop(context, op, left, right), or call_unop(context, op, arg), as Jinja2's compiled code calls
+    // it: the context as a pass_context callable gets it
+    [[nodiscard]] std::optional<jinja2::Value> CallOperator(jinja2::SandboxOperator op, const jinja2::UserCallableParams& params) const override
+    {
+        const auto method = Steal(PyObject_GetAttrString(m_environment, IsUnaryOperator(op) ? "call_unop" : "call_binop"));
+        std::string_view spelling;
+        for (const auto& [candidate, text] : OperatorSpellings)
+        {
+            if (candidate == op)
+            {
+                spelling = text;
+            }
+        }
+        return CallPythonOperator(method.ptr(), spelling, params);
+    }
+
 private:
+    static constexpr std::array<std::pair<jinja2::SandboxOperator, std::string_view>, 9> OperatorSpellings{ {
+        { jinja2::SandboxOperator::Add, "+" },
+        { jinja2::SandboxOperator::Subtract, "-" },
+        { jinja2::SandboxOperator::Multiply, "*" },
+        { jinja2::SandboxOperator::Divide, "/" },
+        { jinja2::SandboxOperator::FloorDivide, "//" },
+        { jinja2::SandboxOperator::Power, "**" },
+        { jinja2::SandboxOperator::Modulo, "%" },
+        { jinja2::SandboxOperator::UnaryPlus, "+" },
+        { jinja2::SandboxOperator::UnaryMinus, "-" },
+    } };
+    static constexpr bool IsUnaryOperator(jinja2::SandboxOperator op)
+    {
+        return op == jinja2::SandboxOperator::UnaryPlus || op == jinja2::SandboxOperator::UnaryMinus;
+    }
+
     // What the entry into the render found, when this environment is the render's sandbox; else (an engine value of
     // another environment's render, a call outside a render) Python's answer now: refusing more is the safe error
     [[nodiscard]] bool JudgesPublicNames() const
@@ -1426,12 +1487,14 @@ std::shared_ptr<const jinja2::ISandboxPolicy> MakePythonSandboxPolicy(nb::handle
 
 namespace
 {
-jinja2::Value CallPythonImpl(PyObject* callable, const jinja2::UserCallableParams& params)
+// `op` is the operator of an intercepted operation (call_binop and call_unop), passed after the context they always get
+jinja2::Value CallPythonImpl(PyObject* callable, const jinja2::UserCallableParams& params, std::string_view op = {})
 {
     const LeaseScope lease(params);
     // pass_context and its kin: the argument the callable asked for goes first
-    const PassArg pass = PassArgOf(callable);
-    const size_t extra = pass != PassArg::None ? 1 : 0;
+    const PassArg pass = op.empty() ? PassArgOf(callable) : PassArg::Context;
+    const size_t prefix = pass != PassArg::None ? 1 : 0;
+    const size_t extra = prefix + (op.empty() ? 0 : 1);
     const auto* posArgs = params.extraPosArgs.GetIf<jinja2::ValuesList>();
     const auto* kwArgs = params.extraKwArgs.GetIf<jinja2::ValuesMap>();
     const size_t positional = extra + (posArgs ? posArgs->size() : 0);
@@ -1440,10 +1503,15 @@ jinja2::Value CallPythonImpl(PyObject* callable, const jinja2::UserCallableParam
     std::vector<nb::object> objects;
     objects.reserve(positional + keywords);
     std::vector<PyObject*> args(1 + positional + keywords, nullptr);
-    if (extra != 0)
+    if (prefix != 0)
     {
         objects.push_back(MakePassArgument(pass));
         args[1] = objects.back().ptr();
+    }
+    if (!op.empty())
+    {
+        objects.push_back(MakeStr(op));
+        args[1 + prefix] = objects.back().ptr();
     }
     for (size_t i = extra; i < positional; ++i)
     {
@@ -1470,6 +1538,37 @@ jinja2::Value CallPythonImpl(PyObject* callable, const jinja2::UserCallableParam
 }
 } // namespace
 
+namespace
+{
+// A KeyboardInterrupt or SystemExit is noted for the render, which raises it even where the engine absorbs a failed
+// call (RenderState::abort)
+void NoteAbort(const nb::python_error& error)
+{
+    if (!error.matches(PyExc_Exception))
+    {
+        if (auto* render = CurrentRender(); render && !render->abort)
+        {
+            // A copy: the error in flight may reach Python, which consumes it, before the render raises this one
+            render->abort = std::make_exception_ptr(nb::python_error(error));
+        }
+    }
+}
+} // namespace
+
+jinja2::Value CallPythonOperator(PyObject* method, std::string_view op, const jinja2::UserCallableParams& params)
+{
+    try
+    {
+        return CallPythonImpl(method, params, op);
+    }
+    catch (nb::python_error& error)
+    {
+        // A StopIteration propagates: Jinja2 calls call_binop itself, not through Context.call
+        NoteAbort(error);
+        throw;
+    }
+}
+
 jinja2::Value CallPython(PyObject* callable, const jinja2::UserCallableParams& params)
 {
     try
@@ -1483,16 +1582,7 @@ jinja2::Value CallPython(PyObject* callable, const jinja2::UserCallableParams& p
             // Marked for the engine: a call the template makes it escapes gives undefined (docs/tasks/0479)
             throw PyStopIteration(std::move(error));
         }
-        if (!error.matches(PyExc_Exception))
-        {
-            // KeyboardInterrupt, SystemExit: noted for the render, which raises it even where the engine absorbs
-            // a failed call (RenderState::abort)
-            if (auto* render = CurrentRender(); render && !render->abort)
-            {
-                // A copy: the error in flight may reach Python, which consumes it, before the render raises this one
-                render->abort = std::make_exception_ptr(nb::python_error(error));
-            }
-        }
+        NoteAbort(error);
         throw;
     }
 }

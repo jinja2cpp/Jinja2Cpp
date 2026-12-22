@@ -30,6 +30,7 @@
 #include "value_visitors.h"
 
 #include <jinja2cpp/error_info.h>
+#include <jinja2cpp/sandbox_policy.h>
 #include <jinja2cpp/template.h>
 #include <jinja2cpp/template_env.h>
 #include <jinja2cpp/utils/i_comparable.h>
@@ -482,7 +483,21 @@ public:
                 selectedAutoescape = autoescape;
             }
 
-            const ParseLimitsScope parseLimits(m_settings->settings.limits, m_settings->dialect, m_settings->sandboxPolicy != nullptr);
+            // The operators the sandbox intercepts, asked once per Load: the template keeps the nodes made for them
+            SandboxOperatorSet intercepted = 0;
+            if (const auto* sandbox = m_settings->sandboxPolicy.get())
+            {
+                try
+                {
+                    intercepted = sandbox->InterceptedOperators();
+                }
+                catch (...)
+                {
+                    return detail::HostExceptionToError<CharT>(name);
+                }
+            }
+
+            const ParseLimitsScope parseLimits(m_settings->settings.limits, m_settings->dialect, m_settings->sandboxPolicy != nullptr, intercepted);
             auto parseResult = parser.Parse();
             if (!parseResult)
             {

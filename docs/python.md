@@ -239,8 +239,8 @@ engine and goes to real Jinja2 ("Fallback"). Tier C never works.
 
 **Tier C: never.** Bytecode-level internals of the engine: `jinja2.compiler` and
 `jinja2.nodes` as engine objects (`env.parse` of a native environment is opaque, for
-`jinja2cpp.meta`), `ModuleLoader` (Jinja2's compiled
-modules), and the sandbox's `intercepted_binops` and `intercepted_unops`. They raise
+`jinja2cpp.meta`) and `ModuleLoader` (Jinja2's compiled
+modules). They raise
 `UnsupportedError` (a `TemplateError` and a `NotImplementedError`), whatever `fallback` says.
 
 ## transformers' chat templates
@@ -346,8 +346,8 @@ What the fallback does not carry over:
   class, a patch of the class, a function set on the instance, before or after a template was made, is what
   runs, on every route (render, `generate`, `make_module`, `module`, `new_context`, `root_render_func`,
   `render_async`, `compile_expression`), as in Jinja2 (the interception sets are read when a template is
-  compiled, as Jinja2 reads them). The *native* route refuses an overridden `call`, `getattr` or `getitem`, and
-  `intercepted_*`, with `UnsupportedError` when a template loads, because the engine would not call them. To
+  compiled, as Jinja2 reads them). The *native* route refuses an overridden `call`, `getattr` or `getitem`
+  with `UnsupportedError` when a template loads, because the engine would not call them. To
   use them, run the whole environment on Jinja2: there is no option for that alone, but any Tier B option does
   it (`extensions=[SomeExtension]`, even one that adds nothing, or `enable_async=True`). A jinja2cpp
   undefined value that an overridden `unsafe_undefined`, `getattr`, `getitem` or `call` returns (made by
@@ -420,10 +420,13 @@ inside the adapters that let the engine read Python objects, not in generated co
 - **Cost.** A plain `Environment` pays a null check where the policy would be asked: the checks
   are behind a pointer the render already holds, which only a sandboxed environment sets. A sandboxed render calls `is_safe_attribute` once
   per attribute of a Python object (not per dict key).
-- `intercepted_binops` / `intercepted_unops` are not supported: loading a template of an
-  environment with either set raises `UnsupportedError`, since ignoring them would let the
-  operators through (0412). `call_binop` and `call_unop` exist and work when called. This is the native
-  route; an environment that Jinja2 runs (a Tier B option, "Fallback") honours both.
+- **Operator interception.** `intercepted_binops` (`+ - * / // % **`) and `intercepted_unops` (`+ -`) work as in
+  Jinja2: the set is read when a template is loaded, and a template calls `environment.call_binop(context, op, left,
+  right)` or `call_unop(context, op, arg)` for each listed operator, constants included (`{{ 1 + 2 }}` is not folded),
+  as is the `%` of a `{% trans %}` with variables under `newstyle_gettext=False`. Other names are ignored (`~`,
+  comparisons, `and`, `or`, `not`, `in` cannot be intercepted). It is the way to cap `**` or `'x' * 10**9` in untrusted
+  templates. The engine asks `in` of the sets at every load, so a set that is not a container fails a template with no
+  operator too, which Jinja2 would load.
 
 
 ## How values cross
@@ -474,7 +477,7 @@ orders values: `sort`, `min`, `max`, `groupby`, `dictsort` and `sum`, and the te
   Python `__mul__`, `__add__` or `__mod__` builds the result runs its own code first, as Jinja2 does; a `bytes`,
   `bytearray`, `array` or `deque` it returns is then checked.
 - The cost of a number's own arithmetic (`Fraction ** 10**8`) is not capped by `MaxBigIntBits`; Python Jinja2 behaves
-  the same (task 0412).
+  the same. A sandbox can cap them with `intercepted_binops`.
 - `abs`, `round` (method `common`), `%` formatting of a number and the order of a `dict`'s keys in `pprint` ask the
   object: `__abs__`, `__round__`, `int()` and `float()`, `__lt__` (task 0582). The documented differences of these
   operators, all from task 0582:
@@ -620,9 +623,7 @@ orders values: `sort`, `min`, `max`, `groupby`, `dictsort` and `sum`, and the te
   (`f(range) is sameas range`), kept and given back later, or passed to a render (`render(r=range)`). Calling `cycler` or `namespace` in Python makes
   Jinja2's object, a Python object to the template. A macro or `loop.cycle` prints as Jinja2's object does (0439), but
   its `type()` is the module's `TemplateValue`, as the module has no `jinja2.runtime.Macro`.
-- Sandbox (0412, 0413, 0414): `intercepted_binops` and `intercepted_unops` raise
-  `UnsupportedError` (Jinja2's `test_binary_operator_intercepting` and
-  `test_unary_operator_intercepting` are `xfail`). A public name of the engine's own values
+- Sandbox (0413, 0414): a public name of the engine's own values
   (`s.upper`, `d.items`) is asked of `is_safe_attribute` only when the subclass overrides it,
   the immutable form's refusal of the engine's list and dict methods is the engine's own (it also refuses a set's
   `intersection_update`, which Jinja2 3.1.6's `_mutable_spec` leaves out of its `MutableSet` list, so that the

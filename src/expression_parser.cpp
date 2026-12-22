@@ -919,8 +919,7 @@ ExpressionParser::ParseResult<NodeRef<Expression>> ExpressionParser::ParseUnaryP
         {
             return subExpr;
         }
-        NodeRef<Expression> unary =
-            m_nodes.Make<UnaryExpression>(tok == '+' ? UnaryExpression::UnaryPlus : UnaryExpression::UnaryMinus, *subExpr);
+        NodeRef<Expression> unary = UnaryExpression::Make(m_nodes, tok == '+' ? UnaryExpression::UnaryPlus : UnaryExpression::UnaryMinus, *subExpr);
         NoteFoldCandidate(unary, foldFrom);
         if (!StartsOperandSuffix(lexer.PeekNextToken()))
         {
@@ -2628,6 +2627,9 @@ private:
             return LetsUndefinedOut(nodes.Get<UnaryExpression>(expr).GetOperand());
         case NodeKind::IsExpr:
             return LetsUndefinedOut(nodes.Get<IsExpression>(expr).GetValue());
+        // Jinja2's optimizer folds the operands of an intercepted operator, though not the operation
+        case NodeKind::InterceptedExpr:
+            return LetsUndefinedOut(nodes.Get<InterceptedExpression>(expr).GetOperation());
         case NodeKind::FilteredExpr:
             return LetsUndefinedOut(nodes.Get<FilteredExpression>(expr).GetOperand());
         case NodeKind::SubscriptExpr:

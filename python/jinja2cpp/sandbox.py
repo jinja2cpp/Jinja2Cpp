@@ -206,13 +206,12 @@ class SandboxedEnvironment(Environment):
         "-": operator.neg,
     }
 
-    #: a set of binary operators that should be intercepted. Not supported:
-    #: loading a template of an environment with a non-empty set raises
-    #: UnsupportedError, as ignoring it would let the operators through
-    #: (docs/python.md, "Sandbox")
+    #: a set of binary operators that should be intercepted: ``+``, ``-``, ``*``, ``/``, ``//``, ``**``, ``%``.
+    #: A template calls :meth:`call_binop` for each listed one, as the set was when the template was loaded;
+    #: a constant expression is not folded
     intercepted_binops: t.FrozenSet[str] = frozenset()
 
-    #: a set of unary operators that should be intercepted. Not supported, as
+    #: a set of unary operators that should be intercepted (``+``, ``-``), which call :meth:`call_unop`, as
     #: :attr:`intercepted_binops`
     intercepted_unops: t.FrozenSet[str] = frozenset()
 
@@ -232,17 +231,13 @@ class SandboxedEnvironment(Environment):
         self._check_native_hooks()
 
     def _check_native_hooks(self) -> bool:
-        """Refuses what the engine would ignore and Jinja2 would run: the environment's operator interception
-        and its call, getattr and getitem. Run at each entry into the code of a template of this engine
-        (a render, a module, a macro of one), whatever the environment now routes to. Gives
-        :meth:`_sandbox_judges_public_names`, which the engine's sandbox policy reads for that entry."""
-        if self.intercepted_binops or self.intercepted_unops:
-            raise UnsupportedError(
-                "jinja2cpp does not support intercepted_binops and intercepted_unops of the sandbox yet (docs/python.md)"
-            )
+        """Refuses what the engine would ignore and Jinja2 would run: the environment's call, getattr and getitem.
+        Run at each entry into the code of a template of this engine (a render, a module, a macro of one), whatever the
+        environment now routes to. Gives :meth:`_sandbox_judges_public_names`, which the engine's sandbox policy reads
+        for that entry."""
         # The engine calls getattr, getitem and call itself (is_safe_attribute and is_safe_callable are the hooks it
         # asks): an override, on the class or the instance, would be ignored, and ignoring a sandbox's override is
-        # fail-open, so it is refused as the interception is
+        # fail-open, so it is refused
         for name in _HOOKS:
             if not is_stock_sandbox_hook(self, name):
                 raise UnsupportedError(

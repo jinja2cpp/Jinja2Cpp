@@ -104,7 +104,6 @@ class TestSandbox:
         tmpl = env.from_string('{{ cls|attr("__subclasses__")() }}')
         pytest.raises(SecurityError, tmpl.render, cls=int)
 
-    @pytest.mark.xfail(reason="intercepted operators are not supported: UnsupportedError (docs/python.md, task 0412)", raises=jinja2cpp.UnsupportedError, strict=True)
     def test_binary_operator_intercepting(self):
         def disable_op(left, right):
             raise TemplateRuntimeError("that operator so does not work")
@@ -119,7 +118,6 @@ class TestSandbox:
             with pytest.raises(TemplateRuntimeError):
                 t.render(ctx)
 
-    @pytest.mark.xfail(reason="intercepted operators are not supported: UnsupportedError (docs/python.md, task 0412)", raises=jinja2cpp.UnsupportedError, strict=True)
     def test_unary_operator_intercepting(self):
         def disable_op(arg):
             raise TemplateRuntimeError("that operator so does not work")
@@ -822,18 +820,175 @@ def test_unsafe_undefined_reaches_a_python_filter_as_security_undefined():
         str(undefined) or undefined._fail_with_undefined_error()
 
 
-def test_interception_is_refused_not_ignored():
-    env = SandboxedEnvironment()
-    env.intercepted_binops = frozenset(["+"])
-    with pytest.raises(jinja2cpp.UnsupportedError):
-        env.from_string("{{ 1 + 2 }}")
-    env = SandboxedEnvironment()
-    env.intercepted_unops = frozenset(["-"])
-    with pytest.raises(jinja2cpp.UnsupportedError):
-        env.from_string("{{ -1 }}")
-    # the default call_binop and call_unop work for code that calls them
+def test_call_binop_and_call_unop_work_for_code_that_calls_them():
     plain = SandboxedEnvironment()
     assert plain.call_binop(None, "+", 1, 2) == 3 and plain.call_unop(None, "-", 2) == -2
+
+
+BINOPS = ("+", "-", "*", "/", "//", "**", "%")
+UNOPS = ("+", "-")
+
+
+def _intercepting(module, binops=(), unops=(), **options):
+    """A sandbox of `module` that records each intercepted operator and then applies it; `log` is what it saw."""
+    log = []
+
+    class Env(module.SandboxedEnvironment):
+        intercepted_binops = frozenset(binops)
+        intercepted_unops = frozenset(unops)
+
+        def call_binop(self, context, operator, left, right):
+            log.append((operator, repr(left), repr(right), context.name, context.environment is self))
+            return super().call_binop(context, operator, left, right)
+
+        def call_unop(self, context, operator, arg):
+            log.append((operator, repr(arg), context.name, context.environment is self))
+            return super().call_unop(context, operator, arg)
+
+    if module is jinja2cpp.sandbox:
+        options["fallback"] = "never"
+    return Env(**options), log
+
+
+def _interception_of(module, source, **context):
+    core = jinja2cpp if module is jinja2cpp.sandbox else jinja2
+    loader = core.DictLoader({"t": source, "inc": "{{ 3 + 4 }}", "mod": "{% macro f(a) %}{{ a + 1 }}{% endmacro %}"})
+    env, log = _intercepting(module, BINOPS + ("~", "==", "in", "and"), UNOPS + ("not",), loader=loader, extensions=["jinja2.ext.i18n"])
+    env.install_null_translations()
+    try:
+        result = env.get_template("t").render(**context)
+    except Exception as error:  # noqa: BLE001
+        result = f"{type(error).__name__}: {error}"
+    return result, log
+
+
+@pytest.mark.parametrize(
+    "source",
+    [f"{{{{ 7 {op} 2 }}}}|{{{{ x {op} 3 }}}}" for op in BINOPS]
+    + [f"{{{{ {op}5 }}}}|{{{{ {op}x }}}}" for op in UNOPS]
+    + [
+        # constants are not folded, the arms never run call nothing
+        "{% for i in range(3) %}{{ 1 + 2 }}{{ -1 }}{% endfor %}{% if false %}{{ 4 * 4 }}{% endif %}{{ false and 1 + 1 }}",
+        "{{ 2 ** -1 }}|{{ -2 ** 2 }}|{{ x[-1:] if false else -x|abs }}|{{ (1 + 2)|string }}|{{ 1 < 2 + 1 < 5 }}",
+        # not interceptable
+        "{{ 'a' ~ 1 }}{{ 1 == 1 }}{{ not 1 }}{{ 1 in [1] }}{{ 1 and 2 }}",
+        "{% trans n=x %}v {{ n }}{% endtrans %}|{% trans %}plain 100%{% endtrans %}",
+        "{{ 'x %s' % x }}|{{ '%s and %s' % (1, 2) }}|{{ ('<i>%s'|safe) % '<' }}|{{ ('<a>'|safe) + '<b>' }}",
+        "{{ 'ab' * x }}|{{ [1] + [x] }}|{{ (1,) + (2,) }}|{{ 10 ** 30 + 1 }}|{{ 1.5 + x }}",
+        "{% set y = x + 1 %}{{ y }}{% set ns = namespace(n=0) %}{% for i in [1, 2] %}{% set ns.n = ns.n + i %}{% endfor %}{{ ns.n }}",
+        "{% macro m(a=1 + 2) %}{{ a * 2 }}{% endmacro %}{{ m() }}{{ m(2 + 2) }}|{% include 'inc' %}|{% from 'mod' import f %}{{ f(2) }}",
+        "{{ missing + 1 }}",
+        "{{ -missing }}",
+        "{{ x + 'a' }}",
+        "{{ x / 0 }}",
+    ],
+)
+def test_every_interceptable_operator_calls_the_hook_as_jinja2(source):
+    assert _interception_of(jinja2cpp.sandbox, source, x=5) == _interception_of(jinja2.sandbox, source, x=5)
+
+
+def test_newstyle_gettext_formats_in_the_hook_of_no_operator():
+    def scenario(module):
+        env, log = _intercepting(module, BINOPS, extensions=["jinja2.ext.i18n"])
+        env.install_null_translations(newstyle=True)
+        return env.from_string("{% trans n=1 %}v {{ n }}{% endtrans %}").render(), log
+
+    assert scenario(jinja2cpp.sandbox) == scenario(jinja2.sandbox) == ("v 1", [])
+
+
+def _as_jinja2(scenario):
+    ours = scenario(jinja2cpp.sandbox)
+    assert ours == scenario(jinja2.sandbox)
+    return ours
+
+
+def _answering(module, result, **options):
+    class Env(module.SandboxedEnvironment):
+        intercepted_binops = frozenset(["+"])
+
+        def call_binop(self, context, operator, left, right):
+            return result(self, context, left, right)
+
+    if module is jinja2cpp.sandbox:
+        options["fallback"] = "never"
+    return Env(**options)
+
+
+def test_a_hook_result_may_be_any_python_object():
+    class Pair:
+        def __init__(self, left, right):
+            self.total = left + right
+
+        def __str__(self):
+            return "Pair"
+
+    def scenario(module):
+        env = _answering(module, lambda env, context, left, right: Pair(left, right))
+        return env.from_string("{{ 1 + 2 }}|{{ (1 + 2).total }}|{% set p = 1 + 2 %}{{ p.total }}").render()
+
+    assert _as_jinja2(scenario) == "Pair|3|3"
+
+
+@pytest.mark.parametrize("error", [ValueError("no"), TypeError("t"), KeyboardInterrupt(), StopIteration("s"), "TemplateRuntimeError", "SecurityError"])
+def test_a_hook_that_raises_fails_the_render(error):
+    def scenario(module):
+        core = jinja2cpp if module is jinja2cpp.sandbox else jinja2
+        raised = getattr(core.exceptions, error)("mine") if isinstance(error, str) else error
+
+        def fail(*args):
+            raise raised
+
+        # not absorbed by the default filter
+        template = _answering(module, fail).from_string("a{{ (1 + 2)|default(5) }}")
+        try:
+            return template.render()
+        except BaseException as caught:  # noqa: B036
+            return type(caught).__name__, str(caught)
+
+    _as_jinja2(scenario)
+
+
+def test_a_template_keeps_the_set_it_was_loaded_with():
+    def scenario(module):
+        core = jinja2cpp if module is jinja2cpp.sandbox else jinja2
+        env = _answering(module, lambda *args: "hit", loader=core.DictLoader({"a": "{{ 1 + 2 }}", "b": "{{ 1 + 2 }}"}))
+        env.intercepted_binops = frozenset()
+        early = env.get_template("a")
+        made = env.from_string("{{ 1 + 2 }}")
+        env.intercepted_binops = frozenset(["+"])
+        late = env.from_string("{{ 1 + 2 }}")
+        out = [early.render(), made.render(), env.get_template("a").render(), env.get_template("b").render(), late.render()]
+        env.intercepted_binops = frozenset()
+        return out + [late.render(), env.from_string("{{ 1 + 2 }}").render()]
+
+    assert _as_jinja2(scenario) == ["3", "3", "3", "hit", "hit", "hit", "3"]
+
+
+@pytest.mark.parametrize("names", [["*", "nope", 3], "+*", {"*": 1}, ("~", "==", "not")])
+def test_the_set_is_asked_what_it_contains(names):
+    def scenario(module):
+        env = _answering(module, lambda *args: "hit")
+        env.intercepted_binops = names
+        env.call_binop = lambda context, operator, left, right: "hit" + operator
+        return env.from_string("{{ 1 + 2 }}|{{ 3 * 1 }}|{{ 1 ~ 2 }}").render()
+
+    _as_jinja2(scenario)
+
+
+def test_a_set_that_cannot_be_asked_fails_the_load():
+    env = SandboxedEnvironment()
+    env.intercepted_binops = None
+    with pytest.raises(TypeError):
+        env.from_string("{{ 1 + 2 }}")
+
+
+def test_compile_expression_and_a_module_macro_are_intercepted():
+    def scenario(module):
+        env = _answering(module, lambda env, context, left, right: f"h{left}{right}")
+        env_module = env.from_string("{% macro f(a) %}{{ a + 1 }}{% endmacro %}{% set v = 2 + 2 %}").module
+        return str(env_module.f(3)), env_module.v
+
+    assert _as_jinja2(scenario) == ("h31", "h22")
 
 
 def test_str_format_through_the_formatter_of_the_sandbox():
@@ -925,7 +1080,7 @@ def test_an_overridden_call_getattr_or_getitem_is_refused_not_ignored(name):
     def body(self, *args, **kwargs):
         raise SecurityError("no")
 
-    # Jinja2 calls the override; the engine would not, so loading refuses (the 0412 rule of the interception)
+    # Jinja2 calls the override; the engine would not, so loading refuses
     sub = type("Sub", (SandboxedEnvironment,), {name: body})
     with pytest.raises(jinja2cpp.UnsupportedError, match=name):
         sub().from_string("{{ f() }}")
@@ -1255,12 +1410,14 @@ def test_a_hook_overridden_after_the_load_is_refused_at_every_entry_point(entry,
 
 
 @pytest.mark.parametrize("entry", list(ENTRY_POINTS))
-def test_intercepted_operators_set_after_the_load_are_refused_at_every_entry_point(entry):
+def test_intercepted_operators_set_after_the_load_leave_the_template_alone_at_every_entry_point(entry):
     env = SandboxedEnvironment()
-    template = env.from_string("{{ 1 + 2 }}")
+    env.call_binop = lambda context, operator, left, right: "hit"
+    env.globals["f"] = _called
+    template = env.from_string("{% if 1 + 2 == 3 %}{{ f() }}{% endif %}")
     env.intercepted_binops = frozenset(["+"])
-    with pytest.raises(jinja2cpp.UnsupportedError):
-        ENTRY_POINTS[entry](template)
+    ENTRY_POINTS[entry](template)  # no UnsupportedError
+    assert template.render() == "CALLED"
 
 
 def test_a_plain_environment_is_not_checked_at_render():
