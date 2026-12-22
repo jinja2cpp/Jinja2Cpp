@@ -1452,7 +1452,7 @@
   },
   {
    "id": "tests.class_method_joiner_call",
-   "template": "{% set j = joiner('-') %}[{{ joiner.__call__(j) }}][{{ joiner.__call__(j) }}]",
+   "template": "{% set j = joiner('-') %}[{{ joiner.__call__(j) == '' }}][{{ joiner.__call__(j) == '-' }}]",
    "context": {
     "x": 3,
     "y": 2.5,
@@ -1471,7 +1471,7 @@
    },
    "env": {},
    "templates": {},
-   "output": "[][-]"
+   "output": "[True][True]"
   },
   {
    "id": "tests.sameas_computed_list",

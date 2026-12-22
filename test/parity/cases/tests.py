@@ -68,7 +68,7 @@ CASES = [
     ("class_method_wrong_receiver", "{{ cycler.next(1) }}"),
     ("class_method_self_keyword", "{% set c = cycler(1, 2) %}{{ cycler.next(self=c) }}{{ cycler.next(self=c) }}"),
     ("class_method_func_sameas", "{% set c = cycler(1, 2) %}{{ c.next.__func__ is sameas cycler.next }}"),
-    ("class_method_joiner_call", "{% set j = joiner('-') %}[{{ joiner.__call__(j) }}][{{ joiner.__call__(j) }}]"),
+    ("class_method_joiner_call", "{% set j = joiner('-') %}[{{ joiner.__call__(j) == '' }}][{{ joiner.__call__(j) == '-' }}]"),
     ("sameas_computed_list", "{% set a = range(3) %}{% set b = a %}{{ 'T' if a is sameas b else 'F' }}{{ 'T' if range(3) is sameas range(3) else 'F' }}"),
     ("sameas_generator_copy", "{% set a = [1, 2, 3]|select('odd') %}{% set b = a %}{{ 'T' if a is sameas b else 'F' }}"),
     ("sequence", "{{ 'T' if l is sequence else 'F' }}{{ 'T' if s is sequence else 'F' }}{{ 'T' if x is sequence else 'F' }}"),
