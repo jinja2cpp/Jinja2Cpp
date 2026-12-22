@@ -917,13 +917,16 @@ InternalValue InterceptedExpression::Evaluate(RenderContext& context)
         params.posParams.push_back(nodes[binary.GetLeftExpr()].Evaluate(context));
         params.posParams.push_back(nodes[binary.GetRightExpr()].Evaluate(context));
     }
-    // Null only for a tree run by a render of a template loaded without the sandbox
-    if (const auto* sandbox = context.GetSandboxPolicy())
+    // Null only for a tree loaded with the sandbox and run by a render without one (a host that changed
+    // Settings::sandboxPolicy between loads): the operator was to be judged, so it fails closed, never applied unasked
+    const auto* sandbox = context.GetSandboxPolicy();
+    if (!sandbox)
     {
-        if (auto result = sandbox->CallOperator(m_op, params, context))
-        {
-            return std::move(*result);
-        }
+        throw UndefinedError("an intercepted operator is used in a render without the sandbox policy it was loaded with", true);
+    }
+    if (auto result = sandbox->CallOperator(m_op, params, context))
+    {
+        return std::move(*result);
     }
     if (isUnary)
     {

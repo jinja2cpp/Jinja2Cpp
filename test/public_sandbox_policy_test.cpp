@@ -533,3 +533,21 @@ TEST(PublicSandboxPolicyTest, AThrowingOperatorSetFailsTheLoad)
     EXPECT_NE(text.find("load error: "), std::string::npos) << text;
     EXPECT_NE(text.find("no set"), std::string::npos) << text;
 }
+
+// A tree loaded with an intercepting policy and run by a render without one fails closed (a host that dropped
+// Settings::sandboxPolicy between loads, while the cache kept the included template)
+TEST(PublicSandboxPolicyTest, AnInterceptedOperatorWithoutThePolicyFailsClosed)
+{
+    auto policy = std::make_shared<OperatorPolicy>(SandboxOperatorBit(SandboxOperator::Subtract));
+    TemplateEnv env;
+    auto fs = std::make_shared<MemoryFileSystem>();
+    fs->AddFile("inc", "{{ 7 - 2 }}");
+    env.AddFilesystemHandler("", fs);
+    env.GetSettings().cacheSize = 100;
+    env.GetSettings().sandboxPolicy = policy;
+    EXPECT_EQ("minus", RenderOrError(env, "{% include 'inc' %}"));
+    env.GetSettings().sandboxPolicy = nullptr;
+    ErrorInfo error;
+    const auto text = RenderOrError(env, "{% include 'inc' %}", &error);
+    EXPECT_EQ(ErrorCode::SecurityError, error.GetCode()) << text;
+}
