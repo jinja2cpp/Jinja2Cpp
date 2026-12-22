@@ -3842,6 +3842,7 @@ public:
         {
             return false;
         }
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast): typeid above says list is a DictView
         m_view = static_cast<const DictView*>(list);
         m_pos = InvalidPos;
         m_items.clear();

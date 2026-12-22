@@ -1,5 +1,6 @@
 #include "out_stream.h"
 
+#include "contracts.h"
 #include "internal_value.h"
 #include "recursion_guard.h"
 #include "value_visitors.h"
