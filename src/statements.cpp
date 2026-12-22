@@ -2496,12 +2496,13 @@ void SetLineStatement::Render(OutStream&, RenderContext& values)
     {
         return;
     }
-    if (const auto target = values.Nodes()[GetTarget()]; target[0].isTuple && std::any_of(target.begin(), target.end(), [](const TargetNode& node) { return !node.attr.empty(); }))
+    const auto target = values.Nodes()[GetTarget()];
+    if (target[0].checksNamespaces)
     {
         CheckNamespaceTargets(target, values);
     }
     auto value = values.Nodes()[m_expr].Evaluate(values);
-    AssignTo(values.Nodes()[GetTarget()], std::move(value), values.GetCurrentScope(), values);
+    AssignTo(target, std::move(value), values.GetCurrentScope(), values);
     if (Reexports() && values.HasModuleImports())
     {
         Reexport(values);

@@ -399,7 +399,7 @@ private:
     // ... and the reads of the namespaces of `set ns.attr` targets, whose entries there have no expression: their names
     // by their place in m_reads (AddStores, docs/tasks/0658)
     SmallVector<std::pair<NodeRef<ValueRefExpression>, FrameId>, 64, SmallVectorDoubling> m_reads;
-    std::vector<std::pair<std::uint32_t, HashedName>> m_targetReads;
+    SmallVector<std::pair<std::uint32_t, HashedName>, 8, SmallVectorDoubling> m_targetReads;
     // The names stored in frames, in parse order; most templates store a few
     SmallVector<Store, 8, SmallVectorDoubling> m_stores;
     std::vector<EntryName> m_entryNames;

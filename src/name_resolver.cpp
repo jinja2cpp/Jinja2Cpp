@@ -1,4 +1,5 @@
 #include "name_resolver.h"
+#include "contracts.h"
 
 #include "expression_evaluator.h"
 #include "expression_parser.h"
@@ -18,6 +19,7 @@
 #include <string>
 #include <string_view>
 #include <tuple>
+#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -117,8 +119,9 @@ void NameResolver::DoAddStore(FrameId frame, std::string_view name, StoreKind ki
 void NameResolver::AddStores(FrameId frame, Span<const TargetNode> target, NodeArena& nodes, StoreKind kind)
 {
     const auto firstStore = m_stores.size();
-    // The names the target stores so far, by name, made at its first attribute: most targets have none
+    // The names a tuple stores so far, by name, filled at its first attribute: most targets have none
     std::unordered_map<std::string_view, std::size_t> stored;
+    const bool checksNamespaces = target.front().checksNamespaces;
     for (const auto& node : target)
     {
         if (node.IsPlainName())
@@ -135,15 +138,18 @@ void NameResolver::AddStores(FrameId frame, Span<const TargetNode> target, NodeA
         }
         const auto name = nodes.Text(node.name);
         // `set n, n.v = ...`: the namespace is tested as the frame's own `n` before the statement (docs/tasks/0658)
-        for (auto idx = firstStore + stored.size(); idx < m_stores.size(); ++idx)
+        if (checksNamespaces)
         {
-            stored.emplace(m_stores[idx].name, idx);
-            ++m_storesScanned;
-        }
-        if (const auto found = stored.find(name); found != stored.end())
-        {
-            m_stores[found->second].readByTuple = true;
-            m_hasTupleReads = true;
+            for (auto idx = firstStore + stored.size(); idx < m_stores.size(); ++idx)
+            {
+                stored.emplace(m_stores[idx].name, idx);
+                ++m_storesScanned;
+            }
+            if (const auto found = stored.find(name); found != stored.end())
+            {
+                m_stores[found->second].readByTuple = true;
+                m_hasTupleReads = true;
+            }
         }
         // `set ns.attr` reads `ns`, before the names the target stores after it, as Jinja2's idtracking visits them:
         // a read with no name expression, whose name m_targetReads keeps (ReadName)

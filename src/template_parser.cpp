@@ -721,6 +721,7 @@ private:
         auto& node = m_targets[root];
         node.count = count;
         node.size = static_cast<std::uint32_t>(m_targets.size() - root);
+        node.checksNamespaces = std::any_of(m_targets.begin() + static_cast<std::ptrdiff_t>(root) + 1, m_targets.end(), [](const TargetNode& item) { return !item.attr.empty(); });
         return {};
     }
 
