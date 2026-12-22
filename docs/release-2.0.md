@@ -145,6 +145,7 @@ cannot happen before a tag exists, or it has no end state a release could wait f
 | Recurring processes | 0123 (weekly perf scout, drift alert), 0099 (nightly differential triage), 0228's ongoing use | They run for as long as the project does; the release takes their state at the RC. Any finding they file before the freeze is in scope by the rule above |
 | Performance work beyond 0247's exit criterion | whatever 0164, 0117 and 0204 hold after the pre-2.0 perf round | Ruslan (2026-10-18) brought a perf round into 2.0, driven by the comparison report: every case on par with the fastest rival or a recorded reason (0247). Past that point there is no done state, and internal speedups change no API or ABI |
 | Publishing wheels to PyPI | publication part of 0248 | Like the other registries, it follows the tag. The drop-in module itself, its wheels built in CI and its test-suite pass rate are in scope (0248) |
+| A words form in the public BigInt | 0599 | Ruslan decided on 2026-12-22 to keep decimal text for 2.0. The conversion cost only appears above about 4,300 digits, while storing words would probably change `ToString()` for every BigInt user. Changing it after 2.0 breaks the ABI, so it needs a new decision then |
 | Parity cases found after the freeze | — | The corpus keeps growing; new divergences found during the RC window are filed for 2.x unless they are crashes, leaks or silent wrong values, which block (G8) |
 
 **Deliberate divergences** stay documented, not bugs. The corpus has 22 `deliberate:` lines, plus
