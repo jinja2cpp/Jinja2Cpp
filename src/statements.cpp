@@ -264,9 +264,10 @@ void AssignTo(TargetNodes target, InternalValue value, Sink& sink, RenderContext
     ForEachItem(target, [&items, &idx, &sink, &values](TargetNodes item) { AssignTo(item, std::move(items[idx++]), sink, values); });
 }
 
-// Jinja2 tests the namespace of every attribute a tuple stores into before it evaluates the value, and so before the
-// tuple assigns any of its names: `set n, n.v = namespace(), 7` finds `n` as it was before the statement
-// (docs/tasks/0658). Out of line: few tuples store an attribute
+// Jinja2 tests the namespace of every attribute a tuple stores into before the tuple assigns any of its names:
+// `set n, n.v = namespace(), 7` finds `n` as it was before the statement (docs/tasks/0658). Jinja2 tests before it
+// evaluates the value, which only changes the error a value that fails too reports. Out of line: few tuples store an
+// attribute
 JINJA2CPP_NOINLINE void CheckNamespaceTargets(TargetNodes target, RenderContext& values)
 {
     const auto& nodes = values.Nodes();
@@ -291,6 +292,10 @@ void AssignTo(TargetNodes target, InternalValue value, ScopeRef scope, RenderCon
     {
         scope.ForName(NameOf(target[0], values.Nodes())) = std::move(value);
         return;
+    }
+    if (target[0].checksNamespaces)
+    {
+        CheckNamespaceTargets(target, values);
     }
     ScopeSink sink{ scope };
     AssignTo(target, std::move(value), sink, values);
@@ -2496,13 +2501,8 @@ void SetLineStatement::Render(OutStream&, RenderContext& values)
     {
         return;
     }
-    const auto target = values.Nodes()[GetTarget()];
-    if (target[0].checksNamespaces)
-    {
-        CheckNamespaceTargets(target, values);
-    }
     auto value = values.Nodes()[m_expr].Evaluate(values);
-    AssignTo(target, std::move(value), values.GetCurrentScope(), values);
+    AssignTo(values.Nodes()[GetTarget()], std::move(value), values.GetCurrentScope(), values);
     if (Reexports() && values.HasModuleImports())
     {
         Reexport(values);

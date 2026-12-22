@@ -165,13 +165,9 @@ void NameResolver::AddStores(FrameId frame, Span<const TargetNode> target, NodeA
     }
 }
 
-HashedName NameResolver::ReadName(std::size_t idx, const NodeArena& nodes) const
+HashedName NameResolver::TargetReadName(std::size_t idx) const
 {
-    if (const auto ref = m_reads[idx].first)
-    {
-        return nodes[ref].GetHashedName(nodes);
-    }
-    const auto found = std::lower_bound(m_targetReads.begin(), m_targetReads.end(), idx, [](const std::pair<std::uint32_t, HashedName>& read, std::size_t at) { return read.first < at; });
+    const auto* const found = std::lower_bound(m_targetReads.begin(), m_targetReads.end(), idx, [](const std::pair<std::uint32_t, HashedName>& read, std::size_t at) { return read.first < at; });
     JINJA2CPP_ASSERT(found != m_targetReads.end() && found->first == idx);
     return found->second;
 }

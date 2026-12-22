@@ -314,8 +314,18 @@ private:
         bool isReadInside = false;
     };
     struct EntryName;
-    // The name of read `idx` of m_reads
-    [[nodiscard]] HashedName ReadName(std::size_t idx, const NodeArena& nodes) const;
+    // The name of read `idx` of m_reads. Inline: the scans of the reads call it for each
+    template<typename Nodes>
+    [[nodiscard]] HashedName ReadName(std::size_t idx, const Nodes& nodes) const
+    {
+        if (const auto ref = m_reads[idx].first)
+        {
+            return nodes[ref].GetHashedName(nodes);
+        }
+        return TargetReadName(idx);
+    }
+    // ... of a read of m_targetReads
+    [[nodiscard]] HashedName TargetReadName(std::size_t idx) const;
     void MarkCandidateReads(FrameId frameId, Span<EntryCandidate> candidates, const NodeArena& nodes) const;
     // Whether `frame` binds `name` as it starts: a loop target, `loop`, a macro's argument
     [[nodiscard]] bool BindsName(FrameId frame, std::string_view name, const NodeArena& nodes) const;
@@ -399,7 +409,7 @@ private:
     // ... and the reads of the namespaces of `set ns.attr` targets, whose entries there have no expression: their names
     // by their place in m_reads (AddStores, docs/tasks/0658)
     SmallVector<std::pair<NodeRef<ValueRefExpression>, FrameId>, 64, SmallVectorDoubling> m_reads;
-    SmallVector<std::pair<std::uint32_t, HashedName>, 8, SmallVectorDoubling> m_targetReads;
+    SmallVector<std::pair<std::uint32_t, HashedName>, 16, SmallVectorDoubling> m_targetReads;
     // The names stored in frames, in parse order; most templates store a few
     SmallVector<Store, 8, SmallVectorDoubling> m_stores;
     std::vector<EntryName> m_entryNames;
