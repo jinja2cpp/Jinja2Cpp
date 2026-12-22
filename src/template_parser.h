@@ -346,6 +346,10 @@ struct StatementInfo
     // A required block's: it holds something but comments and whitespace, which Jinja2 reports at
     // its end tag
     bool requiredViolation = false;
+    // Its body holds output the tree has no node for: a tag the parser drops after a top-level `extends`
+    // (OutputCheck::Drop), or a `print` without arguments. Jinja2 has one, which makes a loop's `else` not empty
+    // (docs/tasks/0656)
+    bool holdsUnmadeOutput = false;
     // Set on `{% trans %}` only
     std::shared_ptr<TransInfo> trans;
     // The resolver's frame of the body (0117 P1)
@@ -1824,6 +1828,7 @@ private:
             check = OutputCheckAfterExtends(m_root, statementsStack);
             if (check == OutputCheck::Drop)
             {
+                statementsStack.back().holdsUnmadeOutput = true;
                 return;
             }
         }
@@ -1887,6 +1892,10 @@ private:
             else if (check == OutputCheck::Guard)
             {
                 m_bodies.Add(m_nodes.Make<OutputCheckStatement>(*parseResult), block.tagStart);
+            }
+            else
+            {
+                statementsStack.back().holdsUnmadeOutput = true;
             }
         }
         else

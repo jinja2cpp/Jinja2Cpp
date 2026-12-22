@@ -111,11 +111,12 @@ void NameResolver::DoAddStore(FrameId frame, std::string_view name, StoreKind ki
 {
     m_frames[frame].hasStores = true;
     m_frames[frame].hasSets = m_frames[frame].hasSets || bySet;
-    m_stores.push_back(Store{ frame, kind, bySet, static_cast<std::uint32_t>(m_reads.size()), name, setText });
+    m_stores.push_back(Store{ frame, kind, bySet, false, static_cast<std::uint32_t>(m_reads.size()), name, setText });
 }
 
-void NameResolver::AddStores(FrameId frame, Span<const TargetNode> target, const NodeArena& nodes, StoreKind kind)
+void NameResolver::AddStores(FrameId frame, Span<const TargetNode> target, NodeArena& nodes, StoreKind kind)
 {
+    const auto firstStore = m_stores.size();
     for (const auto& node : target)
     {
         if (node.IsPlainName())
@@ -124,11 +125,29 @@ void NameResolver::AddStores(FrameId frame, Span<const TargetNode> target, const
             {
                 DoAddStore(frame, nodes.Text(node.name), kind, true, node.name);
             }
+            continue;
         }
-        else if (!node.attr.empty() && m_readsOpen != 0)
+        if (node.attr.empty())
         {
-            // `set ns.attr` reads `ns`
-            AddRead(HashedName::Hash(nodes.Text(node.name)));
+            continue;
+        }
+        // `set n, n.v = ...`: the namespace is tested as the frame's own `n` before the statement (docs/tasks/0658)
+        const auto stored = std::find_if(m_stores.begin() + static_cast<std::ptrdiff_t>(firstStore), m_stores.end(), [&node, &nodes](const Store& store) { return store.name == nodes.Text(node.name); });
+        if (stored != m_stores.end())
+        {
+            stored->readByTuple = true;
+            m_hasTupleReads = true;
+        }
+        // `set ns.attr` reads `ns`, before the names the target stores after it, as Jinja2's idtracking visits them.
+        // The name expression only stands for the read: nothing evaluates it, and no slot is given to it
+        const std::string name(nodes.Text(node.name));
+        if (m_readsOpen != 0)
+        {
+            AddRead(HashedName::Hash(name));
+        }
+        if (frame != NoFrame)
+        {
+            m_reads.emplace_back(ValueRefExpression::Make(nodes, name), frame);
         }
     }
 }
@@ -290,8 +309,8 @@ NodeRef<BindUndefinedStatement> NameResolver::MakeEntryBinding(FrameId frameId, 
     // Frames are numbered as they start, so every frame after this one is inside it, and a
     // read inside comes at or after the first of them starts. A store with no read before it
     // from there on has nothing to bind; most frames have only such stores (docs/tasks/0205)
-    const auto innerReads = m_frames[std::size_t{ frameId } + 1].firstRead;
-    const auto mayBeReadInside = [frameId, innerReads](const Store& store) { return store.frame == frameId && store.kind == StoreKind::Store && store.readsBefore > innerReads; };
+    const auto innerReads = std::size_t{ frameId } + 1 < m_frames.size() ? m_frames[std::size_t{ frameId } + 1].firstRead : static_cast<std::uint32_t>(m_reads.size());
+    const auto mayBeReadInside = [frameId, innerReads](const Store& store) { return store.frame == frameId && store.kind == StoreKind::Store && (store.readsBefore > innerReads || store.readByTuple); };
     if (std::none_of(m_stores.begin() + frame.firstStore, m_stores.end(), mayBeReadInside))
     {
         return {};
@@ -307,7 +326,7 @@ NodeRef<BindUndefinedStatement> NameResolver::MakeEntryBinding(FrameId frameId, 
         if (store.frame == frameId)
         {
             const bool isCandidate = store.kind == StoreKind::Store;
-            stores.push_back(EntryCandidate{ HashedName::Hash(store.name), store.name, store.readsBefore, static_cast<std::uint32_t>(idx), !isCandidate, false });
+            stores.push_back(EntryCandidate{ HashedName::Hash(store.name), store.name, store.readsBefore, static_cast<std::uint32_t>(idx), !isCandidate, store.readByTuple });
             hasCandidate = hasCandidate || isCandidate;
         }
     }

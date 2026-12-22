@@ -864,7 +864,8 @@ StatementsParser::ParseResult StatementsParser::ParseEndFor(LexScanner&, Stateme
         m_nodes.Get<ElseBranchStatement>(elseInfo.renderer).SetMainBody(elseBody);
         elseRenderer = elseInfo.renderer;
         // Jinja2 tests `node.else_`: an `else` with nothing in it (whitespace trimmed away, a comment) is none
-        hasElse = !m_nodes[elseBody].Children().empty();
+        // An `else` whose output the parser made no node for is not none to Jinja2 (docs/tasks/0656)
+        hasElse = !m_nodes[elseBody].Children().empty() || elseInfo.holdsUnmadeOutput;
     }
 
     if (statementsInfo.back().type != StatementInfo::ForStatement)
@@ -1966,6 +1967,11 @@ StatementsParser::ParseResult StatementsParser::ParsePrint(LexScanner& lexer, St
         auto output = MakeExpressionRenderer(m_nodes, *expr, exprParser.GetFinalize(), m_volatile, true);
         m_bodies.Add(check == OutputCheck::Guard ? m_nodes.Make<OutputCheckStatement>(output) : output, m_tagOffset);
     }
+    // A `print` without arguments is an Output node to Jinja2 all the same (docs/tasks/0656)
+    if (first || check == OutputCheck::Drop)
+    {
+        statementsInfo.back().holdsUnmadeOutput = true;
+    }
     return {};
 }
 
@@ -2508,6 +2514,7 @@ StatementsParser::ParseResult StatementsParser::ParseEndTrans(LexScanner& /*lexe
     const auto check = OutputCheckOf(m_root, statementsInfo);
     if (check == OutputCheck::Drop)
     {
+        statementsInfo.back().holdsUnmadeOutput = true;
         return {};
     }
     NodeRef<IRendererBase> statement = m_nodes.Make<TransStatement>(m_nodes.MakeSpan(values), output);

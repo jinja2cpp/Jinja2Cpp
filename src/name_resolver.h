@@ -96,9 +96,12 @@ public:
             DoAddStore(frame, name, kind, false, {});
         }
     }
-    // The names a `set` or `with` target stores; namespace attributes store none
-    void AddStores(FrameId frame, Span<const TargetNode> target, const NodeArena& nodes, StoreKind kind);
-    void AddStores(FrameId frame, Span<const TargetNode> target, const NodeArena& nodes) { AddStores(frame, target, nodes, m_inBranch ? StoreKind::Branch : StoreKind::Store); }
+    // The names a `set` or `with` target stores; namespace attributes store none, and read their namespace's name in
+    // `frame` as a name expression there does, so that a later store of the name in a frame around it binds it at
+    // that frame's entry (EntryBinding, docs/tasks/0658). `target` is in the arena, whose blocks do not move while
+    // it grows
+    void AddStores(FrameId frame, Span<const TargetNode> target, NodeArena& nodes, StoreKind kind);
+    void AddStores(FrameId frame, Span<const TargetNode> target, NodeArena& nodes) { AddStores(frame, target, nodes, m_inBranch ? StoreKind::Branch : StoreKind::Store); }
 
     [[nodiscard]] FrameId Current() const { return m_current; }
     // A call expression made in the current frame (docs/tasks/0558). Jinja2 hands a `pass_context` callable the
@@ -196,9 +199,9 @@ public:
     // the body, or none
     NodeRef<BindUndefinedStatement> EntryBinding(FrameId frame, NodeArena& nodes) { return MayBindAtEntry(frame) ? MakeEntryBinding(frame, nodes) : NodeRef<BindUndefinedStatement>(); }
     // False when EntryBinding of `frame` surely finds none: a name needs a store in the frame
-    // and a read in a frame inside it. Most frames have neither, and the check stays inline,
+    // and a read in a frame inside it (or a tuple's, Store::readByTuple). Most frames have neither, and the check stays inline,
     // as the call costs more than it (docs/tasks/0205)
-    [[nodiscard]] bool MayBindAtEntry(FrameId frame) const { return m_frames[frame].firstStore != m_stores.size() && m_frames.size() != std::size_t{ frame } + 1; }
+    [[nodiscard]] bool MayBindAtEntry(FrameId frame) const { return m_frames[frame].firstStore != m_stores.size() && (m_frames.size() != std::size_t{ frame } + 1 || m_hasTupleReads); }
     // Called when the body of `frame` (a loop or a `with`, `filter`, `autoescape`, block `set` or `generation`
     // body) ends: the names it stores, in a branch too, which Jinja2 resets as the body ends, so that a closure
     // defined inside and kept past it reads them as undefined (FrameEnd::resets, docs/tasks/0526). Empty when
@@ -363,6 +366,10 @@ private:
         StoreKind kind = StoreKind::Store;
         // Stored by `set`, not by a macro, an import or `with`
         bool bySet = false;
+        // A namespace attribute of the same `set` tuple stores into the name after it (`set n, n.v = ...`): Jinja2
+        // tests that namespace as the frame's own name before the statement, which binds the name at the frame's
+        // entry as a read inside would (EntryBinding, docs/tasks/0658)
+        bool readByTuple = false;
         // The reads made before the store (m_reads)
         std::uint32_t readsBefore = 0;
         // Text of the arena
@@ -403,6 +410,8 @@ private:
     std::uint32_t m_readsOpen = 0;
     FrameId m_current = NoFrame;
     bool m_inBranch = false;
+    // A Store has readByTuple: a frame inside is no longer the only way to bind a name at entry (MayBindAtEntry)
+    bool m_hasTupleReads = false;
     bool m_hasSlots = false;
     // StoresScanned
     mutable std::size_t m_storesScanned = 0;
