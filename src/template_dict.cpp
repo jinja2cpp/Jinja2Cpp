@@ -1,6 +1,7 @@
 #include "template_dict.h"
 
 #include "big_int.h"
+#include "contracts.h"
 #include "engine_errors.h"
 #include "host_object.h"
 #include "internal_value.h"
@@ -710,38 +711,41 @@ TemplateDict::iterator TemplateDict::SetString(std::string name, InternalValue v
     {
         name = EscapeString(name);
     }
-    // A new entry is counted before it is added
-    std::uint64_t bytes = 0;
-    if (RenderMemoryCounted())
-    {
-        if (m_items.find(name) == m_items.end())
-        {
-            bytes = EntryBytes(name);
-            ChargeRenderMemory(bytes);
-            if (m_items.empty())
-            {
-                m_keys.SetCounted(true);
-            }
-        }
-    }
-    else if (m_keys.Counted())
+    const bool counted = RenderMemoryCounted();
+    if (!counted && m_keys.Counted())
     {
         m_keys.SetCounted(false);
+    }
+    // An existing key takes the value in place: one lookup, nothing counted or stamped
+    // (`set ns.attr` in a loop, docs/tasks/0629)
+    if (auto pos = m_items.find(name); pos != m_items.end())
+    {
+        pos->second = std::move(value);
+        return pos;
+    }
+    // A new entry is counted before it is added
+    std::uint64_t bytes = 0;
+    if (counted)
+    {
+        bytes = EntryBytes(name);
+        ChargeRenderMemory(bytes);
+        if (m_items.empty())
+        {
+            m_keys.SetCounted(true);
+        }
     }
     try
     {
         auto [pos, inserted] = m_items.insert_or_assign(std::move(name), std::move(value));
-        if (inserted)
+        JINJA2CPP_ASSERT(inserted);
+        try
         {
-            try
-            {
-                StampAdded(pos);
-            }
-            catch (...)
-            {
-                m_items.erase(pos);
-                throw;
-            }
+            StampAdded(pos);
+        }
+        catch (...)
+        {
+            m_items.erase(pos);
+            throw;
         }
         return pos;
     }

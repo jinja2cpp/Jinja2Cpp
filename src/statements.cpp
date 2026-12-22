@@ -176,15 +176,23 @@ void AssignTo(TargetNodes target, InternalValue value, Sink& sink, RenderContext
         }
         // The store may close a reference cycle, which the render frees when it ends
         methods::NoteContainerStore(*found, value);
-        // ... and what it replaces may be one that a template module's earlier call made
-        if (auto* items = CycleCollector::InModuleCall() ? ns->GetMutableItems() : nullptr)
+        // A namespace keeps its attributes in a dict of its own (SharedDictAdapter): stored
+        // there directly, the name is built once and the value moves in (docs/tasks/0629)
+        auto* items = ns->GetMutableItems();
+        JINJA2CPP_ASSERT(items);
+        std::string attr(nodes.Text(root.attr));
+        // An attribute it has takes the value in place, with one lookup
+        if (auto old = items->FindString(attr); old != items->end())
         {
-            if (auto old = items->FindString(std::string(nodes.Text(root.attr))); old != items->end())
+            // ... and what it replaces may be one that a template module's earlier call made
+            if (CycleCollector::InModuleCall())
             {
                 CycleCollector::NoteDropped(old->second);
             }
+            old->second = std::move(value);
+            return;
         }
-        ns->SetValue(std::string(nodes.Text(root.attr)), value);
+        items->SetString(std::move(attr), std::move(value));
         return;
     }
     if (!root.isTuple)
