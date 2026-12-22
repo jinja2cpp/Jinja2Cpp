@@ -892,6 +892,9 @@ void NoteBoundMethodRead(InternalValue& value, const InternalValue& container)
     }
     if (auto read = callable->NewReadCopy())
     {
+        // __self__ is the object the method was read from, which is not a copy (docs/tasks/0643): the read holds it, and
+        // the object holds the stored method, not this read
+        read->SetAttributes(std::make_shared<const InternalValueMap>(InternalValueMap{ { "__self__", container } }));
         value = InternalValue(std::move(*read));
     }
 }
