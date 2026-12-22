@@ -24,6 +24,7 @@ Python Jinja2.
 | `regressions/` | One input per crash ever found, and inputs that pin a settings path the seeds rarely pick (`*-oldstyle-trans.j2`, docs/tasks/0534); ctest `jinja2cpp_fuzz_regressions` replays them in every CI build |
 | `make_corpus.py` | Seed corpus: parity cases, unit-test template literals, `test/test_data`, `regressions/`; `--generated N` adds N templates of `generate_templates.py` (a fixed seed); `--prefix TARGET` adds the bytes the limits-on targets read first (each seed with the default bytes and with bytes from its hash, its delimiters rewritten to match) |
 | `jinja2.dict` | Dictionary of Jinja2 syntax, statements, filters and tests |
+| `merge_corpus.py` | Minimizes the corpus across nightly runs: libFuzzer `-merge=1` with a control file kept in the Actions cache, so a merge past its budget resumes next night (docs/tasks/0648) |
 | `differential.py` | Renders a corpus with Jinja2C++ and Python Jinja2 and reports where they disagree |
 
 ## Running locally

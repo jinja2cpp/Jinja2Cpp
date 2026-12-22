@@ -845,6 +845,7 @@ StatementsParser::ParseResult StatementsParser::ParseEndFor(LexScanner&, Stateme
     }
 
     NodeRef<IRendererBase> elseRenderer;
+    bool hasElse = false;
     ArenaSpan<SlotName> elseResets;
     auto bodyEndReads = m_nodes.Marks().loopReads;
     if (statementsInfo.back().type == StatementInfo::ElseIfStatement)
@@ -853,8 +854,11 @@ StatementsParser::ParseResult StatementsParser::ParseEndFor(LexScanner&, Stateme
         bodyEndReads = elseInfo.marks.loopReads;
         elseResets = m_names.NamesResetAtEnd(elseInfo.frame, m_nodes);
         // The body of a frame of its own (ParseElse)
-        m_nodes.Get<ElseBranchStatement>(elseInfo.renderer).SetMainBody(m_names.MayBindAtEntry(elseInfo.frame) ? TakeFrameBody(elseInfo) : TakeBody(elseInfo));
+        const auto elseBody = m_names.MayBindAtEntry(elseInfo.frame) ? TakeFrameBody(elseInfo) : TakeBody(elseInfo);
+        m_nodes.Get<ElseBranchStatement>(elseInfo.renderer).SetMainBody(elseBody);
         elseRenderer = elseInfo.renderer;
+        // Jinja2 tests `node.else_`: an `else` with nothing in it (whitespace trimmed away, a comment) is none
+        hasElse = !m_nodes[elseBody].Children().empty();
     }
 
     if (statementsInfo.back().type != StatementInfo::ForStatement)
@@ -872,7 +876,7 @@ StatementsParser::ParseResult StatementsParser::ParseEndFor(LexScanner&, Stateme
     }
     else
     {
-        renderer.SetRecursiveBody(m_nodes, m_names.NamesResetAtEnd(info.frame, m_nodes), renderer.HasFilter() ? Span<const std::size_t>() : m_names.EndReads(info.useMark));
+        renderer.SetRecursiveBody(m_nodes, m_names.NamesResetAtEnd(info.frame, m_nodes), renderer.HasFilter() ? Span<const std::size_t>() : m_names.EndReads(info.useMark), hasElse);
     }
     renderer.SetBodyReadsLoop(renderer.IsRecursive() || bodyEndReads != info.marks.loopReads);
     // An included template reads the loop it is included from only outside its own loops' bodies
@@ -881,7 +885,8 @@ StatementsParser::ParseResult StatementsParser::ParseEndFor(LexScanner&, Stateme
     {
         m_nodes.NoteLoopReadsInFor(bodyEndReads - info.marks.loopReads);
     }
-    if (elseRenderer)
+    // An empty one renders nothing either way, and only one that is not resets a recursive loop's names (RecursiveLoopEnd)
+    if (hasElse)
     {
         renderer.SetElseBody(elseRenderer);
         renderer.SetElseResetsAtEnd(elseResets);

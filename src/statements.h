@@ -194,7 +194,7 @@ public:
     // the hashes of the names the body reads (NameResolver::EndReads), what its levels keep of the frames around it
     // (docs/tasks/0539). Those take the place of the resets, which a recursive loop has none of: the reads first, without
     // a name, then the stores, so that the node stays as large. Defined in statements.cpp
-    void SetRecursiveBody(NodeArena& nodes, ArenaSpan<SlotName> stores, Span<const std::size_t> reads);
+    void SetRecursiveBody(NodeArena& nodes, ArenaSpan<SlotName> stores, Span<const std::size_t> reads, bool hasElse);
     [[nodiscard]] ArenaSpan<SlotName> GetBinderNames() const { return m_slotNames; }
     // Gives the names the loop binds slots of its unit's frame from `first`: `loop`, the
     // target names, then the target names again for the filter (docs/design/0117-name-slots-plan.md)
