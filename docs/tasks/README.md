@@ -637,7 +637,7 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0576](0576-fuzz-render-pr-timeout.md) | The pull-request `fuzz render` job runs close to its 45-minute timeout | ci | medium | open |
 | [0577](0577-big-int-radix-ops-slower-than-python.md) | Huge-integer bit_count and power-of-two formatting are slower than Python | perf | medium | done |
 | [0578](0578-loop-dict-view-fixed-cost.md) | Win back the for-loop start cost that the live dict views added | perf | medium | done |
-| [0579](0579-render-fixed-cost-creep-2026-11.md) | Render rows crept +1-2% in the week to 2026-11-23, in steps under the bar | perf | low | open |
+| [0579](0579-render-fixed-cost-creep-2026-11.md) | Render rows crept +1-2% in the week to 2026-11-23, in steps under the bar | perf | low | done |
 | [0580](0580-stored-block-of-an-extending-include-lost.md) | A block stored from inside an extending include renders nothing two calls later | parity | low | done |
 | [0581](0581-failed-include-kept-self-loses-frame-names.md) | A `self` an include stored before it failed reads the include's names as undefined | parity | low | done |
 | [0582](0582-host-operator-followups.md) | Host operators: the leftovers of task 0381 | parity | low | done |
@@ -692,7 +692,7 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0631](0631-prime-lookup-cache-on-new-set.md) | Prime the lookup cache when a set adds a new name | perf | low | dropped |
 | [0632](0632-bench-row-page-style-root-sets.md) | Add a page-style bench row with root sets, extends, blocks and include | perf | low | open |
 | [0633](0633-host-held-loop-cycle-leak.md) | A cycle through a loop frame that the host also holds leaks | robustness | medium | done |
-| [0634](0634-load-creep-name-resolver-2026-11.md) | Load rows crept +0.3-1.5% in the week to 2026-11-29, in steps under the bar | perf | low | open |
+| [0634](0634-load-creep-name-resolver-2026-11.md) | Load rows crept +0.3-1.5% in the week to 2026-11-29, in steps under the bar | perf | low | done |
 | [0635](0635-list-walk-and-format-creep-2026-11.md) | Win back the list-walk, `%d` and list-copy costs the week's parity work added | perf | low | done |
 | [0636](0636-prompt-escape-leak-release-build.md) | Prompt-mode escaping lets a special token through in a clang RelWithDebInfo build | security | high | done |
 | [0637](0637-loader-fuzz-memory-growth.md) | The loader fuzz target's memory grows until libFuzzer reports out-of-memory | robustness | medium | done |
