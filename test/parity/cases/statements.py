@@ -128,6 +128,9 @@ CASES = [
     # task 0658: Jinja2 checks a namespace the same tuple stores first in the template's own frames, never from the context
     ("namespace_attr_store_same_statement_rebind_over_param", "{% set n, n.v = namespace(), 7 %}{{ n.v }}", {"ctx": {"n": 1}}),
     ("namespace_attr_store_same_statement_rebind_over_includer", "{% set n = namespace() %}{% include 'i' %}", {"templates": {"i": "{% set n, n.v = namespace(), 7 %}{{ n.v }}"}}),
+    # task 0659: a parent template's entry bindings do not hide what the child set at its top level
+    ("extends_parent_entry_binding_hides_child_set", "{% extends 'base' %}{% set a = namespace(v=2) %}", {"templates": {"base": "{% with %}[{{ a.v }}]{% endwith %}{% set a = 1 %}"}}),
+    ("extends_parent_tuple_namespace_hides_child_set", "{% extends 'base' %}{% set a = namespace(v=2) %}", {"templates": {"base": "{% set a, a.v = namespace(), 7 %}[{{ a.v }}]"}}),
     ("namespace_attr_store_same_statement_attr_first", "{% set n = namespace() %}{% set n.v, n = 7, 1 %}{{ n }}"),
     ("namespace_contains_itself_through_key", "{% set ns = namespace() %}{% set d = {(ns, 1): 1} %}{% set ns.d = d %}{{ d|length }}"),
     ("dict_contains_itself_through_setdefault_key", "{% set ns = namespace() %}{% set d = {} %}{% set ns.d = d %}{{ d.setdefault((ns, 1), 2) }}|{{ d|length }}"),
@@ -766,6 +769,7 @@ CASES = [
     ('macro_of_recursive_loop_with_dropped_text_else', '{% extends "base" %}{% set ns = namespace() %}{% for i in [1, 2] recursive %}{% set u = i %}{% macro m() %}<{{ u }}>{% endmacro %}{% set ns.f = m %}{% else %}x{% endfor %}{% block b %}{{ ns.f() }}{% endblock %}', {"templates": {"base": "{% block b %}{% endblock %}"}}),
     ('macro_of_recursive_loop_with_dropped_output_else', '{% extends "base" %}{% set ns = namespace() %}{% for i in [1, 2] recursive %}{% set u = i %}{% macro m() %}<{{ u }}>{% endmacro %}{% set ns.f = m %}{% else %}{{ i }}{% endfor %}{% block b %}{{ ns.f() }}{% endblock %}', {"templates": {"base": "{% block b %}{% endblock %}"}}),
     ('macro_of_recursive_loop_with_dropped_print_else', '{% extends "base" %}{% set ns = namespace() %}{% for i in [1, 2] recursive %}{% set u = i %}{% macro m() %}<{{ u }}>{% endmacro %}{% set ns.f = m %}{% else %}{% print 1, 2 %}{% endfor %}{% block b %}{{ ns.f() }}{% endblock %}', {"templates": {"base": "{% block b %}{% endblock %}"}}),
+    ('macro_of_recursive_loop_with_dropped_trans_else', '{% extends "base" %}{% set ns = namespace() %}{% for i in [1, 2] recursive %}{% set u = i %}{% macro m() %}<{{ u }}>{% endmacro %}{% set ns.f = m %}{% else %}{% trans %}x{% endtrans %}{% endfor %}{% block b %}{{ ns.f() }}{% endblock %}', {"env": {"extensions": ["i18n"]}, "templates": {"base": "{% block b %}{% endblock %}"}}),
     ('macro_of_recursive_loop_with_empty_print_else', "{% set ns = namespace() %}{% for i in [1, 2] recursive %}{% set u = i %}{% macro m() %}<{{ u }}>{% endmacro %}{% set ns.f = m %}{% else %}{% print %}{% endfor %}{{ ns.f() }}"),
     # a global the loop body reads is reset as the loop ends: its closures read Jinja2's missing sentinel (0655)
     ('macro_of_loop_reads_global_the_body_read', "{% set ns = namespace() %}{% for i in [1] %}{{ x }}{% macro m() %}<{{ x }}>{% endmacro %}{% set ns.f = m %}{% endfor %}|{{ ns.f() }}"),

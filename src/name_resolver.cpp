@@ -117,6 +117,8 @@ void NameResolver::DoAddStore(FrameId frame, std::string_view name, StoreKind ki
 void NameResolver::AddStores(FrameId frame, Span<const TargetNode> target, NodeArena& nodes, StoreKind kind)
 {
     const auto firstStore = m_stores.size();
+    // The names the target stores so far, by name, made at its first attribute: most targets have none
+    std::unordered_map<std::string_view, std::size_t> stored;
     for (const auto& node : target)
     {
         if (node.IsPlainName())
@@ -131,25 +133,41 @@ void NameResolver::AddStores(FrameId frame, Span<const TargetNode> target, NodeA
         {
             continue;
         }
+        const auto name = nodes.Text(node.name);
         // `set n, n.v = ...`: the namespace is tested as the frame's own `n` before the statement (docs/tasks/0658)
-        const auto stored = std::find_if(m_stores.begin() + static_cast<std::ptrdiff_t>(firstStore), m_stores.end(), [&node, &nodes](const Store& store) { return store.name == nodes.Text(node.name); });
-        if (stored != m_stores.end())
+        for (auto idx = firstStore + stored.size(); idx < m_stores.size(); ++idx)
         {
-            stored->readByTuple = true;
+            stored.emplace(m_stores[idx].name, idx);
+            ++m_storesScanned;
+        }
+        if (const auto found = stored.find(name); found != stored.end())
+        {
+            m_stores[found->second].readByTuple = true;
             m_hasTupleReads = true;
         }
-        // `set ns.attr` reads `ns`, before the names the target stores after it, as Jinja2's idtracking visits them.
-        // The name expression only stands for the read: nothing evaluates it, and no slot is given to it
-        const std::string name(nodes.Text(node.name));
+        // `set ns.attr` reads `ns`, before the names the target stores after it, as Jinja2's idtracking visits them:
+        // a read with no name expression, whose name m_targetReads keeps (ReadName)
         if (m_readsOpen != 0)
         {
-            AddRead(HashedName::Hash(name));
+            AddRead(node.hash);
         }
         if (frame != NoFrame)
         {
-            m_reads.emplace_back(ValueRefExpression::Make(nodes, name), frame);
+            m_targetReads.emplace_back(static_cast<std::uint32_t>(m_reads.size()), HashedName{ name, node.hash });
+            m_reads.emplace_back(NodeRef<ValueRefExpression>(), frame);
         }
     }
+}
+
+HashedName NameResolver::ReadName(std::size_t idx, const NodeArena& nodes) const
+{
+    if (const auto ref = m_reads[idx].first)
+    {
+        return nodes[ref].GetHashedName(nodes);
+    }
+    const auto found = std::lower_bound(m_targetReads.begin(), m_targetReads.end(), idx, [](const std::pair<std::uint32_t, HashedName>& read, std::size_t at) { return read.first < at; });
+    JINJA2CPP_ASSERT(found != m_targetReads.end() && found->first == idx);
+    return found->second;
 }
 
 namespace
@@ -384,8 +402,8 @@ void NameResolver::MarkCandidateReads(FrameId frameId, Span<EntryCandidate> cand
     const auto byHash = [](const EntryCandidate& candidate, std::size_t hash) { return candidate.hash < hash; };
     for (auto idx = m_frames[frameId].firstRead; idx < lastStore; ++idx)
     {
-        const auto& [ref, readFrame] = m_reads[idx];
-        const auto name = nodes[ref].GetHashedName(nodes);
+        const auto readFrame = m_reads[idx].second;
+        const auto name = ReadName(idx, nodes);
         for (auto* pos = std::lower_bound(candidates.begin(), candidates.end(), name.hash, byHash); pos != candidates.end() && pos->hash == name.hash; ++pos)
         {
             auto& candidate = *pos;
@@ -437,17 +455,17 @@ bool NameResolver::IsBoundOutside(FrameId frameId, const EntryName& entry, const
         {
             return true;
         }
-        const auto isRead = [outer, &entry, &nodes](const std::pair<NodeRef<ValueRefExpression>, FrameId>& read) {
-            if (read.second != outer)
-            {
-                return false;
-            }
-            const auto name = nodes[read.first].GetHashedName(nodes);
-            return name.hash == entry.hash && name.name == entry.name;
-        };
-        if (std::any_of(m_reads.begin() + frame.firstRead, m_reads.end(), isRead))
+        for (auto idx = static_cast<std::size_t>(frame.firstRead); idx < m_reads.size(); ++idx)
         {
-            return true;
+            if (m_reads[idx].second != outer)
+            {
+                continue;
+            }
+            const auto name = ReadName(idx, nodes);
+            if (name.hash == entry.hash && name.name == entry.name)
+            {
+                return true;
+            }
         }
         // A block sees no frame around it
         if (frame.isBlock)
@@ -781,9 +799,10 @@ NameResolver::DeclarationIndex NameResolver::MakeDeclarationIndex(const NodeAren
     }
     // The frames that read `caller`, `varargs` or `kwargs`, themselves or in a frame inside
     // them; Jinja2 looks into the macros, loops and call blocks inside a body, not its blocks
-    for (const auto& [ref, frame] : m_reads)
+    for (std::size_t idx = 0; idx < m_reads.size(); ++idx)
     {
-        const auto name = nodes[ref].GetName(nodes);
+        const auto frame = m_reads[idx].second;
+        const auto name = ReadName(idx, nodes).name;
         if (name != "caller" && name != "varargs" && name != "kwargs")
         {
             continue;
@@ -808,8 +827,8 @@ std::vector<std::string_view> NameResolver::UndeclaredNames(const NodeArena& nod
     for (std::size_t idx = 0; idx < m_reads.size(); ++idx)
     {
         storeEnd = std::find_if(storeEnd, m_stores.end(), [idx](const Store& store) { return store.readsBefore > idx; });
-        const auto& [ref, frame] = m_reads[idx];
-        const auto name = nodes[ref].GetName(nodes);
+        const auto frame = m_reads[idx].second;
+        const auto name = ReadName(idx, nodes).name;
         if (!IsDeclared(frame, name, static_cast<std::size_t>(storeEnd - m_stores.begin()), index, nodes))
         {
             names.push_back(name);
