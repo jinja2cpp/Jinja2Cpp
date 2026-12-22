@@ -63,7 +63,14 @@ public:
     [[nodiscard]] std::size_t PrefixSize(std::basic_string_view<CharT> text, std::size_t maxTokens) const;
 
     // Whether the host counts a batch of texts in one call
-    [[nodiscard]] bool CountsBatches() const noexcept { return m_impl && m_impl->BatchCountFunction(); }
+    [[nodiscard]] bool CountsBatches() const noexcept
+    {
+        if (!m_impl)
+        {
+            return false;
+        }
+        return static_cast<bool>(m_impl->BatchCountFunction());
+    }
     // The tokens of each UTF-8 text in one host call (CountsBatches only): 0 for an empty one, which is not passed, and
     // no call when every text is empty. A result of the wrong size fails as the host's error
     [[nodiscard]] std::vector<std::size_t> CountBatchUtf8(const std::vector<std::string_view>& texts) const;

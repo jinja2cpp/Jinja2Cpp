@@ -1985,6 +1985,7 @@ Tokenizer MakeWordTokenizer(const std::shared_ptr<TokenCalls>& calls, bool withP
             ++calls->batch;
             calls->batchTexts += texts.size();
             std::vector<std::size_t> counts;
+            counts.reserve(texts.size());
             for (const auto text : texts)
             {
                 counts.push_back(CountWords(text));
@@ -2275,6 +2276,22 @@ TEST(TokenBudget, BatchCountCalls)
     EXPECT_EQ("2|3", TokenRender<Template>(env, "{{ ['', 'a b', '']|pack(2)|length }}|{{ ['', '', '']|pack(2)|length }}", {}));
     EXPECT_EQ(1u, calls->batch.load());
     EXPECT_EQ(1u, calls->batchTexts.load());
+    // A call takes at most 1024 items: a budget that is never spent takes three calls for 3000 items, one that is spent
+    // early one call
+    ValuesList many;
+    for (int n = 0; n != 3000; ++n)
+    {
+        many.emplace_back("w");
+    }
+    calls->batch = 0;
+    calls->batchTexts = 0;
+    EXPECT_EQ("3000|10", TokenRender<Template>(env, "{{ many|pack(100000)|length }}|{{ many|pack(10)|length }}", { { "many", many } }));
+    EXPECT_EQ(4u, calls->batch.load());
+    EXPECT_EQ(4024u, calls->batchTexts.load());
+    // and about 256 KiB of text: 64 KiB items go four to a call
+    calls->batch = 0;
+    EXPECT_EQ("8", TokenRender<TemplateW>(env, "{{ ([x] * 8)|pack(100)|length }}", { { "x", std::string(64 * 1024, 'a') } }));
+    EXPECT_EQ(2u, calls->batch.load());
     // count_tokens and truncate_tokens still count one text at a time
     calls->batch = 0;
     EXPECT_EQ("3|a b ...", TokenRender<Template>(env, "{{ 'a b c'|count_tokens }}|{{ 'a b c d e'|truncate_tokens(3) }}", {}));
@@ -2300,6 +2317,24 @@ TEST(TokenBudget, BatchCountCalls)
         TokenRender<Template>(strictEnv, "{{ docs|pack(5, attribute='t')|length }}", docs, &code);
         EXPECT_EQ(ErrorCode::UndefinedError, code);
     }
+}
+
+// A batch keeps only its own texts alive: non-string items whose text together exceeds the render's memory budget pack
+// as they do one at a time
+TEST(TokenBudget, BatchCountWithinRenderMemory)
+{
+    const auto calls = std::make_shared<TokenCalls>();
+    for (const auto kind : { TokenizerKind::Words, TokenizerKind::WordsBatch })
+    {
+        TemplateEnv env;
+        env.GetSettings().limits.maxRenderMemory = std::uint64_t{ 4 } << 20U;
+        ConfigureTokenEnv(env, kind, calls);
+        const std::string source = "{% set big = ['abcdefgh'] * 1000 %}{{ ([big] * 1500)|pack(100000000)|length }}";
+        EXPECT_EQ("1500", TokenRender<Template>(env, source, {}));
+        EXPECT_EQ("1500", TokenRender<TemplateW>(env, source, {}));
+    }
+    // Each text is about 12 KB, so the byte bound ends a call after about 22 of them
+    EXPECT_GT(calls->batch.load(), 100u);
 }
 
 TEST(TokenBudget, BatchCountResultSizeIsChecked)
