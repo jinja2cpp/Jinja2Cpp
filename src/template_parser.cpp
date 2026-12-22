@@ -745,7 +745,6 @@ private:
         m_lexer.NextToken();
         const auto name = m_lexer.GetAsString(tok);
         TargetNode item;
-        item.name = m_nodes.MakeText(name);
         item.hash = HashedName::Hash(name);
         if (withNamespace && m_lexer.EatIfEqual('.'))
         {
@@ -754,10 +753,17 @@ private:
             {
                 return MakeParseError(ErrorCode::ExpectedIdentifier, attrTok);
             }
+            // The namespace is found as a read of its name is, through that name's entry of the
+            // lookup cache (docs/tasks/0628)
+            const auto hash = item.hash;
+            const auto symbol = m_nodes.Intern(name, hash, [hash] { return LookupCache::NewSlot(hash); });
+            item.name = symbol.text;
+            item.cacheSlot = symbol.cacheSlot;
             item.attr = m_nodes.MakeText(m_lexer.GetAsString(attrTok));
         }
         else
         {
+            item.name = m_nodes.MakeText(name);
             if (m_givePlaces)
             {
                 item.slot = PlaceOf(item);

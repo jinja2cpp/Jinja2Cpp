@@ -97,6 +97,9 @@ struct TargetNode
     std::uint32_t count = 0;
     // The nodes of this target, itself and its items' included
     std::uint32_t size = 1;
+    // A namespace attribute target: the lookup cache entry of the name of its namespace, the
+    // one every read of that name uses (ArenaSymbol::cacheSlot, docs/tasks/0628)
+    std::uint32_t cacheSlot = 0;
     // A plain name's place among the distinct names of the whole target, from 1 (a loop's
     // slots start with `loop`)
     SlotIndex slot;
