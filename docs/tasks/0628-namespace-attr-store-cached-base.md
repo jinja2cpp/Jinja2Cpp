@@ -1,5 +1,6 @@
 ---
-status: open
+status: done
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1097
 priority: medium
 area: perf
 depends: [0117]
@@ -22,3 +23,12 @@ with `readsSlotsOnly` (`HomeCall::Run`) must make no cached lookup: `SetStmt` is
 allocations. Corpus rows: `{% set ns = namespace(c=0) %}{% for i in [1] %}{% set ns = namespace(c=5) %}{% set ns.c = 7 %}{% endfor %}{{ ns.c }}`
 gives `0` (Jinja2 3.1.6); `set ns.x` in a macro body called in a loop; `ns` as a macro
 argument and as a loop target. Lands in one PR with 0630 (both in `AssignTo`).
+
+**Result** (batch 23 P3, base 8ebe1ea). The parser interns the namespace name of `set ns.attr`
+(`NodeArena::Intern`), so the target shares its reads' symbol and cache slot
+(`TargetNode::cacheSlot`), and `AssignTo` finds the base with `FindValueCached`. A
+`static_assert` in src/statements.cpp pins that no set statement kind is in `NeedsNoContext`,
+and the corpus row `namespace_attr_store_macro_in_loop` runs a store in a macro body under the
+FULL contract check of `FindValueCached`. `bench/count.py` with 0630: `Render/hf_deepseek_v31`
+-4.01%, `chat_mistral` -2.38%, `hf_gpt_oss` -0.76%, `hf_mistral_small` -0.49%, `hf_qwen3`
+-0.46%; worst row `Load/hf_deepseek_v31` +0.21% (the interning); no new allocations.

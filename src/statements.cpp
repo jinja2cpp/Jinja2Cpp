@@ -149,6 +149,10 @@ struct SlotSink
     void Set(const TargetNode& target, InternalValue value, RenderContext& values) const { values.BindSlot(slots[target.slot.value + shift], target.hash, std::move(value)); }
 };
 
+// A namespace attribute store finds the namespace through the lookup cache (AssignTo), which a
+// body that makes no cached lookup must not do (HomeCall::Run): no set statement may run there
+static_assert(!detail::NeedsNoContext(NodeKind::SetLineStmt) && !detail::NeedsNoContext(NodeKind::SetRawBlockStmt) && !detail::NeedsNoContext(NodeKind::SetFilteredBlockStmt));
+
 // Python's assignment to a target: a name takes the value; a tuple `a, (b, c)` iterates
 // the value, which must yield exactly as many items as the tuple has targets, and assigns
 // them in turn, so a dict gives its keys. A host object (a reflected struct or another
@@ -162,7 +166,9 @@ void AssignTo(TargetNodes target, InternalValue value, Sink& sink, RenderContext
     if (!root.attr.empty())
     {
         // `set ns.attr = ...` changes a namespace() object wherever it is defined
-        const auto found = values.FindValue(NameOf(root, nodes));
+        // Through the lookup cache, as a read of the name: a body that makes no cached lookup
+        // (HomeCall::Run) has no set statement (detail::NeedsNoContext)
+        const auto found = values.FindValueCached(nodes.KeyOf(root.name), root.cacheSlot, [&root, &nodes] { return NameOf(root, nodes); });
         const auto ns = found ? AsMap(*found) : std::nullopt;
         if (!ns || !ns->IsNamespace())
         {
@@ -170,15 +176,23 @@ void AssignTo(TargetNodes target, InternalValue value, Sink& sink, RenderContext
         }
         // The store may close a reference cycle, which the render frees when it ends
         methods::NoteContainerStore(*found, value);
-        // ... and what it replaces may be one that a template module's earlier call made
-        if (auto* items = CycleCollector::InModuleCall() ? ns->GetMutableItems() : nullptr)
+        // A namespace keeps its attributes in a dict of its own (SharedDictAdapter): stored
+        // there directly, the name is built once and the value moves in (docs/tasks/0629)
+        auto* items = ns->GetMutableItems();
+        JINJA2CPP_ASSERT(items);
+        std::string attr(nodes.Text(root.attr));
+        // An attribute it has takes the value in place, with one lookup
+        if (auto old = items->FindString(attr); old != items->end())
         {
-            if (auto old = items->FindString(std::string(nodes.Text(root.attr))); old != items->end())
+            // ... and what it replaces may be one that a template module's earlier call made
+            if (CycleCollector::InModuleCall())
             {
                 CycleCollector::NoteDropped(old->second);
             }
+            old->second = std::move(value);
+            return;
         }
-        ns->SetValue(std::string(nodes.Text(root.attr)), value);
+        items->SetString(std::move(attr), std::move(value));
         return;
     }
     if (!root.isTuple)
@@ -211,7 +225,8 @@ void AssignTo(TargetNodes target, InternalValue value, Sink& sink, RenderContext
         return;
     }
 
-    InternalValueList items;
+    // On the stack for up to four targets, the common `for k, v in ...` (docs/tasks/0630)
+    SmallVector<InternalValue, 4> items;
     if (const auto* pair = GetIf<KeyValuePair>(&value))
     {
         items.push_back(pair->key);

@@ -83,6 +83,14 @@ CASES = [
     ("set_multiple", "{% set a, b = 1, 2 %}{{ a }}{{ b }}"),
     ("set_unpack_list", "{% set a, b = [1, 2] %}{{ b }}"),
     ("set_unpack_string", "{% set a, b = 'xy' %}{{ a }}-{{ b }}"),
+    # task 0630: tuple targets of up to four items unpack on the stack, longer ones on the heap
+    ("set_unpack_four", "{% set a, b, c, d = [1, 2, 3, 4] %}{{ a }}{{ b }}{{ c }}{{ d }}"),
+    ("set_unpack_five", "{% set a, b, c, d, e = range(5) %}{{ a }}{{ b }}{{ c }}{{ d }}{{ e }}"),
+    ("for_unpack_four", "{% for a, b, c, d in [[1, 2, 3, 4], 'wxyz'] %}{{ d }}{{ c }}{{ b }}{{ a }};{% endfor %}"),
+    ("for_unpack_five_nested", "{% for a, (b, c), d, e, f in [[1, [2, 3], 4, 5, 6]] %}{{ a }}{{ b }}{{ c }}{{ d }}{{ e }}{{ f }}{% endfor %}"),
+    ("for_unpack_five_too_short", "{% for a, b, c, d, e in [[1, 2, 3, 4]] %}{% endfor %}"),
+    ("for_unpack_four_too_long", "{% for a, b, c, d in [range(5)] %}{% endfor %}"),
+    ("for_unpack_five_too_long", "{% for a, b, c, d, e in [range(1000)] %}{% endfor %}"),
     ("set_block_unpack", "{% set a, b %}xy{% endset %}{{ a }}-{{ b }}"),
     ("set_block", "{% set blk %}inner {{ x }}{% endset %}[{{ blk }}]"),
     ("set_block_filter", "{% set blk | upper %}inner{% endset %}{{ blk }}"),
@@ -97,6 +105,18 @@ CASES = [
     ("namespace_missing_attr", "{% set ns = namespace() %}[{{ ns.a }}]"),
     ("namespace_contains_itself", "{% set ns = namespace(a=1) %}{% set ns.a = ns %}{{ ns }}|{{ 'T' if ns.a.a.a is sameas ns else 'F' }}"),
     ("namespace_contains_itself_in_list", "{% set ns = namespace() %}{% set ns.l = [ns] %}{{ ns }}"),
+    # task 0628: a namespace attribute store finds its namespace through the lookup cache
+    ("namespace_attr_store_after_rebind_in_loop", "{% set ns = namespace(c=0) %}{% for i in [1] %}{% set ns = namespace(c=5) %}{% set ns.c = 7 %}{% endfor %}{{ ns.c }}"),
+    ("namespace_attr_store_rebind_between", "{% set ns = namespace(c=0) %}{% set ns.c = 1 %}{% set old = ns %}{% set ns = namespace(c=5) %}{% set ns.c = 2 %}{{ old.c }}{{ ns.c }}"),
+    ("namespace_attr_store_macro_in_loop", "{% set ns = namespace(n=0) %}{% macro m(i) %}{% set ns.x = i %}{% set ns.n = ns.n + i %}{% endmacro %}{% for i in [1, 2, 3] %}{{ m(i) }}{% endfor %}{{ ns.x }}-{{ ns.n }}"),
+    ("namespace_attr_store_macro_arg", "{% macro m(ns, v) %}{% set ns.a = v %}{% endmacro %}{% set p = namespace() %}{% set q = namespace() %}{{ m(p, 1) }}{{ m(q, 2) }}{{ m(p, 3) }}{{ p.a }}{{ q.a }}"),
+    ("namespace_attr_store_loop_target", "{% for ns in [namespace(a=0), namespace(a=0)] %}{% set ns.a = loop.index %}{{ ns.a }}{% endfor %}"),
+    ("namespace_attr_store_loop_target_shadows", "{% set ns = namespace(a=0) %}{% for ns in [namespace(a=1)] %}{% set ns.a = 9 %}{% endfor %}{{ ns.a }}"),
+    ("namespace_attr_store_then_not_namespace", "{% set ns = namespace(a=0) %}{% for v in [namespace(a=0), 1] %}{% set ns = v %}{% set ns.a = 1 %}{% endfor %}"),
+    # task 0658: Python resolves a name a template sets at any point as that template's own local, also for an earlier
+    # `set n.attr`; the engine finds the namespace the store reaches at the time
+    ("namespace_attr_store_same_statement_rebind", "{% set n, n.v = namespace(), 7 %}{{ n.v }}"),
+    ("namespace_attr_store_before_include_local_set", "{% set a = namespace(v=2) %}{% include 'i' %}", {"templates": {"i": "{% with %}{% set a.v = 5 %}{% endwith %}{% set a = 1 %}{{ a }}"}}),
     ("namespace_contains_itself_through_key", "{% set ns = namespace() %}{% set d = {(ns, 1): 1} %}{% set ns.d = d %}{{ d|length }}"),
     ("dict_contains_itself_through_setdefault_key", "{% set ns = namespace() %}{% set d = {} %}{% set ns.d = d %}{{ d.setdefault((ns, 1), 2) }}|{{ d|length }}"),
     ("namespace_set_on_dict", "{% set m = {} %}{% set m.a = 1 %}"),
