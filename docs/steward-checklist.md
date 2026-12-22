@@ -91,6 +91,10 @@ when the PR is marked ready (`ready_for_review`) and on every push after that. C
   schedule, and closes it when the workflow is green again. A new one goes to `ci-triage`, then
   to a task or a fix thread; never let one sit: the nightly differential check was red for 18
   nights before anyone looked (0624).
+- **Check the liveness heartbeat at every wake.** `/mnt/project-files/status/heartbeat.json` is
+  written by the morning backlog routine and the evening liveness sweep (05:23 and 17:20 UTC). If
+  `last_run` is older than 14 h, the sweep is down: tell the coordinator once (workflow review
+  2026-12-19).
 - Job deadlines (#982): every job has `timeout-minutes` (60; 90 for sanitizers and clang-tidy)
   and Windows ctest runs `--timeout 600` per test, so a hang fails within an hour. A new slow
   MSVC Debug test failing on that cap is the signal docs/tasks/0565 wanted.
