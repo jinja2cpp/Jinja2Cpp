@@ -2106,9 +2106,14 @@ inline ListAdapter::Iterator ListAdapter::end() const { return Iterator(); } // 
 
 inline ListAdapter ListRef::ToAdapter() const
 {
-    // Through the copy constructor, which clones a generator
-    const ListAdapter shared(m_accessor, ValueObjectPtr(m_owner), m_isTuple);
-    return ListAdapter(shared);
+    // A generator through the copy constructor, which clones it; any other list is made in place, with one owner
+    // reference and one construction (docs/tasks/0635)
+    if (m_owner && m_owner->ClonesOnCopy())
+    {
+        const ListAdapter shared(m_accessor, ValueObjectPtr(m_owner), m_isTuple);
+        return ListAdapter(shared);
+    }
+    return { m_accessor, ValueObjectPtr(m_owner), m_isTuple };
 }
 
 inline MapAdapter MapRef::ToAdapter() const

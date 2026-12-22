@@ -1,5 +1,5 @@
 ---
-status: open
+status: in-progress
 priority: low
 area: perf
 depends: []
@@ -41,3 +41,18 @@ allocation count (bytes 12,105 to 12,185), a heap-layout shift; recheck after th
 **Done when.** `Render/strings`, `chat_mistral` and `dict_ops` are within +0.2% of 5e3c63f in
 `bench/count.py`, `hf_gpt_oss` gives back at least -0.4%, no row above +0.1%, no new allocation,
 and the 0561 set-walk and 0582 host-number parity cases still pass.
+
+**Result (batch 23 P2).** Items 1-3 done: the set's step check is a CRTP `BeforeStep()` hook that
+`IndexedEnumeratorImpl::MoveNext` calls (empty for every adapter without `CheckStep`), so no list enumerator
+overrides `MoveNext`; `Formatter::Directive` writes a plain int for `%d/%i/%u` inline; `ListRef::ToAdapter` makes
+the adapter in place unless the owner clones on copy. Against master 8ebe1ea: `Render/strings` -0.91%,
+`Render/dict_ops` -0.95%, `Render/chat_mistral` -0.22%, `Render/hf_gpt_oss` -1.04% (with 0578). Against
+5e3c63f's CI counts: strings 581,299 vs 581,065 (+0.04%), dict_ops 290,237 vs 290,693 (-0.16%), both met;
+chat_mistral 495,953 vs 492,892 (+0.62%), not met.
+
+Item 4 (dictsort drift) was tried three ways and each lost on dict_ops against this branch: the sort out of line in a
+`JINJA2CPP_NOINLINE` helper (+0.32%), `StableSortMergeRuns`'s `vector::insert` as a `push_back` loop (+2.11%), and
+`StableSortMergeRuns` out of line (+0.54%). dict_ops met its bar without it, so it is left as is.
+
+Left: chat_mistral's +0.62% over 5e3c63f is outside the functions this task names (the 2026-11-30 callgrind
+items are gone from its profile); it belongs to 0579's render creep, which batch 23 P4 owns.

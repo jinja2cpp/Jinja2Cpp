@@ -1,5 +1,5 @@
 ---
-status: open
+status: in-progress
 priority: low
 area: perf
 depends: []
@@ -54,3 +54,28 @@ pinned name-hash key), self cost per render:
 **Done when.** `bench/count.py` shows every row in the table within +0.3% of a41d5e1 (plain_text
 within +2 Ir), no new allocations, and 0647's tests (inner string past `maxSequenceSize` throws; budget
 charge released at stream end) still pass, narrow and wide.
+
+**Result (batch 23 P2).** `bench/count.py`, local Release with the pinned name-hash key, against 462abaf (the
+merge parent before #1072) and master 8ebe1ea; no allocation changed. 0647's checks all stay; only where they run
+moved:
+
+| Row | 462abaf (before #1072) | 8ebe1ea | this change | vs 462abaf |
+|---|---:|---:|---:|---:|
+| Render/large_static | 20,309 | 20,507 | 20,004 | -1.50% |
+| RenderTo/large_static | 19,824 | 20,078 | 19,575 | -1.26% |
+| Render/plain_text | 938 | 944 | 940 | +2 Ir |
+| RenderTo/plain_text | 739 | 745 | 741 | +2 Ir |
+| RenderSink/plain_text | 641 | 646 | 642 | +1 Ir |
+| Render/substitute | 1,620 | 1,629 | 1,607 | -0.80% |
+| Render/for_range | 36,999 | 37,205 | 36,267 | -1.98% |
+| Render/expressions | 414,217 | 416,039 | 408,797 | -1.31% |
+| Render/mitsuhiko_table | 5,112,964 | 5,135,936 | 5,011,095 | -1.99% |
+
+What moved: the cold tail of `WriteValueTo` (sink and string target alike) is one `JINJA2CPP_NOINLINE`
+`WriteRendered`; `WriteLong`'s narrow path tests `m_inner` before its appends and ends in the append, an inner
+string taking `AppendToTarget`'s path; `AppendToTarget` hands an inner string to an out-of-line `AppendToInner`
+before the plain appends; `Flush` no longer tests for an inner string at all (RenderToString, the only maker of
+inner streams, calls the new `FlushInner`; a FULL-contract assert guards it); and `~OutStream` releases nothing:
+an `OutStream::InnerCharge` guard beside the stream in `RenderToString` releases the inner string's budget charge,
+on an exception too, with a FULL-contract check in `~OutStream` that nothing stays charged. The remaining +1..2 Ir
+on plain_text are the two new members' initialisation in the render's stream.

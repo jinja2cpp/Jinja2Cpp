@@ -2,6 +2,7 @@
 #define JINJA2CPP_SRC_OUT_STREAM_H
 
 #include "internal_value.h"
+#include "contracts.h"
 
 #include <jinja2cpp/fwd.h>
 
@@ -86,13 +87,34 @@ public:
     OutStream(OutStream&&) = delete;
     OutStream& operator=(const OutStream&) = delete;
     OutStream& operator=(OutStream&&) = delete;
-    ~OutStream()
+    // An inner string's charge is released by the InnerCharge guard that RenderToString keeps beside the stream, so
+    // the render's own stream pays no test here (docs/tasks/0652)
+    ~OutStream() { JINJA2CPP_ASSERT_NOEXCEPT(m_charged == 0); }
+
+    // Releases what an inner string stream charged to the render's memory budget when the scope ends, the stream's
+    // or the render's exception (InnerString). RenderToString, the only maker of inner streams, keeps one
+    class InnerCharge
     {
-        if (m_charged != 0)
+    public:
+        explicit InnerCharge(OutStream& stream) noexcept
+            : m_stream(stream)
         {
-            ReleaseCharged();
         }
-    }
+        InnerCharge(const InnerCharge&) = delete;
+        InnerCharge(InnerCharge&&) = delete;
+        InnerCharge& operator=(const InnerCharge&) = delete;
+        InnerCharge& operator=(InnerCharge&&) = delete;
+        ~InnerCharge()
+        {
+            if (m_stream.m_charged != 0)
+            {
+                m_stream.ReleaseCharged();
+            }
+        }
+
+    private:
+        OutStream& m_stream;
+    };
 
     // `length` counts characters of the target's type
     void WriteBuffer(const void* ptr, size_t length)
@@ -130,6 +152,8 @@ public:
 
     // Appends the buffered output to the target string, or writes it to the sink
     void Flush();
+    // Flush for an inner string stream (InnerString), which checks the target's growth; RenderToString calls it
+    void FlushInner();
     // The end of a piece Jinja2's generate() yields (RenderOptions::writeEachPiece): what is buffered goes to
     // the sink as one Write, an empty one too, as Jinja2 yields '' for `{{ '' }}` or an empty macro call
     void FlushPiece();
@@ -335,6 +359,12 @@ private:
         return m_charSize == 1 ? static_cast<const std::string*>(m_target)->size() : static_cast<const std::wstring*>(m_target)->size();
     }
     void AppendToTarget(const void* ptr, size_t bytes);
+    // AppendToTarget for a stream that is not an inner string (Flush)
+    void AppendToOuter(const void* ptr, size_t bytes);
+    // Appends to the target string, which the stream must have
+    void AppendToString(const void* ptr, size_t bytes);
+    // AppendToTarget for an inner string target (InnerString), out of line
+    void AppendToInner(const void* ptr, size_t bytes);
     // An inner string target grew (InnerString): checks its length and charges its new room
     void NoteInnerGrowth();
     void ReleaseCharged() noexcept;
@@ -350,7 +380,7 @@ private:
     template<typename CharT>
     void WriteValueTo(const InternalValue& val);
     template<typename CharT>
-    void WriteRenderedToSink(const InternalValue& val);
+    void WriteRendered(const InternalValue& val);
 
     StreamWriter* m_writer = nullptr;
     // The target string: std::string or std::wstring by m_charSize
@@ -398,8 +428,9 @@ TargetString RenderToString(Callback* callback, Fn&& render)
 {
     TargetString result;
     auto stream = callback->GetStreamOnString(result);
+    const OutStream::InnerCharge charge(stream);
     std::forward<Fn>(render)(stream);
-    stream.Flush();
+    stream.FlushInner();
     return result;
 }
 

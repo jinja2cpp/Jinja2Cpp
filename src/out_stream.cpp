@@ -21,13 +21,16 @@ inline namespace v2
 {
 void OutStream::Flush()
 {
+    // An inner string flushes through FlushInner, which checks its growth: the render's own output pays no test
+    // here (docs/tasks/0652)
+    JINJA2CPP_ASSERT(!m_inner);
     if (!m_writer)
     {
         // What a mark spilled goes to the sink too, before the buffer that came after it: a sink write delivers it
         // first, so only an empty buffer needs the test
         if (m_cur != m_buffer)
         {
-            AppendToTarget(m_buffer, static_cast<size_t>(m_cur - m_buffer));
+            AppendToOuter(m_buffer, static_cast<size_t>(m_cur - m_buffer));
             m_cur = m_buffer;
         }
         else if ((m_hold & HoldSpilled) != 0)
@@ -94,6 +97,15 @@ void OutStream::FlushBuffer()
     }
 }
 
+void OutStream::FlushInner()
+{
+    if (m_cur != m_buffer)
+    {
+        AppendToInner(m_buffer, static_cast<size_t>(m_cur - m_buffer));
+        m_cur = m_buffer;
+    }
+}
+
 void OutStream::AppendToTarget(const void* ptr, size_t bytes)
 {
     if (m_sink)
@@ -101,6 +113,37 @@ void OutStream::AppendToTarget(const void* ptr, size_t bytes)
         WriteToSink(ptr, bytes);
         return;
     }
+    if (m_inner)
+    {
+        AppendToInner(ptr, bytes);
+        return;
+    }
+    AppendToString(ptr, bytes);
+}
+
+inline void OutStream::AppendToOuter(const void* ptr, size_t bytes)
+{
+    if (m_sink)
+    {
+        WriteToSink(ptr, bytes);
+        return;
+    }
+    AppendToString(ptr, bytes);
+}
+
+inline void OutStream::AppendToString(const void* ptr, size_t bytes)
+{
+    // Each append ends the path, so it keeps no state live past the call (docs/tasks/0652)
+    if (m_charSize == 1)
+    {
+        static_cast<std::string*>(m_target)->append(static_cast<const char*>(ptr), bytes);
+        return;
+    }
+    static_cast<std::wstring*>(m_target)->append(static_cast<const wchar_t*>(ptr), bytes / sizeof(wchar_t));
+}
+
+JINJA2CPP_NOINLINE void OutStream::AppendToInner(const void* ptr, size_t bytes)
+{
     if (m_charSize == 1)
     {
         static_cast<std::string*>(m_target)->append(static_cast<const char*>(ptr), bytes);
@@ -109,10 +152,7 @@ void OutStream::AppendToTarget(const void* ptr, size_t bytes)
     {
         static_cast<std::wstring*>(m_target)->append(static_cast<const wchar_t*>(ptr), bytes / sizeof(wchar_t));
     }
-    if (m_inner)
-    {
-        NoteInnerGrowth();
-    }
+    NoteInnerGrowth();
 }
 
 void OutStream::NoteInnerGrowth()
@@ -197,7 +237,9 @@ void OutStream::WriteLong(const void* ptr, size_t length)
         WriteToSink(ptr, length * m_charSize);
         return;
     }
-    if (m_charSize == 1)
+    // An inner string checks each growth (InnerString): it takes AppendToTarget's path, so the narrow string's path
+    // ends in its append and keeps no state live past it (docs/tasks/0652)
+    if (m_charSize == 1 && !m_inner)
     {
         auto& str = *static_cast<std::string*>(m_target);
         if (m_cur != m_buffer)
@@ -207,10 +249,6 @@ void OutStream::WriteLong(const void* ptr, size_t length)
             m_cur = m_buffer;
         }
         str.append(static_cast<const char*>(ptr), length);
-        if (m_inner)
-        {
-            NoteInnerGrowth();
-        }
         return;
     }
     FlushBuffer();
@@ -393,27 +431,29 @@ void OutStream::WriteValueTo(const InternalValue& val)
         return;
     }
 
+    WriteRendered<CharT>(val);
+}
+
+// The values WriteValueTo has no fast path for. Out of line, so that its fast paths keep their frame: a string
+// target's checks (InnerString) or a sink's string would make them save more registers (docs/tasks/0652)
+template<typename CharT>
+JINJA2CPP_NOINLINE void OutStream::WriteRendered(const InternalValue& val)
+{
     if (m_sink)
     {
-        WriteRenderedToSink<CharT>(val);
+        // Through the buffer: such values are mostly short (a float, None), and each would otherwise be a chunk of
+        // its own
+        std::basic_string<CharT> rendered;
+        RenderValue(val, rendered);
+        WriteBuffer(rendered.data(), rendered.size());
         return;
     }
     FlushBuffer();
-    RenderValue(val, *static_cast<string_t*>(m_target));
+    RenderValue(val, *static_cast<std::basic_string<CharT>*>(m_target));
     if (m_inner)
     {
         NoteInnerGrowth();
     }
-}
-
-// Through the buffer: such values are mostly short (a float, None), and each would otherwise
-// be a chunk of its own. Out of line: the string's frame would slow down WriteValueTo
-template<typename CharT>
-JINJA2CPP_NOINLINE void OutStream::WriteRenderedToSink(const InternalValue& val)
-{
-    std::basic_string<CharT> rendered;
-    RenderValue(val, rendered);
-    WriteBuffer(rendered.data(), rendered.size());
 }
 
 template void OutStream::WriteValueTo<char>(const InternalValue& val);
