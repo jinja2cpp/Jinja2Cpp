@@ -55,8 +55,9 @@ jobs:
   fuzz:
     name: fuzz ${{ matrix.target }}
     runs-on: ubuntu-24.04
-    # Nightly: an hour of fuzzing, then at most 20 minutes of minimizing, so that the corpus is always saved
-    timeout-minutes: ${{ github.event_name == 'pull_request' && 45 || 120 }}
+    # Nightly: an hour of fuzzing, then at most 45 minutes of minimizing (resumed the next night when it does not finish),
+    # so that the corpus is always saved
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 45 || 150 }}
 
     strategy:
       fail-fast: false
@@ -119,6 +120,16 @@ jobs:
         path: corpus
         key: fuzz-corpus-${{ matrix.target }}-${{ github.run_id }}
         restore-keys: fuzz-corpus-${{ matrix.target }}-
+
+    # A merge that did not finish last night (fuzz/merge_corpus.py, docs/tasks/0648); its own entry, so the corpus
+    # entry the differential check restores keeps its path set
+    - name: Restore merge state
+      if: ${{ env.SAVE_CORPUS == 'true' }}
+      uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      with:
+        path: corpus-merge
+        key: fuzz-merge-${{ matrix.target }}-${{ github.run_id }}
+        restore-keys: fuzz-merge-${{ matrix.target }}-
 
     # Generated templates (a fixed set) give the structure-aware mutator deep, well-formed starting points
     - name: Add seeds
@@ -205,20 +216,16 @@ jobs:
         if-no-files-found: ignore
 
     # Its own time budget (docs/tasks/0612): the merge hit the job's cap on five nights, and those corpora were lost.
-    # Also after a red Fuzz step, which leaves its finding in the artifact and the grown corpus worth keeping
+    # Also after a red Fuzz step, which leaves its finding in the artifact and the grown corpus worth keeping.
+    # The merge needs longer than one night's budget on a large corpus (it ran 25-80 inputs a second and was killed at
+    # 20 minutes every night, so corpora only grew); fuzz/merge_corpus.py keeps libFuzzer's control file in
+    # corpus-merge/ (its own cache entry), so a merge that does not finish continues the next night (docs/tasks/0648)
     - name: Minimize corpus
       if: ${{ !cancelled() && env.SAVE_CORPUS == 'true' }}
       run: |
-        mkdir corpus-min
-        # Keep the unminimized corpus when the merge fails or runs out of its 20 minutes
-        if timeout --signal=KILL 20m build/fuzz/jinja2cpp_fuzz_${{ matrix.target }} -merge=1 -timeout=25 -rss_limit_mb=2560 \
-            corpus-min corpus > merge.log 2>&1 && [ -n "$(ls corpus-min)" ]; then
-          rm -rf corpus && mv corpus-min corpus
-          echo "corpus minimized: $(ls corpus | wc -l) inputs" >> "$GITHUB_STEP_SUMMARY"
-        else
-          tail -n 20 merge.log
-          echo "corpus not minimized (merge failed or passed 20 minutes): $(ls corpus | wc -l) inputs" >> "$GITHUB_STEP_SUMMARY"
-        fi
+        # The corpus is kept whole when the merge fails or does not finish
+        python3 fuzz/merge_corpus.py build/fuzz/jinja2cpp_fuzz_${{ matrix.target }} corpus \
+          --state corpus-merge --budget 2700 --summary "$GITHUB_STEP_SUMMARY" || tail -n 20 merge.log
 
     - name: Save corpus
       if: ${{ !cancelled() && env.SAVE_CORPUS == 'true' }}
@@ -226,6 +233,13 @@ jobs:
       with:
         path: corpus
         key: fuzz-corpus-${{ matrix.target }}-${{ github.run_id }}
+
+    - name: Save merge state
+      if: ${{ !cancelled() && env.SAVE_CORPUS == 'true' }}
+      uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      with:
+        path: corpus-merge
+        key: fuzz-merge-${{ matrix.target }}-${{ github.run_id }}
 
   differential:
     name: differential check against Python Jinja2
