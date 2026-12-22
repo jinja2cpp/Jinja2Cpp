@@ -304,6 +304,8 @@ struct LoopCycleCell final : IBoundReceiver
 
     [[nodiscard]] const char* GetClassName() const override { return "LoopContext"; }
     [[nodiscard]] std::string Repr() const override;
+    // The loop object while its frame holds it; undefined once it is let go of, as the cell does not keep the loop
+    [[nodiscard]] InternalValue Self() const override;
 };
 
 // The state behind a loop object. The template can keep the object past the loop
@@ -1371,6 +1373,17 @@ void intrusive_ptr_release(const LoopFrame* frame) noexcept
     intrusive_ptr_release(static_cast<const ValueObject*>(frame));
 }
 } // namespace detail
+
+InternalValue LoopCycleCell::Self() const
+{
+    if (!live)
+    {
+        return {};
+    }
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast): every loop state is a frame's (LoopFramePool)
+    auto& frame = *static_cast<detail::LoopFrame*>(live);
+    return MapAdapter(&frame.accessor, ValueObjectPtr(&frame));
+}
 
 // It holds the loop object, the frame's own accessor, where the cycle collector sees it: in a
 // std::function capture a kept loop over `loop` (`set ns.k = loop`) closed a cycle through the
