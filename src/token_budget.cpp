@@ -359,6 +359,66 @@ std::vector<std::size_t> ConsiderationOrder(const InternalValueList& items, bool
     return order;
 }
 
+// The UTF-8 texts of one batch call, a wide text converted
+class ChunkTexts
+{
+public:
+    explicit ChunkTexts(bool wide) noexcept
+        : m_wide(wide)
+    {
+    }
+
+    [[nodiscard]] std::size_t Size() const noexcept { return m_texts.size() + m_converted.size(); }
+    [[nodiscard]] std::uint64_t Bytes() const noexcept { return m_bytes; }
+
+    void Add(InternalValue text)
+    {
+        if (m_wide)
+        {
+            const auto view = AsStringView<wchar_t>(text);
+            m_converted.push_back(view ? ConvertString<std::string>(*view) : std::string());
+            m_bytes += m_converted.back().size();
+            return;
+        }
+        const auto view = AsStringView<char>(text);
+        m_bytes += view ? view->size() : 0;
+        m_texts.push_back(std::move(text));
+    }
+
+    // Taken once the texts no longer move
+    [[nodiscard]] std::vector<std::string_view> Views() const
+    {
+        if (m_wide)
+        {
+            return { m_converted.begin(), m_converted.end() };
+        }
+        std::vector<std::string_view> views;
+        views.reserve(m_texts.size());
+        for (const auto& text : m_texts)
+        {
+            const auto view = AsStringView<char>(text);
+            views.push_back(view ? *view : std::string_view());
+        }
+        return views;
+    }
+
+private:
+    bool m_wide;
+    InternalValueList m_texts;
+    std::vector<std::string> m_converted;
+    std::uint64_t m_bytes = 0;
+};
+
+// In a handler of an item's data error: rethrown for the first item of a call, else kept for when packing reaches it
+void KeepDataError(bool first, std::exception_ptr& failure)
+{
+    if (first)
+    {
+        throw;
+    }
+    failure = std::current_exception();
+}
+
 // The tokens of the items of order from first on, in one host call (docs/tasks/0396). A call takes at most
 // maxChunkItems texts and stops after the one that reaches maxChunkBytes of UTF-8, so a batch keeps at most that much
 // text alive past what the per-item path keeps. The first item's error leaves as the per-item path raises it; a later
@@ -369,16 +429,13 @@ std::vector<std::size_t> CountChunk(const TokenMeter& meter, const InternalValue
     constexpr std::size_t maxChunkItems = 1024;
     constexpr std::uint64_t maxChunkBytes = std::uint64_t{ 256 } * 1024;
     auto* callback = context.GetRendererCallback();
-    const bool wide = callback->IsWideTarget();
     const auto textOf = [&](const InternalValue& value) {
         // str() of an undefined value is empty, which StrictUndefined refuses (as CountValue)
         CheckUndefinedUse(value, UndefinedUse::Operator);
         return TextValue(value, callback);
     };
-    InternalValueList texts;
-    std::vector<std::string> converted;
-    std::uint64_t bytes = 0;
-    for (std::size_t position = first; position != order.size() && texts.size() + converted.size() < maxChunkItems && bytes < maxChunkBytes; ++position)
+    ChunkTexts texts(callback->IsWideTarget());
+    for (std::size_t position = first; position != order.size() && texts.Size() < maxChunkItems && texts.Bytes() < maxChunkBytes; ++position)
     {
         InternalValue text;
         try
@@ -388,51 +445,17 @@ std::vector<std::size_t> CountChunk(const TokenMeter& meter, const InternalValue
         }
         catch (const UndefinedError&)
         {
-            if (position == first)
-            {
-                throw;
-            }
-            failure = std::current_exception();
+            KeepDataError(position == first, failure);
             break;
         }
         catch (const TemplateRuntimeError&)
         {
-            if (position == first)
-            {
-                throw;
-            }
-            failure = std::current_exception();
+            KeepDataError(position == first, failure);
             break;
         }
-        if (wide)
-        {
-            const auto view = AsStringView<wchar_t>(text);
-            converted.push_back(view ? ConvertString<std::string>(*view) : std::string());
-            bytes += converted.back().size();
-        }
-        else
-        {
-            const auto view = AsStringView<char>(text);
-            bytes += view ? view->size() : 0;
-            texts.push_back(std::move(text));
-        }
+        texts.Add(std::move(text));
     }
-    // Views are taken once the texts no longer move
-    std::vector<std::string_view> views;
-    if (wide)
-    {
-        views.assign(converted.begin(), converted.end());
-    }
-    else
-    {
-        views.reserve(texts.size());
-        for (const auto& text : texts)
-        {
-            const auto view = AsStringView<char>(text);
-            views.push_back(view ? *view : std::string_view());
-        }
-    }
-    return meter.CountBatchUtf8(views);
+    return meter.CountBatchUtf8(texts.Views());
 }
 
 // The tokens of pack's items by their position in the consideration order, each measured once: one at a time, or with a
