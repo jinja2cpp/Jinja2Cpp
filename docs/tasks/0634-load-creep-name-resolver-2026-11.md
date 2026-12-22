@@ -1,5 +1,5 @@
 ---
-status: open
+status: in-progress
 priority: low
 area: perf
 depends: []
@@ -48,3 +48,29 @@ if it costs nothing; else mark it `JINJA2CPP_HOT_INLINE` with a NOLINT for the c
 **Done when.** Every Load row is within +0.3% of 5e3c63f in `bench/count.py` (hf_qwen3 and
 chat_mistral within their accepted #1015 cost), or the remaining cost is named and accepted,
 with no new allocation and no Render row above +0.1%.
+
+## Result (batch 23 P4)
+
+Callgrind of 5e3c63f against master 44e64ba per Load (local Release, pinned name-hash key; local
+counts equal the CI trend) put the week's growth in many small frames, as the 2026-11-30 scout
+found. Changed:
+
+- `ResolveFrameBodySets` copied each `set` name into the arena again (`MakeText`) for every frame
+  with a body call; a `Store` made by `set` now keeps the target's arena text, which the calls
+  share (no copy, no new allocation).
+- `NodeArena::Locate` tests the block before the last before its binary search: an offset not in
+  the last block is most often there (most `Get` calls of the resolver's passes and of `Seal`).
+- `ResolveSlots` builds its store index in a `std::optional`, so a template of few stores pays for
+  no empty `unordered_set`; `IsStored` tests `hasStores` inline; `LoopSlotOf` is force-inlined
+  into `Find` again (the clang-tidy split stays in the source).
+
+Against the CI counts of 5e3c63f, local Release at the PR head: 24 of the 27 Load rows are within
++0.3% (most below it: `for_filter_if` -1.8%, `macros` -1.7%, `html_autoescape` -1.2%); `hf_qwen3`
++0.37% and `chat_mistral` +0.11%, both inside #1015's accepted cost.
+
+Remaining, named: `Load/for_range` +0.84% (+105 Ir: `StatementsParser::Parse` +24 for the
+per-statement `InVolatileCode` and branch checks of 0570/0584, `ParseCall` +21 and
+`Relocate<CallExpression>` +12 for 0558's body-call fields, an out-of-line `~vector<ParseError>`
+of `m_fineErrors` +15, `ResolveSlots`/`SetUnitLayout` +20); `Load/plain_text` +22 Ir and
+`Load/substitute` +28 Ir (the same `~vector` and `Load` fixed costs). Each is the cost of a fix that
+landed, under the tiny-fixed-cost precedent; no further task.

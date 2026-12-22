@@ -1,5 +1,5 @@
 ---
-status: open
+status: in-progress
 priority: low
 area: perf
 depends: [0578]
@@ -59,3 +59,33 @@ against -360), `KeptObjects::ReleaseUnreached` +77, `BorrowedCell::FindHolders` 
 Remaining scope: `chat_llama`, `macros`, `hf_gpt_oss` (after 0578 and 0635) and `Module/keep`
 back within +0.5% of 37c378c; inline the call lambda again and test the kept-object walk's
 emptiness before `ReleaseUnreached`. The inheritance and plain_text items are done.
+
+## Result (batch 23 P4)
+
+Callgrind of 37c378c against master 44e64ba per render or call (local Release, pinned key).
+Changed:
+
+- `Module/keep`: `TemplateModuleState::Run` is force-inlined, and `Call`'s body is a member
+  `CallBody` the lambda inlines, so a host's call is one frame again (+77 Ir of prologue and spill
+  gone). `KeptObjects::ReleaseUnreached` copied its whole 16-entry young list (256 bytes) on every
+  call so that the copies a release keeps could go to it meanwhile; the young list now has two
+  sides, and those go to the other one (-31 Ir per call, no copy). 7,244 to about 7,170 Ir (CI base
+  7,127: about +0.5%).
+- `FoldedOutputRenderer::Render` (0505's folded `{{ }}`) built and destroyed an
+  `optional<InternalValue>` on every render to ask whether a value was kept; it now compares the key
+  inline and tail-calls the expression's render, the kept value path out of line
+  (`chat_llama` -0.18%, `hf_qwen3` -0.14%, `hf_gpt_oss` -0.12%).
+
+Found in batch 23 P2's functions and checked there: `OutStream::GetMark` and the larger `Mark`
+inlined into `CallExpression::RenderCallable` and the macro callable (Render/macros +2,200 Ir per
+render, about 22 Ir per macro call) is 0499's held-output `Mark` itself (five fields and the
+destructor test; moving the sink branch out of line changed nothing), and the out-of-line
+`vector::emplace_back` in `SliceVisitor` (Render/chat_llama) is the item copy after `ReserveHint`.
+Both stay as named costs of the fixes that added them.
+
+Remaining after this PR and P2's, named: `chat_llama`, `macros` and `hf_qwen3` about +0.8% over
+37c378c, `hf_gpt_oss` about +1.2%: spread over features that landed with accepted costs, no frame
+above 0.2%: `SubscriptRead` (0625) equals the old `Subscript` in self and inclusive cost; `tojson`'s
+`PythonJsonWriter` constructor out of line and the mapping-proxy test per value (0523), InternalValue
+move and `intrusive_ptr` release tests. A further cut needs P2's items first; re-measure in the next
+scout before filing more.
