@@ -38,6 +38,9 @@ on:
       seconds:
         description: Seconds per target
         default: '600'
+      merge_minutes:
+        description: Minutes the corpus merge may run (a manual run on master with few seconds and 120 here finishes a large first merge in one go, docs/tasks/0648)
+        default: '45'
       mutator:
         description: Mutation of the template targets (structure, or bytes only)
         type: choice
@@ -79,6 +82,7 @@ jobs:
       STRICT: ${{ contains(fromJSON('["untrusted", "host", "loader", "alloc_failure"]'), matrix.target) }}
       # make_corpus.py --prefix for the targets that read bytes before the template
       SEED_PREFIX: ${{ contains(fromJSON('["untrusted", "host", "loader", "alloc_failure"]'), matrix.target) && format('--prefix {0}', matrix.target) || '' }}
+      MERGE_MINUTES: ${{ inputs.merge_minutes }}
       # bytes turns the structure-aware mutator off (fuzz/template_mutator.h)
       JINJA2CPP_FUZZ_MUTATOR: ${{ inputs.mutator || 'structure' }}
       # ASan keeps freed memory in its quarantine and then in per-size free lists it never returns, so a process that
@@ -225,7 +229,7 @@ jobs:
       run: |
         # The corpus is kept whole when the merge fails or does not finish
         python3 fuzz/merge_corpus.py build/fuzz/jinja2cpp_fuzz_${{ matrix.target }} corpus \
-          --state corpus-merge --budget 2700 --summary "$GITHUB_STEP_SUMMARY" || tail -n 20 merge.log
+          --state corpus-merge --budget "$(( ${MERGE_MINUTES:-45} * 60 ))" --summary "$GITHUB_STEP_SUMMARY" || tail -n 20 merge.log
 
     - name: Save corpus
       if: ${{ !cancelled() && env.SAVE_CORPUS == 'true' }}
