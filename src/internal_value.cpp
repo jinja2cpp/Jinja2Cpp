@@ -1325,6 +1325,12 @@ ListAdapter ConvertToList(const InternalValue& val, bool& isConverted, bool stri
 
 ListAdapter ConvertToLoopList(const InternalValue& val, bool& isConverted)
 {
+    // A list, the common case, first: it is no map (docs/tasks/0578)
+    if (auto list = AsList(val))
+    {
+        isConverted = true;
+        return list->ToAdapter();
+    }
     // A dict the template owns is walked through a keys view, live as Python's dict iterator (docs/tasks/0538); an
     // object stored as a map (namespace()) or one with an iteration of its own (`loop`) converts as before
     if (const auto map = AsMap(val); map && map->GetMutableItems() && !map->GetObjectClass())
@@ -3829,13 +3835,15 @@ public:
     }
     bool Rebind(const IListAccessor* list) override
     {
-        // Another view, or none: the items of the last walk go, their buffers stay
-        const auto* view = dynamic_cast<const DictView*>(list);
-        if (list && !view)
+        // Another view, or none: the items of the last walk go, their buffers stay. DictView is final and made only
+        // by CreateDictView, so typeid tells it for a few instructions where dynamic_cast walked the hierarchy
+        // (docs/tasks/0578)
+        if (list && typeid(*list) != typeid(DictView))
         {
             return false;
         }
-        m_view = view;
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast): typeid above says list is a DictView
+        m_view = static_cast<const DictView*>(list);
         m_pos = InvalidPos;
         m_items.clear();
         m_token.clear();
