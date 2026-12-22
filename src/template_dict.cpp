@@ -736,7 +736,8 @@ TemplateDict::iterator TemplateDict::SetString(std::string name, InternalValue v
     }
     try
     {
-        auto [pos, inserted] = m_items.insert_or_assign(std::move(name), std::move(value));
+        // The key is new: try_emplace adds it with no assignment to fall back on
+        auto [pos, inserted] = m_items.try_emplace(std::move(name), std::move(value));
         JINJA2CPP_ASSERT(inserted);
         try
         {

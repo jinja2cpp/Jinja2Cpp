@@ -4075,6 +4075,96 @@
    }
   },
   {
+   "id": "statements.namespace_attr_store_same_statement_rebind",
+   "template": "{% set n, n.v = namespace(), 7 %}{{ n.v }}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {},
+   "error": {
+    "phase": "render",
+    "type": "TemplateRuntimeError",
+    "message": "cannot assign attribute on non-namespace object"
+   }
+  },
+  {
+   "id": "statements.namespace_attr_store_before_include_local_set",
+   "template": "{% set a = namespace(v=2) %}{% include 'i' %}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "i": "{% with %}{% set a.v = 5 %}{% endwith %}{% set a = 1 %}{{ a }}"
+   },
+   "error": {
+    "phase": "render",
+    "type": "TemplateRuntimeError",
+    "message": "cannot assign attribute on non-namespace object"
+   }
+  },
+  {
    "id": "statements.namespace_contains_itself_through_key",
    "template": "{% set ns = namespace() %}{% set d = {(ns, 1): 1} %}{% set ns.d = d %}{{ d|length }}",
    "context": {

@@ -113,6 +113,10 @@ CASES = [
     ("namespace_attr_store_loop_target", "{% for ns in [namespace(a=0), namespace(a=0)] %}{% set ns.a = loop.index %}{{ ns.a }}{% endfor %}"),
     ("namespace_attr_store_loop_target_shadows", "{% set ns = namespace(a=0) %}{% for ns in [namespace(a=1)] %}{% set ns.a = 9 %}{% endfor %}{{ ns.a }}"),
     ("namespace_attr_store_then_not_namespace", "{% set ns = namespace(a=0) %}{% for v in [namespace(a=0), 1] %}{% set ns = v %}{% set ns.a = 1 %}{% endfor %}"),
+    # task 0658: Python resolves a name a template sets at any point as that template's own local, also for an earlier
+    # `set n.attr`; the engine finds the namespace the store reaches at the time
+    ("namespace_attr_store_same_statement_rebind", "{% set n, n.v = namespace(), 7 %}{{ n.v }}"),
+    ("namespace_attr_store_before_include_local_set", "{% set a = namespace(v=2) %}{% include 'i' %}", {"templates": {"i": "{% with %}{% set a.v = 5 %}{% endwith %}{% set a = 1 %}{{ a }}"}}),
     ("namespace_contains_itself_through_key", "{% set ns = namespace() %}{% set d = {(ns, 1): 1} %}{% set ns.d = d %}{{ d|length }}"),
     ("dict_contains_itself_through_setdefault_key", "{% set ns = namespace() %}{% set d = {} %}{% set ns.d = d %}{{ d.setdefault((ns, 1), 2) }}|{{ d|length }}"),
     ("namespace_set_on_dict", "{% set m = {} %}{% set m.a = 1 %}"),

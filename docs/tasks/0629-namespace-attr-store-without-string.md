@@ -27,5 +27,6 @@ down would need a string_view lookup in `OrderedMap` (a public header, and `KeyR
 `const K*`): not done. Instead `AssignTo` stores into the namespace's dict directly: one
 `FindString` for an existing attribute, which takes the moved value in place (and serves the
 module-call `NoteDropped` check that looked the key up a second time), and `SetString` only
-for a new one; `SetString` itself now looks a key up once. `Render/hf_deepseek_v31` -2.12%
+for a new one; `SetString` itself now looks an existing key up once, and a new one twice
+(`find`, then `OrderedMap::try_emplace`'s own), as before. `Render/hf_deepseek_v31` -2.12%
 after 0628 (`int_arith` -2.43%, `strings` -1.97%), no other row moved, no new allocations.
