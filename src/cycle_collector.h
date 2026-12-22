@@ -236,8 +236,10 @@ private:
     {
         uint32_t calls = 0;
         size_t checkCursor = 0;
-        std::array<Young, YoungChecksPerCall> young{};
+        // Two lists: a call asks about one while the copies its releases keep go to the other (docs/tasks/0579)
+        std::array<std::array<Young, YoungChecksPerCall>, 2> young{};
         size_t youngSize = 0;
+        unsigned youngSide = 0;
         // The tables of its walk, and the module's live roots it reads (liveRoots)
         WalkTables walk;
         std::vector<const ValueObject*> live;

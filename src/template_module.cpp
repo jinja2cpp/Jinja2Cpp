@@ -913,7 +913,7 @@ struct TemplateModuleState : std::enable_shared_from_this<TemplateModuleState<Ch
     // or the template's source may leave it. A failure is a BadResultAccess naming `name`. `policies` are the filter
     // policies of this run, or null for the module's
     template<typename Body>
-    auto Run(const std::string& name, const FilterPolicies* policies, Body&& body) -> std::invoke_result_t<Body, std::basic_string<CharT>&>
+    JINJA2CPP_ALWAYS_INLINE auto Run(const std::string& name, const FilterPolicies* policies, Body&& body) -> std::invoke_result_t<Body, std::basic_string<CharT>&>
     {
         std::unique_lock<std::recursive_mutex> lock(mutex, std::try_to_lock);
         if (!lock.owns_lock())
@@ -987,37 +987,42 @@ struct TemplateModuleState : std::enable_shared_from_this<TemplateModuleState<Ch
     // `policies` (CallModuleMacro) or, when null, the module's
     Value Call(const Callable& fn, const std::string& name, const UserCallableParams& ucParams, const FilterPolicies* policies = nullptr)
     {
-        return Run(name, policies, [&](std::basic_string<CharT>& output) {
-            CallParams callParams;
-            if (const auto* posArgs = ucParams.extraPosArgs.GetIf<ValuesList>())
+        // The body is a function of its own, inlined into the lambda as Run into this: one frame for the call (docs/tasks/0579)
+        return Run(name, policies, [&](std::basic_string<CharT>& output) { return CallBody(fn, name, ucParams, output); });
+    }
+
+    // Call's body in Run: the arguments as the module's, the call, and its result copied for the host
+    JINJA2CPP_ALWAYS_INLINE Value CallBody(const Callable& fn, const std::string& name, const UserCallableParams& ucParams, std::basic_string<CharT>& output)
+    {
+        CallParams callParams;
+        if (const auto* posArgs = ucParams.extraPosArgs.GetIf<ValuesList>())
+        {
+            callParams.posParams.reserve(posArgs->size());
+            for (const auto& arg : *posArgs)
             {
-                callParams.posParams.reserve(posArgs->size());
-                for (const auto& arg : *posArgs)
-                {
-                    callParams.posParams.push_back(OwnedArgument(arg, false, this));
-                }
+                callParams.posParams.push_back(OwnedArgument(arg, false, this));
             }
-            else if (!ucParams.extraPosArgs.IsNone())
-            {
-                throw TemplateRuntimeError("the positional arguments of a module's macro must be a ValuesList");
-            }
-            if (const auto* kwArgs = ucParams.extraKwArgs.GetIf<ValuesMap>())
-            {
-                for (const auto& [argName, arg] : *kwArgs)
-                {
-                    callParams.kwParams[argName] = OwnedArgument(arg, false, this);
-                }
-            }
-            else if (!ucParams.extraKwArgs.IsNone())
-            {
-                throw TemplateRuntimeError("the keyword arguments of a module's macro must be a ValuesMap");
-            }
-            for (const auto& [argName, arg] : ucParams.args)
+        }
+        else if (!ucParams.extraPosArgs.IsNone())
+        {
+            throw TemplateRuntimeError("the positional arguments of a module's macro must be a ValuesList");
+        }
+        if (const auto* kwArgs = ucParams.extraKwArgs.GetIf<ValuesMap>())
+        {
+            for (const auto& [argName, arg] : *kwArgs)
             {
                 callParams.kwParams[argName] = OwnedArgument(arg, false, this);
             }
-            return MakeCopier(name).Copy(InvokeInModule(module->Context(), fn, callParams, output, impl->m_settings->hasRenderLimits));
-        });
+        }
+        else if (!ucParams.extraKwArgs.IsNone())
+        {
+            throw TemplateRuntimeError("the keyword arguments of a module's macro must be a ValuesMap");
+        }
+        for (const auto& [argName, arg] : ucParams.args)
+        {
+            callParams.kwParams[argName] = OwnedArgument(arg, false, this);
+        }
+        return MakeCopier(name).Copy(InvokeInModule(module->Context(), fn, callParams, output, impl->m_settings->hasRenderLimits));
     }
 
     // The copier of a run's results, in the module's export mode

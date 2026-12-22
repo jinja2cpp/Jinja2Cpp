@@ -431,9 +431,9 @@ void KeptObjects::Keep(std::shared_ptr<const void> object, std::weak_ptr<const v
     {
         m_kept.back().backoff = NeverChecked;
     }
-    else if (u.youngSize != u.young.size() && (u.youngSize == 0 || u.young[u.youngSize - 1].names != names))
+    else if (auto& young = u.young[u.youngSide]; u.youngSize != young.size() && (u.youngSize == 0 || young[u.youngSize - 1].names != names))
     {
-        u.young[u.youngSize++] = Young{ names, m_kept.size() - 1 };
+        young[u.youngSize++] = Young{ names, m_kept.size() - 1 };
     }
 }
 
@@ -900,7 +900,9 @@ void KeptObjects::ReleaseUnreached(LiveRootsFn liveRoots, const void* state) noe
     {
         // A copy CheckCopy releases may keep others as it goes, which come next time. The newest first: a release
         // moves the entries after it, not those before
-        const auto young = u.young;
+        // Those it keeps meanwhile go to the other list, so this one needs no copy
+        const auto& young = u.young[u.youngSide];
+        u.youngSide ^= 1U;
         const size_t youngSize = std::exchange(u.youngSize, 0);
         for (size_t i = youngSize; i != 0; --i)
         {

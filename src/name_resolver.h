@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -92,7 +93,7 @@ public:
     {
         if (frame != NoFrame)
         {
-            DoAddStore(frame, name, kind, false);
+            DoAddStore(frame, name, kind, false, {});
         }
     }
     // The names a `set` or `with` target stores; namespace attributes store none
@@ -291,7 +292,8 @@ private:
     // Gives a macro's arguments the first slots of its frame
     static void PlaceMacroArgs(NodeArena& nodes, Frame& frame);
     static void SetUnitLayout(NodeArena& nodes, NodeRef<IRendererBase> owner, UnitLayout layout);
-    void DoAddStore(FrameId frame, std::string_view name, StoreKind kind, bool bySet);
+    // `setText` is the arena's text of `name` when a `set` stores it (`bySet`, AddStores)
+    void DoAddStore(FrameId frame, std::string_view name, StoreKind kind, bool bySet, ArenaText setText);
     void NoteBodyCall(NodeRef<CallExpression> call);
     // Gives the calls NoteBodyCall found the names of their frame's `set`s before them
     void ResolveBodySets(NodeArena& nodes);
@@ -328,9 +330,11 @@ private:
     [[nodiscard]] DeclarationIndex MakeDeclarationIndex(const NodeArena& nodes) const;
     // The frames' stored names, by frame, for a body of many stores (ResolveSlots, docs/tasks/0592)
     using StoreIndex = std::unordered_set<FrameName, FrameNameHash>;
-    // Whether `frame` stores `name`; `index` holds every store when not null
-    [[nodiscard]] bool IsStored(FrameId frame, std::string_view name, const StoreIndex* index) const;
-    [[nodiscard]] const StoreIndex* IndexStores(StoreIndex& index) const;
+    // Whether `frame` stores `name`; `index` holds every store when not null. The test of a frame with no store is
+    // inline: most frames a read passes have none
+    [[nodiscard]] bool IsStored(FrameId frame, std::string_view name, const StoreIndex* index) const { return m_frames[frame].hasStores && IsStoredIn(frame, name, index); }
+    [[nodiscard]] bool IsStoredIn(FrameId frame, std::string_view name, const StoreIndex* index) const;
+    [[nodiscard]] const StoreIndex* IndexStores(std::optional<StoreIndex>& index) const;
     // Whether `name`, read or stored in `frame`, is declared there: the stores of the frame
     // before `storeEnd` (an index of m_stores) and every store of the frames around it count, as
     // Jinja2 analyses a frame's body in order and the frames inside it after it (idtracking)
@@ -363,6 +367,8 @@ private:
         std::uint32_t readsBefore = 0;
         // Text of the arena
         std::string_view name;
+        // A `set`'s name as the arena keeps it, which the calls of a body share (ResolveFrameBodySets)
+        ArenaText setText;
     };
     // A call that may be in a loop or block body (NoteCall), and the stores made before it
     struct BodyCall
