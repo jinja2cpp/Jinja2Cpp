@@ -1286,6 +1286,125 @@
    "output": "True"
   },
   {
+   "id": "tests.sameas_bound_method_self_read_twice",
+   "template": "{% set c = cycler(1, 2) %}{{ c.next.__self__ is sameas c.reset.__self__ }}|{{ c.next.__self__ is sameas cycler(1, 2) }}",
+   "context": {
+    "x": 3,
+    "y": 2.5,
+    "s": "hello",
+    "S": "HELLO",
+    "l": [
+     1,
+     2
+    ],
+    "d": {
+     "a": 1
+    },
+    "n": null,
+    "t": true,
+    "e": ""
+   },
+   "env": {},
+   "templates": {},
+   "output": "True|False"
+  },
+  {
+   "id": "tests.sameas_joiner_call_self",
+   "template": "{% set j = joiner('-') %}{{ j.__call__.__self__ is sameas j }}",
+   "context": {
+    "x": 3,
+    "y": 2.5,
+    "s": "hello",
+    "S": "HELLO",
+    "l": [
+     1,
+     2
+    ],
+    "d": {
+     "a": 1
+    },
+    "n": null,
+    "t": true,
+    "e": ""
+   },
+   "env": {},
+   "templates": {},
+   "output": "True"
+  },
+  {
+   "id": "tests.class_method_unbound_call",
+   "template": "{% set c = cycler(1, 2) %}{{ cycler.next(c) }}{{ cycler.next(c) }}{{ cycler.next(c) }}|{{ cycler.reset(c) }}|{{ cycler.next(c) }}|{{ c.current }}",
+   "context": {
+    "x": 3,
+    "y": 2.5,
+    "s": "hello",
+    "S": "HELLO",
+    "l": [
+     1,
+     2
+    ],
+    "d": {
+     "a": 1
+    },
+    "n": null,
+    "t": true,
+    "e": ""
+   },
+   "env": {},
+   "templates": {},
+   "output": "121|None|1|2"
+  },
+  {
+   "id": "tests.class_method_names",
+   "template": "{{ cycler.next.__name__ }}|{{ cycler.next.__qualname__ }}|{{ cycler.next is sameas cycler.reset }}",
+   "context": {
+    "x": 3,
+    "y": 2.5,
+    "s": "hello",
+    "S": "HELLO",
+    "l": [
+     1,
+     2
+    ],
+    "d": {
+     "a": 1
+    },
+    "n": null,
+    "t": true,
+    "e": ""
+   },
+   "env": {},
+   "templates": {},
+   "output": "next|Cycler.next|False"
+  },
+  {
+   "id": "tests.class_method_wrong_receiver",
+   "template": "{{ cycler.next(1) }}",
+   "context": {
+    "x": 3,
+    "y": 2.5,
+    "s": "hello",
+    "S": "HELLO",
+    "l": [
+     1,
+     2
+    ],
+    "d": {
+     "a": 1
+    },
+    "n": null,
+    "t": true,
+    "e": ""
+   },
+   "env": {},
+   "templates": {},
+   "error": {
+    "phase": "render",
+    "type": "AttributeError",
+    "message": "'int' object has no attribute 'current'"
+   }
+  },
+  {
    "id": "tests.sameas_computed_list",
    "template": "{% set a = range(3) %}{% set b = a %}{{ 'T' if a is sameas b else 'F' }}{{ 'T' if range(3) is sameas range(3) else 'F' }}",
    "context": {

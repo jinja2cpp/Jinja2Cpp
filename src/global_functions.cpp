@@ -782,11 +782,36 @@ struct ClassGlobal
     Callable value;
 };
 
-Callable MakeClassGlobal(Callable::ExpressionCallable fn, const char* repr, const char* name, const char* module)
+// The function `cls.method` of a class global (Cycler.next): one for the class, so that two reads of it are one function
+// (Callable::IsSame). Called as `cycler.next(c)` it calls the method `c` has, as Python's function does with its self;
+// another value is the TypeError Python gives (docs/tasks/0643)
+InternalValue MakeClassMethod(const char* cls, const char* method, const char* attribute)
+{
+    Callable result(Callable::GlobalFunc, [cls, attribute](const CallParams& params, RenderContext& context) -> InternalValue {
+        if (params.posParams.size() != 1 || !params.kwParams.empty())
+        {
+            throw TemplateRuntimeError(TemplateRuntimeError::PythonClass::TypeError, std::string(cls) + "." + attribute + "() takes exactly one argument (the object)");
+        }
+        const auto map = AsMap(params.posParams.front());
+        if (!map || !map->GetObjectClass() || std::string_view(map->GetObjectClass()) != cls)
+        {
+            throw TemplateRuntimeError(TemplateRuntimeError::PythonClass::TypeError, "descriptor '" + std::string(attribute) + "' for '" + cls + "' objects doesn't apply to a '" + std::string(Apply<visitors::PythonTypeNameGetter>(params.posParams.front())) + "' object");
+        }
+        return CallExpression::CallValue(context, map->GetValueByName(attribute), CallParams{});
+    });
+    result.SetAttributes(std::make_shared<const InternalValueMap>(InternalValueMap{ { "__name__", InternalValue(std::string(method)) },
+                                                                                    { "__qualname__", InternalValue(std::string(cls) + "." + method) },
+                                                                                    { "__module__", InternalValue(std::string("jinja2.utils")) } }));
+    return InternalValue(std::move(result));
+}
+
+Callable MakeClassGlobal(Callable::ExpressionCallable fn, const char* repr, const char* name, const char* module, InternalValueMap members = {})
 {
     auto result = MakeClass(std::move(fn), repr);
-    result.SetAttributes(std::make_shared<const InternalValueMap>(InternalValueMap{
-        { "__name__", InternalValue(std::string(name)) }, { "__qualname__", InternalValue(std::string(name)) }, { "__module__", InternalValue(std::string(module)) } }));
+    members.emplace("__name__", InternalValue(std::string(name)));
+    members.emplace("__qualname__", InternalValue(std::string(name)));
+    members.emplace("__module__", InternalValue(std::string(module)));
+    result.SetAttributes(std::make_shared<const InternalValueMap>(std::move(members)));
     return result;
 }
 
@@ -798,7 +823,7 @@ const std::vector<ClassGlobal>& ClassGlobals()
         return std::vector<ClassGlobal>{
             { "range", "range", "builtins", MakeClassGlobal(CallRange, "<class 'range'>", "range", "builtins") },
             { "dict", "dict", "builtins", MakeClassGlobal(CallDict, "<class 'dict'>", "dict", "builtins") },
-            { "cycler", "Cycler", "jinja2.utils", MakeClassGlobal(CallCycler, "<class 'jinja2.utils.Cycler'>", "Cycler", "jinja2.utils") },
+            { "cycler", "Cycler", "jinja2.utils", MakeClassGlobal(CallCycler, "<class 'jinja2.utils.Cycler'>", "Cycler", "jinja2.utils", { { "next", MakeClassMethod("Cycler", "next", "next") }, { "reset", MakeClassMethod("Cycler", "reset", "reset") } }) },
             { "joiner", "Joiner", "jinja2.utils", MakeClassGlobal(CallJoiner, "<class 'jinja2.utils.Joiner'>", "Joiner", "jinja2.utils") },
             { "namespace", "Namespace", "jinja2.utils", MakeClassGlobal(CallNamespace, "<class 'jinja2.utils.Namespace'>", "Namespace", "jinja2.utils") },
         };

@@ -61,6 +61,11 @@ CASES = [
     # a bound method's __self__ is its receiver, a class's method one function (0643)
     ("sameas_bound_method_self", "{% set c = cycler(1, 2) %}{{ c.next.__self__ is sameas c }}"),
     ("sameas_class_method", "{{ cycler.next is sameas cycler.next }}"),
+    ("sameas_bound_method_self_read_twice", "{% set c = cycler(1, 2) %}{{ c.next.__self__ is sameas c.reset.__self__ }}|{{ c.next.__self__ is sameas cycler(1, 2) }}"),
+    ("sameas_joiner_call_self", "{% set j = joiner('-') %}{{ j.__call__.__self__ is sameas j }}"),
+    ("class_method_unbound_call", "{% set c = cycler(1, 2) %}{{ cycler.next(c) }}{{ cycler.next(c) }}{{ cycler.next(c) }}|{{ cycler.reset(c) }}|{{ cycler.next(c) }}|{{ c.current }}"),
+    ("class_method_names", "{{ cycler.next.__name__ }}|{{ cycler.next.__qualname__ }}|{{ cycler.next is sameas cycler.reset }}"),
+    ("class_method_wrong_receiver", "{{ cycler.next(1) }}"),
     ("sameas_computed_list", "{% set a = range(3) %}{% set b = a %}{{ 'T' if a is sameas b else 'F' }}{{ 'T' if range(3) is sameas range(3) else 'F' }}"),
     ("sameas_generator_copy", "{% set a = [1, 2, 3]|select('odd') %}{% set b = a %}{{ 'T' if a is sameas b else 'F' }}"),
     ("sequence", "{{ 'T' if l is sequence else 'F' }}{{ 'T' if s is sequence else 'F' }}{{ 'T' if x is sequence else 'F' }}"),
