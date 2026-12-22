@@ -885,7 +885,8 @@ StatementsParser::ParseResult StatementsParser::ParseEndFor(LexScanner&, Stateme
     {
         m_nodes.NoteLoopReadsInFor(bodyEndReads - info.marks.loopReads);
     }
-    if (elseRenderer)
+    // An empty one renders nothing either way, and only one that is not resets a recursive loop's names (RecursiveLoopEnd)
+    if (hasElse)
     {
         renderer.SetElseBody(elseRenderer);
         renderer.SetElseResetsAtEnd(elseResets);

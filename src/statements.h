@@ -227,8 +227,6 @@ private:
     bool m_bodyReadsLoop{};
     // SetRecursiveBody's
     bool m_keepsLastPass{};
-    // A recursive loop with an `else` that is not empty: Jinja2's body function resets the body's names before it
-    bool m_resetsBeforeElse{};
     NodeRef<IRendererBase> m_mainBody;
     NodeRef<IRendererBase> m_elseBody;
     // Unique for the process, unlike the address: a reused loop frame keeps the names this
