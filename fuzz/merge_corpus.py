@@ -7,8 +7,9 @@ all its work. This script gives the merge a control file (`-merge_control_file`)
 the corpus in the Actions cache: libFuzzer records each input's coverage there as it goes and a later run
 continues from the first input not yet processed.
 
-- The control file lists the inputs it started with. Inputs the fuzzer adds afterwards are not in it, so
-  the finished merge copies them back unminimized and the next merge takes them.
+- The control file lists the inputs it started with. Inputs the fuzzer adds afterwards are not in it, and an
+  input the merge was killed on is skipped on resume as "unlucky"; the finished merge copies both back
+  unminimized and the next merge takes them.
 - The features in the control file belong to one binary (edge numbering differs between builds), so
   STATE also holds the binary's SHA-256 and a different one starts the merge again. A control file that
   names an input the corpus no longer holds starts again too.
@@ -34,7 +35,7 @@ def sha256(path):
 
 
 def read_control(path):
-    """Returns (listed paths, processed count) of a libFuzzer merge control file, or None if malformed."""
+    """Returns (listed paths, processed count, unlucky paths) of a libFuzzer merge control file, or None if malformed."""
     try:
         with open(path, encoding="utf-8", errors="surrogateescape") as f:
             lines = f.read().split("\n")
@@ -43,8 +44,11 @@ def read_control(path):
         files = lines[2:2 + total]
         if len(files) != total:
             return None
-        processed = sum(1 for line in lines[2 + total:] if line.startswith("STARTED "))
-        return files, processed
+        started = {line.split()[1] for line in lines[2 + total:] if line.startswith("STARTED ")}
+        finished = {line.split()[1] for line in lines[2 + total:] if line.startswith("FT ") and len(line.split()) > 1}
+        # An input started without its features was killed or crashed the merge (libFuzzer skips it as "unlucky")
+        unlucky = [files[int(i)] for i in started - finished if int(i) < total]
+        return files, len(started), unlucky
     except (OSError, ValueError, IndexError):
         return None
 
@@ -97,20 +101,22 @@ def main():
     status = run_merge(args.binary, str(out), str(corpus), str(control), args.budget, args.extra)
     parsed = read_control(control) if control.exists() else None
     done, total = (parsed[1], len(parsed[0])) if parsed else (0, 0)
+    unlucky = {pathlib.Path(p).name for p in parsed[2]} if parsed else set()
     kept = list(out.iterdir())
 
     if status == 0 and kept:
         listed = {pathlib.Path(p).name for p in parsed[0]} if parsed else set()
         added = 0
         for item in corpus.iterdir():
-            if item.name not in listed and not (out / item.name).exists():
+            # Inputs the merge never finished (killed at the budget) are kept: it knows nothing of their coverage
+            if (item.name not in listed or item.name in unlucky) and not (out / item.name).exists():
                 shutil.copy2(item, out / item.name)
                 added += 1
         shutil.rmtree(corpus)
         out.rename(corpus)
         control.unlink(missing_ok=True)
         line = (f"corpus minimized: {len(list(corpus.iterdir()))} inputs from {total}"
-                f" ({added} added since the merge began){'; ' + note if note else ''}")
+                f" ({added} kept unminimized: added since the merge began or never finished){'; ' + note if note else ''}")
         code = 0
     else:
         shutil.rmtree(out, ignore_errors=True)
