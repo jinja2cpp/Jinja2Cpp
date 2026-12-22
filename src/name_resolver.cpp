@@ -11,7 +11,6 @@
 #include "statements.h"
 
 #include <algorithm>
-#include <optional>
 #include <cstddef>
 #include <cstdint>
 #include <iterator>

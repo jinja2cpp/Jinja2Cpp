@@ -513,6 +513,14 @@ template<typename CharT>
 struct TemplateModuleState;
 // The host's callable for `callable`, a template callable of the module `state`, named `name`
 // in its errors: a call of it in the module (ModuleCall). Defined after ModuleCall
+// A host's call of a module's export runs in one frame (docs/tasks/0579): Run and Call's body are forced inline for
+// GCC and Clang; MSVC refuses __forceinline on a function with try/catch (C4714, /WX), as on GetGlobalsSnapshot
+#ifdef _MSC_VER
+#define JINJA2CPP_MODULE_CALL_INLINE inline
+#else
+#define JINJA2CPP_MODULE_CALL_INLINE JINJA2CPP_ALWAYS_INLINE
+#endif
+
 template<typename CharT>
 Value MakeModuleCall(const std::shared_ptr<TemplateModuleState<CharT>>& state, const InternalValue& callable, const std::string& name);
 // The host's live view of `object`, a namespace, cycler or joiner of the module `state`, exported as `name`
@@ -913,7 +921,7 @@ struct TemplateModuleState : std::enable_shared_from_this<TemplateModuleState<Ch
     // or the template's source may leave it. A failure is a BadResultAccess naming `name`. `policies` are the filter
     // policies of this run, or null for the module's
     template<typename Body>
-    JINJA2CPP_ALWAYS_INLINE auto Run(const std::string& name, const FilterPolicies* policies, Body&& body) -> std::invoke_result_t<Body, std::basic_string<CharT>&>
+    JINJA2CPP_MODULE_CALL_INLINE auto Run(const std::string& name, const FilterPolicies* policies, Body&& body) -> std::invoke_result_t<Body, std::basic_string<CharT>&>
     {
         std::unique_lock<std::recursive_mutex> lock(mutex, std::try_to_lock);
         if (!lock.owns_lock())
@@ -992,7 +1000,7 @@ struct TemplateModuleState : std::enable_shared_from_this<TemplateModuleState<Ch
     }
 
     // Call's body in Run: the arguments as the module's, the call, and its result copied for the host
-    JINJA2CPP_ALWAYS_INLINE Value CallBody(const Callable& fn, const std::string& name, const UserCallableParams& ucParams, std::basic_string<CharT>& output)
+    JINJA2CPP_MODULE_CALL_INLINE Value CallBody(const Callable& fn, const std::string& name, const UserCallableParams& ucParams, std::basic_string<CharT>& output)
     {
         CallParams callParams;
         if (const auto* posArgs = ucParams.extraPosArgs.GetIf<ValuesList>())
