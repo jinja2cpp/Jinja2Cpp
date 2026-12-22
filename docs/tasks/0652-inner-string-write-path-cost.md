@@ -13,7 +13,8 @@ budget) added an `m_inner` test and a `NoteInnerGrowth()` call after the append 
 `OutStream::AppendToTarget`, `OutStream::WriteLong` and the `RenderValue` tail of
 `OutStream::WriteValueTo<CharT>`, plus a `m_charged` test in `~OutStream`. It merged through the 3%
 preflight gate, but on the CI trend (`bench-data`, a41d5e1 to c2370d4) it is the only step of the
-week and it passes the perf track's 1% bar on two rows, with no named exception:
+week and it passes the perf track's 1% bar on two rows. Ruslan accepted those rows as a named exception on a
+decision card (2026-12-18 13:08Z, recorded in the merge message of c2370d4), with this win-back task as the follow-up:
 
 | Row | #1072 step | Instructions |
 |---|---:|---|

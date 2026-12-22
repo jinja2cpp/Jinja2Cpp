@@ -670,7 +670,7 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0609](0609-import-loop-retention-and-small-gaps.md) | An import in a loop keeps ~5 KB per pass, and two small `super`/include gaps | robustness | low | done |
 | [0610](0610-module-object-method-in-another-render.md) | A module object's method read in another render prints empty, and a cycler's items is a list | parity | low | done |
 | [0611](0611-render-globals-snapshot-without-copy.md) | A render reads the thread's globals snapshot without a shared_ptr copy | perf | low | done |
-| [0612](0612-scheduled-fuzz-health-and-alerts.md) | Triage the nightly fuzz findings and alert on red scheduled runs | robustness | high | in-progress |
+| [0612](0612-scheduled-fuzz-health-and-alerts.md) | Triage the nightly fuzz findings and alert on red scheduled runs | robustness | high | done |
 | [0613](0613-rival-refresh-and-robustness-column.md) | Compare with today's rivals, including llama.cpp's own engine, and add a robustness column | perf | high | open |
 | [0614](0614-hub-chat-template-sweep.md) | Sweep the chat templates of the most-used Hugging Face models | parity | high | done |
 | [0615](0615-footprint-and-portability-report.md) | Measure footprint and portability against the rivals | build | medium | open |
@@ -710,3 +710,4 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0649](0649-module-collector-ends-after-its-limits.md) | A template module's call collector ends after its limits, crediting the budget in place then | robustness | low | done |
 | [0650](0650-scoped-block-closure-of-include-reads-later-top-level-set.md) | A macro a scoped block of an include defines reads a name the include's top level sets after the block | parity | low | done |
 | [0651](0651-recursive-loop-inner-level-closure-loses-outer-names.md) | A macro an inner level of a recursive loop defines loses the names outside the loop once stored | parity | low | open |
+| [0652](0652-inner-string-write-path-cost.md) | Win back the write-path cost of 0647's inner-string checks (#1072) | perf | low | open |
