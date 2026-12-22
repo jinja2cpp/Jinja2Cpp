@@ -26334,6 +26334,248 @@
    "output": "|<><>"
   },
   {
+   "id": "statements.macro_of_recursive_loop_with_empty_else_keeps_last_pass",
+   "template": "{% set ns = namespace() %}{% for i in [1, 2] recursive %}{% set u = i %}{% macro m() %}<{{ u }}>{% endmacro %}{% set ns.f = m %}{% else %}{% endfor %}{{ ns.f() }}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {},
+   "output": "<2>"
+  },
+  {
+   "id": "statements.macro_of_recursive_loop_with_comment_else_keeps_last_pass",
+   "template": "{% set ns = namespace() %}{% for i in [1, 2] recursive %}{% set u = i %}{% macro m() %}<{{ u }}>{% endmacro %}{% set ns.f = m %}{% else %}{# c #}{% endfor %}{{ ns.f() }}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {},
+   "output": "<2>"
+  },
+  {
+   "id": "statements.macro_of_recursive_loop_with_trimmed_else_keeps_last_pass",
+   "template": "{% set ns = namespace() %}{% for i in [1, 2] recursive %}{% set u = i %}{% macro m() %}<{{ u }}>{% endmacro %}{% set ns.f = m %}{%- else -%}  {% endfor %}{{ ns.f() }}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {},
+   "output": "<2>"
+  },
+  {
+   "id": "statements.macro_of_recursive_loop_with_trim_blocks_else_keeps_last_pass",
+   "template": "{% set ns = namespace() %}{% for i in [1, 2] recursive %}{% set u = i %}{% macro m() %}<{{ u }}>{% endmacro %}{% set ns.f = m %}{% else %}\n{% endfor %}{{ ns.f() }}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {
+    "trim_blocks": true
+   },
+   "templates": {},
+   "output": "<2>"
+  },
+  {
+   "id": "statements.recursive_loop_call_of_undefined_renders_else",
+   "template": "{% for i in [1] recursive %}[{{ loop(nothing) }}]{% else %}E{% endfor %}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {},
+   "output": "[E]"
+  },
+  {
+   "id": "statements.macro_of_loop_reads_global_the_body_read",
+   "template": "{% set ns = namespace() %}{% for i in [1] %}{{ x }}{% macro m() %}<{{ x }}>{% endmacro %}{% set ns.f = m %}{% endfor %}|{{ ns.f() }}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {},
+   "output": "3|<>"
+  },
+  {
    "id": "statements.import_scoped_block_of_module_self_sees_importer_snapshot",
    "template": "{% set ns = namespace(f=none) %}{% set t = 1 %}{% import \"y\" as m with context %}{% set t = 2 %}{{ ns.f() }}",
    "context": {
