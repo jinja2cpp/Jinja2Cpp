@@ -1,5 +1,6 @@
 ---
-status: open
+status: done
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1096
 priority: medium
 area: perf
 depends: []
@@ -26,3 +27,9 @@ Two parity changes of the week added fixed cost to every `for` loop start:
 **Done when.** `Render/hf_gpt_oss` and `Render/mitsuhiko_table*` give back at least -0.6% and
 -0.5% in `bench/count.py` against master, no row above +0.1%, no new allocation. The 0538 and 0523
 parity cases (live keys view in a loop, a dict changed during the loop) still pass.
+
+**Result (batch 23 P2).** `DictViewEnumerator::Rebind` tells a `DictView` by `typeid` (the class is final and
+made only by `CreateDictView`), and `ConvertToLoopList` takes a list first, as `ConvertToList` does, before it
+looks for a mutable dict. With 0635's items in the same PR, `bench/count.py` against master 8ebe1ea:
+`Render/hf_gpt_oss` 171,875 to 170,095 (-1.04%), `Render/mitsuhiko_table` -2.43% (most of it 0652's write path;
+`ConvertToList`'s inclusive cost on chat_mistral -220 a render), no row above +0.02%, no allocation changed.

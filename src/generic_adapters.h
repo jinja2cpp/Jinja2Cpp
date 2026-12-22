@@ -43,6 +43,7 @@ public:
 
     bool MoveNext() override
     {
+        static_cast<ImplType*>(this)->BeforeStep();
         if (m_curItem == InvalidIndex)
         {
             m_curItem = 0;
@@ -58,6 +59,9 @@ public:
     // The number of items now; the list the enumerator was made for, by default. Not
     // virtual: MoveNext calls the one ImplType declares
     [[nodiscard]] size_t CurrentSize() const { return m_maxItems; }
+    // Runs before each step, nothing by default. Not virtual, as CurrentSize: an ImplType that checks its list hides
+    // it, and every other one keeps MoveNext as its only frame per step (docs/tasks/0635)
+    void BeforeStep() const {}
 
     [[nodiscard]] bool IsEqual(const IComparable& other) const override
     {
@@ -223,9 +227,10 @@ public:
         // iterated, and Python's iteration follows it
         [[nodiscard]] size_t CurrentSize() const { return static_cast<const T*>(this->m_list)->GetItemsCountImpl(); }
 
-        bool MoveNext() override
+        // Called by MoveNext before each step: an adapter with CheckStep fails a walk whose list changed size (a
+        // set's)
+        void BeforeStep() const
         {
-            // An adapter with CheckStep fails a walk whose list changed size (a set's)
             if constexpr (HasCheckStep<T>::value)
             {
                 if (this->m_list)
@@ -233,7 +238,6 @@ public:
                     static_cast<const T*>(this->m_list)->CheckStep(this->m_maxItems);
                 }
             }
-            return BaseClass::MoveNext();
         }
 
         [[nodiscard]] typename BaseClass::ValueType GetCurrent() const override

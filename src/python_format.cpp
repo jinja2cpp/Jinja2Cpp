@@ -794,6 +794,12 @@ private:
                     break;
                 }
             }
+            // A plain int, the common case, inline: ConvertInteger's host numbers keep it out of line (docs/tasks/0635)
+            if (const auto* i = GetIf<int64_t>(&arg))
+            {
+                AppendInteger(out, *i, conversion, spec);
+                break;
+            }
             CheckUndefinedUse(arg, UndefinedUse::Arithmetic);
             ConvertInteger(out, arg, conversion, spec);
             break;
