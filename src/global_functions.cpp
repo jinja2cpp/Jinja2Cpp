@@ -788,14 +788,24 @@ struct ClassGlobal
 InternalValue MakeClassMethod(const char* cls, const char* method, const char* attribute)
 {
     Callable result(Callable::GlobalFunc, [cls, attribute](const CallParams& params, RenderContext& context) -> InternalValue {
-        if (params.posParams.size() != 1 || !params.kwParams.empty())
+        // The object is `self`, positional or by keyword
+        const InternalValue* object = nullptr;
+        if (params.posParams.size() == 1 && params.kwParams.empty())
+        {
+            object = &params.posParams.front();
+        }
+        else if (params.posParams.empty() && params.kwParams.size() == 1 && params.kwParams.begin()->first == "self")
+        {
+            object = &params.kwParams.begin()->second;
+        }
+        if (!object)
         {
             throw TemplateRuntimeError(TemplateRuntimeError::PythonClass::TypeError, std::string(cls) + "." + attribute + "() takes exactly one argument (the object)");
         }
-        const auto map = AsMap(params.posParams.front());
+        const auto map = AsMap(*object);
         if (!map || !map->GetObjectClass() || std::string_view(map->GetObjectClass()) != cls)
         {
-            throw TemplateRuntimeError(TemplateRuntimeError::PythonClass::TypeError, "descriptor '" + std::string(attribute) + "' for '" + cls + "' objects doesn't apply to a '" + std::string(Apply<visitors::PythonTypeNameGetter>(params.posParams.front())) + "' object");
+            throw TemplateRuntimeError(TemplateRuntimeError::PythonClass::TypeError, "descriptor '" + std::string(attribute) + "' for '" + cls + "' objects doesn't apply to a '" + std::string(Apply<visitors::PythonTypeNameGetter>(*object)) + "' object");
         }
         return CallExpression::CallValue(context, map->GetValueByName(attribute), CallParams{});
     });
