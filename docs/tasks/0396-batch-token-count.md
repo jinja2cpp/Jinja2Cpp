@@ -1,5 +1,5 @@
 ---
-status: open
+status: in-progress
 priority: low
 area: api
 depends: [0359]
@@ -18,3 +18,13 @@ rule.
 
 **Done when.** A test with a fake batch tokenizer shows one batch call for a pack over many items
 and the same result as the per-item path.
+
+**State (2026-12-22, batch 24 H).** Implemented: `Tokenizer(count, prefix, countBatch)` with
+`Tokenizer::BatchCountFunction` (`std::vector<std::size_t>(const std::vector<std::string_view>&)`).
+`pack` measures every item it considers in one call when the budget is not already spent, passes no
+empty text, and checks the result size (a wrong size fails as `UserCallableException`). An item
+whose text fails (StrictUndefined) ends the batch's texts and fails the render only where the
+per-item path would reach it. `Tokenizer` stays one `shared_ptr`: the overload adds an exported
+constructor, not a layout change. Tests: `TokenBudget.BatchCountCalls`,
+`TokenBudget.BatchCountResultSizeIsChecked`, and every token-filter row again with the batch
+function (`NarrowBatch`, `WideBatch`).

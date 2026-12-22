@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace jinja2
 {
@@ -18,18 +19,21 @@ namespace detail
 class TokenizerImpl
 {
 public:
-    TokenizerImpl(Tokenizer::CountFunction count, Tokenizer::PrefixFunction prefix)
+    TokenizerImpl(Tokenizer::CountFunction count, Tokenizer::PrefixFunction prefix, Tokenizer::BatchCountFunction countBatch)
         : m_count(std::move(count))
         , m_prefix(std::move(prefix))
+        , m_countBatch(std::move(countBatch))
     {
     }
 
     [[nodiscard]] const Tokenizer::CountFunction& CountFunction() const noexcept { return m_count; }
     [[nodiscard]] const Tokenizer::PrefixFunction& PrefixFunction() const noexcept { return m_prefix; }
+    [[nodiscard]] const Tokenizer::BatchCountFunction& BatchCountFunction() const noexcept { return m_countBatch; }
 
 private:
     Tokenizer::CountFunction m_count;
     Tokenizer::PrefixFunction m_prefix;
+    Tokenizer::BatchCountFunction m_countBatch;
 };
 
 struct TokenizerAccess
@@ -57,6 +61,12 @@ public:
     // taken not to fit in maxTokens already (a search starts from there)
     template<typename CharT>
     [[nodiscard]] std::size_t PrefixSize(std::basic_string_view<CharT> text, std::size_t maxTokens) const;
+
+    // Whether the host counts a batch of texts in one call
+    [[nodiscard]] bool CountsBatches() const noexcept { return m_impl && m_impl->BatchCountFunction(); }
+    // The tokens of each UTF-8 text in one host call (CountsBatches only): 0 for an empty one, which is not passed, and
+    // no call when every text is empty. A result of the wrong size fails as the host's error
+    [[nodiscard]] std::vector<std::size_t> CountBatchUtf8(const std::vector<std::string_view>& texts) const;
 
 private:
     [[nodiscard]] std::size_t CountUtf8(std::string_view text) const;

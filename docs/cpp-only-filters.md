@@ -244,7 +244,12 @@ a list whose text fits in `budget - reserve` tokens:
   `reverse=true` considers the last item first (a history keeps the newest turns).
 - An item is taken when it fits in what is left; one that does not is skipped, or with
   `stop=true` ends the packing (a history stays contiguous).
-- The tokenizer runs at most once per item, and not at all after the budget is spent.
+- The tokenizer runs at most once per item, and not at all after the budget is spent. With a
+  batch count function (`Tokenizer(count, prefix, countBatch)`) it runs once for every item
+  considered, in one call that passes no empty text, made before packing starts unless the budget
+  is already spent; an item whose text fails (a StrictUndefined attribute, say) ends that call's
+  texts and fails the render only if packing reaches it. The kept items are those of the
+  per-item path.
 - The kept items come back in their original order, as a list. `reserve > budget` gives an
   empty list; a negative `budget` or `reserve` is an argument error.
 

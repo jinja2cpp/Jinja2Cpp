@@ -1923,6 +1923,8 @@ struct TokenCalls
 {
     std::atomic<std::size_t> count{ 0 };
     std::atomic<std::size_t> prefix{ 0 };
+    std::atomic<std::size_t> batch{ 0 };
+    std::atomic<std::size_t> batchTexts{ 0 };
 };
 
 std::size_t CountWords(std::string_view text)
@@ -1966,15 +1968,30 @@ enum class TokenizerKind
 {
     None,
     Words,
-    WordsWithPrefix
+    WordsWithPrefix,
+    // Words with a batch count function (docs/tasks/0396)
+    WordsBatch
 };
 
-Tokenizer MakeWordTokenizer(const std::shared_ptr<TokenCalls>& calls, bool withPrefix)
+Tokenizer MakeWordTokenizer(const std::shared_ptr<TokenCalls>& calls, bool withPrefix, bool withBatch = false)
 {
     Tokenizer::CountFunction count = [calls](std::string_view text) {
         ++calls->count;
         return CountWords(text);
     };
+    if (withBatch)
+    {
+        return Tokenizer(std::move(count), {}, [calls](const std::vector<std::string_view>& texts) {
+            ++calls->batch;
+            calls->batchTexts += texts.size();
+            std::vector<std::size_t> counts;
+            for (const auto text : texts)
+            {
+                counts.push_back(CountWords(text));
+            }
+            return counts;
+        });
+    }
     if (!withPrefix)
     {
         return Tokenizer(std::move(count));
@@ -1999,7 +2016,7 @@ void ConfigureTokenEnv(TemplateEnv& env, TokenizerKind kind, const std::shared_p
 {
     if (kind != TokenizerKind::None)
     {
-        env.GetSettings().tokenizer = MakeWordTokenizer(calls, kind == TokenizerKind::WordsWithPrefix);
+        env.GetSettings().tokenizer = MakeWordTokenizer(calls, kind == TokenizerKind::WordsWithPrefix, kind == TokenizerKind::WordsBatch);
     }
 }
 
@@ -2054,6 +2071,25 @@ TEST_P(TokenFilterTest, Wide)
     TemplateEnv env;
     const auto calls = std::make_shared<TokenCalls>();
     ConfigureTokenEnv(env, row.tokenizer, calls);
+    EXPECT_EQ(row.result, TokenRender<TemplateW>(env, row.tpl, row.params));
+}
+
+// Every row again with a batch count function where it uses the word tokenizer: the same output (docs/tasks/0396)
+TEST_P(TokenFilterTest, NarrowBatch)
+{
+    const auto& row = GetParam();
+    TemplateEnv env;
+    const auto calls = std::make_shared<TokenCalls>();
+    ConfigureTokenEnv(env, row.tokenizer == TokenizerKind::Words ? TokenizerKind::WordsBatch : row.tokenizer, calls);
+    EXPECT_EQ(row.result, TokenRender<Template>(env, row.tpl, row.params));
+}
+
+TEST_P(TokenFilterTest, WideBatch)
+{
+    const auto& row = GetParam();
+    TemplateEnv env;
+    const auto calls = std::make_shared<TokenCalls>();
+    ConfigureTokenEnv(env, row.tokenizer == TokenizerKind::Words ? TokenizerKind::WordsBatch : row.tokenizer, calls);
     EXPECT_EQ(row.result, TokenRender<TemplateW>(env, row.tpl, row.params));
 }
 
@@ -2210,6 +2246,82 @@ TEST(TokenBudget, CallsPerItem)
     EXPECT_EQ(2u, withPrefix->count.load());
 }
 
+// docs/tasks/0396: with a batch count function pack measures its items in one call, and keeps the per-item result
+TEST(TokenBudget, BatchCountCalls)
+{
+    TemplateEnv env;
+    const auto calls = std::make_shared<TokenCalls>();
+    ConfigureTokenEnv(env, TokenizerKind::WordsBatch, calls);
+    ValuesList items;
+    for (int n = 0; n != 100; ++n)
+    {
+        items.emplace_back("w" + std::to_string(n));
+    }
+    const ValuesMap params{ { "items", items } };
+    // One call for all 100 items, though the budget is spent after 10; no per-item call
+    EXPECT_EQ("10", TokenRender<Template>(env, "{{ items|pack(10)|length }}", params));
+    EXPECT_EQ(1u, calls->batch.load());
+    EXPECT_EQ(100u, calls->batchTexts.load());
+    EXPECT_EQ(0u, calls->count.load());
+    calls->batch = 0;
+    calls->batchTexts = 0;
+    EXPECT_EQ("w2,w3", TokenRender<TemplateW>(env, "{{ items[2:4]|pack(10)|join(',') }}", params));
+    EXPECT_EQ(1u, calls->batch.load());
+    EXPECT_EQ(2u, calls->batchTexts.load());
+    // No budget: no call. Empty texts are not passed, and only empty ones make no call
+    calls->batch = 0;
+    calls->batchTexts = 0;
+    EXPECT_EQ("0|0", TokenRender<Template>(env, "{{ items|pack(0)|length }}|{{ items|pack(5, reserve=5)|length }}", params));
+    EXPECT_EQ("2|3", TokenRender<Template>(env, "{{ ['', 'a b', '']|pack(2)|length }}|{{ ['', '', '']|pack(2)|length }}", {}));
+    EXPECT_EQ(1u, calls->batch.load());
+    EXPECT_EQ(1u, calls->batchTexts.load());
+    // count_tokens and truncate_tokens still count one text at a time
+    calls->batch = 0;
+    EXPECT_EQ("3|a b ...", TokenRender<Template>(env, "{{ 'a b c'|count_tokens }}|{{ 'a b c d e'|truncate_tokens(3) }}", {}));
+    EXPECT_EQ(0u, calls->batch.load());
+
+    // An item the per-item path never reaches does not fail the render: the budget is spent before it
+    TemplateEnv strict;
+    strict.GetSettings().undefinedPolicy = UndefinedPolicy::Strict;
+    const auto strictCalls = std::make_shared<TokenCalls>();
+    ConfigureTokenEnv(strict, TokenizerKind::WordsBatch, strictCalls);
+    const ValuesMap docs{ { "docs", ValuesList{ ValuesMap{ { "t", "a" } }, ValuesMap{ { "t", "b" } }, ValuesMap{} } } };
+    EXPECT_EQ("1", TokenRender<Template>(strict, "{{ docs|pack(1, attribute='t')|length }}", docs));
+    EXPECT_EQ("1", TokenRender<TemplateW>(strict, "{{ docs|pack(1, attribute='t')|length }}", docs));
+    EXPECT_EQ(2u, strictCalls->batch.load());
+    EXPECT_EQ(4u, strictCalls->batchTexts.load()); // two texts a render
+    // One it reaches fails as it does without a batch function
+    for (const auto kind : { TokenizerKind::Words, TokenizerKind::WordsBatch })
+    {
+        TemplateEnv strictEnv;
+        strictEnv.GetSettings().undefinedPolicy = UndefinedPolicy::Strict;
+        ConfigureTokenEnv(strictEnv, kind, strictCalls);
+        ErrorCode code = ErrorCode::Unspecified;
+        TokenRender<Template>(strictEnv, "{{ docs|pack(5, attribute='t')|length }}", docs, &code);
+        EXPECT_EQ(ErrorCode::UndefinedError, code);
+    }
+}
+
+TEST(TokenBudget, BatchCountResultSizeIsChecked)
+{
+    TemplateEnv env;
+    env.GetSettings().tokenizer = Tokenizer([](std::string_view text) { return CountWords(text); }, {}, [](const std::vector<std::string_view>& texts) { return std::vector<std::size_t>(texts.size() - 1, 1); });
+    for (const char* source : { "{{ ['a', 'b']|pack(5)|length }}", "{{ ['a']|pack(5)|length }}" })
+    {
+        ErrorCode code = ErrorCode::Unspecified;
+        TokenRender<Template>(env, source, {}, &code);
+        EXPECT_EQ(ErrorCode::UserCallableException, code) << source;
+        code = ErrorCode::Unspecified;
+        TokenRender<TemplateW>(env, source, {}, &code);
+        EXPECT_EQ(ErrorCode::UserCallableException, code) << source;
+    }
+    // A host exception fails the render the same way
+    env.GetSettings().tokenizer = Tokenizer([](std::string_view text) { return CountWords(text); }, {}, [](const std::vector<std::string_view>&) -> std::vector<std::size_t> { throw std::runtime_error("tokenizer down"); });
+    ErrorCode code = ErrorCode::Unspecified;
+    TokenRender<Template>(env, "{{ ['a']|pack(5)|length }}", {}, &code);
+    EXPECT_EQ(ErrorCode::UserCallableException, code);
+}
+
 TEST(TokenBudget, HostResultsAreClamped)
 {
     TemplateEnv env;
@@ -2322,6 +2434,8 @@ TEST(TokenBudget, TokenizerValue)
     // An empty count function is the estimate; a prefix function alone is no tokenizer
     EXPECT_FALSE(static_cast<bool>(Tokenizer(Tokenizer::CountFunction())));
     EXPECT_THROW(Tokenizer(Tokenizer::CountFunction(), [](std::string_view, std::size_t) { return std::size_t{ 0 }; }), std::invalid_argument);
+    EXPECT_THROW(Tokenizer(Tokenizer::CountFunction(), {}, [](const std::vector<std::string_view>&) { return std::vector<std::size_t>(); }), std::invalid_argument);
+    EXPECT_FALSE(static_cast<bool>(Tokenizer(Tokenizer::CountFunction(), {}, {})));
 
     Settings lhs;
     Settings rhs;

@@ -104,16 +104,21 @@ auto CallHost(const Call& call) -> decltype(call())
 } // namespace
 
 Tokenizer::Tokenizer(CountFunction count, PrefixFunction prefix)
+    : Tokenizer(std::move(count), std::move(prefix), BatchCountFunction())
+{
+}
+
+Tokenizer::Tokenizer(CountFunction count, PrefixFunction prefix, BatchCountFunction countBatch)
 {
     if (!count)
     {
-        if (prefix)
+        if (prefix || countBatch)
         {
-            throw std::invalid_argument("a Tokenizer needs a count function for its prefix function");
+            throw std::invalid_argument("a Tokenizer needs a count function for its prefix and batch count functions");
         }
         return;
     }
-    m_impl = std::make_shared<const detail::TokenizerImpl>(std::move(count), std::move(prefix));
+    m_impl = std::make_shared<const detail::TokenizerImpl>(std::move(count), std::move(prefix), std::move(countBatch));
 }
 
 std::size_t Tokenizer::Count(std::string_view text) const
@@ -138,6 +143,39 @@ std::size_t TokenMeter::CountUtf8(std::string_view text) const
         return EstimateTokens(text.size());
     }
     return CallHost([&] { return m_impl->CountFunction()(text); });
+}
+
+std::vector<std::size_t> TokenMeter::CountBatchUtf8(const std::vector<std::string_view>& texts) const
+{
+    std::vector<std::size_t> counts(texts.size(), 0);
+    std::vector<std::string_view> nonEmpty;
+    std::vector<std::size_t> positions;
+    for (std::size_t n = 0; n != texts.size(); ++n)
+    {
+        if (!texts[n].empty())
+        {
+            nonEmpty.push_back(texts[n]);
+            positions.push_back(n);
+        }
+    }
+    if (nonEmpty.empty())
+    {
+        return counts;
+    }
+    const auto& countBatch = m_impl->BatchCountFunction();
+    const auto result = CallHost([&] {
+        auto hostCounts = countBatch(nonEmpty);
+        if (hostCounts.size() != nonEmpty.size())
+        {
+            throw std::length_error("Tokenizer batch count returned " + std::to_string(hostCounts.size()) + " counts for " + std::to_string(nonEmpty.size()) + " texts");
+        }
+        return hostCounts;
+    });
+    for (std::size_t n = 0; n != positions.size(); ++n)
+    {
+        counts[positions[n]] = result[n];
+    }
+    return counts;
 }
 
 std::size_t TokenMeter::PrefixUtf8(std::string_view text, std::size_t maxTokens) const
@@ -320,6 +358,53 @@ std::vector<std::size_t> ConsiderationOrder(const InternalValueList& items, bool
     }
     return order;
 }
+
+// The tokens of the items in consideration order, measured in one host call. Their texts are gathered up to the first
+// that fails, whose exception is kept in failure: the counts then stop before that item
+template<typename Measured>
+std::vector<std::size_t> CountInOneCall(const TokenMeter& meter, const InternalValueList& items, const std::vector<std::size_t>& order, const Measured& measured, IRendererCallback* callback, std::exception_ptr& failure)
+{
+    InternalValueList texts;
+    texts.reserve(order.size());
+    for (const auto index : order)
+    {
+        try
+        {
+            const InternalValue value = measured(items[index]);
+            // str() of an undefined value is empty, which StrictUndefined refuses (as CountValue)
+            CheckUndefinedUse(value, UndefinedUse::Operator);
+            texts.push_back(TextValue(value, callback));
+        }
+        catch (...)
+        {
+            failure = std::current_exception();
+            break;
+        }
+    }
+    // Views are taken once texts no longer moves; a wide text is converted to UTF-8 first
+    std::vector<std::string> converted;
+    std::vector<std::string_view> views;
+    views.reserve(texts.size());
+    if (callback->IsWideTarget())
+    {
+        converted.reserve(texts.size());
+        for (const auto& text : texts)
+        {
+            const auto view = AsStringView<wchar_t>(text);
+            converted.push_back(view ? ConvertString<std::string>(*view) : std::string());
+        }
+        views.assign(converted.begin(), converted.end());
+    }
+    else
+    {
+        for (const auto& text : texts)
+        {
+            const auto view = AsStringView<char>(text);
+            views.push_back(view ? *view : std::string_view());
+        }
+    }
+    return meter.CountBatchUtf8(views);
+}
 } // namespace
 
 TokenBudget::TokenBudget(const FilterParams& params, Mode mode)
@@ -437,16 +522,37 @@ InternalValue TokenBudget::Pack(const InternalValue& baseVal, RenderContext& con
     const InternalValueList path = attributeGiven ? AttributePathOf(attribute) : InternalValueList();
     const TokenMeter meter(callback->GetSettings().tokenizer);
     auto remaining = static_cast<std::uint64_t>(budget) - static_cast<std::uint64_t>(reserve);
+    const auto measured = [&](const InternalValue& item) { return attributeGiven ? ItemAttribute(item, path, context) : item; };
+    // With a batch count function every item is measured up front in one call (docs/tasks/0396), up to the first whose
+    // text fails: that failure is raised only if the loop below reaches the item, as the per-item path raises it
+    std::vector<std::size_t> batchCounts;
+    std::exception_ptr batchFailure;
+    if (meter.CountsBatches() && remaining != 0)
+    {
+        batchCounts = CountInOneCall(meter, items, order, measured, callback, batchFailure);
+    }
     std::vector<bool> kept(items.size(), false);
     // An item is measured when it is considered, at most once, and none once the budget is spent
-    for (const auto index : order)
+    for (std::size_t position = 0; position != order.size(); ++position)
     {
         if (remaining == 0)
         {
             break;
         }
-        const InternalValue& item = items[index];
-        const std::size_t tokens = attributeGiven ? CountValue(meter, ItemAttribute(item, path, context), callback) : CountValue(meter, item, callback);
+        const auto index = order[position];
+        std::size_t tokens = 0;
+        if (position < batchCounts.size())
+        {
+            tokens = batchCounts[position];
+        }
+        else if (batchFailure)
+        {
+            std::rethrow_exception(batchFailure);
+        }
+        else
+        {
+            tokens = CountValue(meter, measured(items[index]), callback);
+        }
         if (tokens <= remaining)
         {
             kept[index] = true;
