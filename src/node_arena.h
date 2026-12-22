@@ -1440,7 +1440,13 @@ private:
         {
             return last.data + (offset - last.start);
         }
-        const auto* const next = std::upper_bound(m_blocks.begin(), m_blocks.end(), offset, [](std::uint32_t value, const Block& block) { return value < block.start; });
+        // An offset not in the last block is most often in the one before: a test of that one first, as a
+        // binary search of the few blocks costs more (docs/tasks/0634)
+        if (const auto& previous = *(m_blocks.end() - 2); offset >= previous.start)
+        {
+            return previous.data + (offset - previous.start);
+        }
+        const auto* const next = std::upper_bound(m_blocks.begin(), m_blocks.end() - 2, offset, [](std::uint32_t value, const Block& block) { return value < block.start; });
         const auto& block = *(next - 1);
         return block.data + (offset - block.start);
     }

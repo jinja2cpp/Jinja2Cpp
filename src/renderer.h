@@ -426,15 +426,25 @@ public:
         return !values.IsVolatileAutoescape() && OutputFoldsAt(values, m_expression, byChoice, this);
     }
 
-    // The value FoldsAt evaluated, when it just asked; otherwise the expression renders itself
+    // The value FoldsAt evaluated, when it just asked; otherwise the expression renders itself, as a tail call that
+    // keeps no value on this frame (docs/tasks/0579)
     void Render(OutStream& os, RenderContext& values) override
+    {
+        if (values.KeptFoldedValue(this))
+        {
+            RenderKeptValue(os, values);
+            return;
+        }
+        ExpressionRenderer::Render(os, values);
+    }
+
+private:
+    JINJA2CPP_COLD_INLINE void RenderKeptValue(OutStream& os, RenderContext& values)
     {
         if (auto value = values.TakeFoldedValue(this))
         {
             WriteOutput(os, *value, values);
-            return;
         }
-        ExpressionRenderer::Render(os, values);
     }
 };
 using FoldedExpressionRenderer = FoldedOutputRenderer<false>;

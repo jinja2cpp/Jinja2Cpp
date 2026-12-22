@@ -1486,6 +1486,8 @@ public:
         m_foldedKey = key;
         m_foldedValue = std::move(value);
     }
+    // Whether KeepFoldedValue kept a value for key, which is not null: one comparison, for the renders that kept none
+    [[nodiscard]] bool KeptFoldedValue(const void* key) const { return m_foldedKey == key; }
     // The value KeepFoldedValue kept for key, which it gives up; nullopt when it kept none for key
     std::optional<InternalValue> TakeFoldedValue(const void* key)
     {
