@@ -2,7 +2,7 @@
 status: open
 priority: medium
 area: robustness
-touches: [.github/workflows/fuzz.yml]
+touches: [.github/workflows/fuzz.yml, fuzz/merge_corpus.py, fuzz/README.md]
 ---
 # The nightly corpus merge never finishes in its 20 minutes, so the fuzz corpora only grow
 
@@ -20,3 +20,20 @@ continues where the last run stopped), or merge in slices that each fit the budg
 
 **Done when.** Three scheduled runs in a row print "corpus minimized" for every target, and the loader and render
 corpora shrink or stay flat over a week.
+
+**Done.** `fuzz/merge_corpus.py` runs the merge with `-merge_control_file` kept in its own cache entry
+(`fuzz-merge-TARGET-*`, path `corpus-merge/`; the corpus entry keeps its path set, which the differential job restores
+by). A merge that passes its 45 minute budget (was 20) is killed as a process group and continues from the first
+unprocessed input the next night; inputs the fuzzer added meanwhile are copied back unminimized and merged next. The
+control file is dropped when the binary's SHA-256 changed (edge numbering differs between builds) or an input it lists
+is gone. The step summary says "corpus minimized: N inputs from M" or "corpus not minimized yet: D of M processed".
+Measured locally with a slow libFuzzer target (kill at 2 s: 20 of 43 processed; rerun resumes and finishes). The job
+cap rose from 120 to 150 minutes for the longer merge. Remaining: the nightly evidence (three runs printing "corpus
+minimized" and the corpora shrinking) is read from the scheduled runs after merge.
+
+**Known limit.** The control file's coverage features belong to one binary, so a night that changes the engine restarts an
+unfinished merge. While the corpus is large and the engine changes most nights (perf batches), the 45 minute budget may
+never complete. The first merge of a large corpus is therefore best run once by hand: `workflow_dispatch` of fuzz.yml on
+master with `seconds=60` and `merge_minutes=120` (job cap 150). After one finished merge the corpus is a fraction of its
+size and a night's growth merges within the budget. If scheduled runs still print "binary changed, merge restarted" more
+than twice running, file a task to key the state on something steadier.
