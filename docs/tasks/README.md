@@ -715,3 +715,4 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0654](0654-recursive-loop-call-of-undefined-skips-else.md) | loop(undefined) skips the level's `else` | parity | low | open |
 | [0655](0655-loop-closure-reads-global-the-body-read.md) | A closure kept past a loop reads a global the body read; Jinja2 reads it as missing | parity | low | open |
 | [0656](0656-recursive-loop-else-holding-only-dropped-output.md) | A recursive loop's `else` holding only output the parser drops counts as empty | parity | low | open |
+| [0657](0657-bench-readme-engine-tables-stale.md) | Refresh the engine tables in bench/README.md | perf | low | open |
