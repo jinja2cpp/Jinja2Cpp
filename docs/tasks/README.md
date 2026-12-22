@@ -709,6 +709,9 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0648](0648-nightly-corpus-merge-never-finishes.md) | The nightly corpus merge never finishes in its 20 minutes, so the fuzz corpora only grow | robustness | medium | open |
 | [0649](0649-module-collector-ends-after-its-limits.md) | A template module's call collector ends after its limits, crediting the budget in place then | robustness | low | done |
 | [0650](0650-scoped-block-closure-of-include-reads-later-top-level-set.md) | A macro a scoped block of an include defines reads a name the include's top level sets after the block | parity | low | done |
-| [0651](0651-recursive-loop-inner-level-closure-loses-outer-names.md) | A macro an inner level of a recursive loop defines loses the names outside the loop once stored | parity | low | open |
+| [0651](0651-recursive-loop-inner-level-closure-loses-outer-names.md) | A macro an inner level of a recursive loop defines loses the names outside the loop once stored | parity | low | done |
 | [0652](0652-inner-string-write-path-cost.md) | Win back the write-path cost of 0647's inner-string checks (#1072) | perf | low | open |
 | [0653](0653-cycler-joiner-class-function-leftovers.md) | Leftovers of a class's method functions: `__func__`, Joiner.__call__, loop.cycle.__self__, read allocations | parity | low | open |
+| [0654](0654-recursive-loop-call-of-undefined-skips-else.md) | loop(undefined) skips the level's `else` | parity | low | open |
+| [0655](0655-loop-closure-reads-global-the-body-read.md) | A closure kept past a loop reads a global the body read; Jinja2 reads it as missing | parity | low | open |
+| [0656](0656-recursive-loop-else-holding-only-dropped-output.md) | A recursive loop's `else` holding only output the parser drops counts as empty | parity | low | open |
