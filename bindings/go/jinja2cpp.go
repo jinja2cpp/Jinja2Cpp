@@ -6,6 +6,9 @@
 //
 // Configure an Env first (Configure, AddDirectory, AddLoader), from one goroutine. After that any number of
 // goroutines may load templates from it and render. Close an Env and a Template when no other call uses it.
+//
+// A panic of a function the library calls becomes an error. runtime.Goexit cannot be stopped, so such a function must not
+// call it, nor testing.T's FailNow and Fatal, which do: the goroutine would leave the library in the middle of a render.
 package jinja2cpp
 
 /*
@@ -14,28 +17,40 @@ package jinja2cpp
 #include <stdlib.h>
 #include <jinja2cpp/c/jinja2cpp_c.h>
 
-// callbacks.go exports these
-int jinja2cppGoLoad(void* ud, char* name, size_t len, j2_source* out);
-int jinja2cppGoCall(void* ud, char* args, size_t len, j2_result* out);
-int jinja2cppGoWrite(void* ud, char* chunk, size_t len);
-void jinja2cppGoDestroy(void* ud);
+// callbacks.go exports these. A cgo.Handle is a number that travels as the `ud` pointer: the casts stay on this side, as Go
+// must not see a pointer that is none. So does the const of the callbacks' texts, which Go cannot spell
+int jinja2cppGoLoad(uintptr_t handle, char* name, size_t len, j2_source* out);
+int jinja2cppGoCall(uintptr_t handle, char* args, size_t len, j2_result* out);
+int jinja2cppGoWrite(uintptr_t handle, char* chunk, size_t len);
+void jinja2cppGoDestroy(uintptr_t handle);
 
-// A cgo.Handle is a number that travels as the `ud` pointer: the casts stay on this side, where Go's checks of pointers do
-// not see them. So do those that drop the const of the callbacks' texts, which Go cannot spell
-static j2_status add_loader(j2_env* env, const char* prefix, uintptr_t ud) {
-    return j2_env_add_loader(env, prefix, (j2_load_fn)jinja2cppGoLoad, (void*)ud, jinja2cppGoDestroy);
+static int load(void* ud, const char* name, size_t len, j2_source* out) {
+    return jinja2cppGoLoad((uintptr_t)ud, (char*)name, len, out);
 }
-static j2_status add_function(j2_env* env, const char* name, uintptr_t ud) {
-    return j2_env_add_function(env, name, (j2_function_fn)jinja2cppGoCall, (void*)ud, jinja2cppGoDestroy);
+static int call(void* ud, const char* args, size_t len, j2_result* out) {
+    return jinja2cppGoCall((uintptr_t)ud, (char*)args, len, out);
 }
-static j2_status add_filter(j2_env* env, const char* name, uintptr_t ud) {
-    return j2_env_add_filter(env, name, (j2_function_fn)jinja2cppGoCall, (void*)ud, jinja2cppGoDestroy);
+static int write_piece(void* ud, const char* chunk, size_t len) {
+    return jinja2cppGoWrite((uintptr_t)ud, (char*)chunk, len);
 }
-static j2_status add_test(j2_env* env, const char* name, uintptr_t ud) {
-    return j2_env_add_test(env, name, (j2_function_fn)jinja2cppGoCall, (void*)ud, jinja2cppGoDestroy);
+static void destroy(void* ud) {
+    jinja2cppGoDestroy((uintptr_t)ud);
 }
-static j2_status render_to(const j2_template* tmpl, const char* json, size_t len, uintptr_t ud, j2_error** err) {
-    return j2_render_json_to(tmpl, json, len, (j2_write_fn)jinja2cppGoWrite, (void*)ud, err);
+
+static j2_status add_loader(j2_env* env, const char* prefix, uintptr_t handle) {
+    return j2_env_add_loader(env, prefix, load, (void*)handle, destroy);
+}
+static j2_status add_function(j2_env* env, const char* name, uintptr_t handle) {
+    return j2_env_add_function(env, name, call, (void*)handle, destroy);
+}
+static j2_status add_filter(j2_env* env, const char* name, uintptr_t handle) {
+    return j2_env_add_filter(env, name, call, (void*)handle, destroy);
+}
+static j2_status add_test(j2_env* env, const char* name, uintptr_t handle) {
+    return j2_env_add_test(env, name, call, (void*)handle, destroy);
+}
+static j2_status render_to(const j2_template* tmpl, const char* json, size_t len, uintptr_t handle, j2_error** err) {
+    return j2_render_json_to(tmpl, json, len, write_piece, (void*)handle, err);
 }
 */
 import "C"
@@ -268,10 +283,12 @@ func (t *Template) RenderTo(w io.Writer, data any) error {
 }
 
 func variables(data any) ([]byte, error) {
-	if data == nil {
-		return nil, nil
+	text, err := json.Marshal(data)
+	// nil, and a nil map or pointer too
+	if err != nil || string(text) == "null" {
+		return nil, err
 	}
-	return json.Marshal(data)
+	return text, nil
 }
 
 // result turns what a call returned into an error, and frees the library's. It takes the address of the pointer the call

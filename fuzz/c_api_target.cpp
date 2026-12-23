@@ -22,6 +22,7 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace jinja2_fuzz
 {
@@ -135,8 +136,6 @@ struct Host
     std::string source;
     std::string answer;
     std::array<std::string, 3> support;
-    // A second environment, which checks the arguments the first one writes
-    EnvPtr reader;
     EnvPtr env;
     TemplatePtr tmpl;
     bool rendering = false;
@@ -145,7 +144,21 @@ struct Host
     int depth = 0;
     int nested = 0;
     int writes = 0;
-    std::string written;
+    // The last piece written: copying each reads all of it
+    std::string piece;
+    // The arguments of the first calls, checked once the render has returned: deep inside it there may be too little stack
+    // left to read them, which is no fault
+    std::vector<std::string> arguments;
+    std::size_t argumentsSize = 0;
+
+    void KeepArguments(std::string_view json)
+    {
+        if (arguments.size() < 64 && argumentsSize + json.size() <= (std::size_t{ 4 } << 20))
+        {
+            argumentsSize += json.size();
+            arguments.emplace_back(json);
+        }
+    }
 
     [[nodiscard]] bool Has(std::uint8_t bit) const { return (bits & bit) != 0; }
 };
@@ -224,8 +237,7 @@ int Call(void* ud, const char* args, std::size_t len, j2_result* out)
     const auto& data = *static_cast<CallbackUd*>(ud);
     Host& host = *data.host;
     Expect(args[len] == '\0' && std::strlen(args) == len, "the arguments end with their only NUL");
-    Expect(Succeeded([&](j2_error** err) { return j2_env_add_global_json(host.reader.get(), "args", args, len, err); }),
-           "the arguments are JSON the library reads");
+    host.KeepArguments(std::string_view(args, len));
     // Not from a call made while the template loads, as that one was given the environment's handle
     if (host.rendering && host.Has(call_bits::FreeInCallback))
     {
@@ -258,10 +270,22 @@ int Call(void* ud, const char* args, std::size_t len, j2_result* out)
     return J2_OK;
 }
 
+void CheckArguments(const std::vector<std::string>& arguments)
+{
+    j2_env* raw = nullptr;
+    Expect(j2_env_new(J2_PRESET_DEFAULT, &raw) == J2_OK && raw != nullptr, "an environment is made");
+    const EnvPtr env(raw);
+    for (const auto& json : arguments)
+    {
+        Expect(Succeeded([&](j2_error** err) { return j2_env_add_global_json(env.get(), "args", json.data(), json.size(), err); }),
+               "the arguments are JSON the library reads");
+    }
+}
+
 int Write(void* ud, const char* chunk, std::size_t len)
 {
     Host& host = *static_cast<Host*>(ud);
-    host.written.append(chunk, len);
+    host.piece.assign(chunk, len);
     return ++host.writes == 3 && host.Has(call_bits::StopWriting) ? static_cast<int>(J2_ERROR) : static_cast<int>(J2_OK);
 }
 
@@ -409,8 +433,6 @@ void FuzzCApi(const std::uint8_t* data, std::size_t size)
     host.answer = answerPart.empty() ? DefaultAnswer : answerPart;
 
     j2_env* raw = nullptr;
-    Expect(j2_env_new(J2_PRESET_DEFAULT, &raw) == J2_OK && raw != nullptr, "an environment is made");
-    host.reader.reset(raw);
     Expect(j2_env_new(J2_PRESET_UNTRUSTED, &raw) == J2_OK && raw != nullptr, "an environment is made");
     host.env.reset(raw);
     raw = nullptr;
@@ -461,5 +483,6 @@ void FuzzCApi(const std::uint8_t* data, std::size_t size)
     Expect(!host.tmpl || host.destroyed == 1, "no callback is destroyed while a template lives");
     host.tmpl.reset();
     Expect(host.destroyed == host.callbacks, "each callback is destroyed once");
+    CheckArguments(host.arguments);
 }
 } // namespace jinja2_fuzz

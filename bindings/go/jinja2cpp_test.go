@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -86,6 +87,7 @@ func TestRender(t *testing.T) {
 	data := map[string]any{"users": []user{{"Ann", 30}, {"Bob", 41}}, "big": json.Number("123456789012345678901234567890")}
 	expect(t, render(t, env, "{% for u in users %}{{ u.name }}:{{ u.age }} {% endfor %}{{ big }}", data), "Ann:30 Bob:41 123456789012345678901234567890")
 	expect(t, render(t, env, "", nil), "")
+	expect(t, render(t, env, "x", map[string]any(nil)), "x")
 	expect(t, render(t, env, "a\x00b", nil), "a\x00b")
 }
 
@@ -196,6 +198,40 @@ func TestCallables(t *testing.T) {
 	expect(t, failure(t, env, "{{ link(1) }}", nil).Code, CodeUserCallableException)
 }
 
+type brokenError struct{ text string }
+
+func (e *brokenError) Error() string { return e.text }
+
+type panickingIs struct{ error }
+
+func (panickingIs) Is(error) bool { panic("Is") }
+
+// The methods of an error a callback returns are the program's code as well: their panics must stay on this side.
+func TestPanickingErrors(t *testing.T) {
+	env := newEnv(t, Default)
+	must(t, env.AddFunction("typed_nil", func([]any, map[string]any) (any, error) {
+		var err *brokenError
+		return 1, err
+	}))
+	must(t, env.AddLoader("", func(name string) (string, error) {
+		if name == "is" {
+			return "", panickingIs{errors.New("x")}
+		}
+		var err *brokenError
+		return "", err
+	}))
+	for i := 0; i < 3; i++ {
+		expect(t, failure(t, env, "{{ typed_nil() }}", nil).Code, CodeUserCallableException)
+		expect(t, failure(t, env, "{% include 'x' %}", nil).Code, CodeUserCallableException)
+		expect(t, failure(t, env, "{% include 'is' %}", nil).Code, CodeUserCallableException)
+		expect(t, render(t, env, "{{ 1 }}", nil), "1")
+	}
+}
+
+type shortWriter struct{}
+
+func (shortWriter) Write(p []byte) (int, error) { return len(p) - 1, nil }
+
 type limitedWriter struct {
 	strings.Builder
 	left int
@@ -221,6 +257,9 @@ func TestRenderTo(t *testing.T) {
 	var all strings.Builder
 	must(t, tmpl.RenderTo(&all, nil))
 	expect(t, all.String(), want)
+	if err := tmpl.RenderTo(shortWriter{}, nil); !errors.Is(err, io.ErrShortWrite) {
+		t.Errorf("got %v", err)
+	}
 	short := &limitedWriter{left: 1}
 	if err := tmpl.RenderTo(short, nil); !errors.Is(err, errFull) {
 		t.Errorf("got %v", err)

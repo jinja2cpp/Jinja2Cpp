@@ -3,6 +3,7 @@ package jinja2cpp
 // The functions the library calls. A file with //export may only declare in its C preamble, so the C side is in jinja2cpp.go.
 
 /*
+#include <stdint.h>
 #include <jinja2cpp/c/jinja2cpp_c.h>
 */
 import "C"
@@ -24,8 +25,8 @@ type output struct {
 	err    error
 }
 
-// value is what the `ud` pointer of a callback stands for.
-func value(ud unsafe.Pointer) any { return cgo.Handle(uintptr(ud)).Value() }
+// value is what a callback was added with.
+func value(handle C.uintptr_t) any { return cgo.Handle(handle).Value() }
 
 // guard runs f. A panic must not unwind the library's frames, so it becomes an error.
 func guard(f func() error) (err error) {
@@ -37,19 +38,29 @@ func guard(f func() error) (err error) {
 	return f()
 }
 
-// message is the text of err for a NUL-terminated string, which a NUL would cut short.
-func message(err error) string { return strings.ReplaceAll(err.Error(), "\x00", "\uFFFD") + "\x00" }
+// message is the text of err for a NUL-terminated string, which a NUL would cut short. Error is the program's code too, and
+// panics when err holds a nil pointer.
+func message(err error) string {
+	text := "an error without a text"
+	if panicked := guard(func() error { text = err.Error(); return nil }); panicked != nil {
+		text = "an error whose Error method panicked"
+	}
+	return strings.ReplaceAll(text, "\x00", "\uFFFD") + "\x00"
+}
 
 //export jinja2cppGoLoad
-func jinja2cppGoLoad(ud unsafe.Pointer, name *C.char, length C.size_t, out *C.j2_source) C.int {
-	load := value(ud).(LoadFunc)
+func jinja2cppGoLoad(handle C.uintptr_t, name *C.char, length C.size_t, out *C.j2_source) C.int {
+	load := value(handle).(LoadFunc)
 	wanted := strings.Clone(unsafe.String((*byte)(unsafe.Pointer(name)), int(length)))
 	var source string
+	isAbsent := false
 	err := guard(func() (err error) {
 		source, err = load(wanted)
+		// Here, as it may call a method of the program's error
+		isAbsent = errors.Is(err, ErrNotFound)
 		return err
 	})
-	if errors.Is(err, ErrNotFound) {
+	if isAbsent {
 		return C.J2_NOT_FOUND
 	}
 	if err != nil {
@@ -61,8 +72,8 @@ func jinja2cppGoLoad(ud unsafe.Pointer, name *C.char, length C.size_t, out *C.j2
 }
 
 //export jinja2cppGoCall
-func jinja2cppGoCall(ud unsafe.Pointer, args *C.char, length C.size_t, out *C.j2_result) C.int {
-	f := value(ud).(Func)
+func jinja2cppGoCall(handle C.uintptr_t, args *C.char, length C.size_t, out *C.j2_result) C.int {
+	f := value(handle).(Func)
 	err := guard(func() error {
 		var call struct {
 			Args   []any          `json:"args"`
@@ -100,11 +111,14 @@ func jinja2cppGoCall(ud unsafe.Pointer, args *C.char, length C.size_t, out *C.j2
 }
 
 //export jinja2cppGoWrite
-func jinja2cppGoWrite(ud unsafe.Pointer, chunk *C.char, length C.size_t) C.int {
-	target := value(ud).(*output)
+func jinja2cppGoWrite(handle C.uintptr_t, chunk *C.char, length C.size_t) C.int {
+	target := value(handle).(*output)
 	target.err = guard(func() error {
 		// A copy: a Writer may not keep the bytes, but one that does must not read freed memory
-		_, err := target.writer.Write(bytes.Clone(unsafe.Slice((*byte)(unsafe.Pointer(chunk)), int(length))))
+		written, err := target.writer.Write(bytes.Clone(unsafe.Slice((*byte)(unsafe.Pointer(chunk)), int(length))))
+		if err == nil && written < int(length) {
+			err = io.ErrShortWrite
+		}
 		return err
 	})
 	if target.err != nil {
@@ -114,4 +128,4 @@ func jinja2cppGoWrite(ud unsafe.Pointer, chunk *C.char, length C.size_t) C.int {
 }
 
 //export jinja2cppGoDestroy
-func jinja2cppGoDestroy(ud unsafe.Pointer) { cgo.Handle(uintptr(ud)).Delete() }
+func jinja2cppGoDestroy(handle C.uintptr_t) { cgo.Handle(handle).Delete() }

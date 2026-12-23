@@ -41,7 +41,8 @@ Notes for a binding in another language; the code marks each place.
 
 - Names are NUL-terminated and may come from a user: refuse one that holds a NUL, or the library sees a shorter name.
 - `ud` is a handle and not a pointer to memory of a garbage collector. `destroy` runs once, also when the call that adds the callback fails.
-- An exception or a panic must not cross the library's frames: turn it into an error result.
+- An exception or a panic must not cross the library's frames: turn it into an error result. The methods of an error
+  object are the program's code too. What cannot be caught, such as Go's `runtime.Goexit`, the documentation must forbid.
 - A callback may run on several threads at once, and may use the environment again.
 - Decode the numbers of a call's arguments exactly: an integer may have any number of digits.
 - Closing a handle while another thread uses it is a use after free. Nothing in the library checks it.
