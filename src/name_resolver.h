@@ -372,10 +372,12 @@ private:
     void ResolveEntryBindings(NodeArena& nodes);
     // Blanks the reads NamesResetAtEnd added that a frame around reads, stores or binds (docs/tasks/0655)
     void ResolveResets(NodeArena& nodes);
-    // The names each frame reads or stores, for IsBoundOutside over many names
-    [[nodiscard]] std::unordered_set<FrameName, FrameNameHash> MakeFrameNameIndex(const NodeArena& nodes) const;
+    // The names each frame reads, stores or binds, for IsBoundOutside over many names; the names `binders` has each
+    // frame bind (BindsName). A macro's defaults are read in its frame, as in Jinja2
+    using FrameNameIndex = std::unordered_set<FrameName, FrameNameHash>;
+    void MakeFrameNameIndex(const NodeArena& nodes, FrameNameIndex& index, FrameNameIndex& binders) const;
     // Whether a frame around `frameId`, up to a block, reads, stores or binds `name`, by `index`
-    [[nodiscard]] bool IsBoundOutsideIndexed(FrameId frameId, std::string_view name, const std::unordered_set<FrameName, FrameNameHash>& index, const NodeArena& nodes) const;
+    [[nodiscard]] bool IsBoundOutsideIndexed(FrameId frameId, std::string_view name, const FrameNameIndex& index) const;
     NodeRef<BindUndefinedStatement> MakeEntryBinding(FrameId frameId, NodeArena& nodes);
     void ResolveSlots(NodeArena& nodes);
     // The slot `ref` reads, Dynamic when it is looked up by name
@@ -434,6 +436,8 @@ private:
         FrameId frame = NoFrame;
     };
     std::vector<PendingResets> m_pendingResets;
+    // The last macro frame pushed: frames are numbered as they start, so a frame holds a macro if it came after it
+    FrameId m_lastMacro = NoFrame;
     // The names stored in frames, in parse order; most templates store a few
     SmallVector<Store, 8, SmallVectorDoubling> m_stores;
     std::vector<EntryName> m_entryNames;

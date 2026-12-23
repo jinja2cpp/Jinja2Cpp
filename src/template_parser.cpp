@@ -2148,7 +2148,12 @@ StatementsParser::ParseResult StatementsParser::ParseAutoescape(LexScanner& lexe
     // Jinja2 checks the value of `autoescape` even in an `if`
     CheckGuard checked(m_unknown, UnknownCallables::Check::Now);
     const NameResolver::NoBodyCalls noBodyCalls(m_names);
+    // Jinja2 evaluates the value in the statement's own frame, which reads the names it reads (docs/tasks/0655)
+    const auto outerFrame = m_names.Current();
+    const auto frame = m_names.PushWith(outerFrame);
+    m_names.SetCurrent(frame);
     auto valueExpr = exprParser.ParseFullExpression(lexer);
+    m_names.SetCurrent(outerFrame);
     if (!valueExpr)
     {
         return MakeUnexpected(valueExpr.error());
@@ -2159,7 +2164,7 @@ StatementsParser::ParseResult StatementsParser::ParseAutoescape(LexScanner& lexe
     auto renderer = m_nodes.Make<AutoescapeStatement>(*valueExpr, isVolatile);
     auto statementInfo = StatementInfo::Create(StatementInfo::AutoescapeStatement, stmtTok, m_tagOffset);
     statementInfo.renderer = renderer;
-    statementInfo.frame = m_names.PushWith(m_names.Current());
+    statementInfo.frame = frame;
     Push(statementsInfo, std::move(statementInfo));
 
     return {};

@@ -2656,12 +2656,20 @@ void CopyCaptured(ScopeRef& scope, const ClosureKept& kept)
 {
     // An inner frame's names hide those of the frames below it
     MacroStatement::SelfCopies copies;
+    bool entryBindings = false;
     for (auto frame = kept.frames.rbegin(); frame != kept.frames.rend(); ++frame)
     {
         for (const auto& [name, value] : **frame)
         {
+            const auto* undefined = GetIf<UndefinedValue>(&value);
+            entryBindings = entryBindings || (undefined && undefined->atEntry);
             scope[name] = MacroStatement::StrengthenCapture(value, &copies);
         }
+    }
+    // A name a loop body read reset as it ended (CaptureClosures): an include or import with context passes over it
+    if (entryBindings)
+    {
+        scope.Context().SetHasEntryBindings();
     }
 }
 
@@ -3486,7 +3494,14 @@ void RenderContext::CaptureClosuresImpl(const FrameEnd& end) // NOLINT(readabili
             if (keeps.readsAll || keeps.Reads(name.hash))
             {
                 const auto text = Nodes().Text(name.name);
-                names->emplace(std::string(text), MakeUndefined(*this, std::string(text)));
+                // Jinja2's `missing`: a read in the closure is undefined, while an include or import with context
+                // made there passes over it to the context, as over a name bound at a frame's entry
+                // (PassOverEntryBindings, docs/tasks/0655)
+                auto value = MakeUndefined(*this, std::string(text));
+                auto* undefined = GetIf<UndefinedValue>(&value);
+                undefined->atEntry = true;
+                undefined->entryHash = static_cast<std::uint32_t>(name.hash);
+                names->emplace(std::string(text), std::move(value));
             }
         }
         if (names->empty())

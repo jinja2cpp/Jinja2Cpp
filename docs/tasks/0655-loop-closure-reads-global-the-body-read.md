@@ -27,6 +27,9 @@ output (`3|<3>` against `3|<>`), and no lifetime or safety reason argues for a d
 **Resolution.** NameResolver::NamesResetAtEnd adds the context names a loop, `else`, `with`, `filter`, `autoescape` or
 block `set` body reads itself (not `self`, `super`, nor a name the body stores or binds) to the names reset at its
 end, when a macro or call block is defined inside; a recursive loop only with an `else`. Resolve blanks the ones a
-frame around it, up to a block, reads, stores or binds anywhere, which Jinja2 aliases to the outer frame.
+frame around it, up to a block, reads, stores or binds anywhere, which Jinja2 aliases to the outer frame. The reset
+value is Jinja2's `missing`: an include or import with context made in the closure passes over it to the context
+(RenderContext::PassOverEntryBindings). A macro's defaults count as reads of its frame, and the value of `autoescape`
+is read in the statement's own frame, as Jinja2 compiles them.
 
 **Done when.** The divergence line is gone or reworded as deliberate with a recorded decision.
