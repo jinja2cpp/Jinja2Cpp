@@ -1,9 +1,9 @@
 ---
-status: open
+status: in-progress
 priority: low
 area: parity
 depends: []
-touches: [src/statements.cpp#CaptureClosuresImpl, src/statements.cpp#CopyCaptured, src/render_context.h#ClosureKept]
+touches: [src/statements.cpp#CaptureClosuresImpl, src/statements.cpp#EnterCapturedScope, src/statements.cpp#CollectNamesDownTo, src/render_context.h#ClosureKept, src/render_context.h#IsPassedOverAt]
 shares: [test/parity/cases/statements.py, test/parity/divergences/statements.txt]
 ---
 # A closure past its loop that includes with context: the names the loop reset
@@ -46,3 +46,13 @@ Also found by the 0655 verifier (round 3), each as master renders it, so unpinne
 
 **Done when.** Both divergence lines are gone, with corpus rows where an outer kept frame holds the name (a scoped
 block, an include under `set`, `extends` whose layout sets it) staying as they are.
+
+**Resolution.** Step 1 of /mnt/project-files/0663/plan.md (option A). A capture records what its copy stands for
+(CapturedFrame: Locals, Reset for a FrameEnd::Soft, Context for a copy from the first scope up). When a reset lies
+above a Context copy (a scoped block, an included template, a layout), EnterCapturedScope puts the Context copies in
+a scope of their own below and the rest above, and lists on the kept record the names whose innermost copy is a reset.
+An include or import with context passes over those (IsPassedOverAt, beside the entry bindings) in lookups, in-place
+writes, CollectVisibleNames and CollectNamesDownTo, so it sees the outer copy or the context, while the closure's own
+reads stay undefined. The readsAll skip of 0655 is gone, which also fixes the readsAll union over sibling closures.
+Both divergence lines are gone; 16 corpus rows added. Left over: copies of the reset name and sibling-macro stores,
+and the ResolveResets load-time index, filed as 0668; the namespace copy of an entry binding as 0669.

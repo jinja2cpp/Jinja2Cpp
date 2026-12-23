@@ -331,9 +331,22 @@ struct ClosureHome;
 // What a call of a closure sees of the frames it was defined in, which have ended
 // (ClosureCapture, ClosureSite::Kept): their copies, the innermost frame's first, each over
 // the ones after it
+// What the copy of an ended frame stands for (ClosureCapture::kind, RenderContext::EnterCapturedScope)
+enum class CapturedFrame : uint8_t
+{
+    // The names of frames a closure saw: a macro's, a branch's
+    Locals,
+    // The names a loop, `with`, `filter`, `autoescape` or block `set` body reset as it ended (FrameEnd::Soft):
+    // undefined to the closure, which an include or import with context passes over (docs/tasks/0663)
+    Reset,
+    // Every name from the first scope up: a scoped block's derived context, an included or imported template's top level
+    Context,
+};
 struct ClosureKept
 {
     SmallVector<std::shared_ptr<const InternalValueMap>, 2> frames;
+    // What each of `frames` stands for
+    SmallVector<CapturedFrame, 2> kinds;
 };
 // How a frame that may hold closures ends (RenderContext::CaptureClosures)
 struct FrameEnd
@@ -1135,7 +1148,7 @@ public:
             [&](InternalValueMap* scope, size_t depth) {
                 auto valP = scope->find(name);
                 // A block passes over a name bound at entry (PassOverEntryBindings)
-                if (valP == scope->end() || (depth < m_entryPassDepth && IsEntryBinding(valP->second, hashed.hash)))
+                if (valP == scope->end() || (depth < m_entryPassDepth && IsPassedOverAt(depth, valP->second, hashed.hash)))
                 {
                     return false;
                 }
@@ -1201,11 +1214,12 @@ public:
     {
         VisitScopes(
             *this,
-            [&names](const InternalValueMap* scope, size_t /*depth*/) {
+            [this, &names](const InternalValueMap* scope, size_t depth) {
                 for (const auto& [name, value] : *scope)
                 {
-                    // Jinja2 hands an import a name bound at entry only once stored (docs/tasks/0201)
-                    if (name != "loop" && !IsEntryBinding(value, HashedName::Hash(name)))
+                    // Jinja2 hands an import a name bound at entry only once stored (docs/tasks/0201), and leaves out
+                    // a name a frame around a kept closure reset (docs/tasks/0663)
+                    if (name != "loop" && !IsPassedOverAt(depth, value, HashedName::Hash(name)))
                     {
                         names.emplace(name, value);
                     }
@@ -2072,7 +2086,7 @@ private:
         size_t views = m_views.size();
         for (size_t idx = count; idx != 0; --idx)
         {
-            if (const auto* p = FindIn(m_scopes[idx - 1], val); p && (m_parentDepth + idx > entryPassDepth || !IsEntryBinding(p->second, val.hash)))
+            if (const auto* p = FindIn(m_scopes[idx - 1], val); p && (m_parentDepth + idx > entryPassDepth || !IsOwnPassedOver(m_parentDepth + idx, p->second, val.hash)))
             {
                 return LookupResult(p->second);
             }
@@ -2098,6 +2112,42 @@ private:
             }
         }
         return {};
+    }
+    // Whether a context passing over entry bindings (PassOverEntryBindings) passes over `value`, found under the
+    // name with hash `hash` in the scope at `index` of the stack this context sees: the undefined a frame bound
+    // there at its entry, or one a frame around a kept closure reset (EnterCapturedScope, docs/tasks/0663)
+    [[nodiscard]] bool IsPassedOverAt(size_t index, const InternalValue& value, std::size_t hash) const
+    {
+        if (IsEntryBinding(value, hash))
+        {
+            return true;
+        }
+        for (const auto* ctx = this; ctx; ctx = ctx->m_parent)
+        {
+            if (index >= ctx->m_parentDepth)
+            {
+                return ctx->m_captures && ctx->IsOwnReset(index + 1, value, hash);
+            }
+        }
+        return false;
+    }
+    // IsPassedOverAt for the scope `depth - 1`, which this context owns
+    [[nodiscard]] bool IsOwnPassedOver(size_t depth, const InternalValue& value, std::size_t hash) const
+    {
+        return IsEntryBinding(value, hash) || (m_captures && IsOwnReset(depth, value, hash));
+    }
+    // Whether `value` under `hash` in the scope `depth - 1` of this context is one the frames a kept closure was
+    // defined in reset. Out of line: only a render that keeps closures past a loop gets here
+    [[nodiscard]] JINJA2CPP_NOINLINE_INLINE bool IsOwnReset(size_t depth, const InternalValue& value, std::size_t hash) const
+    {
+        if (!GetIf<UndefinedValue>(&value))
+        {
+            return false;
+        }
+        const auto& kept = m_captures->kept;
+        return std::any_of(kept.begin(), kept.end(), [depth, hash, this](const ClosureCaptures::Kept& k) {
+            return k.depth == depth && HasScopeBelow(k.depth, k.serial) && std::binary_search(k.resets.begin(), k.resets.end(), hash);
+        });
     }
     // Whether `value`, found under the name with hash `hash`, is the undefined a frame bound
     // to that name at its entry
@@ -2214,6 +2264,9 @@ private:
             uint32_t depth;
             uint32_t serial;
             std::weak_ptr<ClosureCapture> capture;
+            // The hashes of the names its scope holds the undefined values of the frames that reset them, sorted
+            // (CapturedFrame::Reset): an include or import with context passes over them
+            SmallVector<std::size_t, 4> resets;
         };
         std::vector<Kept> kept;
         // KeepEndedSelf
@@ -2501,6 +2554,8 @@ struct ClosureCapture
     // The closures that see the scope read every name there (an include with context, `self`):
     // the copy keeps them all, else only `reads`
     bool readsAll = false;
+    // What its copy stands for (EnterCapturedScope)
+    CapturedFrame kind = CapturedFrame::Locals;
     // The hashes of the names the closures that see the scope read, sorted, unique: the closures
     // of the scope, and those of the frames above it that ended (docs/tasks/0375)
     // Inline: most closures read a few names, and a capture that never escapes allocates nothing more
