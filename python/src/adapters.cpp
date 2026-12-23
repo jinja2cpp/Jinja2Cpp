@@ -1426,7 +1426,6 @@ public:
     // it: the context as a pass_context callable gets it
     [[nodiscard]] std::optional<jinja2::Value> CallOperator(jinja2::SandboxOperator op, const jinja2::UserCallableParams& params) const override
     {
-        const auto method = Steal(PyObject_GetAttrString(m_environment, IsUnaryOperator(op) ? "call_unop" : "call_binop"));
         std::string_view spelling;
         for (const auto& [candidate, text] : OperatorSpellings)
         {
@@ -1435,6 +1434,20 @@ public:
                 spelling = text;
             }
         }
+        // The stock call_binop with the stock table entry runs Python's plain operator: the engine applies its own then,
+        // which keeps its caps (MaxSequenceSize) that Python's operator lacks (security review of 0412)
+        const auto stock = Steal(PyObject_CallMethod(m_environment, "_engine_applies_operator", "s#O", spelling.data(), static_cast<Py_ssize_t>(spelling.size()),
+                                                     IsUnaryOperator(op) ? Py_True : Py_False));
+        const int engineApplies = PyObject_IsTrue(stock.ptr());
+        if (engineApplies < 0)
+        {
+            ThrowPending();
+        }
+        if (engineApplies != 0)
+        {
+            return std::nullopt;
+        }
+        const auto method = Steal(PyObject_GetAttrString(m_environment, IsUnaryOperator(op) ? "call_unop" : "call_binop"));
         return CallPythonOperator(method.ptr(), spelling, params);
     }
 

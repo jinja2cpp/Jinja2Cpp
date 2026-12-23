@@ -272,6 +272,22 @@ class SandboxedEnvironment(Environment):
         """
         return not (getattr(obj, "unsafe_callable", False) or getattr(obj, "alters_data", False))
 
+    def _engine_applies_operator(self, operator: str, unary: bool) -> bool:
+        """Whether an intercepted ``operator`` would run Python's plain operator: :meth:`call_binop` (or
+        :meth:`call_unop`) is this class's own, bound to this environment, and the table holds the default entry. The
+        engine then applies the operator itself, keeping its size caps (``UntrustedLimits``), which Python's operator
+        lacks; any other hook or table entry is called as Jinja2 calls it."""
+        name = "call_unop" if unary else "call_binop"
+        table = self.unop_table if unary else self.binop_table
+        default = SandboxedEnvironment.default_unop_table if unary else SandboxedEnvironment.default_binop_table
+        method = getattr(self, name, None)
+        if getattr(method, "__self__", None) is not self or getattr(method, "__func__", None) is not SandboxedEnvironment.__dict__[name]:
+            return False
+        try:
+            return operator in default and table[operator] is default[operator]
+        except (KeyError, TypeError):
+            return False
+
     def call_binop(self, context: t.Any, operator: str, left: t.Any, right: t.Any) -> t.Any:
         """For intercepted binary operator calls (:meth:`intercepted_binops`)
         this function is executed instead of the builtin operator."""

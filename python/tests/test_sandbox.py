@@ -1749,3 +1749,35 @@ def test_is_safe_attribute_is_asked_about_the_attributes_of_a_dict_view(view, me
     source = "{% set v = d." + view + "() %}" + form % method
     context = {"d": {"a": 1, "b": 2}}
     assert _asked_by(SandboxedEnvironment, source, **context) == _asked_by(j2sandbox.SandboxedEnvironment, source, **context)
+
+
+def test_an_intercepted_operator_with_the_stock_hook_keeps_the_engine_caps():
+    # The stock call_binop with the stock table runs Python's operator, which has no size cap: the engine applies the
+    # operator itself then (security review of 0412). An overridden hook or table entry is called as in Jinja2
+    env = jinja2cpp.sandbox.SandboxedEnvironment(fallback="never")
+    env.intercepted_binops = frozenset(["*", "%", "+"])
+    env.intercepted_unops = frozenset(["-"])
+    for source in ("{{ 'x' * 10**10 }}", "{{ [0] * 10**10 }}", "{{ '%10000000000d' % 1 }}"):
+        with pytest.raises(TemplateRuntimeError):
+            env.from_string(source).render()
+    assert env.from_string("{{ 2 + 3 }}|{{ 'ab' * 2 }}|{{ -x }}").render(x=4) == "5|abab|-4"
+    calls = []
+
+    def add(left, right):
+        calls.append((left, right))
+        return left + right
+
+    env.binop_table["+"] = add
+    assert env.from_string("{{ 2 + 3 }}").render() == "5"
+    assert calls == [(2, 3)]
+
+    class Logging(jinja2cpp.sandbox.SandboxedEnvironment):
+        def call_binop(self, context, operator, left, right):
+            calls.append(operator)
+            return super().call_binop(context, operator, left, right)
+
+    logging = Logging(fallback="never")
+    logging.intercepted_binops = frozenset(["*"])
+    calls.clear()
+    assert logging.from_string("{{ 'a' * 3 }}").render() == "aaa"
+    assert calls == ["*"]
