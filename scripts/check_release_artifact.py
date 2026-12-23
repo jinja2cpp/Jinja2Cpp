@@ -183,6 +183,9 @@ def check_install(src, prefix, expect_version=None):
         failures.append(f"include/jinja2cpp/version.h is missing or does not say {version}")
 
     expected = public_headers(src)
+    if not find_one(prefix, "**/jinja2cpp-c-targets.cmake"):
+        # The C API's header is installed with its library only (JINJA2CPP_BUILD_C_API, cmake/c_api.cmake)
+        expected = {rel: srcfile for rel, srcfile in expected.items() if not rel.startswith("jinja2cpp/c/")}
     for rel, srcfile in sorted(expected.items()):
         inst = prefix / "include" / rel
         if not inst.is_file():

@@ -73,7 +73,7 @@ Checks: >
 # Only the project's own headers; never the FetchContent cache (an unfiltered -fix
 # rewrites Boost and fmt) or the vendored files .clang-format-ignore also skips.
 HeaderFilterRegex: '/(include/jinja2cpp|src)/'
-ExcludeHeaderFilterRegex: '(_deps|jinja2cpp-deps|/polymorphic_value/|/ankerl/|lexertk\.h|unicode_tables\.h)'
+ExcludeHeaderFilterRegex: '(_deps|/jinja2cpp/c/|jinja2cpp-deps|/polymorphic_value/|/ankerl/|lexertk\.h|unicode_tables\.h)'
 FormatStyle: file
 # The ratchet: every enabled check fails the pull-request job on a new hit
 # (docs/tasks/0054). Compiler warnings are the build's job (-Werror there).

@@ -85,7 +85,8 @@ jobs:
           -DCMAKE_BUILD_TYPE=Debug \
           -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
           -DJINJA2CPP_DEPS_MODE=internal \
-          -DJINJA2CPP_CXX_STANDARD=17
+          -DJINJA2CPP_CXX_STANDARD=17 \
+          -DJINJA2CPP_BUILD_C_API=ON
 
     # The Python module is in the compile database only with the option on, and its sources need
     # Python.h and nanobind (pinned in pyproject.toml). Configure only, as above.
@@ -159,7 +160,7 @@ jobs:
         # give an include path: the big-integer adapter is analysed through
         # test/big_int_test.cpp, which includes it (docs/tasks/0272), and Boost.JSON in
         # bindings.yml (docs/tasks/0311).
-        git ls-files 'src/*.h' 'include/jinja2cpp/*.h' 'bindings/nlohmann_json/*.h' 'fuzz/*.h' \
+        git ls-files 'src/*.h' 'include/jinja2cpp/*.h' ':!include/jinja2cpp/c/*' 'bindings/nlohmann_json/*.h' 'fuzz/*.h' \
             ':!src/ankerl/*' ':!src/lexertk.h' ':!src/unicode_*.h' \
             ':!include/jinja2cpp/polymorphic_value/*' \
           | xargs -P "$(nproc)" -n 1 "$CLANG_TIDY" -p build --quiet --extra-arg=-Wno-unknown-warning-option \

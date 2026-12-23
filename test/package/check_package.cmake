@@ -82,6 +82,19 @@ foreach (_comp IN LISTS _components)
         endif ()
     endforeach ()
 endforeach ()
+# Each installed library looks for shared dependencies next to it, whichever this build has
+if (UNIX AND NOT APPLE)
+    file(GLOB _libs "${PREFIX}/lib*/libjinja2cpp*.so" "${PREFIX}/lib/*/libjinja2cpp*.so")
+    foreach (_lib IN LISTS _libs)
+        # READ_ELF leaves the variable of an entry that the file lacks as it was
+        unset(_rpath)
+        unset(_runpath)
+        file(READ_ELF "${_lib}" RPATH _rpath RUNPATH _runpath CAPTURE_ERROR _elf_error)
+        if (NOT "${_rpath}${_runpath}" STREQUAL "$ORIGIN")
+            message(FATAL_ERROR "${_lib}: the run path is '${_rpath}${_runpath}', not $ORIGIN ${_elf_error}")
+        endif ()
+    endforeach ()
+endif ()
 # The version file accepts the same major version and rejects the next and previous ones
 file(GLOB _verfile "${PREFIX}/*/cmake/jinja2cpp/jinja2cpp-config-version.cmake" "${PREFIX}/lib/*/cmake/jinja2cpp/jinja2cpp-config-version.cmake")
 string(REGEX MATCH "^[0-9]+" _major "${_ver}")
@@ -204,6 +217,13 @@ if (_tests AND NOT DEFINED COMPONENTS)
     endif ()
 endif ()
 
+# The C API (docs/tasks/0618), when the build has it: a C program against the installed component
+file(STRINGS "${BUILD_DIR}/CMakeCache.txt" _c_api REGEX "^JINJA2CPP_BUILD_C_API:")
+string(REGEX REPLACE ".*=" "" _c_api "${_c_api}")
+if (NOT _c_api)
+    set(_c_api OFF)
+endif ()
+
 # commas: run() would split a ';' list into separate arguments
 string(REPLACE ";" "," _expect_components "${_expect_components}")
 run(${CMAKE_COMMAND} -S "${_src}" -B "${PREFIX}-consumer" -G Ninja
@@ -211,7 +231,7 @@ run(${CMAKE_COMMAND} -S "${_src}" -B "${PREFIX}-consumer" -G Ninja
     -DCMAKE_CXX_STANDARD=${CONSUMER_STD} -DCMAKE_CXX_STANDARD_REQUIRED=ON
     -DJINJA2CPP_EXPECT_VERSION=${_ver} -DJINJA2CPP_EXPECT_SHARED=${EXPECT_SHARED}
     -DJINJA2CPP_EXPECT_BIGINT=${_bigint} "-DJINJA2CPP_EXPECT_COMPONENTS=${_expect_components}"
-    -DJINJA2CPP_CHECK_PKGCONFIG=ON
+    -DJINJA2CPP_CHECK_PKGCONFIG=ON -DJINJA2CPP_EXPECT_C_API=${_c_api}
     ${CONSUMER_ARGS})
 run(${CMAKE_COMMAND} --build "${PREFIX}-consumer" --config ${CONFIG})
 run(${CMAKE_CTEST_COMMAND} --test-dir "${PREFIX}-consumer" -C ${CONFIG} --output-on-failure)

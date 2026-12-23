@@ -2,7 +2,7 @@
 status: in-progress
 priority: medium
 area: api
-touches: [include/jinja2cpp/c/, src/c_api/, test/c_api_test.c]
+touches: [include/jinja2cpp/c/, src/c_api/, test/c_api/, cmake/c_api.cmake]
 shares: [CMakeLists.txt, docs/api-2.0.md]
 ---
 # A stable C API for bindings and C++-ABI-averse hosts
@@ -31,5 +31,10 @@ now. The design is recorded in docs/api-2.0.md section 3.11 (a separate `libjinj
 opaque handles, the core JSON reader, a Go cgo sample, about 8 PRs in phases 2-8). It needs no C++
 public header change, so the G1 freeze of the C++ headers does not wait for it.
 
-**Next.** Phase 2: the CMake target, the version script, the header and the core
-(version, env, template from a string, `j2_render_json`, errors), with `test/c_api_test.c`.
+**Progress.**
+- Phase 2 (the PR of branch claude/project-thread-clee38): the target `jinja2cpp_c` in `cmake/c_api.cmake`, the
+  version script and macOS exports list, the header, `src/c_api/` (version, env, settings, template from a
+  string, `j2_render_json`, errors), `test/c_api/` (a C89 program, the exported-symbol check) and the
+  installed-package check. CI builds it in three Linux rows, the sanitizers and two MSVC rows.
+- Next: phase 3, loaders and the exact-integer reader; then 4 (callables) and 5 (render to a callback). Phases
+  6-8 are a second thread's.
