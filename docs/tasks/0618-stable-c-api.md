@@ -32,11 +32,11 @@ opaque handles, the core JSON reader, a Go cgo sample, about 8 PRs in phases 2-8
 public header change, so the G1 freeze of the C++ headers does not wait for it.
 
 **Progress.**
-- Phase 2 (the PR of branch claude/project-thread-clee38): the target `jinja2cpp_c` in `cmake/c_api.cmake`, the
+- Phase 2 (#1119): the target `jinja2cpp_c` in `cmake/c_api.cmake`, the
   version script and macOS exports list, the header, `src/c_api/` (version, env, settings, template from a
   string, `j2_render_json`, errors), `test/c_api/` (a C89 program, the exported-symbol check) and the
   installed-package check. CI builds it in three Linux rows, the sanitizers and two MSVC rows.
-- Phase 3: `j2_env_add_template`, `j2_env_add_directory`, `j2_env_add_loader`, `j2_env_load_template`, exact
+- Phase 3 (with 4 and 5: #1124): `j2_env_add_template`, `j2_env_add_directory`, `j2_env_add_loader`, `j2_env_load_template`, exact
   integers in JSON data, and the `ParityCApi` run of the whole corpus through the C API. "File not found" errors
   now name the file, in C++ too.
 - Phase 4: `j2_env_add_function`, `_filter`, `_test`, `_global_json`, `j2_result_set_*` and the writer of a
