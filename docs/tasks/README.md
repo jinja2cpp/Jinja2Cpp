@@ -721,7 +721,9 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0660](0660-filter-argument-evaluated-per-item.md) | A filter's argument expression runs once per item, or never, instead of once | parity | low | done |
 | [0661](0661-host-callable-string-view-into-own-params.md) | A host callable that returns a string_view into its own arguments is a use after free | robustness | medium | done |
 | [0662](0662-recursion-guard-on-small-stacks.md) | Template recursion overflows a thread stack of 128 KiB or less | robustness | medium | done |
-| [0663](0663-closure-past-loop-include-with-context-reset-names.md) | A closure past its loop that includes with context: the names the loop reset | parity | low | open |
+| [0663](0663-closure-past-loop-include-with-context-reset-names.md) | A closure past its loop that includes with context: the names the loop reset | parity | low | done |
 | [0665](0665-host-results-views-into-call-temporaries.md) | Other host results can still be string views into the call's temporaries | robustness | medium | open |
 | [0666](0666-if-condition-too-deep-error-code.md) | A too-deep `if` or `elif` condition is ExpectedExpression, not RecursionLimitExceeded | parity | low | open |
 | [0667](0667-msvc-runtime-option-ignored.md) | `JINJA2CPP_MSVC_RUNTIME_TYPE=/MT` does not give a static-CRT library | build | medium | open |
+| [0668](0668-closure-past-loop-alias-of-reset-names.md) | A closure past its loop: copies of a reset name, a sibling macro's store, ResolveResets load time | parity | low | open |
+| [0669](0669-entry-binding-stored-back-from-namespace.md) | A top-level entry binding stored back from a namespace stays an entry binding | parity | low | open |
