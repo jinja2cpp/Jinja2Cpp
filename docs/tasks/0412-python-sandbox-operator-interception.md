@@ -1,9 +1,10 @@
 ---
-status: open
+status: done
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1104
 priority: low
 area: api
 depends: [0354]
-touches: [src/expression_evaluator.cpp, src/expression_evaluator.h, src/expression_parser.cpp, python/jinja2cpp/sandbox.py, python/src/environment.cpp]
+touches: [include/jinja2cpp/sandbox_policy.h, src/expression_evaluator.cpp, src/expression_evaluator.h, src/expression_parser.cpp, src/public_sandbox_policy.cpp, src/sandbox_policy.h, src/template_impl.h, python/jinja2cpp/sandbox.py, python/src/adapters.cpp]
 shares: [python/tests/test_sandbox.py, docs/python.md]
 ---
 # Sandbox: `intercepted_binops`, `intercepted_unops`, `call_binop` and `call_unop`
@@ -27,3 +28,17 @@ with `ToEngine`.
 
 **Done when** the two `xfail` tests in python/tests/test_sandbox.py pass (or are replaced by a
 documented refusal with a test) and `docs/python.md`'s sandbox section says which.
+
+## As built (PR: to be linked)
+
+Option (a), through the public `ISandboxPolicy` rather than an `IHostSandbox`-like callback.
+
+- `ISandboxPolicy::InterceptedOperators()` (a `SandboxOperatorSet`) is asked once per template load;
+  `CallOperator(SandboxOperator, params)` performs a listed operator, `std::nullopt` for the engine's own. Additive
+  virtuals before the G1 ABI freeze.
+- `BinaryExpression::Make` and `UnaryExpression::Make` wrap the plain node of a listed operator in an
+  `InterceptedExpression` (`NodeKind::InterceptedExpr`), which is never folded. A template without one has no new
+  node, branch or allocation. The policy is the render's (`RenderContext::GetSandboxPolicy`).
+- Python: `PySandboxPolicy` asks `op in environment.intercepted_binops` / `intercepted_unops` and calls
+  `call_binop` / `call_unop` with a `pass_context` context. Difference from Jinja2: the sets are asked at every load,
+  so a set that is not a container fails a template with no operator too.

@@ -464,12 +464,34 @@ TEST_P(LogicalExprTest, Test)
     }
 
     std::string result = tpl.RenderAsString(PrepareTestData()).value();
-    std::cout << result << std::endl;
     std::string expectedResult = testParam.result;
     EXPECT_EQ(expectedResult, result);
 }
 
-GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(LogicalExprTest);
+// Truthiness of a condition, as Python Jinja2 3.1.6 renders it (GitHub PR #199 found this fixture never instantiated)
+// clang-format off
+INSTANTIATE_TEST_SUITE_P(Truthiness, LogicalExprTest, ::testing::Values(
+                            InputOutputPair{"intValue",                      "true"},
+                            InputOutputPair{"0",                             "false"},
+                            InputOutputPair{"0.0",                           "false"},
+                            InputOutputPair{"1.5",                           "true"},
+                            InputOutputPair{"''",                            "false"},
+                            InputOutputPair{"stringValue",                   "true"},
+                            InputOutputPair{"[]",                            "false"},
+                            InputOutputPair{"intList",                       "true"},
+                            InputOutputPair{"{}",                            "false"},
+                            InputOutputPair{"mapValue",                      "true"},
+                            InputOutputPair{"()",                            "false"},
+                            InputOutputPair{"(0,)",                          "true"},
+                            InputOutputPair{"none",                          "false"},
+                            InputOutputPair{"undefinedVar",                  "false"},
+                            InputOutputPair{"boolFalseValue",                "false"},
+                            InputOutputPair{"boolTrueValue",                 "true"},
+                            InputOutputPair{"not intList",                   "false"},
+                            InputOutputPair{"intValue > 2 and stringValue",  "true"},
+                            InputOutputPair{"[] or {}",                      "false"}
+                            ));
+// clang-format on
 
 SUBSTITUTION_TEST_P(ExpressionSubstitutionTest)
 

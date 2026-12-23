@@ -1474,6 +1474,236 @@
    "output": "[True][True]"
   },
   {
+   "id": "tests.class_method_joiner_call_repr",
+   "template": "{{ (joiner.__call__|string)[:30] }}|{{ joiner.__call__.__name__ }}|{{ joiner.__call__.__qualname__ }}|{{ joiner.__call__ is sameas joiner.__call__ }}",
+   "context": {
+    "x": 3,
+    "y": 2.5,
+    "s": "hello",
+    "S": "HELLO",
+    "l": [
+     1,
+     2
+    ],
+    "d": {
+     "a": 1
+    },
+    "n": null,
+    "t": true,
+    "e": ""
+   },
+   "env": {},
+   "templates": {},
+   "output": "<function Joiner.__call__ at 0|__call__|Joiner.__call__|True"
+  },
+  {
+   "id": "tests.class_method_joiner_func_sameas",
+   "template": "{% set j = joiner('-') %}{{ j.__call__.__func__ is sameas joiner.__call__ }}|{{ j['__call__'].__func__ is sameas joiner.__call__ }}",
+   "context": {
+    "x": 3,
+    "y": 2.5,
+    "s": "hello",
+    "S": "HELLO",
+    "l": [
+     1,
+     2
+    ],
+    "d": {
+     "a": 1
+    },
+    "n": null,
+    "t": true,
+    "e": ""
+   },
+   "env": {},
+   "templates": {},
+   "output": "True|True"
+  },
+  {
+   "id": "tests.class_method_repr",
+   "template": "{{ (cycler.next|string)[:26] }}|{{ (cycler.reset|string)[:27] }}",
+   "context": {
+    "x": 3,
+    "y": 2.5,
+    "s": "hello",
+    "S": "HELLO",
+    "l": [
+     1,
+     2
+    ],
+    "d": {
+     "a": 1
+    },
+    "n": null,
+    "t": true,
+    "e": ""
+   },
+   "env": {},
+   "templates": {},
+   "output": "<function Cycler.next at 0|<function Cycler.reset at 0"
+  },
+  {
+   "id": "tests.class_method_doc",
+   "template": "{{ cycler.next.__doc__ }}|{{ cycler.reset.__doc__ }}|{{ joiner.__call__.__doc__ }}",
+   "context": {
+    "x": 3,
+    "y": 2.5,
+    "s": "hello",
+    "S": "HELLO",
+    "l": [
+     1,
+     2
+    ],
+    "d": {
+     "a": 1
+    },
+    "n": null,
+    "t": true,
+    "e": ""
+   },
+   "env": {},
+   "templates": {},
+   "output": "Return the current item, then advance :attr:`current` to the\n        next item.\n        |Resets the current item to the first item.|None"
+  },
+  {
+   "id": "tests.bound_method_doc",
+   "template": "{% set c = cycler(1, 2) %}{% set j = joiner() %}{{ c.next.__doc__ }}|{{ c.reset.__doc__ }}|{{ j.__call__.__doc__ }}|{{ c.next.__module__ }}|{{ c.next.__func__.__qualname__ }}",
+   "context": {
+    "x": 3,
+    "y": 2.5,
+    "s": "hello",
+    "S": "HELLO",
+    "l": [
+     1,
+     2
+    ],
+    "d": {
+     "a": 1
+    },
+    "n": null,
+    "t": true,
+    "e": ""
+   },
+   "env": {},
+   "templates": {},
+   "output": "Return the current item, then advance :attr:`current` to the\n        next item.\n        |Resets the current item to the first item.|None|jinja2.utils|Cycler.next"
+  },
+  {
+   "id": "tests.stored_method_self",
+   "template": "{% set c = cycler(1, 2) %}{% set ns = namespace() %}{% set ns.f = c.next %}{{ ns.f.__self__ is sameas c }}|{{ ns.f() }}{{ ns.f.__self__.current }}",
+   "context": {
+    "x": 3,
+    "y": 2.5,
+    "s": "hello",
+    "S": "HELLO",
+    "l": [
+     1,
+     2
+    ],
+    "d": {
+     "a": 1
+    },
+    "n": null,
+    "t": true,
+    "e": ""
+   },
+   "env": {},
+   "templates": {},
+   "output": "True|12"
+  },
+  {
+   "id": "tests.loop_method_self",
+   "template": "{% for i in range(3) %}{{ loop.cycle.__self__ }}{{ loop.__call__.__self__ }}{{ loop.cycle.__self__.index }}{% endfor %}",
+   "context": {
+    "x": 3,
+    "y": 2.5,
+    "s": "hello",
+    "S": "HELLO",
+    "l": [
+     1,
+     2
+    ],
+    "d": {
+     "a": 1
+    },
+    "n": null,
+    "t": true,
+    "e": ""
+   },
+   "env": {},
+   "templates": {},
+   "output": "<LoopContext 1/3><LoopContext 1/3>1<LoopContext 2/3><LoopContext 2/3>2<LoopContext 3/3><LoopContext 3/3>3"
+  },
+  {
+   "id": "tests.loop_method_self_after_loop",
+   "template": "{% set ns = namespace() %}{% for i in [1, 2] %}{% set ns.f = loop.cycle %}{% endfor %}{{ ns.f.__self__ }}",
+   "context": {
+    "x": 3,
+    "y": 2.5,
+    "s": "hello",
+    "S": "HELLO",
+    "l": [
+     1,
+     2
+    ],
+    "d": {
+     "a": 1
+    },
+    "n": null,
+    "t": true,
+    "e": ""
+   },
+   "env": {},
+   "templates": {},
+   "output": "<LoopContext 2/2>"
+  },
+  {
+   "id": "tests.loop_method_self_kept",
+   "template": "{% set ns = namespace() %}{% for i in [1, 2] %}{% set ns.s = loop.cycle.__self__ %}{% endfor %}{{ ns.s }}|{{ ns.s.index }}",
+   "context": {
+    "x": 3,
+    "y": 2.5,
+    "s": "hello",
+    "S": "HELLO",
+    "l": [
+     1,
+     2
+    ],
+    "d": {
+     "a": 1
+    },
+    "n": null,
+    "t": true,
+    "e": ""
+   },
+   "env": {},
+   "templates": {},
+   "output": "<LoopContext 2/2>|2"
+  },
+  {
+   "id": "tests.loop_method_func",
+   "template": "{% for i in [1] %}{{ (loop.cycle.__func__|string)[:30] }}|{{ loop.cycle.__module__ }}|{{ loop.cycle.__doc__ is string }}{% endfor %}",
+   "context": {
+    "x": 3,
+    "y": 2.5,
+    "s": "hello",
+    "S": "HELLO",
+    "l": [
+     1,
+     2
+    ],
+    "d": {
+     "a": 1
+    },
+    "n": null,
+    "t": true,
+    "e": ""
+   },
+   "env": {},
+   "templates": {},
+   "output": "<function LoopContext.cycle at|jinja2.runtime|True"
+  },
+  {
    "id": "tests.sameas_computed_list",
    "template": "{% set a = range(3) %}{% set b = a %}{{ 'T' if a is sameas b else 'F' }}{{ 'T' if range(3) is sameas range(3) else 'F' }}",
    "context": {

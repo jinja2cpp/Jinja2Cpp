@@ -1153,11 +1153,6 @@ def test_intercepted_operators_are_compile_time_on_the_fallback_routes():
         return early.render(), env.from_string("{{ 1 + 2 }}{{ -3 }}").render()
 
     assert make(jinja2cpp.sandbox) == make(jinja2.sandbox) == ("3-3", "9977")
-    with pytest.raises(jinja2cpp.UnsupportedError):  # the native route refuses interception
-        class Native(jinja2cpp.sandbox.SandboxedEnvironment):
-            intercepted_binops = frozenset(["+"])
-
-        Native().from_string("{{ 1 }}")
 
 
 def test_enable_async_sandbox_honours_a_call_override_set_after_load():

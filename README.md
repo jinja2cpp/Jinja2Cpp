@@ -95,6 +95,35 @@ Hello World!!!
 
 That's all!
 
+### Passing values to a template
+
+The context is a `jinja2::ValuesMap`: a map from names to `jinja2::Value`, which holds strings,
+numbers, booleans, lists (`jinja2::ValuesList`) and nested maps. `jinja2::Reflect` turns a
+standard container, a JSON document or a type you describe into a value the template can read:
+
+```c++
+#include <jinja2cpp/template.h>
+#include <jinja2cpp/reflected_value.h>
+#include <jinja2cpp/binding/nlohmann_json.h> // optional: the jinja2cpp::nlohmann_json component
+
+jinja2::Template tpl;
+auto loaded = tpl.Load("{{ user.name }} has {{ tags|length }} tags: {{ tags|join(', ') }}. "
+                       "{% for k, v in config.items() %}{{ k }}={{ v }} {% endfor %}");
+
+std::vector<std::string> tags{"a", "b"};
+jinja2::ValuesMap params{
+    {"user", jinja2::ValuesMap{{"name", "Ann"}, {"age", 42}}},
+    {"tags", jinja2::Reflect(tags)},                     // copies tags; Reflect(std::as_const(tags)) borrows
+    {"config", jinja2::Reflect(nlohmann::json{{"debug", true}})},
+};
+std::cout << tpl.RenderAsString(params).value() << std::endl;
+// Ann has 2 tags: a, b. debug=True
+```
+
+Your own types (a `QVariantMap`, a struct) are exposed by specializing `jinja2::TypeReflection`
+(see `include/jinja2cpp/reflected_value.h`) or, for objects with behaviour, by implementing
+`jinja2::IHostObject` (`include/jinja2cpp/host_object.h`).
+
 More detailed examples and features description can be found in the documentation: [https://jinja2cpp.github.io/docs/usage](https://jinja2cpp.github.io/docs/usage)
 
 ## Current Jinja2 support

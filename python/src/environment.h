@@ -106,7 +106,7 @@ public:
         std::shared_ptr<const jinja2::FilterPolicies> policies;
     };
     // Run at each entry: env.policies is read again (compared with the copy the last entry took; the engine's are
-    // rebuilt when they differ, UnsupportedError for a value it cannot take), and a SandboxedEnvironment's hooks (call, getattr, getitem, intercepted operators) are checked
+    // rebuilt when they differ, UnsupportedError for a value it cannot take), and a SandboxedEnvironment's hooks (call, getattr, getitem) are checked
     // again, as at a load (an override set after the load must not be ignored), and whether its is_safe_attribute is
     // Jinja2's is read, for the sandbox policy of every template the entry runs
     EntryState Enter();
