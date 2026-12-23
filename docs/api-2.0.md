@@ -682,6 +682,62 @@ thread keeps the last globals it rendered with) and before a plugin is unloaded.
 macro, a callable capturing a template or module) keeps the environment alive until
 `RemoveGlobal` removes it; destroying the `TemplateEnv` object does not break that cycle.
 
+### 3.11 Stable C API (0618)
+
+Decided 2026-12-23 by Ruslan: the C API ships **in 2.0**, starting at once. The design answers below
+are the architect plan's recommendations, taken as given unless Ruslan overrules one.
+
+- **A library of its own.** `libjinja2cpp_c.so.1` (CMake component `jinja2cpp::c`, pkg-config
+  `jinja2cpp-c`, option `JINJA2CPP_BUILD_C_API`, default OFF) embeds a PIC static core with every C++
+  symbol hidden. It has its own SOVERSION, 1, independent of the C++ library's, so a C++ ABI change
+  in a 2.x minor does not break C hosts. Only `j2_*` is exported (an ELF version script
+  `JINJA2CPP_C_1`, `J2_API` dllexport on Windows, an exported-symbols list on macOS).
+- **Header** `include/jinja2cpp/c/jinja2cpp_c.h`: strict C89 (`<stddef.h>` only), `extern "C"`,
+  prefix `j2_`/`J2_`. It declares opaque handles and function pointers only: no struct layouts, so
+  there are no size fields. `j2_abi_version()` returns `J2_ABI_VERSION`.
+- **Surface.** `j2_env_new(preset, ...)` takes a required preset (default or `UntrustedSettings()`).
+  `j2_env_configure_json` takes one JSON object of settings, where an unknown key is an error.
+  Loaders: in-memory, a directory through `ConfinedFileSystem`, or a host callback. Functions,
+  filters and tests are host callbacks taking `{"args": [...], "kwargs": {...}}` JSON. Globals
+  are JSON. A template comes from a string or from the env. `j2_render_json` returns a string;
+  `j2_render_json_to` writes to a callback.
+- **Errors.** Errors are opaque `j2_error` handles. `J2_CODE_*` mirrors `ErrorCode` value for
+  value, with a `static_assert` per value; the handle also carries the message, file, line,
+  column and detail. No exception crosses the boundary: `bad_alloc` maps to `J2_ENOMEM` and
+  everything else to `J2_ERROR`.
+- **Ownership and threads.**
+  - Every returned `char*` is freed with `j2_string_free`.
+  - Callback inputs are borrowed for the call only, and the `*_set` calls copy.
+  - A template keeps its env alive.
+  - Each callback's `destroy(ud)` runs once, when its last owner goes away.
+  - The env is configured first. After that, renders of one template may run on many threads,
+    and callbacks may run concurrently.
+- **JSON.** The core's own reader `src/json_reader.cpp` brings no new dependency, keeps its depth
+  and size caps, and gets an exact-integer option for the C path: integers outside int64 become
+  `BigInt`, as Python `json` keeps them. A compact writer for callback arguments fails on NaN, Inf
+  and callables, writes undefined as null, and caps depth, cycles and size.
+- **Sandbox policies are not exposed in v1.** A 0412 change to `ISandboxPolicy` does not touch the
+  C surface.
+- **Proof.**
+  - `test/c_api_test.c` in plain C; the header also compiles with `-std=c89 -pedantic-errors`.
+  - An exported-symbol check, plus ASan/UBSan, TSan and MSVC rows.
+  - A `Context::CApi` mode of the parity corpus, with the same divergence list.
+  - `fuzz/fuzz_c_api.cpp`.
+  - A Go cgo sample in `bindings/go/`, built in CI against the installed package.
+  - An abidw baseline `abi/libjinja2cpp_c.so.1.abi` under 0285.
+- **Phases** (about 8 PRs, two threads):
+  1. This record.
+  2. Target, header and core.
+  3. Loaders and the exact-integer reader.
+  4. Callables, globals and the writer.
+  5. Render to a callback.
+  6. Fuzzing, allocation failure and security review.
+  7. The Go sample and macOS/MSVC builds.
+  8. The ABI baseline.
+
+  No C++ public header changes for any of it. The G1 freeze of the C++ headers need not wait; the C
+  header is frozen at the RC with its baseline.
+
 ## 4. The 2.0 `Value`, in code
 
 The shape of the largest change, to judge the result rather than the rows:

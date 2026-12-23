@@ -1,5 +1,5 @@
 ---
-status: open
+status: in-progress
 priority: medium
 area: api
 touches: [include/jinja2cpp/c/, src/c_api/, test/c_api_test.c]
@@ -25,3 +25,11 @@ decision on how it interacts with G1.
 **Done when.** The plan is approved. A C program renders a template from a file with JSON
 data and gets typed errors. The library's own CI builds the sample binding, and the C API
 is covered by the ABI baseline (0285).
+
+**Decision (2026-12-23, Ruslan, card in the batch 24 H thread).** The C API ships in 2.0, starting
+now. The design is recorded in docs/api-2.0.md section 3.11 (a separate `libjinja2cpp_c.so.1`, C89
+opaque handles, the core JSON reader, a Go cgo sample, about 8 PRs in phases 2-8). It needs no C++
+public header change, so the G1 freeze of the C++ headers does not wait for it.
+
+**Next.** Phase 2: the CMake target, the version script, the header and the core
+(version, env, template from a string, `j2_render_json`, errors), with `test/c_api_test.c`.
