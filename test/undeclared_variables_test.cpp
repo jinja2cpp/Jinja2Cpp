@@ -49,6 +49,11 @@ const UndeclaredCase undeclaredCases[] = {
     { "{% set x = x + 1 %}", "x" },
     { "{% set a, b = c %}{{ a }}{{ b }}", "c" },
     { "{% set ns = namespace(a=1) %}{% set ns.a = t %}{{ ns.a }}", "t" },
+    // A namespace attribute target reads its namespace (docs/tasks/0658)
+    { "{% set ns.x = 1 %}", "ns" },
+    { "{% with %}{% set ns.x = 1 %}{% endwith %}{% set ns = 2 %}", "" },
+    { "{% set ns.x, ns = 1, 2 %}", "ns" },
+    { "{% set ns, ns.x = 1, 2 %}", "" },
     { "{% set blk %}{{ g }}{% endset %}{{ blk }}", "g" },
     { "{% set x %}{% set inner = 1 %}{% endset %}{{ inner }}", "inner" },
     { "{% if c %}{% set y = 1 %}{% endif %}", "c y" },

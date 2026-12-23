@@ -264,12 +264,38 @@ void AssignTo(TargetNodes target, InternalValue value, Sink& sink, RenderContext
     ForEachItem(target, [&items, &idx, &sink, &values](TargetNodes item) { AssignTo(item, std::move(items[idx++]), sink, values); });
 }
 
+// Jinja2 tests the namespace of every attribute a tuple stores into before the tuple assigns any of its names:
+// `set n, n.v = namespace(), 7` finds `n` as it was before the statement (docs/tasks/0658). Jinja2 tests before it
+// evaluates the value, which only changes the error a value that fails too reports. Out of line: few tuples store an
+// attribute
+JINJA2CPP_NOINLINE void CheckNamespaceTargets(TargetNodes target, RenderContext& values)
+{
+    const auto& nodes = values.Nodes();
+    for (const auto& node : target)
+    {
+        if (node.attr.empty())
+        {
+            continue;
+        }
+        const auto found = values.FindValueCached(nodes.KeyOf(node.name), node.cacheSlot, [&node, &nodes] { return NameOf(node, nodes); });
+        const auto ns = found ? AsMap(*found) : std::nullopt;
+        if (!ns || !ns->IsNamespace())
+        {
+            throw TemplateRuntimeError("cannot assign attribute on non-namespace object");
+        }
+    }
+}
+
 void AssignTo(TargetNodes target, InternalValue value, ScopeRef scope, RenderContext& values)
 {
     if (target[0].IsPlainName())
     {
         scope.ForName(NameOf(target[0], values.Nodes())) = std::move(value);
         return;
+    }
+    if (target[0].checksNamespaces)
+    {
+        CheckNamespaceTargets(target, values);
     }
     ScopeSink sink{ scope };
     AssignTo(target, std::move(value), sink, values);
@@ -1752,16 +1778,11 @@ Callable ForStatement::MakeLoopRecursion(ForStatement* statement,
         }
 
         auto var = parsedParams["iterable"];
-        // Python iterates an undefined as empty, and None not at all
+        // Python iterates None not at all, and an undefined as empty: the level runs and renders its `else`
+        // (RenderLoopInScopes, which refuses a strict undefined; docs/tasks/0654)
         if (var.IsNone())
         {
             throw TemplateRuntimeError("'NoneType' object is not iterable");
-        }
-        if (var.IsUndefined())
-        {
-            InternalValue empty(RenderToString(context.GetRendererCallback(), [](OutStream&) {}));
-            empty.SetMarkup(isVolatile ? context.IsAutoescape() : autoescape);
-            return empty;
         }
 
         const RenderDepthGuard depthGuard;

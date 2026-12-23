@@ -4165,6 +4165,532 @@
    }
   },
   {
+   "id": "statements.namespace_attr_store_in_loop_before_include_local_set",
+   "template": "{% set a = namespace(v=2) %}{% include 'i' %}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "i": "{% for x in [1] %}{% set a.v = 5 %}{% endfor %}{% set a = 1 %}{{ a }}"
+   },
+   "error": {
+    "phase": "render",
+    "type": "TemplateRuntimeError",
+    "message": "cannot assign attribute on non-namespace object"
+   }
+  },
+  {
+   "id": "statements.namespace_attr_store_before_include_local_set_read_first",
+   "template": "{% set a = namespace(v=2) %}{% include 'i' %}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "i": "{% with %}{% set a.v = 5 %}{% endwith %}{{ a.v }}{% set a = 1 %}{{ a }}"
+   },
+   "output": "51"
+  },
+  {
+   "id": "statements.namespace_attr_store_before_include_branch_set",
+   "template": "{% set a = namespace(v=2) %}{% include 'i' %}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "i": "{% with %}{% set a.v = 5 %}{% endwith %}{% if true %}{% set a = 1 %}{% endif %}{{ a }}"
+   },
+   "output": "1"
+  },
+  {
+   "id": "statements.namespace_attr_store_nested_with_before_set",
+   "template": "{% set a = namespace(v=2) %}{% with %}{% with %}{% set a.v = 5 %}{% endwith %}{% set a = 1 %}{% endwith %}{{ a.v }}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {},
+   "output": "5"
+  },
+  {
+   "id": "statements.namespace_attr_store_macro_with_before_set",
+   "template": "{% set a = namespace(v=2) %}{% macro m() %}{% with %}{% set a.v = 5 %}{% endwith %}{% set a = 1 %}{% endmacro %}{{ m() }}{{ a.v }}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {},
+   "output": "5"
+  },
+  {
+   "id": "statements.namespace_attr_store_same_statement_rebind_outer",
+   "template": "{% set n = namespace() %}{% set n, n.v = namespace(), 7 %}{{ n.v }}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {},
+   "output": "7"
+  },
+  {
+   "id": "statements.namespace_attr_store_same_statement_rebind_in_loop",
+   "template": "{% set n = namespace() %}{% for i in [1] %}{% set n, n.v = namespace(), 7 %}{{ n.v }}{% endfor %}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {},
+   "output": "7"
+  },
+  {
+   "id": "statements.namespace_attr_store_same_statement_rebind_new_in_loop",
+   "template": "{% for i in [1] %}{% set n, n.v = namespace(), 7 %}{{ n.v }}{% endfor %}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {},
+   "error": {
+    "phase": "render",
+    "type": "TemplateRuntimeError",
+    "message": "cannot assign attribute on non-namespace object"
+   }
+  },
+  {
+   "id": "statements.namespace_attr_store_same_statement_rebind_over_param",
+   "template": "{% set n, n.v = namespace(), 7 %}{{ n.v }}",
+   "context": {
+    "n": 1
+   },
+   "env": {},
+   "templates": {},
+   "error": {
+    "phase": "render",
+    "type": "TemplateRuntimeError",
+    "message": "cannot assign attribute on non-namespace object"
+   }
+  },
+  {
+   "id": "statements.namespace_attr_store_same_statement_rebind_over_includer",
+   "template": "{% set n = namespace() %}{% include 'i' %}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "i": "{% set n, n.v = namespace(), 7 %}{{ n.v }}"
+   },
+   "error": {
+    "phase": "render",
+    "type": "TemplateRuntimeError",
+    "message": "cannot assign attribute on non-namespace object"
+   }
+  },
+  {
+   "id": "statements.extends_parent_entry_binding_hides_child_set",
+   "template": "{% extends 'base' %}{% set a = namespace(v=2) %}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "base": "{% with %}[{{ a.v }}]{% endwith %}{% set a = 1 %}"
+   },
+   "error": {
+    "phase": "render",
+    "type": "UndefinedError",
+    "message": "'a' is undefined"
+   }
+  },
+  {
+   "id": "statements.extends_parent_tuple_namespace_hides_child_set",
+   "template": "{% extends 'base' %}{% set a = namespace(v=2) %}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "base": "{% set a, a.v = namespace(), 7 %}[{{ a.v }}]"
+   },
+   "error": {
+    "phase": "render",
+    "type": "TemplateRuntimeError",
+    "message": "cannot assign attribute on non-namespace object"
+   }
+  },
+  {
+   "id": "statements.namespace_attr_store_same_statement_attr_first",
+   "template": "{% set n = namespace() %}{% set n.v, n = 7, 1 %}{{ n }}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {},
+   "output": "1"
+  },
+  {
    "id": "statements.namespace_contains_itself_through_key",
    "template": "{% set ns = namespace() %}{% set d = {(ns, 1): 1} %}{% set ns.d = d %}{{ d|length }}",
    "context": {
@@ -27200,6 +27726,344 @@
    "env": {},
    "templates": {},
    "output": "[E]"
+  },
+  {
+   "id": "statements.recursive_loop_call_of_undefined_strict",
+   "template": "{% for i in [1] recursive %}[{{ loop(nothing) }}]{% else %}E{% endfor %}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {
+    "undefined": "strict"
+   },
+   "templates": {},
+   "error": {
+    "phase": "render",
+    "type": "UndefinedError",
+    "message": "'nothing' is undefined"
+   }
+  },
+  {
+   "id": "statements.recursive_loop_call_of_undefined_without_else",
+   "template": "{% for i in [1] recursive %}[{{ loop(nothing) }}]{% endfor %}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {},
+   "output": "[]"
+  },
+  {
+   "id": "statements.recursive_loop_call_of_undefined_inner_level_else",
+   "template": "{% for i in [[1], 2] recursive %}{% if i is iterable %}<{{ loop(nothing) }}>{% else %}{{ i }}{% endif %}{% else %}E{% endfor %}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {},
+   "output": "<E>2"
+  },
+  {
+   "id": "statements.macro_of_recursive_loop_with_dropped_text_else",
+   "template": "{% extends \"base\" %}{% set ns = namespace() %}{% for i in [1, 2] recursive %}{% set u = i %}{% macro m() %}<{{ u }}>{% endmacro %}{% set ns.f = m %}{% else %}x{% endfor %}{% block b %}{{ ns.f() }}{% endblock %}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "base": "{% block b %}{% endblock %}"
+   },
+   "output": "<>"
+  },
+  {
+   "id": "statements.macro_of_recursive_loop_with_dropped_output_else",
+   "template": "{% extends \"base\" %}{% set ns = namespace() %}{% for i in [1, 2] recursive %}{% set u = i %}{% macro m() %}<{{ u }}>{% endmacro %}{% set ns.f = m %}{% else %}{{ i }}{% endfor %}{% block b %}{{ ns.f() }}{% endblock %}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "base": "{% block b %}{% endblock %}"
+   },
+   "output": "<>"
+  },
+  {
+   "id": "statements.macro_of_recursive_loop_with_dropped_print_else",
+   "template": "{% extends \"base\" %}{% set ns = namespace() %}{% for i in [1, 2] recursive %}{% set u = i %}{% macro m() %}<{{ u }}>{% endmacro %}{% set ns.f = m %}{% else %}{% print 1, 2 %}{% endfor %}{% block b %}{{ ns.f() }}{% endblock %}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "base": "{% block b %}{% endblock %}"
+   },
+   "output": "<>"
+  },
+  {
+   "id": "statements.macro_of_recursive_loop_with_dropped_trans_else",
+   "template": "{% extends \"base\" %}{% set ns = namespace() %}{% for i in [1, 2] recursive %}{% set u = i %}{% macro m() %}<{{ u }}>{% endmacro %}{% set ns.f = m %}{% else %}{% trans %}x{% endtrans %}{% endfor %}{% block b %}{{ ns.f() }}{% endblock %}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {
+    "extensions": [
+     "i18n"
+    ]
+   },
+   "templates": {
+    "base": "{% block b %}{% endblock %}"
+   },
+   "output": "<>"
+  },
+  {
+   "id": "statements.macro_of_recursive_loop_with_empty_print_else",
+   "template": "{% set ns = namespace() %}{% for i in [1, 2] recursive %}{% set u = i %}{% macro m() %}<{{ u }}>{% endmacro %}{% set ns.f = m %}{% else %}{% print %}{% endfor %}{{ ns.f() }}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {},
+   "output": "<>"
   },
   {
    "id": "statements.macro_of_loop_reads_global_the_body_read",

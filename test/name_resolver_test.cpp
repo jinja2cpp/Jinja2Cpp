@@ -126,6 +126,56 @@ TEST(NameResolverLoadTest, ReadsAfterManySetsLookAtFewStores)
     EXPECT_LE(parser.GetNames().StoresScanned(), std::size_t{ 4 } * count);
 }
 
+// A tuple of many names and namespace attributes loads in time linear in its length (docs/tasks/0658): each
+// attribute searched the names stored before it
+TEST(NameResolverLoadTest, TupleOfManyNamesAndAttributesLooksAtEachStoreOnce)
+{
+    const int count = 30000;
+    std::string source = "{% set ";
+    for (int i = 0; i != count; ++i)
+    {
+        source += "n" + std::to_string(i) + ",";
+    }
+    for (int i = 0; i != count; ++i)
+    {
+        source += "n" + std::to_string(i) + ".v,";
+    }
+    source += "z = 1 %}";
+    NodeArena nodes;
+    TemplateEnv env;
+    detail::LoadSettings settings{ env.GetSettings() };
+    const std::string templateName = "test";
+    TemplateParser<char> parser(&source, settings, &env, templateName, nodes);
+    ASSERT_TRUE(parser.Parse().has_value());
+    // Each name goes into the map once, and every name is looked at
+    EXPECT_GE(parser.GetNames().StoresScanned(), std::size_t{ 1 } * count);
+    EXPECT_LE(parser.GetNames().StoresScanned(), std::size_t{ 2 } * count);
+}
+
+// ... also when it stores one name many times (verifier of 0658: the map holds a repeated name once)
+TEST(NameResolverLoadTest, TupleOfRepeatedNameAndAttributesLooksAtEachStoreOnce)
+{
+    const int count = 30000;
+    std::string source = "{% set ";
+    for (int i = 0; i != count; ++i)
+    {
+        source += "a,";
+    }
+    for (int i = 0; i != count; ++i)
+    {
+        source += "b.v,";
+    }
+    source += "z = 1 %}";
+    NodeArena nodes;
+    TemplateEnv env;
+    detail::LoadSettings settings{ env.GetSettings() };
+    const std::string templateName = "test";
+    TemplateParser<char> parser(&source, settings, &env, templateName, nodes);
+    ASSERT_TRUE(parser.Parse().has_value());
+    EXPECT_GE(parser.GetNames().StoresScanned(), std::size_t{ 1 } * count);
+    EXPECT_LE(parser.GetNames().StoresScanned(), std::size_t{ 2 } * count);
+}
+
 // With many stores, the index finds the same ones as the search (a body of more than 64 stores)
 TEST(NameResolverLoadTest, ManyStoresResolveAsFew)
 {
