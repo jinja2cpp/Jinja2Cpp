@@ -1,0 +1,468 @@
+/* The C API as a C89 program uses it (docs/tasks/0618). No test framework: it must build as plain C */
+#include <jinja2cpp/c/jinja2cpp_c.h>
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static int failures = 0;
+
+static void check(int ok, const char* what, int line)
+{
+    if (!ok)
+    {
+        ++failures;
+        fprintf(stderr, "c_api_test.c:%d: %s\n", line, what);
+    }
+}
+#define CHECK(cond) check((cond) ? 1 : 0, #cond, __LINE__)
+
+static void check_str(const char* got, const char* want, int line)
+{
+    if (!got || strcmp(got, want) != 0)
+    {
+        ++failures;
+        fprintf(stderr, "c_api_test.c:%d: got '%s', want '%s'\n", line, got ? got : "(null)", want);
+    }
+}
+#define CHECK_STR(got, want) check_str((got), (want), __LINE__)
+
+static j2_env* new_env(int preset, const char* settings)
+{
+    j2_env* env = NULL;
+    j2_error* err = NULL;
+    if (j2_env_new(preset, &env) != J2_OK || !env)
+    {
+        fprintf(stderr, "j2_env_new failed\n");
+        exit(1);
+    }
+    if (settings && j2_env_configure_json(env, settings, strlen(settings), &err) != J2_OK)
+    {
+        fprintf(stderr, "settings %s: %s\n", settings, j2_error_message(err));
+        exit(1);
+    }
+    return env;
+}
+
+/* Renders `source`; the output, or the error's message when it fails (then *code is its code) */
+static void check_render(int preset, const char* settings, const char* source, const char* json, const char* want, int want_code, int line)
+{
+    j2_env* env = new_env(preset, settings);
+    j2_template* tmpl = NULL;
+    j2_error* err = NULL;
+    char* out = NULL;
+    size_t out_len = 99;
+    j2_status status = j2_template_from_string(env, source, strlen(source), "test.html", &tmpl, &err);
+    /* A template keeps what it needs of its environment */
+    j2_env_free(env);
+    if (status == J2_OK)
+    {
+        status = j2_render_json(tmpl, json, json ? strlen(json) : 0, &out, &out_len, &err);
+    }
+    if (status == J2_OK)
+    {
+        check_str(out, want, line);
+        check(out_len == strlen(want), "output length", line);
+        check(want_code == 0, "a failure was expected", line);
+        check(err == NULL, "no error on success", line);
+    }
+    else
+    {
+        check(status == J2_ERROR, "J2_ERROR", line);
+        check(out == NULL, "no output on failure", line);
+        check(j2_error_code(err) == want_code, j2_error_message(err), line);
+        check(strstr(j2_error_message(err), want) != NULL, j2_error_message(err), line);
+    }
+    j2_string_free(out);
+    j2_error_free(err);
+    j2_template_free(tmpl);
+}
+#define RENDERS(settings, source, json, want) check_render(J2_PRESET_DEFAULT, settings, source, json, want, 0, __LINE__)
+#define FAILS(settings, source, json, code, want) check_render(J2_PRESET_DEFAULT, settings, source, json, want, code, __LINE__)
+
+static void test_version(void)
+{
+    CHECK(j2_abi_version() == J2_ABI_VERSION);
+    CHECK(strchr(j2_version_string(), '.') != NULL);
+}
+
+static void test_render(void)
+{
+    RENDERS(NULL, "Hello {{ name }}!", "{\"name\": \"World\"}", "Hello World!");
+    RENDERS(NULL, "", NULL, "");
+    RENDERS(NULL, "{{ a.b[1] }}|{{ f }}|{{ t }}|{{ n }}", "{\"a\": {\"b\": [1, 2]}, \"f\": 1.5, \"t\": true, \"n\": null}", "2|1.5|True|None");
+    RENDERS(NULL, "{{ u|length }}", "{\"u\": \"\\u00e9\\ud83d\\ude00\"}", "2");
+    RENDERS(NULL, "[{{ missing }}]", "{}", "[]");
+}
+
+/* A NUL inside a source, a value and the output is a character like any other */
+static void test_embedded_nul(void)
+{
+    static const char source[] = "a\0b{{ x }}";
+    static const char json[] = "{\"x\": \"c\\u0000d\"}";
+    j2_env* env = new_env(J2_PRESET_DEFAULT, NULL);
+    j2_template* tmpl = NULL;
+    char* out = NULL;
+    size_t out_len = 0;
+    CHECK(j2_template_from_string(env, source, sizeof(source) - 1, NULL, &tmpl, NULL) == J2_OK);
+    CHECK(j2_render_json(tmpl, json, sizeof(json) - 1, &out, &out_len, NULL) == J2_OK);
+    CHECK(out_len == 6 && out && memcmp(out, "a\0bc\0d", 7) == 0);
+    j2_string_free(out);
+    j2_template_free(tmpl);
+    j2_env_free(env);
+}
+
+static void test_errors(void)
+{
+    j2_env* env = new_env(J2_PRESET_DEFAULT, NULL);
+    j2_template* tmpl = NULL;
+    j2_error* err = NULL;
+    char* out = NULL;
+    static const char broken[] = "line one\n{{ 1 + }}";
+    static const char unknown[] = "{{ 1|nosuch }}";
+    static const char late[] = "one\ntwo {{ missing.attr }}";
+
+    CHECK(j2_template_from_string(env, broken, sizeof(broken) - 1, "page.j2", &tmpl, &err) == J2_ERROR);
+    CHECK(tmpl == NULL && err != NULL);
+    CHECK(j2_error_code(err) == J2_CODE_EXPECTED_EXPRESSION || j2_error_code(err) == J2_CODE_UNEXPECTED_TOKEN);
+    CHECK_STR(j2_error_file(err), "page.j2");
+    CHECK(j2_error_line(err) == 2 && j2_error_column(err) > 1);
+    CHECK(strstr(j2_error_message(err), "page.j2:2:") != NULL);
+    j2_error_free(err);
+
+    CHECK(j2_template_from_string(env, unknown, sizeof(unknown) - 1, NULL, &tmpl, &err) == J2_ERROR);
+    CHECK(j2_error_code(err) == J2_CODE_UNKNOWN_FILTER);
+    CHECK(j2_error_detail_count(err) >= 1);
+    CHECK_STR(j2_error_detail(err, 0), "nosuch");
+    CHECK(j2_error_detail(err, j2_error_detail_count(err)) == NULL);
+    j2_error_free(err);
+
+    CHECK(j2_template_from_string(env, late, sizeof(late) - 1, "late", &tmpl, &err) == J2_OK);
+    CHECK(err == NULL);
+    CHECK(j2_render_json(tmpl, NULL, 0, &out, NULL, &err) == J2_ERROR);
+    CHECK(out == NULL);
+    CHECK(j2_error_code(err) == J2_CODE_UNDEFINED_ERROR);
+    CHECK_STR(j2_error_file(err), "late");
+    CHECK(j2_error_line(err) == 2);
+    j2_error_free(err);
+    /* The error is optional */
+    CHECK(j2_render_json(tmpl, NULL, 0, &out, NULL, NULL) == J2_ERROR);
+    j2_template_free(tmpl);
+    j2_env_free(env);
+}
+
+/* Details are text whatever the engine keeps */
+static void check_detail(const char* source, int code, size_t index, const char* want, int line)
+{
+    j2_env* env = new_env(J2_PRESET_DEFAULT, NULL);
+    j2_template* tmpl = NULL;
+    j2_error* err = NULL;
+    char* out = NULL;
+    check(j2_template_from_string(env, source, strlen(source), NULL, &tmpl, NULL) == J2_OK, source, line);
+    check(j2_render_json(tmpl, NULL, 0, &out, NULL, &err) == J2_ERROR, source, line);
+    check(j2_error_code(err) == code, source, line);
+    check_str(j2_error_detail(err, index), want, line);
+    check_str(j2_error_file(err), "noname.j2tpl", line);
+    j2_error_free(err);
+    j2_template_free(tmpl);
+    j2_env_free(env);
+}
+
+static void test_details(void)
+{
+    check_detail("{% include 'nope' %}", J2_CODE_TEMPLATE_NOT_FOUND, 0, "nope", __LINE__);
+    check_detail("{% include ['a', 'b'] %}", J2_CODE_TEMPLATE_NOT_FOUND, 0, "a, b", __LINE__);
+    check_detail("{{ {}.pop('k') }}", J2_CODE_TEMPLATE_RUNTIME_ERROR, 1, "KeyError", __LINE__);
+    check_detail("{{ {}.pop('k') }}", J2_CODE_TEMPLATE_RUNTIME_ERROR, 2, "k", __LINE__);
+    check_detail("{{ {}.pop(none) }}", J2_CODE_TEMPLATE_RUNTIME_ERROR, 2, "None", __LINE__);
+    check_detail("{{ {}.pop(true) }}", J2_CODE_TEMPLATE_RUNTIME_ERROR, 2, "True", __LINE__);
+    check_detail("{{ {}.pop(5) }}", J2_CODE_TEMPLATE_RUNTIME_ERROR, 2, "5", __LINE__);
+    check_detail("{{ {}.pop(1.0) }}", J2_CODE_TEMPLATE_RUNTIME_ERROR, 2, "1.0", __LINE__);
+    FAILS(NULL, "{% include 'nope' %}", NULL, J2_CODE_TEMPLATE_NOT_FOUND, "not found: nope");
+}
+
+/* A name that comes from the data is in the message and the detail */
+static void test_names_from_data(void)
+{
+    static const char source[] = "{% include [n, 'other'] %}";
+    static const char json[] = "{\"n\": \"a name too long for a small buffer.html\"}";
+    j2_env* env = new_env(J2_PRESET_DEFAULT, NULL);
+    j2_template* tmpl = NULL;
+    j2_error* err = NULL;
+    char* out = NULL;
+    CHECK(j2_template_from_string(env, source, strlen(source), NULL, &tmpl, NULL) == J2_OK);
+    CHECK(j2_render_json(tmpl, json, strlen(json), &out, NULL, &err) == J2_ERROR);
+    CHECK(strstr(j2_error_message(err), "Template(s) not found: a name too long for a small buffer.html, other") != NULL);
+    CHECK_STR(j2_error_detail(err, 0), "a name too long for a small buffer.html, other");
+    j2_error_free(err);
+    j2_template_free(tmpl);
+    j2_env_free(env);
+}
+
+/* Text a template chooses neither overflows the stack nor grows without a bound in an error */
+static void test_hostile_names(void)
+{
+    static const char* const sources[] = {
+        "{% set ns = namespace(t=1) %}{% for i in range(3000) %}{% set ns.t = (ns.t,) %}{% endfor %}{% include [ns.t] %}",
+        "{% set ns = namespace(t=1) %}{% for i in range(3000) %}{% set ns.t = (ns.t,) %}{% endfor %}{% include ns.t %}",
+        "{% include ['x' * 100000] * 1000 %}"
+    };
+    size_t i;
+    for (i = 0; i < sizeof(sources) / sizeof(sources[0]); ++i)
+    {
+        j2_env* env = new_env(J2_PRESET_UNTRUSTED, NULL);
+        j2_template* tmpl = NULL;
+        j2_error* err = NULL;
+        char* out = NULL;
+        CHECK(j2_template_from_string(env, sources[i], strlen(sources[i]), NULL, &tmpl, NULL) == J2_OK);
+        CHECK(j2_render_json(tmpl, NULL, 0, &out, NULL, &err) == J2_ERROR);
+        CHECK(strlen(j2_error_message(err)) < 20000);
+        /* A small stack, as MSVC's 1 MiB, may end the nesting first */
+        CHECK(strstr(j2_error_message(err), "...") != NULL || j2_error_code(err) == J2_CODE_RECURSION_LIMIT_EXCEEDED);
+        j2_error_free(err);
+        j2_template_free(tmpl);
+        j2_env_free(env);
+    }
+}
+
+static void test_bad_data(void)
+{
+    char deep[600];
+    size_t i;
+    FAILS(NULL, "x", "", J2_CODE_DATA_READ_ERROR, "Expecting value: line 1 column 1 (char 0)");
+    FAILS(NULL, "x", "[1]", J2_CODE_DATA_READ_ERROR, "Expecting an object");
+    FAILS(NULL, "x", "{\"a\": }", J2_CODE_DATA_READ_ERROR, "Expecting value: line 1 column 7 (char 6)");
+    FAILS(NULL, "x", "{\"a\": 1} 2", J2_CODE_DATA_READ_ERROR, "Extra data");
+    FAILS(NULL, "x", "{\"a\": NaN}", J2_CODE_DATA_READ_ERROR, "Expecting value");
+    FAILS(NULL, "x", "{\"a\": \"\xff\"}", J2_CODE_DATA_READ_ERROR, "Invalid UTF-8");
+    /* The environment's own limit bounds the data */
+    FAILS("{\"limits\": {\"maxSequenceSize\": 3}}", "x", "{\"a\": [1, 2, 3, 4]}", J2_CODE_DATA_READ_ERROR, "Too many items");
+    RENDERS("{\"limits\": {\"maxSequenceSize\": 3}}", "{{ a[2] }}", "{\"a\": [1, 2, 3]}", "3");
+    memcpy(deep, "{\"a\": ", 6);
+    for (i = 6; i < sizeof(deep) - 1; ++i)
+    {
+        deep[i] = '[';
+    }
+    deep[i] = '\0';
+    FAILS(NULL, "x", deep, J2_CODE_DATA_READ_ERROR, "Nesting too deep");
+}
+
+static void test_presets(void)
+{
+    static const char source[] = "{{ x }}{% for i in range(100001) %}{% endfor %}";
+    j2_env* env = NULL;
+    j2_template* tmpl = NULL;
+    j2_error* err = NULL;
+    char* out = NULL;
+
+    RENDERS(NULL, "{{ x }}", "{\"x\": \"<b>\"}", "<b>");
+    check_render(J2_PRESET_UNTRUSTED, NULL, "{{ x }}", "{\"x\": \"<b>\"}", "&lt;b&gt;", 0, __LINE__);
+    check_render(J2_PRESET_UNTRUSTED, NULL, source, NULL, "range", J2_CODE_RESOURCE_LIMIT_EXCEEDED, __LINE__);
+    CHECK(j2_env_new(17, &env) == J2_EINVAL);
+    CHECK(env == NULL);
+
+    env = new_env(J2_PRESET_UNTRUSTED, NULL);
+    CHECK(j2_template_from_string(env, source, sizeof(source) - 1, NULL, &tmpl, NULL) == J2_OK);
+    CHECK(j2_render_json(tmpl, NULL, 0, &out, NULL, &err) == J2_ERROR);
+    CHECK_STR(j2_error_detail(err, 1), "maxRange");
+    j2_error_free(err);
+    j2_template_free(tmpl);
+    j2_env_free(env);
+}
+
+static void check_bad_settings(const char* json, const char* message, const char* path, int line)
+{
+    j2_env* env = new_env(J2_PRESET_DEFAULT, "{\"trimBlocks\": true}");
+    j2_template* tmpl = NULL;
+    j2_error* err = NULL;
+    char* out = NULL;
+    static const char source[] = "{% if 1 %}\nx{% endif %}";
+    check(j2_env_configure_json(env, json, strlen(json), &err) == J2_EINVAL, "J2_EINVAL", line);
+    check(j2_error_code(err) == J2_CODE_DATA_READ_ERROR, "code", line);
+    check(strstr(j2_error_message(err), message) != NULL, j2_error_message(err), line);
+    check_str(j2_error_detail(err, 1), path, line);
+    check(j2_error_line(err) == 0, "no line", line);
+    j2_error_free(err);
+    /* Nothing changed: trimBlocks is still on */
+    CHECK(j2_template_from_string(env, source, sizeof(source) - 1, NULL, &tmpl, NULL) == J2_OK);
+    CHECK(j2_render_json(tmpl, NULL, 0, &out, NULL, NULL) == J2_OK);
+    check_str(out, "x", line);
+    j2_string_free(out);
+    j2_template_free(tmpl);
+    j2_env_free(env);
+}
+#define BAD_SETTINGS(json, message, path) check_bad_settings(json, message, path, __LINE__)
+
+/* strcat, which MSVC warns about */
+static void append(char* text, const char* more)
+{
+    memcpy(text + strlen(text), more, strlen(more) + 1);
+}
+
+/* The template fails with the limit and not without it */
+static void check_limit(const char* name, const char* value, const char* source, int code, int line)
+{
+    char settings[100] = "";
+    j2_env* env = new_env(J2_PRESET_DEFAULT, NULL);
+    j2_template* tmpl = NULL;
+    j2_error* err = NULL;
+    char* out = NULL;
+    j2_status status = J2_OK;
+    append(settings, "{\"limits\": {\"");
+    append(settings, name);
+    append(settings, "\": ");
+    append(settings, value);
+    append(settings, "}}");
+    check(j2_env_configure_json(env, settings, strlen(settings), NULL) == J2_OK, name, line);
+    status = j2_template_from_string(env, source, strlen(source), NULL, &tmpl, &err);
+    if (status == J2_OK)
+    {
+        status = j2_render_json(tmpl, NULL, 0, &out, NULL, &err);
+    }
+    check(status == J2_ERROR && j2_error_code(err) == code, name, line);
+    if (code == J2_CODE_RESOURCE_LIMIT_EXCEEDED)
+    {
+        check_str(j2_error_detail(err, 1), name, line);
+    }
+    j2_string_free(out);
+    j2_error_free(err);
+    j2_template_free(tmpl);
+    j2_env_free(env);
+}
+#define LIMIT(name, value, source, code) check_limit(name, value, source, code, __LINE__)
+
+static void test_settings(void)
+{
+    RENDERS("{\"trimBlocks\": true, \"lstripBlocks\": true}", "  {% if 1 %}\nx{% endif %}", NULL, "x");
+    RENDERS("{\"keepTrailingNewline\": true}", "x\n", NULL, "x\n");
+    RENDERS("{\"newlineSequence\": \"\\r\\n\"}", "a\nb", NULL, "a\r\nb");
+    RENDERS("{\"variableStartString\": \"<<\", \"variableEndString\": \">>\"}", "<< 1 >>{{ 2 }}", NULL, "1{{ 2 }}");
+    RENDERS("{\"blockStartString\": \"<%\", \"blockEndString\": \"%>\"}", "<% if 1 %>y<% endif %>", NULL, "y");
+    RENDERS("{\"commentStartString\": \"<!\", \"commentEndString\": \"!>\"}", "a<! no !>b", NULL, "ab");
+    RENDERS("{\"lineStatementPrefix\": \"%\", \"lineCommentPrefix\": \"##\"}", "% if 1\nx ## no\n% endif", NULL, "x\n");
+    RENDERS("{\"undefinedPolicy\": \"chainable\"}", "[{{ a.b.c }}]", NULL, "[]");
+    RENDERS("{\"undefinedPolicy\": \"debug\"}", "{{ a }}", NULL, "{{ a }}");
+    FAILS("{\"undefinedPolicy\": \"strict\"}", "{{ a }}", NULL, J2_CODE_UNDEFINED_ERROR, "'a' is undefined");
+    RENDERS("{\"templateLookup\": \"everyUse\", \"cacheSize\": -1, \"autoReload\": false}", "x", NULL, "x");
+    RENDERS("{\"autoescape\": true}", "{{ '<' }}", NULL, "&lt;");
+    /* The template of these checks is test.html */
+    RENDERS("{\"autoescapeSelector\": {}}", "{{ '<' }}", NULL, "&lt;");
+    RENDERS("{\"autoescapeSelector\": {\"enabledExtensions\": [\"xml\"]}}", "{{ '<' }}", NULL, "<");
+    RENDERS("{\"autoescapeSelector\": {\"disabledExtensions\": [\"js\"], \"enabledExtensions\": [], \"defaultValue\": true, \"defaultForString\": false}}", "{{ '<' }}", NULL, "&lt;");
+    RENDERS("{\"autoescape\": false, \"autoescapeSelector\": null}", "{{ '<' }}", NULL, "<");
+    RENDERS("{\"extensions\": {\"loopControls\": true, \"doStatement\": true}}", "{% for i in [1, 2] %}{{ i }}{% break %}{% endfor %}{% do 1 %}", NULL, "1");
+    RENDERS("{\"extensions\": {\"i18n\": true, \"i18nTrimmed\": true, \"i18nNewstyle\": false}}", "{% trans %}\n a\n b\n{% endtrans %}", NULL, "a b");
+    FAILS("{\"immutableContainers\": true}", "{{ [1].append(2) }}", NULL, J2_CODE_SECURITY_ERROR, "append");
+    FAILS("{\"limits\": {\"maxOutputSize\": 2}}", "abc{{ 1 }}", NULL, J2_CODE_RESOURCE_LIMIT_EXCEEDED, "");
+    /* Every limit alone stops the template that passes it, and no template passes another */
+    LIMIT("maxRange", "2", "{% for i in range(3) %}{% endfor %}", J2_CODE_RESOURCE_LIMIT_EXCEEDED);
+    LIMIT("maxSequenceSize", "2", "{{ [0] * 3 }}", J2_CODE_RESOURCE_LIMIT_EXCEEDED);
+    LIMIT("maxOutputSize", "2", "{{ 1 }}{{ 2 }}{{ 3 }}", J2_CODE_RESOURCE_LIMIT_EXCEEDED);
+    LIMIT("maxTemplateSize", "2", "abc", J2_CODE_RESOURCE_LIMIT_EXCEEDED);
+    LIMIT("maxRenderSteps", "5", "{% for i in 'abcdefghij' %}{{ i }}{% endfor %}", J2_CODE_RESOURCE_LIMIT_EXCEEDED);
+    LIMIT("maxRenderTime", "1", "{% for i in range(100000000) %}{% endfor %}", J2_CODE_RESOURCE_LIMIT_EXCEEDED);
+    LIMIT("maxRenderMemory", "2000", "{% set x = ['a' * 10000, 'b' * 10000] %}{% for i in 'abc' %}{% endfor %}", J2_CODE_RESOURCE_LIMIT_EXCEEDED);
+    LIMIT("maxRenderDepth", "3", "{% macro m(n) %}{% if n %}{{ m(n - 1) }}{% endif %}{% endmacro %}{{ m(5) }}", J2_CODE_RECURSION_LIMIT_EXCEEDED);
+    LIMIT("maxExpressionDepth", "2", "{{ (((1))) }}", J2_CODE_RECURSION_LIMIT_EXCEEDED);
+    LIMIT("maxExpressionOperators", "2", "{{ 1 + 1 + 1 + 1 + 1 }}", J2_CODE_RECURSION_LIMIT_EXCEEDED);
+    LIMIT("maxBlockNesting", "2", "{% if 1 %}{% if 1 %}{% if 1 %}{% endif %}{% endif %}{% endif %}", J2_CODE_RECURSION_LIMIT_EXCEEDED);
+    RENDERS("{\"limits\": {\"maxTemplateLoads\": 9223372036854775807}}", "x", NULL, "x");
+
+    BAD_SETTINGS("{\"trimBlocks\": false, \"trim_blocks\": true}", "trim_blocks: unknown setting", "trim_blocks");
+    BAD_SETTINGS("{\"trimBlocks\": false, \"limits\": {\"maxRange\": 1, \"range\": 2}}", "unknown setting", "limits.range");
+    BAD_SETTINGS("{\"trimBlocks\": 0}", "expected true or false", "trimBlocks");
+    BAD_SETTINGS("{\"newlineSequence\": 1}", "expected a string", "newlineSequence");
+    BAD_SETTINGS("{\"cacheSize\": 1.5}", "expected an integer", "cacheSize");
+    BAD_SETTINGS("{\"cacheSize\": 4294967296}", "out of range", "cacheSize");
+    BAD_SETTINGS("{\"limits\": {\"maxRenderDepth\": 4294967296}}", "out of range", "limits.maxRenderDepth");
+    BAD_SETTINGS("{\"limits\": {\"maxRange\": -1}}", "out of range", "limits.maxRange");
+    BAD_SETTINGS("{\"limits\": 5}", "expected an object", "limits");
+    BAD_SETTINGS("{\"undefinedPolicy\": \"Strict\"}", "expected \"default\", \"strict\", \"chainable\", \"debug\"", "undefinedPolicy");
+    BAD_SETTINGS("{\"autoescapeSelector\": {\"enabledExtensions\": [\"a\", 1]}}", "expected a string", "autoescapeSelector.enabledExtensions[1]");
+    BAD_SETTINGS("{\"autoescapeSelector\": {\"enabledExtensions\": \"a\"}}", "expected an array of strings", "autoescapeSelector.enabledExtensions");
+    BAD_SETTINGS("{", "Expecting property name", "");
+    BAD_SETTINGS("[]", "Expecting an object", "");
+}
+
+/* Settings apply to the templates made after them */
+static void test_settings_order(void)
+{
+    static const char source[] = "{{ '<' }}";
+    static const char on[] = "{\"autoescape\": true}";
+    j2_env* env = new_env(J2_PRESET_DEFAULT, NULL);
+    j2_template* before = NULL;
+    j2_template* after = NULL;
+    char* out = NULL;
+    CHECK(j2_template_from_string(env, source, sizeof(source) - 1, NULL, &before, NULL) == J2_OK);
+    CHECK(j2_env_configure_json(env, on, sizeof(on) - 1, NULL) == J2_OK);
+    CHECK(j2_template_from_string(env, source, sizeof(source) - 1, NULL, &after, NULL) == J2_OK);
+    CHECK(j2_render_json(before, NULL, 0, &out, NULL, NULL) == J2_OK);
+    CHECK_STR(out, "<");
+    j2_string_free(out);
+    CHECK(j2_render_json(after, NULL, 0, &out, NULL, NULL) == J2_OK);
+    CHECK_STR(out, "&lt;");
+    j2_string_free(out);
+    j2_template_free(before);
+    j2_template_free(after);
+    j2_env_free(env);
+}
+
+static void test_misuse(void)
+{
+    j2_env* env = new_env(J2_PRESET_DEFAULT, NULL);
+    j2_template* tmpl = NULL;
+    j2_error* err = NULL;
+    char* out = NULL;
+    CHECK(j2_env_new(J2_PRESET_DEFAULT, NULL) == J2_EINVAL);
+    CHECK(j2_env_configure_json(NULL, "{}", 2, &err) == J2_EINVAL);
+    CHECK(err != NULL && strstr(j2_error_message(err), "NULL") != NULL);
+    j2_error_free(err);
+    CHECK(j2_env_configure_json(env, NULL, 0, NULL) == J2_EINVAL);
+    CHECK(j2_template_from_string(NULL, "x", 1, NULL, &tmpl, NULL) == J2_EINVAL);
+    CHECK(j2_template_from_string(env, "x", 1, NULL, NULL, NULL) == J2_EINVAL);
+    CHECK(j2_template_from_string(env, NULL, 1, NULL, &tmpl, NULL) == J2_EINVAL);
+    CHECK(tmpl == NULL);
+    CHECK(j2_template_from_string(env, NULL, 0, NULL, &tmpl, NULL) == J2_OK);
+    CHECK(j2_render_json(NULL, NULL, 0, &out, NULL, NULL) == J2_EINVAL);
+    CHECK(j2_render_json(tmpl, NULL, 5, &out, NULL, NULL) == J2_EINVAL);
+    CHECK(j2_render_json(tmpl, NULL, 0, NULL, NULL, NULL) == J2_EINVAL);
+    CHECK(out == NULL);
+    j2_template_free(tmpl);
+    /* A length no string has */
+    CHECK(j2_template_from_string(env, "x", (size_t)-1, NULL, &tmpl, &err) == J2_EINVAL);
+    CHECK(j2_error_line(err) == 0 && j2_error_column(err) == 0);
+    j2_error_free(err);
+    j2_env_free(env);
+
+    j2_env_free(NULL);
+    j2_template_free(NULL);
+    j2_string_free(NULL);
+    j2_error_free(NULL);
+    CHECK(j2_error_code(NULL) == 0 && j2_error_line(NULL) == 0 && j2_error_column(NULL) == 0);
+    CHECK_STR(j2_error_message(NULL), "");
+    CHECK_STR(j2_error_file(NULL), "");
+    CHECK(j2_error_detail_count(NULL) == 0 && j2_error_detail(NULL, 0) == NULL);
+}
+
+int main(void)
+{
+    test_version();
+    test_render();
+    test_embedded_nul();
+    test_errors();
+    test_details();
+    test_names_from_data();
+    test_hostile_names();
+    test_bad_data();
+    test_presets();
+    test_settings();
+    test_settings_order();
+    test_misuse();
+    if (failures != 0)
+    {
+        fprintf(stderr, "%d checks failed\n", failures);
+        return 1;
+    }
+    printf("C API checks passed\n");
+    return 0;
+}

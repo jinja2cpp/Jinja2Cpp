@@ -701,17 +701,22 @@ are the architect plan's recommendations, taken as given unless Ruslan overrules
   `JINJA2CPP_C_1`, `J2_API` dllexport on Windows, an exported-symbols list on macOS).
 - **Header** `include/jinja2cpp/c/jinja2cpp_c.h`: strict C89 (`<stddef.h>` only), `extern "C"`,
   prefix `j2_`/`J2_`. It declares opaque handles and function pointers only: no struct layouts, so
-  there are no size fields. `j2_abi_version()` returns `J2_ABI_VERSION`.
+  there are no size fields. Statuses, presets and codes are `int`, so that a compiler's choice of enum
+  size cannot change a signature. `j2_abi_version()` returns `J2_ABI_VERSION`.
 - **Surface.** `j2_env_new(preset, ...)` takes a required preset (default or `UntrustedSettings()`).
-  `j2_env_configure_json` takes one JSON object of settings, where an unknown key is an error.
+  `j2_env_configure_json` takes one JSON object of settings, where an unknown key is an error; the
+  keys are the member names of `Settings`, which the errors also use (`"maxRange"`). Not exposed:
+  `finalize`, the prompt escaper, the tokenizer, `filterPolicies`, `userCallablesAsFilters`.
   Loaders: in-memory, a directory through `ConfinedFileSystem`, or a host callback. Functions,
   filters and tests are host callbacks taking `{"args": [...], "kwargs": {...}}` JSON. Globals
-  are JSON. A template comes from a string or from the env. `j2_render_json` returns a string;
+  are JSON. A template comes from a string or from the env; both need an env, since a
+  template without one would skip the choice of preset. `j2_render_json` returns a string;
   `j2_render_json_to` writes to a callback.
 - **Errors.** Errors are opaque `j2_error` handles. `J2_CODE_*` mirrors `ErrorCode` value for
   value, with a `static_assert` per value; the handle also carries the message, file, line,
-  column and detail. No exception crosses the boundary: `bad_alloc` maps to `J2_ENOMEM` and
-  everything else to `J2_ERROR`.
+  column and details (the strings of `ExtraParams`). No exception crosses the boundary: `bad_alloc`
+  maps to `J2_ENOMEM`, a wrong call or wrong settings to `J2_EINVAL`, and everything else to
+  `J2_ERROR`.
 - **Ownership and threads.**
   - Every returned `char*` is freed with `j2_string_free`.
   - Callback inputs are borrowed for the call only, and the `*_set` calls copy.
@@ -726,7 +731,7 @@ are the architect plan's recommendations, taken as given unless Ruslan overrules
 - **Sandbox policies are not exposed in v1.** A 0412 change to `ISandboxPolicy` does not touch the
   C surface.
 - **Proof.**
-  - `test/c_api_test.c` in plain C; the header also compiles with `-std=c89 -pedantic-errors`.
+  - `test/c_api/c_api_test.c` in plain C; the header also compiles with `-std=c89 -pedantic-errors`.
   - An exported-symbol check, plus ASan/UBSan, TSan and MSVC rows.
   - A `Context::CApi` mode of the parity corpus, with the same divergence list.
   - `fuzz/fuzz_c_api.cpp`.
