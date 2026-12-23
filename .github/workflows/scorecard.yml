@@ -1,0 +1,47 @@
+name: scorecard
+
+# OpenSSF Scorecard (docs/tasks/0621): findings go to code scanning, and the score of master is
+# published for the README badge. A pull request that changes this file only checks that it runs.
+on:
+  push:
+    branches: [ master ]
+    paths:
+      - '.github/workflows/scorecard.yml'
+  pull_request:
+    branches: [ master ]
+    paths:
+      - '.github/workflows/scorecard.yml'
+  schedule:
+    - cron: '41 4 * * 1'
+  branch_protection_rule:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  analysis:
+    name: Scorecard analysis
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
+      # Signs the published result
+      id-token: write
+    # publish_results accepts only approved actions in this job, and no `run` steps
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      with:
+        persist-credentials: false
+
+    - uses: ossf/scorecard-action@fa7117db83c52d787ae5a89f350999701505d78e # v2.5.0
+      with:
+        results_file: results.sarif
+        results_format: sarif
+        publish_results: ${{ github.event_name != 'pull_request' }}
+
+    - uses: github/codeql-action/upload-sarif@9b3254085494b55a0f7c4c2b3d2d52cc712ce370 # v4.39.1
+      if: ${{ github.event_name != 'pull_request' }}
+      with:
+        sarif_file: results.sarif

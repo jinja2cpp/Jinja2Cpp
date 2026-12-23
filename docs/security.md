@@ -6,7 +6,9 @@ itself. It describes the 2.0 line. To report a vulnerability, see [SECURITY.md](
 
 Python Jinja2 needs a `SandboxedEnvironment` because a template can reach Python objects
 through attributes. A Jinja2C++ template reaches only the values, callables and loaders the
-host hands it, so there is no sandbox mode (see the Sandbox row in [parity.md](parity.md)).
+host hands it, so there is no sandbox mode to switch on (see the Sandbox row in
+[parity.md](parity.md)). A host that wants to narrow what templates may do with the engine's
+own values can set the optional `Settings::sandboxPolicy` (`jinja2cpp/sandbox_policy.h`).
 A template can still ask for CPU time and memory, call host code and load files. The rest of
 this page is about those.
 

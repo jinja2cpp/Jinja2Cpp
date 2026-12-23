@@ -30,3 +30,5 @@ Build guide and migration text stay with 0077, external example repositories wit
 
 **Done when.** Every 2.x snippet compiles in CI against the RC, no page contradicts
 `docs/parity.md`, and no TODO stub or dead link is left in the 2.x tree.
+
+Also publish the roadmap (`docs/roadmap.md`, 0617) on the site as `docs/roadmap/`.
