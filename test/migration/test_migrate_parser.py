@@ -312,6 +312,13 @@ class RewriteTest(unittest.TestCase):
         text, _ = self.rewrite("ErrorInfoTpl<char> a; jinja2::ErrorInfoTpl<wchar_t> b; MyErrorInfoTpl c;\n")
         self.assertEqual(text, "BasicErrorInfo<char> a; jinja2::BasicErrorInfo<wchar_t> b; MyErrorInfoTpl c;\n")
 
+    def test_empty_value_alias(self):
+        # GCC does not warn about the deprecated alias in a functional cast, so the log may miss it
+        text, _ = self.rewrite("return jinja2::EmptyValue(); EmptyValue a; jinja2::v2::EmptyValue b;\n"
+                               "my::EmptyValue c; x.EmptyValue d; IsEmptyValue e;\n")
+        self.assertEqual(text, "return jinja2::NoneValue(); NoneValue a; jinja2::v2::NoneValue b;\n"
+                               "my::EmptyValue c; x.EmptyValue d; IsEmptyValue e;\n")
+
     def test_use_line_statements(self):
         # "= false" stays an assignment: it may undo an earlier "#", or be an unbraced if's body (Codex, #767)
         text, report = self.rewrite("s.useLineStatements = true;\n"
@@ -334,8 +341,32 @@ class RewriteTest(unittest.TestCase):
                                     "class H : public IErrorHandler {};\n")
         self.assertEqual(text.count("\n"), 4)  # nothing rewritten
         reasons = [h[1] for h in report.human]
-        self.assertEqual(len(reasons), 5)  # both spellings in line 1
+        self.assertEqual(len(reasons), 4)  # both spellings in line 1 give one report
         self.assertTrue(any('MIGRATION.md "RapidJSON binding removed"' in r for r in reasons))
+
+    def test_nonstd_optional_and_string_view(self):
+        # 2.0's headers no longer bring the -lite libraries; at C++17 their names were std aliases
+        text, report = self.rewrite("#include <nonstd/optional.hpp>\n"
+                                    '#  include "nonstd/string_view.hpp"\n'
+                                    "nonstd::optional<size_t> GetSize() const override { return nonstd::nullopt; }\n"
+                                    "auto a = nonstd::make_optional(1); nonstd::string_view b; nonstd::wstring_view c;\n"
+                                    "nonstd::expected<int, E> d; my::nonstd::optional<int> e; nonstd::optional_lite f;\n")
+        self.assertEqual(text, "#include <optional>\n"
+                               "#  include <string_view>\n"
+                               "std::optional<size_t> GetSize() const override { return std::nullopt; }\n"
+                               "auto a = std::make_optional(1); std::string_view b; std::wstring_view c;\n"
+                               "nonstd::expected<int, E> d; my::nonstd::optional<int> e; nonstd::optional_lite f;\n")
+        self.assertEqual(report.human, [])
+
+    def test_list_accessor_changes_are_reported(self):
+        text, report = self.rewrite("jinja2::ListEnumeratorPtr CreateEnumerator() const override;\n"
+                                    "return MakeEmptyListEnumeratorPtr();\n"
+                                    "auto p = make_polymorphic_value<int>(1);\n"
+                                    "#include <jinja2cpp/polymorphic_value.h>\n"
+                                    "std::optional<ListEnumeratorPtr> CreateEnumerator() const override;\n")
+        self.assertEqual(text.count("\n"), 5)  # nothing rewritten
+        self.assertEqual([h[0] for h in report.human], ["x.cpp:1", "x.cpp:2", "x.cpp:3", "x.cpp:4"])
+        self.assertIn("std::optional<ListEnumeratorPtr>", report.human[0][1])
 
     def test_error_handler_include_is_removed(self):
         text, report = self.rewrite('#include <a.h>\n#include <jinja2cpp/error_handler.h>\n#  include "jinja2cpp/error_handler.h"\n#include <b.h>\n')

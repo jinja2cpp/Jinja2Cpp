@@ -1,0 +1,22 @@
+name: Bug report
+description: A crash, a build or install problem, an API problem or anything else that is wrong
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A crash, hang or memory error reachable from template text is a security issue: report it
+        privately as SECURITY.md says. A rendering difference from Python Jinja2 has its own form.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what happened instead. Code, templates and logs help most.
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Jinja2C++ version or commit, compiler, C++ standard, OS, and how you build it (find_package, FetchContent, Conan).
+    validations:
+      required: true

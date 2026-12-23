@@ -1,0 +1,46 @@
+name: Parity difference
+description: A template renders (or is rejected) differently from Python Jinja2
+labels: [parity]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Python Jinja2 is the reference. Differences kept on purpose are listed in docs/parity.md.
+        A crash or memory error reachable from template text is a security issue: see SECURITY.md.
+  - type: textarea
+    id: template
+    attributes:
+      label: Template
+      description: The smallest template that shows the difference.
+      render: jinja
+    validations:
+      required: true
+  - type: textarea
+    id: data
+    attributes:
+      label: Data
+      description: The render parameters (as JSON or as the C++ you pass), and any Settings you changed.
+    validations:
+      required: true
+  - type: textarea
+    id: jinja2cpp
+    attributes:
+      label: What Jinja2C++ prints or reports
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: python
+    attributes:
+      label: What Python Jinja2 prints or raises
+      description: For example `python3 -c "import jinja2; print(jinja2.Template('{{ x }}').render(x=1))"`.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Jinja2C++ version or commit, Python Jinja2 version, compiler and OS.
+    validations:
+      required: true

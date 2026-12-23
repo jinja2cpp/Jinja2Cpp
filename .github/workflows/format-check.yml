@@ -37,6 +37,11 @@ jobs:
     - name: Check the inline ABI namespace
       run: python3 scripts/abi_namespace.py --check
 
+    # Every C++ snippet of README.md is also in test/docs/, which linux-build.yml compiles and runs
+    # against the installed package (docs/tasks/0227); this half runs on README-only changes too
+    - name: README snippets in test/docs
+      run: python3 scripts/check_readme_snippets.py --text-only
+
     # test/ still has hand-aligned tables, so only lines touched by the pull request
     # are checked there. src/ and include/ are left to the whole-file step above: given
     # a vendored file, git clang-format reports it as emptied (.clang-format-ignore).

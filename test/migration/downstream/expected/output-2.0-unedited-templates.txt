@@ -1,0 +1,33 @@
+== host values ==
+number is string: 1, 2024-0017
+note is empty: 1
+items is list: 1, customer is map: 1
+metadata type: json
+== invoice ==
+error: invoice.j2:11:50: error: No filter named 'money'.
+Total: {{ items | map(attribute='price') | sum | money(currency=config.currency) }}
+                                              ---^-------
+== values ==
+flag=True float=2.0 sum=0.30000000000000004 mod=1
+list=[1, 'a'] join=1,2
+note=[None] defined=True missing=[]
+== whitespace ==
+Dear Jane Doe,
+  
+thank you for being a VIP.
+Regards
+== format ==
+error: format.j2:2:1: error: not all arguments converted during string formatting
+{{ "{} owes {} items" | format(customer.name, items | length) }}
+^-------
+== scoping ==
+error: scoping.j2:1:21: error: Undefined value: 'item' is undefined
+{% macro label() %}[{{ item.sku }}]{% endmacro %}
+                 ---^-------
+== syntax ==
+error: syntax.j2:1:16: error: Unexpected token '<<End of block>>'. Expected: '('
+{% macro greet %}Hello {{ customer.name }}{% endmacro %}
+            ---^-------
+== blocks ==
+Acme Ltd invoice 2024-0017
+customer=Jane Doe flag=True

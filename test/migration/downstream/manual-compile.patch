@@ -1,0 +1,42 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1,16 +1,12 @@
+-# invoice_report as a 1.3.2-era application builds it (docs/tasks/0222). Jinja2C++ is vendored
+-# and added as a subdirectory, the layout of the 1.x examples-build repository: a 1.3.2 install
+-# in the default internal dependency mode is not consumable (cmake --install looks for the
+-# nonstd headers under thirdparty/), and its find_package config has no version file.
++# invoice_report migrated to Jinja2C++ 2.0 (docs/tasks/0222): it finds the installed package by
++# major version and links the namespaced target.
+ cmake_minimum_required(VERSION 3.23)
+ project(invoice_report CXX)
+ 
+ set(CMAKE_CXX_STANDARD 17)
+ set(CMAKE_CXX_STANDARD_REQUIRED ON)
+ 
+-set(JINJA2CPP_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/Jinja2Cpp" CACHE PATH "Jinja2C++ source tree")
+-set(JINJA2CPP_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+-add_subdirectory(${JINJA2CPP_SOURCE_DIR} jinja2cpp EXCLUDE_FROM_ALL)
++find_package(jinja2cpp 2 REQUIRED)
+ 
+ add_executable(invoice_report main.cpp)
+-target_link_libraries(invoice_report PRIVATE jinja2cpp)
++target_link_libraries(invoice_report PRIVATE jinja2cpp::jinja2cpp)
+--- a/main.cpp
++++ b/main.cpp
+@@ -129,7 +129,7 @@
+     std::optional<size_t> GetSize() const override { return static_cast<size_t>(m_count); }
+     const jinja2::IIndexBasedAccessor* GetIndexer() const override { return this; }
+     jinja2::Value GetItemByIndex(int64_t idx) const override { return Label(idx); }
+-    jinja2::ListEnumeratorPtr CreateEnumerator() const override { return MakeEnumerator<Enumerator>(m_count); }
++    std::optional<jinja2::ListEnumeratorPtr> CreateEnumerator() const override { return MakeEnumerator<Enumerator>(m_count); }
+     bool IsEqual(const jinja2::IComparable& other) const override
+     {
+         auto* rhs = dynamic_cast<const DueDateList*>(&other);
+@@ -212,7 +212,6 @@
+     settings.trimBlocks = true;
+     settings.lstripBlocks = true;
+     settings.extensions.doStatement = true;
+-    settings.jinja2CompatMode = jinja2::Jinja2CompatMode::None;
+     settings.defaultMetadataType = "json";
+     return settings;
+ }

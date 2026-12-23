@@ -1,0 +1,55 @@
+--- a/main.cpp
++++ b/main.cpp
+@@ -211,12 +211,13 @@
+     jinja2::Settings settings;
+     settings.trimBlocks = true;
+     settings.lstripBlocks = true;
++    settings.keepTrailingNewline = true;
+     settings.extensions.doStatement = true;
+     settings.defaultMetadataType = "json";
+     return settings;
+ }
+ 
+-// Formats an amount: registered as a global and used as `{{ x | money }}`, as 1.x allowed
++// Formats an amount: registered as a filter and used as `{{ x | money }}`
+ jinja2::UserCallable MakeMoney()
+ {
+     jinja2::UserCallable money;
+@@ -285,7 +286,7 @@
+     }
+     env.AddFilesystemHandler("layouts/", layouts);
+ 
+-    env.AddGlobal("money", MakeMoney());
++    env.AddFilter("money", MakeMoney());
+     env.AddGlobal("config", jinja2::GenericMap([accessor = std::make_shared<ConfigAccessor>(std::map<std::string, std::string>{
+                                                     { "company", "Acme Ltd" }, { "currency", "EUR" } })]() { return accessor.get(); }));
+ 
+--- a/templates/format.j2
++++ b/templates/format.j2
+@@ -1,2 +1,2 @@
+ {{ "%s owes %d items" | format(customer.name, items | length) }}
+-{{ "{} owes {} items" | format(customer.name, items | length) }}
++{{ "{} owes {} items".format(customer.name, items | length) }}
+--- a/templates/scoping.j2
++++ b/templates/scoping.j2
+@@ -1,2 +1,2 @@
+-{% macro label() %}[{{ item.sku }}]{% endmacro %}
+-{% for item in items %}{{ label() }}{% endfor %}
++{% macro label(item) %}[{{ item.sku }}]{% endmacro %}
++{% for item in items %}{{ label(item) }}{% endfor %}
+--- a/templates/syntax.j2
++++ b/templates/syntax.j2
+@@ -1,2 +1,2 @@
+-{% macro greet %}Hello {{ customer.name }}{% endmacro %}
+-{{ greet() }} {{ {'plan' = 'gold'} }}
++{% macro greet() %}Hello {{ customer.name }}{% endmacro %}
++{{ greet() }} {{ {'plan': 'gold'} }}
+--- a/templates/whitespace.j2
++++ b/templates/whitespace.j2
+@@ -1,5 +1,5 @@
+ Dear {{ customer.name }},
+-{% if customer.vip %}  
++{% if customer.vip %}
+ thank you for being a VIP.
+ {% endif %}
+ Regards
