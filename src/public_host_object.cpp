@@ -649,10 +649,10 @@ public:
             {
                 Value key = *it;
                 auto value = object.GetItem(key);
-                // The key moves next
-                if (std::string_view text; value && key.AsString(text))
+                // The key, which the value may be a view into, moves next: narrow, wide or a tuple of strings
+                if (value)
                 {
-                    OwnViewsInto(*value, text);
+                    OwnViews(*value);
                 }
                 items.emplace_back(std::move(key), value ? std::move(*value) : Value());
             }

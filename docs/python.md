@@ -332,10 +332,11 @@ only the first wrapper published is kept and counted in `loads_fallback`, and on
 are chains over the live dicts of your environment: a change after a template was made is seen by it.
 
 **Untrusted template text and the sandbox.** Which engine renders a template can depend on the template text:
-syntax the engine lacks (an extension tag, or one of the tuple-of-slices folds of docs/tasks/0527) sends the template to Jinja2's
+syntax the engine lacks (an extension tag, or one of the tuple-of-slices folds of docs/tasks/0527), or nesting
+past the engine's depth limits (docs/tasks/0666), sends the template to Jinja2's
 sandbox, where the engine's caps (`MaxSequenceSize`, the `str.format` cap, `MAX_RANGE` as `Limits::maxRange`)
 do not apply, only Jinja2's own checks. A sandbox that renders text you do not trust, and relies on
-the engine's caps, should be constructed with `fallback="never"`: a template using such syntax then raises
+the engine's caps, should be constructed with `fallback="never"`: such a template then raises
 the engine's error instead of reaching Jinja2.
 
 What the fallback does not carry over:

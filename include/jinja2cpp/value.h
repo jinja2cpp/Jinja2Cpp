@@ -58,8 +58,8 @@ using EmptyValue JINJA2CPP_DEPRECATED("jinja2cpp-2: NoneValue") = NoneValue;
  * that overrides neither gets `std::logic_error` from its first lookup.
  *
  * A `std::string_view` or `std::wstring_view` a lookup returns, alone or in a \ref ValuesList or \ref ValuesMap, is read
- * without a copy, so it must point into data that lives, unchanged, as long as the dictionary's own. The name asked for
- * is not such data: it is often a temporary of the caller. Where a template reads the item the engine copies a
+ * without a copy, so it must point into data that lives, unchanged, as long as any value read from the dictionary is in use:
+ * that may be longer than an accessor a callable made lives (docs/tasks/0670). The name asked for is not such data: it is often a temporary of the caller. Where a template reads the item the engine copies a
  * `std::string_view` that points into the name, but a \ref GenericMap read from C++ gives it as it is (docs/tasks/0665).
  */
 struct JINJA2CPP_EXPORT IMapItemAccessor : virtual IComparable

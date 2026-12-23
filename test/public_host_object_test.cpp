@@ -2946,6 +2946,31 @@ TEST(PublicHostObjectTest, AViewIntoAnArgumentOutlivesTheCall)
     EXPECT_EQ(Value(std::string(39, 'k')).AsString(), map->Find(key).value().ToString());
 }
 
+// The items read from C++: a short key, held in the string object itself, moves into the result with its value
+TEST(PublicHostObjectTest, AViewIntoAKeyOutlivesGetItems)
+{
+    class Keys final : public IHostObject
+    {
+    public:
+        [[nodiscard]] const char* TypeName() const override { return "Keys"; }
+        [[nodiscard]] std::string Str() const override { return "K"; }
+        [[nodiscard]] std::string Repr() const override { return "K()"; }
+        [[nodiscard]] std::optional<Value> GetAttr(std::string_view /*name*/) const override { return std::nullopt; }
+        [[nodiscard]] std::optional<Value> GetItem(const Value& key) const override { return TailView(key); }
+        [[nodiscard]] bool IsMapping() const override { return true; }
+        [[nodiscard]] std::optional<GenericList> Iterate() const override
+        {
+            return MakeList({ Value(std::string("ab")), Value(std::wstring(L"ab")), Value(std::string(40, 'b')) }, true);
+        }
+    };
+    const Value object = MakeHostValue<Keys>();
+    const auto items = object.GetIf<GenericMap>()->GetItems();
+    ASSERT_EQ(3U, items.size());
+    EXPECT_EQ("b", items[0].second.ToString());
+    EXPECT_EQ("b", items[1].second.ToString());
+    EXPECT_EQ(std::string(39, 'b'), items[2].second.ToString());
+}
+
 TEST(PublicHostObjectTest, AMapsViewIntoTheNameOutlivesTheRead)
 {
     const std::string s(20, 'a');
