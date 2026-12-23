@@ -970,6 +970,89 @@ static void test_globals(void)
     CHECK(state.destroyed == 4);
 }
 
+typedef struct
+{
+    char text[5000];
+    size_t len;
+    int calls;
+    int stop_at;
+} written;
+
+static int write_chunk(void* ud, const char* chunk, size_t len)
+{
+    written* to = (written*)ud;
+    ++to->calls;
+    CHECK(len > 0 && to->len + len < sizeof(to->text));
+    if (to->calls == to->stop_at)
+    {
+        return 1;
+    }
+    memcpy(to->text + to->len, chunk, len);
+    to->len += len;
+    to->text[to->len] = 0;
+    return J2_OK;
+}
+
+static void test_render_to(void)
+{
+    static const char source[] = "{% for i in range(n) %}{{ i }},{% endfor %}{{ s }}";
+    static const char json[] = "{\"n\": 1000, \"s\": \"end\"}";
+    static const char failing[] = "{% for i in range(500) %}{{ i }},{% endfor %}{{ a.b.c }}";
+    static const char output_limit[] = "{\"limits\": {\"maxOutputSize\": 1000}}";
+    written to;
+    j2_env* env = new_env(J2_PRESET_DEFAULT, NULL);
+    j2_template* tmpl = NULL;
+    j2_error* err = NULL;
+    char* out = NULL;
+    size_t out_len = 0;
+    memset(&to, 0, sizeof(to));
+    CHECK(j2_template_from_string(env, source, strlen(source), NULL, &tmpl, NULL) == J2_OK);
+    CHECK(j2_render_json(tmpl, json, strlen(json), &out, &out_len, NULL) == J2_OK);
+    CHECK(j2_render_json_to(tmpl, json, strlen(json), write_chunk, &to, &err) == J2_OK);
+    CHECK(err == NULL);
+    CHECK(to.calls > 1 && to.len == out_len);
+    CHECK_STR(to.text, out);
+    j2_string_free(out);
+
+    /* The host stops the render */
+    memset(&to, 0, sizeof(to));
+    to.stop_at = 2;
+    CHECK(j2_render_json_to(tmpl, json, strlen(json), write_chunk, &to, &err) == J2_ERROR);
+    CHECK(to.calls == 2 && to.len > 0);
+    CHECK(j2_error_code(err) == J2_CODE_USER_CALLABLE_EXCEPTION);
+    CHECK(strstr(j2_error_message(err), "the write callback stopped the render") != NULL);
+    j2_error_free(err);
+
+    /* Data that cannot be read writes nothing */
+    memset(&to, 0, sizeof(to));
+    CHECK(j2_render_json_to(tmpl, "[", 1, write_chunk, &to, &err) == J2_ERROR);
+    CHECK(to.calls == 0 && j2_error_code(err) == J2_CODE_DATA_READ_ERROR);
+    j2_error_free(err);
+    CHECK(j2_render_json_to(NULL, NULL, 0, write_chunk, &to, NULL) == J2_EINVAL);
+    CHECK(j2_render_json_to(tmpl, NULL, 1, write_chunk, &to, NULL) == J2_EINVAL);
+    CHECK(j2_render_json_to(tmpl, NULL, 0, NULL, &to, NULL) == J2_EINVAL);
+    j2_template_free(tmpl);
+
+    /* What was written before an error stays */
+    CHECK(j2_template_from_string(env, failing, strlen(failing), NULL, &tmpl, NULL) == J2_OK);
+    CHECK(j2_render_json_to(tmpl, NULL, 0, write_chunk, &to, &err) == J2_ERROR);
+    CHECK(to.len > 0 && strncmp(to.text, "0,1,2,", 6) == 0);
+    CHECK(j2_error_code(err) == J2_CODE_UNDEFINED_ERROR);
+    j2_error_free(err);
+    j2_template_free(tmpl);
+
+    /* The output limit holds */
+    memset(&to, 0, sizeof(to));
+    CHECK(j2_env_configure_json(env, output_limit, strlen(output_limit), NULL) == J2_OK);
+    CHECK(j2_template_from_string(env, source, strlen(source), NULL, &tmpl, NULL) == J2_OK);
+    CHECK(j2_render_json_to(tmpl, json, strlen(json), write_chunk, &to, &err) == J2_ERROR);
+    CHECK(j2_error_code(err) == J2_CODE_RESOURCE_LIMIT_EXCEEDED);
+    CHECK(to.len < 1600);
+    j2_error_free(err);
+    j2_template_free(tmpl);
+    j2_env_free(env);
+}
+
 int main(void)
 {
     test_version();
@@ -993,6 +1076,7 @@ int main(void)
     test_call_results();
     test_call_limits();
     test_globals();
+    test_render_to();
     if (failures != 0)
     {
         fprintf(stderr, "%d checks failed\n", failures);

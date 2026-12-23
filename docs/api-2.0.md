@@ -718,13 +718,17 @@ are the architect plan's recommendations, taken as given unless Ruslan overrules
   - Every returned `char*` is freed with `j2_string_free`.
   - Callback inputs are borrowed for the call only, and the `*_set` calls copy.
   - A template keeps its env alive.
-  - Each callback's `destroy(ud)` runs once, when its last owner goes away.
+  - Each callback's `destroy(ud)` runs once, in the call that frees the last of the env and its templates,
+    also for a function that another replaced. The handles own the data, not the engine's callable: a thread
+    keeps the globals of its last render until its next one.
   - The env is configured first. After that, renders of one template may run on many threads,
     and callbacks may run concurrently.
 - **JSON.** The core's own reader `src/json_reader.cpp` brings no new dependency, keeps its depth
   and size caps, and gets an exact-integer option for the C path: integers outside int64 become
-  `BigInt`, as Python `json` keeps them, and one of more than 4300 digits is an error, as there. A compact writer for callback arguments fails on NaN, Inf
-  and callables, writes undefined as null, and caps depth, cycles and size.
+  `BigInt`, as Python `json` keeps them, and one of more than 4300 digits is an error, as there. A
+  compact writer for callback arguments fails on NaN, Inf, callables, text that is not UTF-8 and
+  template objects such as a namespace, as `json.dumps` does. It writes undefined as null and any
+  sequence as an array, and caps depth (128, so cycles fail) and size (`maxSequenceSize`).
 - **Sandbox policies are not exposed in v1.** A 0412 change to `ISandboxPolicy` does not touch the
   C surface.
 - **Proof.**

@@ -9,6 +9,7 @@
 #include <jinja2cpp/c/jinja2cpp_c.h>
 #include <jinja2cpp/config.h>
 #include <jinja2cpp/error_info.h>
+#include <jinja2cpp/exception.h>
 #include <jinja2cpp/template.h>
 #include <jinja2cpp/template_env.h>
 #include <jinja2cpp/value.h>
@@ -161,6 +162,43 @@ j2_status AddCallable(j2_env* env, const char* name, j2_function_fn function, Us
         return J2_OK;
     });
 }
+
+// Calls `render` with the template and the data's variables. It holds a share of the template of its own, so that a
+// callback may free the handle
+template<typename Render>
+j2_status RenderWith(const j2_template& tmpl, const char* json, std::size_t len, j2_error** err, Render&& render)
+{
+    const j2_template running = tmpl;
+    ValuesMap params;
+    if (const j2_status status = ReadParams(json, len, running.maxSequenceSize, params, err); status != J2_OK)
+    {
+        return status;
+    }
+    return std::forward<Render>(render)(running.tmpl, params);
+}
+
+// The output of j2_render_json_to
+class CallbackSink final : public OutputSink
+{
+public:
+    CallbackSink(j2_write_fn write, void* data) noexcept
+        : m_write(write)
+        , m_data(data)
+    {
+    }
+
+    void Write(std::string_view text) override
+    {
+        if (m_write(m_data, text.data(), text.size()) != J2_OK)
+        {
+            throw Exception(ErrorCode::UserCallableException, "the write callback stopped the render");
+        }
+    }
+
+private:
+    j2_write_fn m_write;
+    void* m_data;
+};
 
 j2_template* MakeTemplate(const j2_env& env, const Template& tmpl)
 {
@@ -420,24 +458,34 @@ j2_status j2_render_json(const j2_template* tmpl, const char* json, size_t len, 
         {
             return ReportMisuse(err, "j2_render_json: tmpl, json and out must not be NULL, nor len too large");
         }
-        // Shares the template, so that a callback may free the handle
-        const j2_template running = *tmpl;
-        jinja2::ValuesMap params;
-        if (const j2_status status = ReadParams(json, len, running.maxSequenceSize, params, err); status != J2_OK)
+        return RenderWith(*tmpl, json, len, err, [&](const jinja2::Template& running, const jinja2::ValuesMap& params) {
+            auto text = running.RenderAsString(params);
+            if (!text)
+            {
+                return Report(J2_ERROR, err, MakeError(text.error()));
+            }
+            *out = CopyOut(*text);
+            if (outLen)
+            {
+                *outLen = text->size();
+            }
+            return j2_status{ J2_OK };
+        });
+    });
+}
+
+j2_status j2_render_json_to(const j2_template* tmpl, const char* json, size_t len, j2_write_fn write, void* ud, j2_error** err)
+{
+    return Guarded(err, [&]() -> j2_status {
+        if (!tmpl || !write || !IsText(json, len))
         {
-            return status;
+            return ReportMisuse(err, "j2_render_json_to: tmpl, json and write must not be NULL, nor len too large");
         }
-        auto text = running.tmpl.RenderAsString(params);
-        if (!text)
-        {
-            return Report(J2_ERROR, err, MakeError(text.error()));
-        }
-        *out = CopyOut(*text);
-        if (outLen)
-        {
-            *outLen = text->size();
-        }
-        return J2_OK;
+        return RenderWith(*tmpl, json, len, err, [&](const jinja2::Template& running, const jinja2::ValuesMap& params) {
+            CallbackSink sink(write, ud);
+            const auto done = running.RenderTo(sink, params);
+            return done ? j2_status{ J2_OK } : Report(J2_ERROR, err, MakeError(done.error()));
+        });
     });
 }
 

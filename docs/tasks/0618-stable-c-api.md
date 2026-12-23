@@ -39,4 +39,10 @@ public header change, so the G1 freeze of the C++ headers does not wait for it.
 - Phase 3: `j2_env_add_template`, `j2_env_add_directory`, `j2_env_add_loader`, `j2_env_load_template`, exact
   integers in JSON data, and the `ParityCApi` run of the whole corpus through the C API. "File not found" errors
   now name the file, in C++ too.
-- Next: phase 4 (callables, globals, the JSON writer), then 5 (render to a callback). Phases 6-8 are a second thread's.
+- Phase 4: `j2_env_add_function`, `_filter`, `_test`, `_global_json`, `j2_result_set_*` and the writer of a
+  call's arguments (`src/c_api/json_writer.cpp`). The handles own the callbacks' data (`CallbackData`), as a thread
+  keeps the globals of its last render, functions included, until its next one.
+- Phase 5: `j2_render_json_to`.
+- Next: phases 6-8, a second thread's. For phase 6: CodeQL does not build `jinja2cpp_c`; no TSan row runs the C
+  test yet. For phase 7: the macOS rows do not set `JINJA2CPP_BUILD_C_API`, and `test/package/check_package.cmake` takes
+  every directory of `bindings/` for a CMake component, so `bindings/go/` needs an exception there.

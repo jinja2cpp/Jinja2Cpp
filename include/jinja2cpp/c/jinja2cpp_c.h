@@ -264,13 +264,21 @@ J2_API void j2_template_free(j2_template* tmpl);
  * Renders the template with the members of the JSON object `json` as its variables; `json` NULL with
  * `len` 0 is no variables. The document is untrusted input: at most 128 arrays and objects inside each
  * other, and no array, object, string or number longer than the limit maxSequenceSize. A document that cannot
- * be read is J2_ERROR with J2_CODE_DATA_READ_ERROR. An integer
- * keeps its value, up to 4300 digits. One outside int64 can be printed and compared; to calculate with it the
+ * be read is J2_ERROR with J2_CODE_DATA_READ_ERROR.
+ * An integer keeps its value, up to 4300 digits. One outside int64 can be printed and compared; to calculate with it the
  * library must be built with JINJA2CPP_WITH_BIGINT=boost, else it is J2_CODE_INTEGER_OUT_OF_RANGE.
  * *out is the output, which the caller frees with j2_string_free, with a NUL after its *out_len bytes;
  * `out_len` may be NULL.
  */
 J2_API j2_status j2_render_json(const j2_template* tmpl, const char* json, size_t len, char** out, size_t* out_len, j2_error** err);
+
+/* Takes a piece of the output, not NUL-terminated and valid until the callback returns. A piece may end inside a UTF-8
+   character. Returns J2_OK to go on; any other value ends the render, which then fails with
+   J2_CODE_USER_CALLABLE_EXCEPTION. It is called on the thread that renders */
+typedef int (*j2_write_fn)(void* ud, const char* chunk, size_t len);
+/* As j2_render_json, but passes the output to `write` piece by piece, so it is never held whole. What was written before
+   a failure stays written: a caller that shows the output must be able to take it back or mark it incomplete */
+J2_API j2_status j2_render_json_to(const j2_template* tmpl, const char* json, size_t len, j2_write_fn write, void* ud, j2_error** err);
 
 /* Frees a string this library returned for the caller to free, which free() must not. NULL is ignored */
 J2_API void j2_string_free(char* str);
