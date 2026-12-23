@@ -320,6 +320,16 @@ _SIMPLE_ROWS = [
     (re.compile(r"\buseLineStatements(\s*)=(\s*)false\b"), r'lineStatementPrefix\1=\2""'),
     # Deprecated, but Clang does not warn about a deprecated alias template, so the log never names it
     (re.compile(r"\bErrorInfoTpl\b"), "BasicErrorInfo"),
+    # Deprecated too, but GCC does not warn about the alias in `EmptyValue()` (docs/tasks/0222)
+    (re.compile(r"(?<![\w:.>])((?:jinja2::(?:v2::)?)?)EmptyValue\b"), r"\1NoneValue"),
+    # 1.x spelled its optional and string views with the *-lite libraries; 2.0's public headers use
+    # the C++17 types and no longer bring <nonstd/optional.hpp> along, so an override declared with
+    # nonstd::optional (IListItemAccessor::GetSize, IFilesystemHandler::GetLastModificationDate) no
+    # longer compiles. At C++17 the -lite names were aliases of the std ones (docs/tasks/0222)
+    (re.compile(r"(?<![\w:])nonstd::(optional|nullopt|make_optional|bad_optional_access|"
+                r"string_view|wstring_view|basic_string_view)\b"), r"std::\1"),
+    (re.compile(r"^([ \t]*#[ \t]*include[ \t]*)[<\"]nonstd/optional\.hpp[>\"]", re.MULTILINE), r"\1<optional>"),
+    (re.compile(r"^([ \t]*#[ \t]*include[ \t]*)[<\"]nonstd/string_view\.hpp[>\"]", re.MULTILINE), r"\1<string_view>"),
 ]
 # Rows that remove a whole line
 _LINE_REMOVALS = [
@@ -338,6 +348,13 @@ _REPORT_ROWS = [
      'RapidJSON binding removed; see MIGRATION.md "RapidJSON binding removed"'),
     (re.compile(r"\bget_unexpected\s*\("),
      "get_unexpected() on this receiver: write nonstd::make_unexpected(r.error()) by hand"),
+    (re.compile(r"\bListEnumeratorPtr\s+CreateEnumerator\s*\("),
+     "IListItemAccessor::CreateEnumerator returns std::optional<ListEnumeratorPtr> in 2.0: change the"
+     " override's return type (the body can stay)"),
+    (re.compile(r"\bMakeEmptyListEnumeratorPtr\b"),
+     "MakeEmptyListEnumeratorPtr was removed: CreateEnumerator returns std::nullopt for no enumerator"),
+    (re.compile(r"\b(?:make_)?polymorphic_value\b(?!\.h)"),
+     "the vendored polymorphic_value was replaced by jinja2::detail value types (value_ptr.h); see MIGRATION.md"),
 ]
 
 
@@ -426,6 +443,17 @@ def collect_edits(text):
     return kept, sorted(human)
 
 
+def _one_per_line(human, line_of):
+    """Drops a reason repeated on one line (jinja2CompatMode = Jinja2CompatMode::None matches twice)."""
+    seen = set()
+    kept = []
+    for start, reason in human:
+        if (line_of(start), reason) not in seen:
+            seen.add((line_of(start), reason))
+            kept.append((start, reason))
+    return kept
+
+
 def rewrite_text(text, path, report):
     """Applies the table to one file's text and returns the new text."""
     edits, human = collect_edits(text)
@@ -435,7 +463,7 @@ def rewrite_text(text, path, report):
 
     for start, end, new in edits:
         report.change(path, line_of(start), " ".join(text[start:end].split()) or "(line)", " ".join(new.split()) or "(removed)")
-    for start, reason in human:
+    for start, reason in _one_per_line(human, line_of):
         report.left("%s:%d" % (path, line_of(start)), reason)
     for start, end, new in reversed(edits):
         text = text[:start] + new + text[end:]

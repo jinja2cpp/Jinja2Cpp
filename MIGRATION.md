@@ -26,8 +26,8 @@ cmake --build build 2>&1 | tee build.log          # MSVC: C4996 is on at /W3; ad
 python3 jinja2cpp/scripts/jinja2cpp_migrate.py --log build.log --root .
 #    (GCC built with -fdiagnostics-column-unit=byte: add --gcc-column-unit=byte; GCC's
 #    default display columns, where a tab counts up to 8, are converted)
-# 4. Rebuild; repeat 2-3 until no jinja2cpp-2 warning remains (MSVC can report only one
-#    of several deprecated calls on a line, so a line may need a second pass)
+# 4. Rebuild; repeat 2-3 until no jinja2cpp-2 warning remains (MSVC reports one deprecated
+#    call per line, so a line with four of them takes four passes)
 ```
 
 Add `--dry-run` to see a diff instead of writing. The script prints each change and a list
@@ -35,7 +35,34 @@ of what it left for a human: a name produced by a macro, a diagnostic it could n
 and the rows below marked *by hand*. It never edits the library's own headers. A program
 that wants to upgrade first and rename later defines `JINJA2CPP_NO_DEPRECATION_WARNINGS`;
 the 1.x names are removed in 3.0. CI runs the script on a 1.x-style copy of our own tests
-(`test/migration/`) with every compiler it builds with.
+(`test/migration/`) with every compiler it builds with, and walks a whole application through
+the upgrade (below).
+
+## A worked upgrade
+
+*Task 0222.* `test/migration/downstream/` is a small 1.3.2-era application (invoice_report):
+reflected structs, a custom `IMapItemAccessor` and `IListItemAccessor`, a `IFilesystemHandler`
+next to `MemoryFileSystem`, a context-aware callable, a callable used as a filter, `Settings`
+and `Value` methods, and templates that render differently in 2.0.
+`scripts/check_migration.py` builds it against the real 1.3.2, upgrades a copy and builds that
+against the installed 2.0 package, with GCC and Clang on Linux and MSVC on Windows, and compares
+each version's output with the files in `test/migration/downstream/expected/`. Its `--transcript`
+option writes every edit and output of the run; CI keeps it as the `upgrade-transcript-*` artifact.
+
+What that upgrade took:
+
+| Step | Automatic | By hand |
+|---|---|---|
+| Build files | | `add_subdirectory` of the 1.3.2 tree became `find_package(jinja2cpp 2 REQUIRED)`; `jinja2cpp::jinja2cpp` is the target (the plain `jinja2cpp` alias still works). Bumping the vendored tree and keeping `add_subdirectory` works too |
+| Compile errors | `--rewrite`: `nonstd::optional` in two overrides, `extensions.Do`, `m_defaultMetadataType`, `nonstd::expected<T, ErrorInfo>`, `get_unexpected()`, `EmptyValue` | `IListItemAccessor::CreateEnumerator`'s return type; the `jinja2CompatMode` line (both reported by the script) |
+| Deprecations | `--log`, one pass with GCC or Clang (four with MSVC, which reports one call per line): `get`, `getPtr`, `isEmpty`, `isString`, `asString`, `isList`, `isMap`, free `AsString` | |
+| Run time | | `money` registered with `AddFilter` instead of `AddGlobal`; `keepTrailingNewline = true` to keep 1.x's line breaks after `{% include %}` and at the end; four templates: `{}` placeholders to `str.format`, a macro reading the caller's loop variable to take it as an argument, `{% macro m %}` and `{'a' = 1}` to Jinja2 syntax (1.3.2 parsed only `=` in dict literals), trailing spaces after a tag |
+
+Before the template edits, the 2.0 build loads and renders the untouched templates with the
+differences in `expected/output-2.0-unedited-templates.txt`: one `UnknownFilter` load error,
+one `format` error, one `UndefinedError`, one syntax error, and changed printing of booleans,
+floats, lists, `None` and whitespace. Nothing failed silently except the changes this file lists
+under "Template behaviour".
 
 ## C++ API
 
@@ -52,7 +79,7 @@ the 1.x names are removed in 3.0. CI runs the script on a 1.x-style copy of our 
 | `v.getPtr<T>()` | `GetIf<T>()` | |
 | `v.data()` | `GetData()` | |
 | free `AsString(x)`, `AsWString(x)` (strings, string views, `Value`) | `ToString(x)`, `ToWString(x)` | on a non-string `Value` the old functions return `""`; `ToString` prints it as `{{ v }}` does |
-| `EmptyValue` | `NoneValue` | its implicit conversion to any type is gone |
+| `EmptyValue` | `NoneValue` | its implicit conversion to any type is gone; GCC does not warn about this alias, so `--rewrite` renames it |
 | `UserCallable::UserCallableFunctionPtr` | `UserCallable::Function` | |
 | `ErrorInfoTpl<CharT>` | `BasicErrorInfo<CharT>` | Clang does not warn about a deprecated alias template, so `--rewrite` renames this one |
 
@@ -75,6 +102,10 @@ the 1.x names are removed in 3.0. CI runs the script on a 1.x-style copy of our 
 | `std::cout`, `std::cerr`, `std::cin` through a Jinja2C++ header | the public headers include `<iosfwd>`, not `<iostream>` | by hand: `#include <iostream>` (or `<sstream>`, `<fstream>`) where you use them |
 | `namespace jinja2 { class Value; }` forward declarations | `#include <jinja2cpp/fwd.h>` (everything is in the inline namespace `jinja2::v2`) | by hand |
 | `namespace jinja2 { namespace detail { template<> struct Reflector<T> ... } }` | `template<> struct jinja2::detail::Reflector<T>` (MSVC does not see through the inline namespace) | by hand |
+| `nonstd::optional`, `nonstd::nullopt`, `nonstd::string_view` (in overrides of `IListItemAccessor::GetSize` and `IFilesystemHandler::GetLastModificationDate`, and anywhere the headers brought them) | `std::optional`, `std::nullopt`, `std::string_view`: the public headers no longer include the -lite libraries | `--rewrite` (also `<nonstd/optional.hpp>`, `<nonstd/string_view.hpp>`) |
+| `ListEnumeratorPtr IListItemAccessor::CreateEnumerator() const` | returns `std::optional<ListEnumeratorPtr>`; `std::nullopt` means no enumerator | by hand (the script reports the override) |
+| `MakeEmptyListEnumeratorPtr()`, `make_polymorphic_value` | removed: `ListEnumeratorPtr` is a never-empty value type; return `std::nullopt` from `CreateEnumerator` | by hand (reported) |
+| `find_package(jinja2cpp)` against a 1.3.2 install | 1.3.2 installed no version file, and its default internal dependency mode did not install (it looked for the -lite headers under `thirdparty/`); 2.0 installs `jinja2cpp-config-version.cmake`: `find_package(jinja2cpp 2 REQUIRED)` | by hand |
 
 The ABI changes (inline namespace `v2`, SOVERSION 2, install layout) are in
 [README.md, "Compatibility and versioning"](README.md#compatibility-and-versioning).
@@ -150,7 +181,6 @@ follow Jinja2's other `Undefined` classes. Print an empty string for `None` with
 | `{{ 2.0 }}`, `{{ 0.1 + 0.2 }}` | `2`, `0.3` | `2.0`, `0.30000000000000004` |
 | `{{ [1, 'a'] }}`, `{{ {'a': 1} }}` | (empty) | `[1, 'a']`, `{'a': 1}` |
 | `{{ [1, 2] \| join(',') }}` with non-string items | items dropped | `1,2` |
-| `{{ 10 % 3 }}` | `1.0` | `1` |
 
 Templates that compared printed booleans with `"true"` compare the value instead
 (`{% if flag %}`), and `{{ x | lower }}` gives `true` if a lower-case word is needed.
@@ -166,15 +196,17 @@ Dicts print in insertion order (see `ValuesMap` above).
 | `"a\r\nb"` | `a\r\nb` | `a\nb` (or `Settings::newlineSequence`) |
 | `{% if true %}  \nA{% endif %}` with `trimBlocks` | `A` (spaces and newline removed) | `  \nA`: only a newline directly after the tag is removed |
 | `{% if true -%}\n\n\nb{% endif %}` | stopped at the first newline | all following whitespace removed: `b` |
+| `{% include "header" %}` of a file that ends with a newline | the newline kept | dropped like any template's trailing newline (`keepTrailingNewline` keeps it) |
 
 ### `format` is printf-style only
 
-*Task 0048.* As in Jinja2, the `format` filter is Python `%`-formatting. 1.x also accepted
-`{}` placeholders; 2.0 raises "not all arguments converted" for them.
+*Task 0048.* As in Jinja2, the `format` filter is Python `%`-formatting. 1.3.2's `format` took
+`{}` placeholders only and left `%s` in the text; 2.0 raises "not all arguments converted" for
+`{}` placeholders, and a `%s` that 1.x printed as is is now replaced.
 
 ```jinja
-{{ "%s-%d" | format("a", 1) }}   {# a-1, both versions #}
-{{ "{}-{}" | format(1, 2) }}     {# 1.x: 1-2; 2.0: error #}
+{{ "%s-%d" | format("a", 1) }}   {# 1.3.2: %s-%d; 2.0: a-1 #}
+{{ "{}-{}" | format(1, 2) }}     {# 1.3.2: 1-2; 2.0: error #}
 {{ "{}-{}".format(1, 2) }}       {# 2.0: 1-2, the str.format method #}
 ```
 
@@ -193,6 +225,15 @@ its caller's loop variable or a `{% set %}` from the calling template takes it a
 
 A `{% call %}` body reads the names around the `{% call %}`, not the macro's locals; pass
 values to it with `caller(value)`.
+
+### Other 1.3.2 behaviour that changed
+
+*Found by the worked upgrade (task 0222); 2.0 renders what Jinja2 renders.*
+
+| Template | 1.3.2 | 2.0 |
+|---|---|---|
+| `{% set l = [] %}{% do l.append(1) %}{{ l \| join(',') }}` | (empty: the list did not change) | `1` |
+| a `{% block %}` of a template that `{% extends %}` another, reading a render parameter | empty for the reflected values, the lists and the booleans the trial passed (a string parameter and the globals were visible) | the parameter |
 
 ### Unknown filters and tests fail at load
 

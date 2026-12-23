@@ -877,6 +877,9 @@ def _interception_of(module, source, **context):
         "{{ 'ab' * x }}|{{ [1] + [x] }}|{{ (1,) + (2,) }}|{{ 10 ** 30 + 1 }}|{{ 1.5 + x }}",
         "{% set y = x + 1 %}{{ y }}{% set ns = namespace(n=0) %}{% for i in [1, 2] %}{% set ns.n = ns.n + i %}{% endfor %}{{ ns.n }}",
         "{% macro m(a=1 + 2) %}{{ a * 2 }}{% endmacro %}{{ m() }}{{ m(2 + 2) }}|{% include 'inc' %}|{% from 'mod' import f %}{{ f(2) }}",
+        # each argument of a filter call once, before the call: not per item, and for no item too (docs/tasks/0660)
+        "{{ [1, 2, 3]|select('gt', 0 + 1)|list }}|{{ []|select('gt', 0 + 1)|list }}|{{ [1]|map('int', default=-1)|list }}",
+        "{{ (x|string)|int(default=-x) }}|{{ [1, 2]|selectattr('real', 'gt', x - 5)|list }}|{{ none|map(attribute='a', default=x * 2)|list }}",
         "{{ missing + 1 }}",
         "{{ -missing }}",
         "{{ x + 'a' }}",

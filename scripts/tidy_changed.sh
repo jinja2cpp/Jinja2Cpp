@@ -57,6 +57,8 @@ else
          ':!include/jinja2cpp/polymorphic_value/*' ':!src/ankerl/*' ':!src/lexertk.h'
          ':!src/unicode_tables.h' ':!include/jinja2cpp/c/*' ':!test/*.inc' ':!test/package/*' ':!test/migration/*')
 fi
+# The README snippets (docs/tasks/0227) build against an installed package, outside this database
+$bindings || $python || scope+=(':!test/docs/*')
 if $all; then
   listing=(git ls-files -- "${scope[@]}")
 else

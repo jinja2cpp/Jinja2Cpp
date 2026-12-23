@@ -113,7 +113,8 @@ public:
      * \brief `left op right`, or `op arg`, of an intercepted operator
      *
      * Return the result, or `std::nullopt`, the default, for the engine's own operator. An exception thrown here
-     * fails the render as one a host's callable throws does.
+     * fails the render as one a host's callable throws does. The result is taken as a host callable's is
+     * (\ref UserCallable): a string view into an operand is copied when the call returns.
      *
      * @param op      The operator
      * @param params  `extraPosArgs` holds the one or two operands (a \ref ValuesList) and `context` the render's

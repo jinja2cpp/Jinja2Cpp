@@ -1,0 +1,40 @@
+== host values ==
+number is string: 1, 2024-0017
+note is empty: 1
+items is list: 1, customer is map: 1
+metadata type: json
+== invoice ==
+Acme Ltd invoice 2024-0017 (INV-2024-0017, ORD-2024-0017)
+To: Jane Doe <jane@example.com> (VIP)
+A-1 x2 19.00 EUR
+
+B-7 x1 120.00 EUR
+
+C-3 x3 0.30 EUR
+
+SKUs: A-1,B-7,C-3
+Total: 129.60 EUR
+Due: day 30, day 60, day 90 (first day 30, 3 dates)
+
+== values ==
+flag=True float=2.0 sum=0.30000000000000004 mod=1
+list=[1, 'a'] join=1,2
+note=[None] defined=True missing=[]
+
+== whitespace ==
+Dear Jane Doe,
+thank you for being a VIP.
+Regards
+
+== format ==
+Jane Doe owes 3 items
+Jane Doe owes 3 items
+
+== scoping ==
+[A-1][B-7][C-3]
+== syntax ==
+Hello Jane Doe {'plan': 'gold'}
+
+== blocks ==
+Acme Ltd invoice 2024-0017
+customer=Jane Doe flag=True

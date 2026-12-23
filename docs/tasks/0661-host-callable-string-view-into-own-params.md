@@ -1,9 +1,10 @@
 ---
-status: open
+status: done
 priority: medium
 area: robustness
 depends: []
-touches: [src/internal_value.cpp, src/expression_evaluator.cpp, include/jinja2cpp/user_callable.h]
+touches: [src/internal_value.cpp#UserCallableBody, include/jinja2cpp/value.h#UserCallable, include/jinja2cpp/sandbox_policy.h]
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1114
 ---
 # A host callable that returns a string_view into its own arguments is a use after free
 
@@ -23,3 +24,14 @@ a debug-mode check. Copying is the safe default; decide with the cost numbers.
 
 **Done when** an ASan test of a callable returning a view into its argument passes, and the contract is written in
 the public headers.
+
+**Decision (2026-12-23, as built).** Copy. `UserCallableBody` owns the text of a `std::string_view` or
+`std::wstring_view` a host's call returns, alone or anywhere in a `ValuesList` or `ValuesMap` it built (an iterative
+walk, no stack per level), before the result is converted. That covers host callables, filters and tests, host-object
+calls and the sandbox policy's `CallOperator` and `Format`, which all go through it. Only a result that holds a view
+pays (one string copy); a result that is no list or map allocates nothing more. A returned `GenericList` or
+`GenericMap` is reflected host data and stays borrowed, as before: the contract in `value.h` (`UserCallable`) says it
+must not refer to the arguments. Not chosen: copying only views into the call's own arguments, which would mean
+tracking every buffer the arguments lent, nested ones included, for the same copy. Tests:
+`UserCallableTestSingle.ReturnedViewIntoOwnArgument` (narrow, wide, nested list and map) and
+`PublicSandboxPolicyTest.AViewIntoAnOperandOutlivesTheCall`, both a heap-use-after-free under ASan before the fix.

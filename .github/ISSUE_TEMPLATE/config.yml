@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security issue
+    url: https://github.com/jinja2cpp/Jinja2Cpp/blob/master/SECURITY.md
+    about: Report a vulnerability privately.
+  - name: Upgrading from 1.x
+    url: https://github.com/jinja2cpp/Jinja2Cpp/blob/master/MIGRATION.md
+    about: The changes a 1.x user acts on, and the migration script.

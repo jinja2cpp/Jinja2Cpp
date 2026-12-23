@@ -1210,6 +1210,11 @@ struct ArgInfoT : public ArgInfo
  *
  * If any of argument, marked as `mandatory` in the \ref UserCallable::argsInfo field is missed in the point of the
  * user-defined call the call is failed.
+ *
+ * The result may point into the call's arguments, which the engine frees when the call returns: a `std::string_view`
+ * or `std::wstring_view` it returns, alone or in a \ref ValuesList or \ref ValuesMap it built, is copied into an
+ * owned string when the call returns (docs/tasks/0661). A \ref GenericList or \ref GenericMap it returns is the
+ * host's own data and stays borrowed, so it must not refer to the arguments.
  */
 struct JINJA2CPP_EXPORT UserCallable
 {

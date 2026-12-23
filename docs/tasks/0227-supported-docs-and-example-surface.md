@@ -1,8 +1,9 @@
 ---
-status: open
+status: done
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1115
 priority: high
 area: release
-touches: [docs/project-support.md]
+touches: [docs/project-support.md, README.md, CHANGELOG.md, CONTRIBUTING.md, test/docs/, scripts/check_readme_snippets.py, .github/ISSUE_TEMPLATE/]
 ---
 # Choose and verify the documentation and examples supported for 2.0
 
@@ -43,3 +44,11 @@ results; linked cross-repository PRs have their actual status; the public 2.0 do
 and examples agree on versions, toolchains and dependencies. Advertised snippets
 compile/render against the RC, and historical projects are labeled or redirected
 according to the recorded decision.
+
+**Result (2026-12-23, PR #1115).** docs/project-support.md classes every route and records how each
+maintained one is checked. The README's C++ blocks are compiled and run against the installed
+package (`scripts/check_readme_snippets.py`, `test/docs/`; two did not compile as shown).
+CHANGELOG.md, CONTRIBUTING.md, issue forms, a PR template and a FetchContent block are added.
+Archiving examples-build, examples-boost.beast, tools-cli and conan-recipes, and redirecting the
+website (0239-0243), are left to the maintainer as the file records; no cross-repository PR was
+opened.

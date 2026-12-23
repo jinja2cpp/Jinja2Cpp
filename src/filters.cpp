@@ -858,6 +858,8 @@ ApplyMacro::ApplyMacro(const FilterParams& params)
 InternalValue ApplyMacro::Filter(const InternalValue& baseVal, RenderContext& context)
 {
     InternalValue macroName = GetArgumentValue("macro", context);
+    // The arguments passed on are evaluated before the call, as Python does, whatever the macro turns out to be
+    CallParams tmpCallParams = m_mappingParams.Evaluate(context);
     if (IsEmpty(macroName))
     {
         return InternalValue();
@@ -875,7 +877,6 @@ InternalValue ApplyMacro::Filter(const InternalValue& baseVal, RenderContext& co
         return InternalValue();
     }
 
-    CallParams tmpCallParams = m_mappingParams.Evaluate(context);
     CallParams callParams;
     callParams.kwParams = std::move(tmpCallParams.kwParams);
     callParams.posParams.reserve(tmpCallParams.posParams.size() + 1);
@@ -907,6 +908,8 @@ InternalValue Map::Filter(const InternalValue& baseVal, RenderContext& context) 
     CheckStack();
     if (m_byAttribute)
     {
+        // Python evaluates the arguments before the call, for an input that is not iterated too
+        auto params = m_mappingParams.Evaluate(context);
         bool isConverted = false;
         auto list = ConvertToList(baseVal, isConverted, false);
         if (!isConverted)
@@ -923,7 +926,6 @@ InternalValue Map::Filter(const InternalValue& baseVal, RenderContext& context) 
             return InternalValue();
         }
 
-        auto params = m_mappingParams.Evaluate(context);
         auto path = AttributePath(params.kwParams["name"]);
         auto defaultVal = params.kwParams["default"];
         InternalValueList resultList;
@@ -950,6 +952,8 @@ InternalValue Map::Filter(const InternalValue& baseVal, RenderContext& context) 
     }
 
     InternalValue filterName = GetArgumentValue("filter", context);
+    // The arguments passed on to the filter, evaluated once, before the call, as Python does
+    const ForwardedCall forwarded(m_mappingParams, context);
     // A plain undefined (an error path's result) stays lenient
     if (filterName.IsUndefined() && !GetUndefinedInfo(filterName))
     {
@@ -963,7 +967,7 @@ InternalValue Map::Filter(const InternalValue& baseVal, RenderContext& context) 
     FilterPtr filter;
     if (IsStringValue(filterName))
     {
-        filter = CreateFilter(AsString(filterName), m_mappingParams, context);
+        filter = CreateFilter(AsString(filterName), forwarded, context);
         if (!filter)
         {
             return InternalValue();
@@ -1771,8 +1775,11 @@ StringFormat::StringFormat(const FilterParams& params)
 
 InternalValue Tester::Filter(const InternalValue& baseVal, RenderContext& context) // NOLINT(readability-function-cognitive-complexity): score 35, kept whole (task 0600)
 {
-    InternalValue testerName = GetArgumentValue("tester", context);
+    // In Python's order: the attribute and the test name, then the arguments passed on to the test, each
+    // evaluated once, before the call, used or not
     InternalValue attrName = GetArgumentValue("attribute", context);
+    InternalValue testerName = GetArgumentValue("tester", context);
+    const ForwardedCall forwarded(m_testingParams, context);
 
     TesterPtr tester;
 
@@ -1782,7 +1789,7 @@ InternalValue Tester::Filter(const InternalValue& baseVal, RenderContext& contex
     const bool isBadName = !isNoName && !IsStringValue(testerName);
     if (IsStringValue(testerName))
     {
-        tester = CreateTester(AsString(testerName), m_testingParams, context);
+        tester = CreateTester(AsString(testerName), forwarded, context);
 
         if (!tester)
         {
@@ -1878,6 +1885,21 @@ ValueConverter::ValueConverter(const FilterParams& params, ValueConverter::Mode 
     {
         static const auto args = MakeArgumentsTable({ { "default"s, false, static_cast<int64_t>(0) }, { "base"s, false, static_cast<int64_t>(10) } });
         ParseParams(args, params);
+        // Python evaluates the arguments in the order written: base before default only as keywords written so
+        m_baseFirst = params.Visit([](const auto& call) {
+            for (const auto& entry : call.kwParams)
+            {
+                if (entry.first == "default")
+                {
+                    return false;
+                }
+                if (entry.first == "base")
+                {
+                    return true;
+                }
+            }
+            return false;
+        });
         break;
     }
     case ToListMode:
@@ -2798,9 +2820,50 @@ InternalValue ValueConverter::Items(const InternalValue& baseVal, RenderContext&
     return result;
 }
 
+namespace
+{
+// int(x) of a host object, then int(float(x)); a float that is inf or nan has no int
+std::optional<InternalValue> HostIntOf(const IEngineHostObject& host)
+{
+    auto result = host.ToInt();
+    // Only an integer is int(x); any other answer means the host found none, so it is the default
+    if (result)
+    {
+        if (result->Kind() != ValueKind::Int && result->Kind() != ValueKind::BigInt)
+        {
+            result.reset();
+        }
+        return result;
+    }
+    if (auto asFloat = host.ToFloat())
+    {
+        if (const auto* dbl = GetIf<double>(&*asFloat))
+        {
+            return FloatToInt(*dbl);
+        }
+    }
+    return std::nullopt;
+}
+} // namespace
+
 InternalValue ValueConverter::ToInt(const InternalValue& baseVal, RenderContext& context)
 {
-    // Jinja2's do_int: int(value[, base]), then int(float(value)), then the default
+    // Jinja2's do_int: int(value[, base]), then int(float(value)), then the default. Python evaluates
+    // the arguments before the call: one that runs template code is read here, once, used or not
+    std::optional<InternalValue> defaultArg;
+    std::optional<InternalValue> baseArg;
+    if (ArgumentsRunCode(context))
+    {
+        if (m_baseFirst)
+        {
+            baseArg = GetArgumentValue("base", context);
+        }
+        defaultArg = GetArgumentValue("default", context);
+        if (!m_baseFirst)
+        {
+            baseArg = GetArgumentValue("base", context);
+        }
+    }
     if (auto asInt = PythonIntOf(baseVal))
     {
         return *asInt;
@@ -2816,7 +2879,7 @@ InternalValue ValueConverter::ToInt(const InternalValue& baseVal, RenderContext&
     }
     else if (auto str = NumberTextOf(baseVal))
     {
-        result = ParsePythonInt(*str, ConvertToInt(GetArgumentValue("base", context)));
+        result = ParsePythonInt(*str, ConvertToInt(baseArg ? *baseArg : GetArgumentValue("base", context)));
         if (!result)
         {
             auto asFloat = ParsePythonFloat(*str);
@@ -2828,35 +2891,24 @@ InternalValue ValueConverter::ToInt(const InternalValue& baseVal, RenderContext&
     }
     else if (const auto* host = GetHostObject(baseVal))
     {
-        // int(x), then int(float(x)); a float that is inf or nan has no int
-        result = host->ToInt();
-        // Only an integer is int(x); any other answer means the host found none, so it is the default
-        const bool answered = result.has_value();
-        if (result && result->Kind() != ValueKind::Int && result->Kind() != ValueKind::BigInt)
-        {
-            result.reset();
-        }
-        if (!answered)
-        {
-            if (auto asFloat = host->ToFloat())
-            {
-                if (const auto* dbl = GetIf<double>(&*asFloat))
-                {
-                    result = FloatToInt(*dbl);
-                }
-            }
-        }
+        result = HostIntOf(*host);
     }
     if (result)
     {
         return std::move(*result);
     }
-    return GetArgumentValue("default", context);
+    return defaultArg ? std::move(*defaultArg) : GetArgumentValue("default", context);
 }
 
 InternalValue ValueConverter::ToFloat(const InternalValue& baseVal, RenderContext& context)
 {
-    // Jinja2's do_float: float(value), else the default
+    // Jinja2's do_float: float(value), else the default. A default that runs template code is evaluated
+    // once, used or not, as Python evaluates it before the call
+    std::optional<InternalValue> defaultArg;
+    if (ArgumentsRunCode(context))
+    {
+        defaultArg = GetArgumentValue("default", context);
+    }
     if (auto asInt = PythonIntOf(baseVal))
     {
         return static_cast<double>(*asInt);
@@ -2884,7 +2936,7 @@ InternalValue ValueConverter::ToFloat(const InternalValue& baseVal, RenderContex
             return std::move(*result);
         }
     }
-    return GetArgumentValue("default", context);
+    return defaultArg ? std::move(*defaultArg) : GetArgumentValue("default", context);
 }
 
 InternalValue ValueConverter::Abs(const InternalValue& baseVal, RenderContext& context)

@@ -13,6 +13,8 @@
 
 #include <fmt/format.h>
 
+#include <array>
+#include <cstddef>
 #include <fstream>
 #include <ios>
 #include <istream>
@@ -193,14 +195,15 @@ Result<void, CharT> BasicTemplate<CharT>::Load(std::basic_istream<CharT>& stream
 {
     StringType t;
 
+    // 4 KiB a read: a buffer of 64 Ki characters (256 KiB wide) took most of a small thread stack (docs/tasks/0662)
+    std::array<CharT, 0x1000 / sizeof(CharT)> buff{};
     while (stream.good() && !stream.eof())
     {
-        CharT buff[0x10000];
-        stream.read(buff, sizeof(buff) / sizeof(CharT));
-        auto read = stream.gcount();
-        if (read)
+        stream.read(buff.data(), static_cast<std::streamsize>(buff.size()));
+        const auto read = stream.gcount();
+        if (read > 0)
         {
-            t.append(buff, buff + read);
+            t.append(buff.data(), static_cast<std::size_t>(read));
         }
         // Stops reading a source past maxTemplateSize. Looked up after each read: the stream's
         // buffer is host code, which may load this template again and replace what it held
