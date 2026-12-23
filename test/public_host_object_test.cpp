@@ -2949,10 +2949,11 @@ TEST(PublicHostObjectTest, AViewIntoAnArgumentOutlivesTheCall)
 TEST(PublicHostObjectTest, AMapsViewIntoTheNameOutlivesTheRead)
 {
     const std::string s(20, 'a');
+    const std::string printed = std::string(40, 'a') + "|" + std::string(40, 'a');
     for (const auto& accessor : { std::shared_ptr<const IMapItemAccessor>(std::make_shared<const NameViewMap>()), std::shared_ptr<const IMapItemAccessor>(std::make_shared<const OldNameViewMap>()) })
     {
         const ValuesMap params{ { "m", GenericMap(accessor) }, { "s", s } };
-        ExpectBoth(s + s + "|" + s + s, "{{ m['n' ~ s ~ s] }}|{% set r = m['n' ~ s ~ s] %}{{ r }}", params);
+        ExpectBoth(printed, "{{ m['n' ~ s ~ s] }}|{% set r = m['n' ~ s ~ s] %}{{ r }}", params);
         ExpectBoth(std::string(40, 'k'), "{% for k, v in m|dictsort if k|length > 9 %}{{ v }}{% endfor %}", params);
         // The default GetItems, whose keys move
         for (const auto& [key, value] : GenericMap(accessor).GetItems())
