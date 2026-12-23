@@ -1,0 +1,113 @@
+name: release
+
+# docs/tasks/0621: the source archive of a tag, checked as a consumer meets it (0225), with its
+# SBOM, checksums and SLSA build provenance. A tag makes a draft release, which a maintainer
+# publishes. A manual run, or a pull request that changes the release machinery, is a dry run:
+# the same files are built, attested and verified, and no release is made.
+on:
+  push:
+    tags:
+      - 'v[0-9]*'
+      - '[0-9]*'
+  workflow_dispatch:
+  pull_request:
+    branches: [ master ]
+    paths:
+      - '.github/workflows/release.yml'
+      - 'scripts/check_release_artifact.py'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # Builds repository code, so it has a read-only token and no signing identity
+  build:
+    name: Build and check the source archive
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+    - name: Install build tools
+      timeout-minutes: 10
+      run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ninja-build
+
+    - name: Check the SBOM
+      run: python3 scripts/sbom.py --check
+
+    - name: Build and check the artifact
+      env:
+        TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+      run: |
+        python3 scripts/check_release_artifact.py --git-ref HEAD --work "$RUNNER_TEMP/release" \
+          --report "$RUNNER_TEMP/release-check.json" ${TAG:+"--expect-version=$TAG"}
+
+    - name: Collect the release files
+      run: |
+        mkdir dist
+        cp "$RUNNER_TEMP"/release/jinja2cpp-*.tar.gz dist/
+        version=$(basename dist/*.tar.gz .tar.gz)
+        cp sbom/jinja2cpp.cdx.json "dist/$version.cdx.json"
+        cp sbom/jinja2cpp.spdx.json "dist/$version.spdx.json"
+        cp "$RUNNER_TEMP/release-check.json" "dist/$version.check.json"
+        cd dist && sha256sum -- * > SHA256SUMS
+
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      with:
+        name: release-files
+        path: dist/
+        if-no-files-found: error
+
+  attest:
+    name: Attest and verify
+    needs: build
+    # A fork's pull request gets no signing identity
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+      attestations: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+    - name: Download the release files
+      run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name release-files --dir dist
+
+    - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+      with:
+        subject-path: dist/*
+
+    - name: Verify the attestations
+      run: |
+        (cd dist && sha256sum --check SHA256SUMS)
+        for file in dist/*; do
+          gh attestation verify "$file" --repo "$GITHUB_REPOSITORY" \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml"
+        done
+
+  draft-release:
+    name: Draft the GitHub release
+    needs: attest
+    if: ${{ github.event_name == 'push' && github.ref_type == 'tag' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+    - name: Download the release files
+      run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name release-files --dir dist
+
+    - name: Create the draft
+      run: |
+        gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
+          --title "Jinja2C++ $GITHUB_REF_NAME" --notes "See MIGRATION.md and docs/release-2.0.md."
