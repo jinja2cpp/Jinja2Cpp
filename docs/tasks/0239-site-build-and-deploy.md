@@ -1,8 +1,9 @@
 ---
-status: open
+status: in-progress
+pr: https://github.com/jinja2cpp/jinja2cpp.github.io/pull/7
 priority: high
 area: docs
-touches: ["site:_config.yml", "site:Gemfile", "site:.github/", "site:_layouts/"]
+touches: ["site:_config.yml", "site:Gemfile", "site:.github/", "site:_layouts/", "site:_includes/", "site:bin/"]
 ---
 # Website: pinned build, CI deploy and link check
 
@@ -23,3 +24,9 @@ dead layout. This is the base for 0240-0243.
 
 **Done when.** The site builds locally and in CI from pinned versions, deploys from the
 workflow, and PRs get a build plus link report.
+
+**State (2026-12-23).** The site PR adds the pinned gems, the `pages.yml` workflow, the
+link check (`bin/check-links`, html-proofer; external links only reported) and the
+light/dark button. It stays in progress until the repository's Pages source is set to
+GitHub Actions, the PR is merged and the first deploy is verified. The button lives in
+`site:_includes/header_custom.html`, which 0240's version selector will share.
