@@ -6983,6 +6983,56 @@ struct PythonGlobalCall
 
 // The function of a callable converted from a jinja2::UserCallable, which Callable::IsSame
 // reads the identity of
+// A string view a host's call returns, alone or in a list or a map it built, owns its text: it may point into one of
+// the call's own arguments, which are freed when the call returns (docs/tasks/0661). Reflected data (GenericList,
+// GenericMap) is the host's own and stays borrowed. True for a list or a map, whose items are owned next
+bool OwnReturnedView(Value& value)
+{
+    if (const auto* view = value.GetIf<std::string_view>())
+    {
+        value = std::string(*view);
+        return false;
+    }
+    if (const auto* wideView = value.GetIf<std::wstring_view>())
+    {
+        value = std::wstring(*wideView);
+        return false;
+    }
+    return value.GetIf<ValuesList>() != nullptr || value.GetIf<ValuesMap>() != nullptr;
+}
+
+// Iterative: the nesting of what the host built is unbounded. A result that is no list or map allocates nothing
+void OwnReturnedViews(Value& value)
+{
+    if (!OwnReturnedView(value))
+    {
+        return;
+    }
+    std::vector<Value*> pending{ &value };
+    while (!pending.empty())
+    {
+        auto* container = pending.back();
+        pending.pop_back();
+        const auto own = [&pending](Value& item) {
+            if (OwnReturnedView(item))
+            {
+                pending.push_back(&item);
+            }
+        };
+        if (auto* list = container->GetIf<ValuesList>())
+        {
+            std::for_each(list->begin(), list->end(), own);
+        }
+        else if (auto* map = container->GetIf<ValuesMap>())
+        {
+            for (auto& entry : *map)
+            {
+                own(entry.second);
+            }
+        }
+    }
+}
+
 struct UserCallableBody
 {
     UserCallable val;
@@ -7003,7 +7053,9 @@ struct UserCallableBody
         scope.args = &args;
         scope.params = &ucParams;
         // Converted while the call's scope is live: what it was handed comes back as itself
-        auto result = scope.ToInternal(CallHost(ucParams), context);
+        auto returned = CallHost(ucParams);
+        OwnReturnedViews(returned);
+        auto result = scope.ToInternal(std::move(returned), context);
         AfterHostCall();
         return result;
     }

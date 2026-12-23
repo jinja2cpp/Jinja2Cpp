@@ -5,11 +5,14 @@
 
 #include <jinja2cpp/error_info.h>
 #include <jinja2cpp/template.h>
+#include <jinja2cpp/user_callable.h>
 #include <jinja2cpp/value.h>
 
 #include <gtest/gtest.h>
 
 #include <cstddef>
+#include <cstdint>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -76,6 +79,9 @@ TEST_F(RecursionLimitsTest, DeepExpressionIsParseError)
         Nested("x[", "]", 5000),
         Nested("x|f(", ")", 5000),
         Nested("1 if 1 else ", "", 5000),
+        // An if or elif condition: Python raises RecursionError, not a syntax error (docs/tasks/0662)
+        "{% if " + Repeat("(", 5000) + "1" + Repeat(")", 5000) + " %}x{% endif %}",
+        "{% if 0 %}{% elif " + Repeat("(", 5000) + "1" + Repeat(")", 5000) + " %}x{% endif %}",
     };
     for (const auto& source : templates)
     {
@@ -516,6 +522,7 @@ struct SmallStackRender
     TemplateEnv* env;
     std::string source;
     nonstd::expected<std::string, ErrorInfo> result = std::string();
+    ValuesMap params;
 };
 
 void* RenderOnSmallStack(void* arg)
@@ -523,7 +530,7 @@ void* RenderOnSmallStack(void* arg)
     auto* job = static_cast<SmallStackRender*>(arg);
     Template tpl(job->env);
     auto loaded = tpl.Load(job->source);
-    job->result = loaded ? tpl.RenderAsString({}) : nonstd::make_unexpected(loaded.error());
+    job->result = loaded ? tpl.RenderAsString(job->params) : nonstd::make_unexpected(loaded.error());
     return nullptr;
 }
 } // namespace
@@ -532,7 +539,7 @@ TEST_F(RecursionLimitsTest, SmallThreadStack)
 {
     // 200 nested macro calls (Python renders them) do not fit a 1 MiB thread stack in every
     // build; the render stops before the stack runs out
-    SmallStackRender job{ &m_env, "{% macro m(n) %}{% if n > 0 %}{{ m(n - 1)" + Repeat(" ~ ''", 20) + " }}{% else %}ok{% endif %}{% endmacro %}{{ m(200) }}" };
+    SmallStackRender job{ &m_env, "{% macro m(n) %}{% if n > 0 %}{{ m(n - 1)" + Repeat(" ~ ''", 20) + " }}{% else %}ok{% endif %}{% endmacro %}{{ m(200) }}", std::string(), {} };
     pthread_attr_t attr;
     ASSERT_EQ(0, pthread_attr_init(&attr));
     ASSERT_EQ(0, pthread_attr_setstacksize(&attr, std::size_t{ 1024 } * 1024));
@@ -547,6 +554,85 @@ TEST_F(RecursionLimitsTest, SmallThreadStack)
     else
     {
         EXPECT_EQ(ErrorCode::RecursionLimitExceeded, job.result.error().GetCode());
+    }
+}
+
+namespace
+{
+#if defined(__SANITIZE_ADDRESS__)
+constexpr bool AsanBuild = true;
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer)
+constexpr bool AsanBuild = true;
+#else
+constexpr bool AsanBuild = false;
+#endif
+#else
+constexpr bool AsanBuild = false;
+#endif
+
+nonstd::expected<std::string, ErrorInfo> RenderOnStackOf(TemplateEnv* env, std::string source, std::size_t stackSize, ValuesMap params = {})
+{
+    SmallStackRender job{ env, std::move(source), std::string(), std::move(params) };
+    pthread_attr_t attr;
+    EXPECT_EQ(0, pthread_attr_init(&attr));
+    EXPECT_EQ(0, pthread_attr_setstacksize(&attr, stackSize));
+    pthread_t thread{};
+    EXPECT_EQ(0, pthread_create(&thread, &attr, RenderOnSmallStack, &job));
+    pthread_join(thread, nullptr);
+    pthread_attr_destroy(&attr);
+    return job.result;
+}
+} // namespace
+
+// A thread whose stack is no larger than the engine's reserve (128 KiB, musl's default) was not checked at all, and a
+// recursive template overflowed it (docs/tasks/0662). Such a stack keeps half of itself free: the recursion fails,
+// and a plain template still renders where that half is enough for the reserve's floor (32 KiB, 128 KiB under ASan)
+TEST_F(RecursionLimitsTest, TinyThreadStacks)
+{
+    const std::string recursive = "{% macro f(n) %}{% if n %}{{ f(n-1) }}{% endif %}{% endmacro %}{{ f(100000) }}";
+    const std::string plain = "{% for i in range(3) %}{{ i ~ 'a'|upper }}{% endfor %}{{ [3, 1, 2]|sort|join(',') }}";
+    for (const std::size_t kib : { std::size_t{ 64 }, std::size_t{ 128 }, std::size_t{ 256 } })
+    {
+        SCOPED_TRACE(kib);
+        const auto stackSize = std::size_t{ kib } * 1024;
+        const auto deep = RenderOnStackOf(&m_env, recursive, stackSize);
+        ASSERT_FALSE(deep.has_value());
+        EXPECT_EQ(ErrorCode::RecursionLimitExceeded, deep.error().GetCode()) << deep.error().ToString();
+        // Renders nested through a host's callable, each a frame of host code between two checks
+        ValuesMap nestedParams;
+        nestedParams["nest"] = MakeCallable(
+            [env = &m_env](int64_t n) -> std::string {
+                if (n <= 0)
+                {
+                    return "ok";
+                }
+                Template inner(env);
+                if (!inner.Load("{{ nest(n - 1) }}"))
+                {
+                    throw std::runtime_error("load failed");
+                }
+                ValuesMap innerParams{ { "n", n } };
+                auto result = inner.RenderAsString(innerParams);
+                if (!result)
+                {
+                    throw std::runtime_error(result.error().ToString());
+                }
+                return std::move(result).value();
+            },
+            ArgInfo{ "n" });
+        const auto nested = RenderOnStackOf(&m_env, "{{ nest(100000) }}", stackSize, nestedParams);
+        EXPECT_FALSE(nested.has_value());
+        const auto shallow = RenderOnStackOf(&m_env, plain, stackSize);
+        if (!AsanBuild || kib >= 256)
+        {
+            ASSERT_TRUE(shallow.has_value()) << shallow.error().ToString();
+            EXPECT_EQ("0A1A2A1,2,3", shallow.value());
+        }
+        else if (!shallow)
+        {
+            EXPECT_EQ(ErrorCode::RecursionLimitExceeded, shallow.error().GetCode());
+        }
     }
 }
 #endif

@@ -112,6 +112,29 @@ StackBounds CurrentThreadStack()
     return bounds;
 }
 
+// A thread's stack too small for the whole reserve keeps half of it free instead (musl gives a thread 128 KiB): a
+// template there recurses less deep but still fails with a recursion error rather than overflow the stack. A stack
+// whose half is below SmallStackReserve fails at the first check, as a fiber's no larger than the reserve does
+// (docs/tasks/0662)
+#ifdef JINJA2CPP_ASAN
+constexpr std::uintptr_t SmallStackReserve = std::uintptr_t{ 128 } * 1024;
+#else
+constexpr std::uintptr_t SmallStackReserve = std::uintptr_t{ 32 } * 1024;
+#endif
+
+detail::ThreadStack ThreadStackOf(std::uintptr_t low, std::uintptr_t high) noexcept
+{
+    const auto size = high - low;
+    if (size > 2 * StackReserve)
+    {
+        return detail::StackOf(low, high);
+    }
+    detail::ThreadStack stack;
+    stack.low = low;
+    stack.limit = size / 2 >= SmallStackReserve ? low + size / 2 : high;
+    stack.renderLimit = stack.limit;
+    return stack;
+}
 } // namespace
 
 namespace detail
@@ -122,10 +145,10 @@ bool StackNearlyExhaustedSlow(std::uintptr_t frame)
     if (stack.limit == UINTPTR_MAX)
     {
         const auto bounds = CurrentThreadStack();
-        // A stack too small for the reserve, or of unknown bounds, is not checked
-        const bool known = bounds.high - bounds.low > StackReserve;
+        // A stack of unknown bounds is not checked
+        const bool known = bounds.high > bounds.low;
         const auto renderLimit = stack.renderLimit;
-        stack = known ? StackOf(bounds.low, bounds.high) : ThreadStack{ 0, 0, 0 };
+        stack = known ? ThreadStackOf(bounds.low, bounds.high) : ThreadStack{ 0, 0, 0 };
         stack.renderLimit = t_renderLimits.active || t_renderLimits.eachPiece ? renderLimit : stack.limit;
     }
     // A frame below the stack runs on one of its own (a fiber, a coroutine): no check

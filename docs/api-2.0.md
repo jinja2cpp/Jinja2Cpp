@@ -601,6 +601,12 @@ extends or imports, and its snapshot of the globals.
    its own module.
 8. `ReleaseThreadCaches()` acts on the calling thread only, and refuses while a render runs
    there.
+9. Loads and renders check the thread's stack and fail with `RecursionLimitExceeded` before it
+   runs out. A stack above 256 KiB (1 MiB under AddressSanitizer) keeps 128 KiB (512 KiB) free;
+   a smaller one keeps half of itself free, so templates recurse less deep there. A thread stack
+   of 64 KiB (256 KiB under AddressSanitizer) is the smallest that renders; a smaller one fails
+   every load or render at its first check rather than overflow
+   ([0662](tasks/0662-recursion-guard-on-small-stacks.md)). musl's default, 128 KiB, renders.
 
 **Reentrancy (host code a render calls, same thread).** Allowed: render any template, the same
 one included, within the nested-render limits of [security.md](security.md); `LoadTemplate`,
