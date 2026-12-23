@@ -104,7 +104,7 @@ struct TargetNode
     // slots start with `loop`)
     SlotIndex slot;
     bool isTuple = false;
-    // A tuple with a namespace attribute among its items, which `set` tests before it evaluates the value
+    // A tuple with a namespace attribute among its items, whose namespaces `set` tests before it assigns any item
     // (CheckNamespaceTargets, docs/tasks/0658)
     bool checksNamespaces = false;
 

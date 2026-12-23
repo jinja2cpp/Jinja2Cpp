@@ -20,8 +20,14 @@ the child's value shows through. Child `{% extends 'base' %}{% set a = namespace
 Pinned by `statements.extends_parent_entry_binding_hides_child_set` and
 `statements.extends_parent_tuple_namespace_hides_child_set` (kind `accepts`).
 
-Also, found alongside: FindUndeclaredVariables leaves out a special name used as a namespace attribute target
-(`{% set self.x = 1 %}`, `caller`, `super`), which jinja2.meta reports. Add rows to test/undeclared_variables_test.cpp.
+Also found alongside (verifiers of batch 24 A; the same on master 1572dde), smaller and unpinned:
+- FindUndeclaredVariables leaves out `self` used as a namespace attribute target (`{% set self.x = 1 %}`) everywhere,
+  `caller` and `kwargs` inside a macro and `super` inside a block; jinja2.meta reports them. Add rows to
+  test/undeclared_variables_test.cpp.
+- A block `set` into an attribute of a dict, `{% set d = {} %}{% set d.v %}x{% endset %}`, renders in Jinja2 (its block
+  assignment does not test for a namespace); Jinja2C++ rejects it. `set n.true = 1` is rejected by Jinja2C++ only.
+- NameResolver::MakeEntryBinding walks back over the stores of one hash for each of them: quadratic for many stores of
+  one name in a frame (about 0.25 s at 40000 `{% set a = 1 %}`).
 
 **Proposal.** Have the parent's entry binding bind its names over what the child's top level set (the child's names
 stay readable through the context once the parent stores none), or render the parent's top level in a scope of its

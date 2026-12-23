@@ -122,6 +122,8 @@ void NameResolver::AddStores(FrameId frame, Span<const TargetNode> target, NodeA
     // The names a tuple stores so far, by name, made at its first attribute: most targets have none, and a `set` of a
     // name builds no map
     std::optional<std::unordered_map<std::string_view, std::size_t>> stored;
+    // The first store not in the map yet: a name stored twice is in it once
+    auto next = firstStore;
     for (const auto& node : target)
     {
         if (node.IsPlainName())
@@ -144,9 +146,9 @@ void NameResolver::AddStores(FrameId frame, Span<const TargetNode> target, NodeA
             {
                 stored.emplace();
             }
-            for (auto idx = firstStore + stored->size(); idx < m_stores.size(); ++idx)
+            for (; next < m_stores.size(); ++next)
             {
-                stored->emplace(m_stores[idx].name, idx);
+                stored->emplace(m_stores[next].name, next);
                 ++m_storesScanned;
             }
             if (const auto found = stored->find(name); found != stored->end())
