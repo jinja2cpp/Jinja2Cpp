@@ -7,8 +7,20 @@
 #include <jinja2cpp/template_env.h>
 
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
+
+namespace jinja2
+{
+inline namespace v2
+{
+namespace capi
+{
+class TemplateStore;
+} // namespace capi
+} // namespace v2
+} // namespace jinja2
 
 // The objects behind the opaque handles of jinja2cpp_c.h (docs/api-2.0.md, 3.11). A host sees pointers only,
 // so their layout is free to change.
@@ -16,6 +28,8 @@
 struct j2_env
 {
     jinja2::TemplateEnv env;
+    // j2_env_add_template's, the first loader of `env`
+    std::shared_ptr<jinja2::capi::TemplateStore> templates;
 };
 
 struct j2_template

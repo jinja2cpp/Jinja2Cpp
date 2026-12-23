@@ -30,6 +30,7 @@ endif ()
 add_library(jinja2cpp_c SHARED
     src/c_api/c_api.cpp
     src/c_api/error.cpp
+    src/c_api/loaders.cpp
     src/c_api/settings_json.cpp)
 add_library(jinja2cpp::c ALIAS jinja2cpp_c)
 target_sources(jinja2cpp_c PUBLIC FILE_SET HEADERS BASE_DIRS include FILES ${JINJA2CPP_C_HEADERS})
@@ -91,6 +92,9 @@ if (JINJA2CPP_BUILD_TESTS)
         set_target_properties(jinja2cpp_c_api_tests PROPERTIES LINKER_LANGUAGE CXX)
     endif ()
     add_test(NAME jinja2cpp_c_api COMMAND jinja2cpp_c_api_tests)
+    # The parity corpus runs through the C API too (ParityCApi)
+    target_link_libraries(jinja2cpp_tests jinja2cpp_c)
+    target_compile_definitions(jinja2cpp_tests PRIVATE JINJA2CPP_TEST_C_API)
     # The library exports the functions its header declares and nothing else
     if (CMAKE_NM AND NOT MSVC)
         add_test(NAME jinja2cpp_c_api_symbols

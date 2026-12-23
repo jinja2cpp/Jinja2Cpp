@@ -1,4 +1,6 @@
 #include "handles.h"
+#include "loaders.h"
+#include "user_data.h"
 
 #include "../error_boundary.h"
 #include "../json_reader.h"
@@ -118,6 +120,7 @@ j2_status ReadParams(const char* json, std::size_t len, std::uint64_t maxSequenc
     }
     JsonReadLimits limits;
     limits.maxSequenceSize = maxSequenceSize;
+    limits.exactIntegers = true;
     auto params = ReadJsonObject(std::string_view(json, len), limits);
     if (!params)
     {
@@ -125,6 +128,16 @@ j2_status ReadParams(const char* json, std::size_t len, std::uint64_t maxSequenc
     }
     out = std::move(*params);
     return J2_OK;
+}
+
+std::string ToString(const char* text)
+{
+    return text ? std::string(text) : std::string();
+}
+
+j2_template* MakeTemplate(const j2_env& env, const Template& tmpl)
+{
+    return std::make_unique<j2_template>(j2_template{ tmpl, env.env.GetSettings().limits.maxSequenceSize }).release();
 }
 } // namespace
 } // namespace capi
@@ -156,6 +169,8 @@ j2_status j2_env_new(int preset, j2_env** out)
     }
     return Guarded(nullptr, [&]() -> j2_status {
         auto env = std::make_unique<j2_env>();
+        env->templates = std::make_shared<TemplateStore>();
+        env->env.AddFilesystemHandler(std::string(), env->templates);
         if (preset == J2_PRESET_UNTRUSTED)
         {
             env->env.SetSettings(jinja2::UntrustedSettings());
@@ -206,12 +221,104 @@ j2_status j2_template_from_string(j2_env* env, const char* source, size_t len, c
         {
             return ReportMisuse(err, "j2_template_from_string: env, source and out must not be NULL, nor len too large");
         }
-        auto tmpl = env->env.FromString(AsView(source, len), name ? std::string(name) : std::string());
+        auto tmpl = env->env.FromString(AsView(source, len), ToString(name));
         if (!tmpl)
         {
             return Report(J2_ERROR, err, MakeError(tmpl.error()));
         }
-        *out = std::make_unique<j2_template>(j2_template{ *tmpl, std::as_const(env->env).GetSettings().limits.maxSequenceSize }).release();
+        *out = MakeTemplate(*env, *tmpl);
+        return J2_OK;
+    });
+}
+
+j2_status j2_env_add_template(j2_env* env, const char* name, const char* source, size_t len)
+{
+    return Guarded(nullptr, [&]() -> j2_status {
+        if (!env || !name || !IsText(source, len))
+        {
+            return J2_EINVAL;
+        }
+        env->templates->Add(name, std::string(AsView(source, len)));
+        return J2_OK;
+    });
+}
+
+j2_status j2_env_add_directory(j2_env* env, const char* prefix, const char* root)
+{
+    return Guarded(nullptr, [&]() -> j2_status {
+        if (!env || !root || *root == '\0')
+        {
+            return J2_EINVAL;
+        }
+        env->env.AddFilesystemHandler(std::string(), MakeDirectoryLoader(ToString(prefix), root));
+        return J2_OK;
+    });
+}
+
+j2_status j2_env_add_loader(j2_env* env, const char* prefix, j2_load_fn load, void* ud, void (*destroy)(void*))
+{
+    // First, so that every return destroys what is not kept
+    UserData data(ud, destroy);
+    return Guarded(nullptr, [&]() -> j2_status {
+        if (!env || !load)
+        {
+            return J2_EINVAL;
+        }
+        env->env.AddFilesystemHandler(std::string(), MakeCallbackLoader(ToString(prefix), load, std::move(data)));
+        return J2_OK;
+    });
+}
+
+void j2_source_set(j2_source* out, const char* text, size_t len)
+{
+    if (!out || !IsText(text, len))
+    {
+        return;
+    }
+    try
+    {
+        out->text.assign(AsView(text, len));
+        out->hasText = true;
+    }
+    catch (...)
+    {
+        out->outOfMemory = true;
+    }
+}
+
+void j2_source_set_error(j2_source* out, const char* message)
+{
+    if (!out || !message)
+    {
+        return;
+    }
+    try
+    {
+        out->error = message;
+    }
+    catch (...)
+    {
+        out->outOfMemory = true;
+    }
+}
+
+j2_status j2_env_load_template(j2_env* env, const char* name, j2_template** out, j2_error** err)
+{
+    if (out)
+    {
+        *out = nullptr;
+    }
+    return Guarded(err, [&]() -> j2_status {
+        if (!env || !name || !out)
+        {
+            return ReportMisuse(err, "j2_env_load_template: env, name and out must not be NULL");
+        }
+        auto tmpl = env->env.LoadTemplate(name);
+        if (!tmpl)
+        {
+            return Report(J2_ERROR, err, MakeError(tmpl.error()));
+        }
+        *out = MakeTemplate(*env, *tmpl);
         return J2_OK;
     });
 }

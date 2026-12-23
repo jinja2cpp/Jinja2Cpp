@@ -383,6 +383,7 @@ TEST_F(FilesystemHandlerTest, SeveralHandlersOnOnePrefixFirstThatOpensWins)
     auto missing = env.LoadTemplate("neither.j2");
     ASSERT_FALSE(missing);
     EXPECT_EQ(jinja2::ErrorCode::FileNotFound, missing.error().GetCode());
+    EXPECT_NE(std::string::npos, missing.error().ToString().find("File not found: neither.j2"));
 
     // The same order serves includes
     auto tpl = env.FromString("[{% include 'both.j2' %}|{% include 'only_second.j2' %}]").value();

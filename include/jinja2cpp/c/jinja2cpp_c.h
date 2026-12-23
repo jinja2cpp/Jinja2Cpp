@@ -18,7 +18,7 @@
  *   An error's text may quote the template and its data: escape it before showing it in HTML.
  *
  * Threads
- *   Configure an environment first (j2_env_configure_json), on one thread. After that any number
+ *   Configure an environment first (its settings, directories and loaders), on one thread. After that any number
  *   of threads may load templates from it and render, the same template included. Freeing a handle
  *   must not run at the same time as another call that is given that handle.
  *   A thread that loads or renders needs a stack of 256 KiB or more, for the check that stops deep
@@ -131,6 +131,7 @@ enum
 typedef struct j2_env j2_env;
 typedef struct j2_template j2_template;
 typedef struct j2_error j2_error;
+typedef struct j2_source j2_source;
 
 /* The J2_ABI_VERSION the library was built with */
 J2_API unsigned int j2_abi_version(void);
@@ -174,11 +175,55 @@ J2_API void j2_env_free(j2_env* env);
  */
 J2_API j2_status j2_env_configure_json(j2_env* env, const char* json, size_t len, j2_error** err);
 
+/* ---- Loaders: where j2_env_load_template, include, extends and import find a template ----
+ *
+ * The templates of j2_env_add_template come first, then each directory and callback in the order it was
+ * added; the first that has the name wins. A `prefix` limits a loader to the names that start with it, which it
+ * gets without the prefix: "mail/" makes "mail/a.j2" the file a.j2 of its directory. NULL or "" is every name.
+ * Add directories and callbacks while configuring the environment, as j2_env_configure_json.
+ */
+
+/* Adds a template kept in memory, or replaces its text: the next load sees it, unless the setting autoReload
+   is off or a template of that name from another loader is in the cache. Any thread may call it at any time */
+J2_API j2_status j2_env_add_template(j2_env* env, const char* name, const char* source, size_t len);
+
+/* Adds a directory, whose path is UTF-8. No name leads out of it, not through ".." and not through a symbolic
+   link; `root` itself is trusted and need not exist yet, but it is not "". A file whose modification time
+   changed, in seconds, is loaded again, unless autoReload is off */
+J2_API j2_status j2_env_add_directory(j2_env* env, const char* prefix, const char* root);
+
+/* What a j2_load_fn returns. Any other value is J2_LOAD_ERROR */
+enum
+{
+    /* After j2_source_set */
+    J2_FOUND = 0,
+    /* The next loader is asked */
+    J2_NOT_FOUND = 1,
+    /* The load fails with J2_CODE_USER_CALLABLE_EXCEPTION and the message of j2_source_set_error */
+    J2_LOAD_ERROR = 2
+};
+
+/* Looks up the template `name`, which is NUL-terminated and also has its length. A template names what it
+   includes, so the name may be untrusted text such as "../../etc/passwd": the callback decides what it may reach.
+   `name` and `out` live until the callback returns. It may run on several threads at once, and it may use
+   the environment as any other code may */
+typedef int (*j2_load_fn)(void* ud, const char* name, size_t name_len, j2_source* out);
+/* Both copy the text */
+J2_API void j2_source_set(j2_source* out, const char* text, size_t len);
+J2_API void j2_source_set_error(j2_source* out, const char* message);
+
+/* Adds a callback. The template it finds is kept until the cache drops it, so for one that may change set
+   cacheSize to 0. `destroy`, which may be NULL, is called with `ud` once: when neither the environment nor a
+   template made with it needs the callback any more, or before this function returns when it fails */
+J2_API j2_status j2_env_add_loader(j2_env* env, const char* prefix, j2_load_fn load, void* ud, void (*destroy)(void*));
+
 /* ---- Templates ---- */
 
 /* Parses a template. `name` is the one its errors report and autoescapeSelector reads; NULL or "" is a
    template without a name, whose errors say "noname.j2tpl" */
 J2_API j2_status j2_template_from_string(j2_env* env, const char* source, size_t len, const char* name, j2_template** out, j2_error** err);
+/* Loads a template by its name. A name no loader has is J2_ERROR with J2_CODE_FILE_NOT_FOUND */
+J2_API j2_status j2_env_load_template(j2_env* env, const char* name, j2_template** out, j2_error** err);
 /* NULL is ignored */
 J2_API void j2_template_free(j2_template* tmpl);
 
@@ -186,7 +231,9 @@ J2_API void j2_template_free(j2_template* tmpl);
  * Renders the template with the members of the JSON object `json` as its variables; `json` NULL with
  * `len` 0 is no variables. The document is untrusted input: at most 128 arrays and objects inside each
  * other, and no array, object, string or number longer than the limit maxSequenceSize. A document that cannot
- * be read is J2_ERROR with J2_CODE_DATA_READ_ERROR.
+ * be read is J2_ERROR with J2_CODE_DATA_READ_ERROR. An integer
+ * keeps its value, up to 4300 digits. One outside int64 can be printed and compared; to calculate with it the
+ * library must be built with JINJA2CPP_WITH_BIGINT=boost, else it is J2_CODE_INTEGER_OUT_OF_RANGE.
  * *out is the output, which the caller frees with j2_string_free, with a NUL after its *out_len bytes;
  * `out_len` may be NULL.
  */

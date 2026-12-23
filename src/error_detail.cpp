@@ -21,14 +21,21 @@ namespace
 constexpr std::size_t MaxNamesSize = 4096;
 constexpr std::string_view Omitted = "...";
 
-// Cuts UTF-8 text between two characters
-void Truncate(std::string& text, std::size_t size)
+// Cuts UTF-8 text longer than MaxNamesSize between two characters; returns whether it did
+bool Truncate(std::string& text)
 {
+    if (text.size() <= MaxNamesSize)
+    {
+        return false;
+    }
+    std::size_t size = MaxNamesSize;
     while (size > 0 && (static_cast<unsigned char>(text[size]) & 0xC0U) == 0x80U)
     {
         --size;
     }
     text.resize(size);
+    text += Omitted;
+    return true;
 }
 
 std::string ScalarText(const Value& value)
@@ -87,10 +94,8 @@ std::string Join(const List& list)
         }
         isFirst = false;
         result += item.IsList() ? std::string(Omitted) : ScalarText(item);
-        if (result.size() > MaxNamesSize)
+        if (Truncate(result))
         {
-            Truncate(result, MaxNamesSize);
-            result += Omitted;
             break;
         }
     }
@@ -111,6 +116,13 @@ std::string DetailText(const Value& value)
 std::string JoinNames(const GenericList& names)
 {
     return Join(names);
+}
+
+std::string NameText(const Value& name)
+{
+    std::string text = ScalarText(name);
+    Truncate(text);
+    return text;
 }
 } // namespace v2
 } // namespace jinja2

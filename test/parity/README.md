@@ -68,6 +68,13 @@ JINJA2CPP_PARITY_CONTEXT=reflect build/jinja2cpp_tests --gtest_filter='ParityRef
 Like the wide run it is held to the copy's result, and a case that differs is listed as
 `reflect.<id>` in `divergences/reflect.txt`, one file for the whole pass.
 
+### The C API run
+
+`ParityCApi/*` (docs/tasks/0618) renders every case through the C API: options and context as JSON
+text, templates through `j2_env_add_template`. It is built with `-DJINJA2CPP_BUILD_C_API=ON` and has no
+allow-list: each result must equal the narrow one. Cases with host filters, tests, policies or a
+finalizer, which the settings JSON does not have, are left out.
+
 ## The allow-list
 
 One file per area, `divergences/<area>.txt` (wide lines `wide.<id>` go in the file of

@@ -205,7 +205,8 @@ static void test_hostile_names(void)
     static const char* const sources[] = {
         "{% set ns = namespace(t=1) %}{% for i in range(3000) %}{% set ns.t = (ns.t,) %}{% endfor %}{% include [ns.t] %}",
         "{% set ns = namespace(t=1) %}{% for i in range(3000) %}{% set ns.t = (ns.t,) %}{% endfor %}{% include ns.t %}",
-        "{% include ['x' * 100000] * 1000 %}"
+        "{% include ['x' * 100000] * 1000 %}",
+        "{% extends 'x' * 1000000 %}"
     };
     size_t i;
     for (i = 0; i < sizeof(sources) / sizeof(sources[0]); ++i)
@@ -444,6 +445,279 @@ static void test_misuse(void)
     CHECK(j2_error_detail_count(NULL) == 0 && j2_error_detail(NULL, 0) == NULL);
 }
 
+/* An integer is exact at any size, up to the digits Python's json reads */
+static void test_exact_integers(void)
+{
+    static char json[4400];
+    j2_env* env = new_env(J2_PRESET_DEFAULT, NULL);
+    j2_template* tmpl = NULL;
+    j2_error* err = NULL;
+    char* out = NULL;
+    RENDERS(NULL, "{{ a }} {{ b }}", "{\"a\": 18446744073709551615, \"b\": -9223372036854775808}", "18446744073709551615 -9223372036854775808");
+    RENDERS(NULL, "{{ a }} {{ b }}", "{\"a\": 9223372036854775808, \"b\": -9223372036854775809}", "9223372036854775808 -9223372036854775809");
+    RENDERS(NULL, "{{ a }} {{ b }}", "{\"a\": 123456789012345678901234567890, \"b\": 1e2}", "123456789012345678901234567890 100.0");
+
+    CHECK(j2_template_from_string(env, "{{ a }}", 7, NULL, &tmpl, NULL) == J2_OK);
+    memcpy(json, "{\"a\":-", 6);
+    memset(json + 6, '7', 4300);
+    json[4306] = '}';
+    CHECK(j2_render_json(tmpl, json, 4307, &out, NULL, NULL) == J2_OK);
+    CHECK(out && strlen(out) == 4301);
+    j2_string_free(out);
+    json[4306] = '7';
+    json[4307] = '}';
+    CHECK(j2_render_json(tmpl, json, 4308, &out, NULL, &err) == J2_ERROR);
+    CHECK(j2_error_code(err) == J2_CODE_DATA_READ_ERROR);
+    CHECK(strstr(j2_error_message(err), "Integer of more than 4300 digits") != NULL);
+    j2_error_free(err);
+    j2_template_free(tmpl);
+    j2_env_free(env);
+}
+
+static void add_template(j2_env* env, const char* name, const char* source)
+{
+    CHECK(j2_env_add_template(env, name, source, strlen(source)) == J2_OK);
+}
+
+static void write_file(const char* path, const char* text)
+{
+#ifdef _MSC_VER
+    FILE* file = NULL;
+    if (fopen_s(&file, path, "wb") != 0)
+    {
+        file = NULL;
+    }
+#else
+    FILE* file = fopen(path, "wb");
+#endif
+    CHECK(file != NULL);
+    if (file)
+    {
+        CHECK(fwrite(text, 1, strlen(text), file) == strlen(text));
+        CHECK(fclose(file) == 0);
+    }
+}
+
+/* Loads and renders a template by name: `want` is its output, or a part of the message when `code` is not 0 */
+static void check_load(j2_env* env, const char* name, const char* json, const char* want, int code, int line)
+{
+    j2_template* tmpl = NULL;
+    j2_error* err = NULL;
+    char* out = NULL;
+    j2_status status = j2_env_load_template(env, name, &tmpl, &err);
+    if (status == J2_OK)
+    {
+        status = j2_render_json(tmpl, json, json ? strlen(json) : 0, &out, NULL, &err);
+    }
+    if (code == 0)
+    {
+        check(status == J2_OK, j2_error_message(err), line);
+        check_str(out, want, line);
+    }
+    else
+    {
+        check(status == J2_ERROR, "J2_ERROR", line);
+        check(j2_error_code(err) == code, j2_error_message(err), line);
+        check(strstr(j2_error_message(err), want) != NULL, j2_error_message(err), line);
+    }
+    j2_string_free(out);
+    j2_error_free(err);
+    j2_template_free(tmpl);
+}
+#define LOADS(env, name, json, want) check_load(env, name, json, want, 0, __LINE__)
+#define LOAD_FAILS(env, name, code, want) check_load(env, name, NULL, want, code, __LINE__)
+
+static void test_templates_in_memory(void)
+{
+    j2_env* env = new_env(J2_PRESET_DEFAULT, NULL);
+    j2_template* tmpl = NULL;
+    j2_error* err = NULL;
+    add_template(env, "base", "<{% block b %}{% endblock %}>");
+    add_template(env, "page", "{% extends 'base' %}{% block b %}{{ x }}{% endblock %}");
+    LOADS(env, "page", "{\"x\": 1}", "<1>");
+    /* A new text replaces the cached one, for the template itself and for what includes it */
+    add_template(env, "base", "[{% block b %}{% endblock %}]");
+    LOADS(env, "page", "{\"x\": 1}", "[1]");
+    add_template(env, "page", "new");
+    LOADS(env, "page", NULL, "new");
+    add_template(env, "", "unnamed");
+    LOADS(env, "", NULL, "unnamed");
+
+    CHECK(j2_env_load_template(env, "absent", &tmpl, &err) == J2_ERROR);
+    CHECK(tmpl == NULL && j2_error_code(err) == J2_CODE_FILE_NOT_FOUND);
+    CHECK_STR(j2_error_detail(err, 0), "absent");
+    j2_error_free(err);
+    err = NULL;
+    /* An error has the place in the file it is in */
+    add_template(env, "broken", "ok\n  {{ x + }}");
+    CHECK(j2_env_load_template(env, "broken", &tmpl, &err) == J2_ERROR);
+    CHECK_STR(j2_error_file(err), "broken");
+    CHECK(j2_error_line(err) == 2 && j2_error_column(err) > 2);
+    j2_error_free(err);
+
+    CHECK(j2_env_add_template(NULL, "a", "", 0) == J2_EINVAL);
+    CHECK(j2_env_add_template(env, NULL, "", 0) == J2_EINVAL);
+    CHECK(j2_env_add_template(env, "a", NULL, 1) == J2_EINVAL);
+    CHECK(j2_env_load_template(NULL, "a", &tmpl, NULL) == J2_EINVAL);
+    CHECK(j2_env_load_template(env, NULL, &tmpl, NULL) == J2_EINVAL);
+    CHECK(j2_env_load_template(env, "a", NULL, NULL) == J2_EINVAL);
+    j2_env_free(env);
+}
+
+/* The current directory is the build's */
+static void test_directory(void)
+{
+    j2_env* env = new_env(J2_PRESET_UNTRUSTED, NULL);
+    j2_template* tmpl = NULL;
+    j2_error* err = NULL;
+    char* out = NULL;
+    write_file("c_api_page.html", "{% for u in users %}{{ u }};{% endfor %}{% include 'c_api_part.html' %}");
+    write_file("c_api_part.html", "\n{{ users.first.second }}");
+    CHECK(j2_env_add_directory(env, NULL, ".") == J2_OK);
+    CHECK(j2_env_add_directory(env, "site/", ".") == J2_OK);
+    LOADS(env, "site/c_api_part.html", "{\"users\": {\"first\": {\"second\": \"<\"}}}", "\n&lt;");
+    LOAD_FAILS(env, "site/", J2_CODE_FILE_NOT_FOUND, "");
+    LOAD_FAILS(env, "../CMakeLists.txt", J2_CODE_FILE_NOT_FOUND, "");
+    LOAD_FAILS(env, "site/../../CMakeLists.txt", J2_CODE_FILE_NOT_FOUND, "");
+    LOAD_FAILS(env, "/etc/passwd", J2_CODE_FILE_NOT_FOUND, "");
+
+    /* The error of an included file has that file's name */
+    CHECK(j2_env_load_template(env, "c_api_page.html", &tmpl, NULL) == J2_OK);
+    CHECK(j2_render_json(tmpl, "{\"users\": [1, 2]}", 17, &out, NULL, &err) == J2_ERROR);
+    CHECK(j2_error_code(err) == J2_CODE_UNDEFINED_ERROR);
+    CHECK_STR(j2_error_file(err), "c_api_part.html");
+    CHECK(j2_error_line(err) == 2);
+    j2_error_free(err);
+    j2_template_free(tmpl);
+    CHECK(j2_env_add_directory(NULL, NULL, ".") == J2_EINVAL);
+    CHECK(j2_env_add_directory(env, NULL, NULL) == J2_EINVAL);
+    CHECK(j2_env_add_directory(env, NULL, "") == J2_EINVAL);
+    j2_env_free(env);
+    remove("c_api_page.html");
+    remove("c_api_part.html");
+}
+
+typedef struct
+{
+    int loads;
+    int destroyed;
+} loader_state;
+
+static int load(void* ud, const char* name, size_t name_len, j2_source* out)
+{
+    loader_state* state = (loader_state*)ud;
+    ++state->loads;
+    CHECK(strlen(name) == name_len);
+    if (strcmp(name, "good") == 0)
+    {
+        j2_source_set(out, "loaded {{ x }}", 14);
+        return J2_FOUND;
+    }
+    if (strcmp(name, "empty") == 0)
+    {
+        j2_source_set(out, NULL, 0);
+        return J2_FOUND;
+    }
+    if (strcmp(name, "fails") == 0)
+    {
+        j2_source_set_error(out, "the database is away");
+        return J2_LOAD_ERROR;
+    }
+    if (strcmp(name, "silent") == 0)
+    {
+        return 77;
+    }
+    if (strcmp(name, "forgets") == 0)
+    {
+        return J2_FOUND;
+    }
+    return J2_NOT_FOUND;
+}
+
+static void destroy(void* ud)
+{
+    ++((loader_state*)ud)->destroyed;
+}
+
+static void test_loader(void)
+{
+    loader_state state = { 0, 0 };
+    loader_state second = { 0, 0 };
+    j2_env* env = new_env(J2_PRESET_DEFAULT, NULL);
+    j2_template* tmpl = NULL;
+    char* out = NULL;
+    CHECK(j2_env_add_loader(env, "db/", load, &state, destroy) == J2_OK);
+    add_template(env, "tries", "{% include ['db/absent', 'db/good'] %}");
+    add_template(env, "ignores", "[{% include 'db/absent' ignore missing %}]");
+    add_template(env, "hides", "[{% include 'db/fails' ignore missing %}]");
+    LOADS(env, "db/good", "{\"x\": 1}", "loaded 1");
+    LOADS(env, "db/empty", NULL, "");
+    LOADS(env, "tries", "{\"x\": 2}", "loaded 2");
+    LOADS(env, "ignores", NULL, "[]");
+    /* A failure is not a missing template */
+    LOAD_FAILS(env, "hides", J2_CODE_USER_CALLABLE_EXCEPTION, "the database is away");
+    LOAD_FAILS(env, "db/fails", J2_CODE_USER_CALLABLE_EXCEPTION, "the database is away");
+    LOAD_FAILS(env, "db/silent", J2_CODE_USER_CALLABLE_EXCEPTION, "the loader failed");
+    LOAD_FAILS(env, "db/forgets", J2_CODE_USER_CALLABLE_EXCEPTION, "J2_FOUND without a source");
+    LOAD_FAILS(env, "db/absent", J2_CODE_FILE_NOT_FOUND, "db/absent");
+    /* Not its prefix */
+    state.loads = 0;
+    LOAD_FAILS(env, "good", J2_CODE_FILE_NOT_FOUND, "good");
+    CHECK(state.loads == 0);
+    /* What it found is cached */
+    LOADS(env, "db/good", "{\"x\": 3}", "loaded 3");
+    CHECK(state.loads == 0);
+
+    /* The first loader that has the name wins, and the environment's own templates come first */
+    CHECK(j2_env_add_loader(env, NULL, load, &second, destroy) == J2_OK);
+    add_template(env, "good", "own");
+    LOADS(env, "good", NULL, "own");
+    LOADS(env, "empty", NULL, "");
+    CHECK(second.loads == 1);
+    /* ... unless another loader's template of that name is already cached */
+    add_template(env, "empty", "own");
+    LOADS(env, "empty", NULL, "");
+
+    /* A template keeps the loader of its environment */
+    CHECK(j2_template_from_string(env, "{% include 'db/good' %}", 23, NULL, &tmpl, NULL) == J2_OK);
+    j2_env_free(env);
+    CHECK(state.destroyed == 0);
+    CHECK(j2_render_json(tmpl, "{\"x\": 4}", 8, &out, NULL, NULL) == J2_OK);
+    CHECK_STR(out, "loaded 4");
+    j2_string_free(out);
+    j2_template_free(tmpl);
+    CHECK(state.destroyed == 1 && second.destroyed == 1);
+
+    /* A loader that is not added is destroyed at once */
+    env = new_env(J2_PRESET_DEFAULT, NULL);
+    CHECK(j2_env_add_loader(env, NULL, NULL, &state, destroy) == J2_EINVAL);
+    CHECK(state.destroyed == 2);
+    CHECK(j2_env_add_loader(NULL, NULL, load, &state, destroy) == J2_EINVAL);
+    CHECK(state.destroyed == 3);
+    CHECK(j2_env_add_loader(env, NULL, load, &state, NULL) == J2_OK);
+    j2_env_free(env);
+    CHECK(state.destroyed == 3);
+    j2_source_set(NULL, "x", 1);
+    j2_source_set_error(NULL, "x");
+}
+
+static void test_load_limits(void)
+{
+    j2_env* env = new_env(J2_PRESET_DEFAULT, "{\"limits\": {\"maxTemplateLoads\": 3, \"maxTemplateSize\": 100}}");
+    char big[102];
+    loader_state state = { 0, 0 };
+    memset(big, 'x', 101);
+    big[101] = 0;
+    CHECK(j2_env_add_loader(env, NULL, load, &state, NULL) == J2_OK);
+    add_template(env, "big", big);
+    add_template(env, "a", "");
+    add_template(env, "b", "");
+    add_template(env, "many", "{% include 'good' %}{% include 'empty' %}{% include 'a' %}{% include 'b' %}");
+    LOAD_FAILS(env, "big", J2_CODE_RESOURCE_LIMIT_EXCEEDED, "longer than 100 characters");
+    LOAD_FAILS(env, "many", J2_CODE_RESOURCE_LIMIT_EXCEEDED, "");
+    j2_env_free(env);
+}
+
 int main(void)
 {
     test_version();
@@ -458,6 +732,11 @@ int main(void)
     test_settings();
     test_settings_order();
     test_misuse();
+    test_exact_integers();
+    test_templates_in_memory();
+    test_directory();
+    test_loader();
+    test_load_limits();
     if (failures != 0)
     {
         fprintf(stderr, "%d checks failed\n", failures);

@@ -4,6 +4,7 @@
 #include "internal_value.h"
 #include "make_unexpected.h"
 
+#include <jinja2cpp/big_int.h>
 #include <jinja2cpp/value.h>
 
 #include <charconv>
@@ -28,6 +29,7 @@ public:
     JsonReader(std::string_view text, const JsonReadLimits& limits)
         : m_text(text)
         , m_maxDepth(limits.maxDepth)
+        , m_exactIntegers(limits.exactIntegers)
         , m_maxItems(limits.maxSequenceSize == 0 || limits.maxSequenceSize > MaxSequenceSize ? MaxSequenceSize : static_cast<std::size_t>(limits.maxSequenceSize))
     {
     }
@@ -570,6 +572,21 @@ private:
                 value = Value(result);
                 return true;
             }
+            if (m_exactIntegers)
+            {
+                if (number.size() - (number.front() == '-' ? 1U : 0U) > MaxIntStrDigits)
+                {
+                    m_pos = start;
+                    return Fail("Integer of more than 4300 digits", start);
+                }
+                BigInt exact;
+                if (!BigInt::TryParse(number, exact))
+                {
+                    throw std::bad_alloc(); // The digits are checked, so only memory can be missing
+                }
+                value = Value(std::move(exact));
+                return true;
+            }
         }
         value = Value(ToDouble(number));
         return true;
@@ -582,6 +599,7 @@ private:
     std::string_view m_text;
     std::size_t m_pos = 0;
     std::size_t m_maxDepth;
+    bool m_exactIntegers;
     std::size_t m_maxItems;
     std::string m_error;
     std::size_t m_errorPos = 0;

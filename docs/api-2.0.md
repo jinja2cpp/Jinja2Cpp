@@ -700,7 +700,11 @@ are the architect plan's recommendations, taken as given unless Ruslan overrules
   `j2_env_configure_json` takes one JSON object of settings, where an unknown key is an error; the
   keys are the member names of `Settings`, which the errors also use (`"maxRange"`). Not exposed:
   `finalize`, the prompt escaper, the tokenizer, `filterPolicies`, `userCallablesAsFilters`.
-  Loaders: in-memory, a directory through `ConfinedFileSystem`, or a host callback. Functions,
+  Loaders: in-memory (`j2_env_add_template`, which a cached template follows, as Jinja2's `DictLoader`), a
+  directory through `ConfinedFileSystem`, or a host callback, whose templates stay cached until evicted
+  (Jinja2's `FunctionLoader` returning the source alone). A `prefix` limits a loader to the names that start
+  with it, which it sees without it. A callback answers found, not found (the next loader is asked) or an
+  error, which `ignore missing` does not hide. Functions,
   filters and tests are host callbacks taking `{"args": [...], "kwargs": {...}}` JSON. Globals
   are JSON. A template comes from a string or from the env; both need an env, since a
   template without one would skip the choice of preset. `j2_render_json` returns a string;
@@ -719,14 +723,14 @@ are the architect plan's recommendations, taken as given unless Ruslan overrules
     and callbacks may run concurrently.
 - **JSON.** The core's own reader `src/json_reader.cpp` brings no new dependency, keeps its depth
   and size caps, and gets an exact-integer option for the C path: integers outside int64 become
-  `BigInt`, as Python `json` keeps them. A compact writer for callback arguments fails on NaN, Inf
+  `BigInt`, as Python `json` keeps them, and one of more than 4300 digits is an error, as there. A compact writer for callback arguments fails on NaN, Inf
   and callables, writes undefined as null, and caps depth, cycles and size.
 - **Sandbox policies are not exposed in v1.** A 0412 change to `ISandboxPolicy` does not touch the
   C surface.
 - **Proof.**
   - `test/c_api/c_api_test.c` in plain C; the header also compiles with `-std=c89 -pedantic-errors`.
   - An exported-symbol check, plus ASan/UBSan, TSan and MSVC rows.
-  - A `Context::CApi` mode of the parity corpus, with the same divergence list.
+  - The `ParityCApi` run of the parity corpus, held to the narrow result.
   - `fuzz/fuzz_c_api.cpp`.
   - A Go cgo sample in `bindings/go/`, built in CI against the installed package.
   - An abidw baseline `abi/libjinja2cpp_c.so.1.abi` under 0285.

@@ -36,5 +36,7 @@ public header change, so the G1 freeze of the C++ headers does not wait for it.
   version script and macOS exports list, the header, `src/c_api/` (version, env, settings, template from a
   string, `j2_render_json`, errors), `test/c_api/` (a C89 program, the exported-symbol check) and the
   installed-package check. CI builds it in three Linux rows, the sanitizers and two MSVC rows.
-- Next: phase 3, loaders and the exact-integer reader; then 4 (callables) and 5 (render to a callback). Phases
-  6-8 are a second thread's.
+- Phase 3: `j2_env_add_template`, `j2_env_add_directory`, `j2_env_add_loader`, `j2_env_load_template`, exact
+  integers in JSON data, and the `ParityCApi` run of the whole corpus through the C API. "File not found" errors
+  now name the file, in C++ too.
+- Next: phase 4 (callables, globals, the JSON writer), then 5 (render to a callback). Phases 6-8 are a second thread's.

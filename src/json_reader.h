@@ -24,11 +24,14 @@ struct JsonReadLimits
     // Items of one array or object, UTF-8 bytes of one string and characters of one number;
     // 0 keeps MaxSequenceSize
     std::uint64_t maxSequenceSize = 0;
+    // An integer outside int64_t is kept exact, as a BigInt, and one of more than 4300 digits is refused, as
+    // Python's json does; off, it is the nearest double
+    bool exactIntegers = false;
 };
 
 // Reads an RFC 8259 JSON document whose top level is an object, into Values built directly:
 // strings as std::string (UTF-8, checked), integers that fit as int64_t, other numbers as
-// double, a repeated key keeping its first position and its last value, as Python's json
+// double (JsonReadLimits::exactIntegers changes that for integers), a repeated key keeping its first position and its last value, as Python's json
 // does. An error message reads as Python's json.JSONDecodeError's: what was expected, then
 // the line, column and character offset in `text`. Throws only std::bad_alloc.
 JINJA2CPP_EXPORT nonstd::expected<ValuesMap, std::string> ReadJsonObject(std::string_view text, const JsonReadLimits& limits);
