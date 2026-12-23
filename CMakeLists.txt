@@ -299,6 +299,7 @@ set(JINJA2CPP_SOURCES
     src/lexer.cpp
     src/markup.cpp
     src/name_resolver.cpp
+    src/name_resolver_resets.cpp
     src/contracts.cpp
     src/node_arena.cpp
     src/out_stream.cpp

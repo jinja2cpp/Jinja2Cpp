@@ -7,6 +7,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string_view>
 #include <type_traits>
 #include <utility>
 #include <variant>
@@ -61,6 +62,12 @@ struct SlotName
 {
     ArenaText name;
     std::size_t hash = 0;
+
+    // The entry of the names a frame resets as it ends after which come the context names its body read
+    // (NameResolver::NamesResetAtEnd): this hash, and a name no template can read. An empty name among those is one
+    // the resolver blanked
+    static constexpr std::size_t ReadsMarker = 0x0655;
+    static constexpr std::string_view ReadsMarkerName = "-";
 };
 
 // A value a unit binds by index. Unbound until the statement that binds it runs, so that a

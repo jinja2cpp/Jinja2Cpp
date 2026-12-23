@@ -191,6 +191,7 @@ public:
     // each once. Called once, before BindSlots
     ArenaSpan<SlotName> MakeBinderNames(NodeArena& nodes);
     // The names the body stores, which its closures kept past it read as undefined (NameResolver::NamesResetAtEnd)
+    [[nodiscard]] ArenaSpan<SlotName> GetResetsAtEnd() const { return m_resetsAtEnd; }
     void SetResetsAtEnd(ArenaSpan<SlotName> names) { m_resetsAtEnd = names; }
     // The same for the `else` body
     void SetElseResetsAtEnd(ArenaSpan<SlotName> names) { m_elseResetsAtEnd = names; }

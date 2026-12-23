@@ -884,7 +884,11 @@ StatementsParser::ParseResult StatementsParser::ParseEndFor(LexScanner&, Stateme
     }
     else
     {
-        renderer.SetRecursiveBody(m_nodes, m_names.NamesResetAtEnd(info.frame, m_nodes), renderer.HasFilter() ? Span<const std::size_t>() : m_names.EndReads(info.useMark), hasElse);
+        // Only one with an `else` resets names as it ends, the context names its body reads among them (docs/tasks/0655)
+        const auto stores = m_names.NamesResetAtEnd(info.frame, m_nodes, hasElse);
+        const auto reads = renderer.HasFilter() ? Span<const std::size_t>() : m_names.EndReads(info.useMark);
+        renderer.SetRecursiveBody(m_nodes, stores, reads, hasElse);
+        m_names.MoveResets(stores, renderer.GetResetsAtEnd(), reads.size());
     }
     renderer.SetBodyReadsLoop(renderer.IsRecursive() || bodyEndReads != info.marks.loopReads);
     // An included template reads the loop it is included from only outside its own loops' bodies
@@ -2144,7 +2148,12 @@ StatementsParser::ParseResult StatementsParser::ParseAutoescape(LexScanner& lexe
     // Jinja2 checks the value of `autoescape` even in an `if`
     CheckGuard checked(m_unknown, UnknownCallables::Check::Now);
     const NameResolver::NoBodyCalls noBodyCalls(m_names);
+    // Jinja2 evaluates the value in the statement's own frame, which reads the names it reads (docs/tasks/0655)
+    const auto outerFrame = m_names.Current();
+    const auto frame = m_names.PushWith(outerFrame);
+    m_names.SetCurrent(frame);
     auto valueExpr = exprParser.ParseFullExpression(lexer);
+    m_names.SetCurrent(outerFrame);
     if (!valueExpr)
     {
         return MakeUnexpected(valueExpr.error());
@@ -2155,7 +2164,7 @@ StatementsParser::ParseResult StatementsParser::ParseAutoescape(LexScanner& lexe
     auto renderer = m_nodes.Make<AutoescapeStatement>(*valueExpr, isVolatile);
     auto statementInfo = StatementInfo::Create(StatementInfo::AutoescapeStatement, stmtTok, m_tagOffset);
     statementInfo.renderer = renderer;
-    statementInfo.frame = m_names.PushWith(m_names.Current());
+    statementInfo.frame = frame;
     Push(statementsInfo, std::move(statementInfo));
 
     return {};

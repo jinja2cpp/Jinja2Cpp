@@ -3476,8 +3476,27 @@ void RenderContext::CaptureClosuresImpl(const FrameEnd& end) // NOLINT(readabili
         names = std::allocate_shared<InternalValueMap>(CountedAllocator<InternalValueMap>());
         HideNamesDownTo(*names, count - 1, keeps.readsAll ? nullptr : &keeps);
         // And those it stored before: a loop's body scope is emptied after each pass, a branch may not have run
+        // Then the context names it read (docs/tasks/0655), after a marker
+        bool inReads = false;
         for (const auto& name : end.resets)
         {
+            // One Resolve blanked: a frame around reads the name, which the body aliased
+            if (name.name.empty())
+            {
+                continue;
+            }
+            if (name.hash == SlotName::ReadsMarker && Nodes().Text(name.name) == SlotName::ReadsMarkerName)
+            {
+                inReads = true;
+                continue;
+            }
+            // A closure that reads every name (an include or import with context in it) keeps them: Jinja2's
+            // `missing` the reset leaves reads undefined there, but an include passes over it to the context, which
+            // one scope of copies cannot show both of (docs/tasks/0663)
+            if (inReads && keeps.readsAll)
+            {
+                continue;
+            }
             if (keeps.readsAll || keeps.Reads(name.hash))
             {
                 const auto text = Nodes().Text(name.name);

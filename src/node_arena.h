@@ -1317,6 +1317,18 @@ public:
         // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): the arena's storage is a byte buffer: nodes and tables live in it at offsets, where the type is what the offset was made for
         return Span<const T>(std::launder(reinterpret_cast<const T*>(Locate(list.m_offset))), list.m_size);
     }
+    // The items of a list the arena keeps, to change before the tree is sealed (NameResolver::Resolve)
+    template<typename T>
+    Span<T> Edit(ArenaSpan<T> list)
+    {
+        JINJA2CPP_ASSERT(!m_sealed);
+        if (list.empty())
+        {
+            return {};
+        }
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): the arena's storage is a byte buffer: nodes and tables live in it at offsets, where the type is what the offset was made for
+        return Span<T>(std::launder(reinterpret_cast<T*>(Locate(list.m_offset))), list.m_size);
+    }
 
     // The parse is over: moves every node and list into one buffer of the size they take,
     // at the offsets their handles hold. Nothing is made after this. Unless NodeRefChecks
