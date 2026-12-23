@@ -4,7 +4,7 @@ priority: medium
 area: robustness
 depends: [0661]
 touches: [src/host_views.h, src/host_views.cpp, src/internal_value.cpp#UserCallableBody, src/public_sandbox_policy.cpp#NativeAttribute, src/public_host_object.cpp, include/jinja2cpp/sandbox_policy.h, include/jinja2cpp/host_object.h, include/jinja2cpp/generic_list.h, include/jinja2cpp/value.h]
-pr: PRLINK
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1125
 ---
 # Other host results can still be string views into the call's temporaries
 

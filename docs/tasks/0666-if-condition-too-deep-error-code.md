@@ -4,7 +4,7 @@ priority: low
 area: parity
 depends: []
 touches: [src/template_parser.cpp#ParseIf, python/src/errors.cpp, python/src/environment.cpp, python/jinja2cpp/environment.py, python/jinja2cpp/integrations/transformers.py, python/jinja2cpp/fallback.py, python/tests/test_fallback.py, python/tests/test_chat_templates.py]
-pr: PRLINK
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1125
 ---
 # A too-deep `if` or `elif` condition is ExpectedExpression, not RecursionLimitExceeded
 
