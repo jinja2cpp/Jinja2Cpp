@@ -496,6 +496,39 @@ TEST(PublicSandboxPolicyTest, AnInterceptedOperationIsNeverFolded)
     }
 }
 
+// docs/tasks/0660: an argument a filter passes on to its test or filter is evaluated once, before the call, as
+// Jinja2 evaluates it: not once per item, and not never for no item
+TEST(PublicSandboxPolicyTest, AFilterArgumentIsEvaluatedOncePerCall)
+{
+    auto policy = std::make_shared<OperatorPolicy>(AllOperators);
+    TemplateEnv env;
+    env.GetSettings().sandboxPolicy = policy;
+    const std::vector<std::string> plusOnce{ "0 0 1" };
+    EXPECT_EQ("[2, 3]", RenderOrError(env, "{{ [1, 2, 3]|select('gt', 0 + 1)|list }}"));
+    EXPECT_EQ(plusOnce, policy->TakeAsked());
+    EXPECT_EQ("[]", RenderOrError(env, "{{ []|select('gt', 0 + 1)|list }}"));
+    EXPECT_EQ(plusOnce, policy->TakeAsked());
+    EXPECT_EQ("[1]", RenderOrError(env, "{{ [1]|map('int', default=-1)|list }}"));
+    EXPECT_EQ(std::vector<std::string>{ "8 1" }, policy->TakeAsked());
+    EXPECT_EQ("3|[]", RenderOrError(env, "{{ '3'|int(default=-1) }}|{{ none|map(attribute='a', default=0 + 1)|list }}"));
+    EXPECT_EQ((std::vector<std::string>{ "8 1", "0 0 1" }), policy->TakeAsked());
+    // A policy that refuses the operator fails the render, as Jinja2's does, whether or not an item uses the value
+    EXPECT_NE(std::string::npos, RenderOrError(env, "{{ []|select('gt', 2 * 1000)|list }}").find("result too large"));
+    EXPECT_NE(std::string::npos, RenderOrError(env, "{{ [1]|reject('lt', 2 ** 1000)|list }}").find("result too large"));
+    EXPECT_EQ((std::vector<std::string>{ "2 2 1000", "5 2 1000" }), policy->TakeAsked());
+    // applymacro evaluates its arguments when no macro is found too
+    EXPECT_EQ("|", RenderOrError(env, "{{ [1]|applymacro(macro='nosuch', a=0 + 1) }}|{{ [1]|applymacro(macro=none, a=2 + 3) }}"));
+    EXPECT_EQ((std::vector<std::string>{ "0 0 1", "0 2 3" }), policy->TakeAsked());
+    // Literals stay as they are: the call asks nothing
+    EXPECT_EQ("[2, 3]|[1]", RenderOrError(env, "{{ [1, 2, 3]|select('gt', 1)|list }}|{{ ['x']|map('default', 1)|map('int', default=1)|list }}"));
+    EXPECT_TRUE(policy->TakeAsked().empty());
+    // A wide template takes the same path
+    auto wide = env.FromString(L"{{ [1, 2, 3]|select('gt', 0 + 1)|list }}");
+    ASSERT_TRUE(wide) << wide.error().ToString();
+    EXPECT_EQ(L"[2, 3]", wide->RenderAsString({}).value());
+    EXPECT_EQ(plusOnce, policy->TakeAsked());
+}
+
 TEST(PublicSandboxPolicyTest, NothingIsInterceptedWithoutAPolicyOrWithAnEmptySet)
 {
     TemplateEnv plain;
