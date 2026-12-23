@@ -131,7 +131,7 @@ detail::ThreadStack ThreadStackOf(std::uintptr_t low, std::uintptr_t high) noexc
     }
     detail::ThreadStack stack;
     stack.low = low;
-    stack.limit = size / 2 >= SmallStackReserve ? low + size / 2 : high;
+    stack.limit = size / 2 >= SmallStackReserve ? low + (size / 2) : high;
     stack.renderLimit = stack.limit;
     return stack;
 }

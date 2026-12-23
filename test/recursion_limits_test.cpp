@@ -559,7 +559,7 @@ TEST_F(RecursionLimitsTest, SmallThreadStack)
 
 namespace
 {
-#if defined(__SANITIZE_ADDRESS__)
+#ifdef __SANITIZE_ADDRESS__
 constexpr bool AsanBuild = true;
 #elif defined(__has_feature)
 #if __has_feature(address_sanitizer)

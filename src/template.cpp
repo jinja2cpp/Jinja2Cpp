@@ -196,7 +196,7 @@ Result<void, CharT> BasicTemplate<CharT>::Load(std::basic_istream<CharT>& stream
     StringType t;
 
     // 4 KiB a read: a buffer of 64 Ki characters (256 KiB wide) took most of a small thread stack (docs/tasks/0662)
-    std::array<CharT, 0x1000 / sizeof(CharT)> buff;
+    std::array<CharT, 0x1000 / sizeof(CharT)> buff{};
     while (stream.good() && !stream.eof())
     {
         stream.read(buff.data(), static_cast<std::streamsize>(buff.size()));
