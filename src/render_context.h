@@ -328,10 +328,6 @@ class RenderContext;
 class ClosureSite;
 struct ClosureCapture;
 struct ClosureHome;
-struct ClosureCapture;
-// What a call of a closure sees of the frames it was defined in, which have ended
-// (ClosureCapture, ClosureSite::Kept): their copies, the innermost frame's first, each over
-// the ones after it
 // What the copy of an ended frame stands for (ClosureCapture::kind, RenderContext::EnterCapturedScope)
 enum class CapturedFrame : uint8_t
 {
@@ -345,6 +341,9 @@ enum class CapturedFrame : uint8_t
     // Every name from the first scope up in a scoped block call: its derived context, and its body's names
     Derived,
 };
+// What a call of a closure sees of the frames it was defined in, which have ended
+// (ClosureCapture, ClosureSite::Kept): their copies, the innermost frame's first, each over
+// the ones after it
 struct ClosureKept
 {
     SmallVector<std::shared_ptr<const InternalValueMap>, 2> frames;

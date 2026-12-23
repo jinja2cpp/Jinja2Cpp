@@ -20,6 +20,11 @@ render parameter 3):
 - A name that a sibling macro in the body stores is kept for every closure of the body (0655's rule "a macro inside
   stores the name keeps it"): `{% macro o() %}{% set x = 1 %}{% endmacro %}` beside the kept `m` makes `m` print
   `<3>`, Jinja2 `<>`. Pinned by `statements.macro_of_loop_reads_reset_a_sibling_macro_stores`.
+- A scoped block whose body sets a name of its derived context: the copy of the block call keeps only the body's value,
+  which is no name of the derived context (ClosureCapture::bodyNames), so an include in a closure kept past a loop in
+  the block, called after the block, reads the render parameter: `{% set x = 'TOP' %}{% block b scoped %}{% set x = 'X7' %}`
+  around the loop prints `[3]`, Jinja2 `[TOP]`. Keeping the derived value beside the body's in the copy would fix it.
+  Pinned by `statements.macro_of_loop_in_scoped_block_that_sets_name_includes`.
 - NameResolver::ResolveResets walks the frames around each reset name: load time grows with names times nesting depth
   (240 nested `with` with 400 reads each, 1 MB: 25 ms before 0655, 0.75 s after), bounded by the parser's depth limit.
 
@@ -27,5 +32,5 @@ render parameter 3):
 binding the aliased outer value, as Jinja2's VAR_LOAD_ALIAS does, so that a macro's own store copies the outer value
 and the others read the reset. An index of the names bound up each frame's chain makes ResolveResets linear.
 
-**Done when.** Both divergence lines are gone, the 0655 and 0663 corpus rows stay as they are, and the nested-`with`
+**Done when.** The three divergence lines are gone, the 0655 and 0663 corpus rows stay as they are, and the nested-`with`
 load time is back near the pre-0655 figure.
