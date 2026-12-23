@@ -79,7 +79,7 @@ CASES = [
     ("loop_method_self", "{% for i in range(3) %}{{ loop.cycle.__self__ }}{{ loop.__call__.__self__ }}{{ loop.cycle.__self__.index }}{% endfor %}"),
     ("loop_method_self_after_loop", "{% set ns = namespace() %}{% for i in [1, 2] %}{% set ns.f = loop.cycle %}{% endfor %}{{ ns.f.__self__ }}"),
     ("loop_method_self_kept", "{% set ns = namespace() %}{% for i in [1, 2] %}{% set ns.s = loop.cycle.__self__ %}{% endfor %}{{ ns.s }}|{{ ns.s.index }}"),
-    ("loop_method_func", "{% for i in [1] %}{{ (loop.cycle.__func__|string)[:30] }}{% endfor %}"),
+    ("loop_method_func", "{% for i in [1] %}{{ (loop.cycle.__func__|string)[:30] }}|{{ loop.cycle.__module__ }}|{{ loop.cycle.__doc__ is string }}{% endfor %}"),
     ("sameas_computed_list", "{% set a = range(3) %}{% set b = a %}{{ 'T' if a is sameas b else 'F' }}{{ 'T' if range(3) is sameas range(3) else 'F' }}"),
     ("sameas_generator_copy", "{% set a = [1, 2, 3]|select('odd') %}{% set b = a %}{{ 'T' if a is sameas b else 'F' }}"),
     ("sequence", "{{ 'T' if l is sequence else 'F' }}{{ 'T' if s is sequence else 'F' }}{{ 'T' if x is sequence else 'F' }}"),

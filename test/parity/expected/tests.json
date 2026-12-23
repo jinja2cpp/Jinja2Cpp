@@ -1682,7 +1682,7 @@
   },
   {
    "id": "tests.loop_method_func",
-   "template": "{% for i in [1] %}{{ (loop.cycle.__func__|string)[:30] }}{% endfor %}",
+   "template": "{% for i in [1] %}{{ (loop.cycle.__func__|string)[:30] }}|{{ loop.cycle.__module__ }}|{{ loop.cycle.__doc__ is string }}{% endfor %}",
    "context": {
     "x": 3,
     "y": 2.5,
@@ -1701,7 +1701,7 @@
    },
    "env": {},
    "templates": {},
-   "output": "<function LoopContext.cycle at"
+   "output": "<function LoopContext.cycle at|jinja2.runtime|True"
   },
   {
    "id": "tests.sameas_computed_list",
