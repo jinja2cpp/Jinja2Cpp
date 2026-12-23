@@ -91,6 +91,68 @@ static void test_version(void)
     CHECK(strchr(j2_version_string(), '.') != NULL);
 }
 
+/* A program has the values it was compiled with, and the ABI report does not see them (scripts/abi_report.sh): they never
+   change. A new constant gets a line here */
+static void test_constants(void)
+{
+    CHECK(J2_ABI_VERSION == 1);
+    CHECK(J2_OK == 0);
+    CHECK(J2_ERROR == 1);
+    CHECK(J2_ENOMEM == 2);
+    CHECK(J2_EINVAL == 3);
+    CHECK(J2_PRESET_DEFAULT == 0);
+    CHECK(J2_PRESET_UNTRUSTED == 1);
+    CHECK(J2_CODE_UNSPECIFIED == 0);
+    CHECK(J2_CODE_UNEXPECTED_EXCEPTION == 1);
+    CHECK(J2_CODE_YET_UNSUPPORTED == 2);
+    CHECK(J2_CODE_FILE_NOT_FOUND == 3);
+    CHECK(J2_CODE_EXTENSION_DISABLED == 4);
+    CHECK(J2_CODE_TEMPLATE_ENV_ABSENT == 5);
+    CHECK(J2_CODE_TEMPLATE_NOT_FOUND == 6);
+    CHECK(J2_CODE_TEMPLATE_NOT_PARSED == 7);
+    CHECK(J2_CODE_INVALID_VALUE_TYPE == 8);
+    CHECK(J2_CODE_INVALID_TEMPLATE_NAME == 9);
+    CHECK(J2_CODE_METADATA_PARSE_ERROR == 10);
+    CHECK(J2_CODE_UNDEFINED_ERROR == 11);
+    CHECK(J2_CODE_RECURSION_LIMIT_EXCEEDED == 12);
+    CHECK(J2_CODE_UNKNOWN_FILTER == 13);
+    CHECK(J2_CODE_UNKNOWN_TEST == 14);
+    CHECK(J2_CODE_USER_CALLABLE_EXCEPTION == 15);
+    CHECK(J2_CODE_INTEGER_OUT_OF_RANGE == 16);
+    CHECK(J2_CODE_TEMPLATE_RUNTIME_ERROR == 17);
+    CHECK(J2_CODE_RESOURCE_LIMIT_EXCEEDED == 18);
+    CHECK(J2_CODE_TEMPLATE_EXPIRED == 19);
+    CHECK(J2_CODE_DATA_READ_ERROR == 20);
+    CHECK(J2_CODE_SECURITY_ERROR == 21);
+    CHECK(J2_CODE_EXPECTED_STRING_LITERAL == 1001);
+    CHECK(J2_CODE_EXPECTED_IDENTIFIER == 1002);
+    CHECK(J2_CODE_EXPECTED_SQUARE_BRACKET == 1003);
+    CHECK(J2_CODE_EXPECTED_ROUND_BRACKET == 1004);
+    CHECK(J2_CODE_EXPECTED_CURLY_BRACKET == 1005);
+    CHECK(J2_CODE_EXPECTED_TOKEN == 1006);
+    CHECK(J2_CODE_EXPECTED_EXPRESSION == 1007);
+    CHECK(J2_CODE_EXPECTED_END_OF_STATEMENT == 1008);
+    CHECK(J2_CODE_EXPECTED_RAW_END == 1009);
+    CHECK(J2_CODE_EXPECTED_META_END == 1010);
+    CHECK(J2_CODE_UNEXPECTED_TOKEN == 1011);
+    CHECK(J2_CODE_UNEXPECTED_STATEMENT == 1012);
+    CHECK(J2_CODE_UNEXPECTED_COMMENT_BEGIN == 1013);
+    CHECK(J2_CODE_UNEXPECTED_COMMENT_END == 1014);
+    CHECK(J2_CODE_UNEXPECTED_EXPR_BEGIN == 1015);
+    CHECK(J2_CODE_UNEXPECTED_EXPR_END == 1016);
+    CHECK(J2_CODE_UNEXPECTED_STMT_BEGIN == 1017);
+    CHECK(J2_CODE_UNEXPECTED_STMT_END == 1018);
+    CHECK(J2_CODE_UNEXPECTED_RAW_BEGIN == 1019);
+    CHECK(J2_CODE_UNEXPECTED_RAW_END == 1020);
+    CHECK(J2_CODE_UNEXPECTED_META_BEGIN == 1021);
+    CHECK(J2_CODE_UNEXPECTED_META_END == 1022);
+    CHECK(J2_CODE_TEMPLATE_SYNTAX_ERROR == 1023);
+    CHECK(J2_CODE_TEMPLATE_ASSERTION_ERROR == 1024);
+    CHECK(J2_FOUND == 0);
+    CHECK(J2_NOT_FOUND == 1);
+    CHECK(J2_LOAD_ERROR == 2);
+}
+
 static void test_render(void)
 {
     RENDERS(NULL, "Hello {{ name }}!", "{\"name\": \"World\"}", "Hello World!");
@@ -1249,14 +1311,118 @@ static void test_small_stacks(void)
         j2_env_free(env);
     }
 }
+
+/* Many threads use one environment and one template, as the header allows: TSan checks what they share */
+enum
+{
+    THREADS = 8,
+    ROUNDS = 40
+};
+
+typedef struct
+{
+    j2_env* env;
+    const j2_template* tmpl;
+    int number;
+    int failed;
+} thread_job;
+
+/* Answers with its arguments. It has no state, as several threads call it */
+static int echo(void* ud, const char* args_json, size_t len, j2_result* out)
+{
+    (void)ud;
+    j2_result_set_json(out, args_json, len);
+    return J2_OK;
+}
+
+static int load_shared(void* ud, const char* name, size_t name_len, j2_source* out)
+{
+    static const char source[] = "<{{ n }}>";
+    (void)ud;
+    if (name_len != 6 || strcmp(name, "shared") != 0)
+    {
+        return J2_NOT_FOUND;
+    }
+    j2_source_set(out, source, strlen(source));
+    return J2_FOUND;
+}
+
+static void* use_environment(void* arg)
+{
+    thread_job* job = (thread_job*)arg;
+    char name[2] = "a";
+    char data[16] = "{\"n\": 0}";
+    char want[] = "0<0>";
+    int i;
+    name[0] = (char)('a' + job->number);
+    data[6] = (char)('0' + job->number);
+    want[0] = data[6];
+    want[2] = data[6];
+    for (i = 0; i < ROUNDS; ++i)
+    {
+        j2_template* mine = NULL;
+        j2_template* absent = NULL;
+        j2_error* err = NULL;
+        char* out = NULL;
+        if (j2_render_json(job->tmpl, data, strlen(data), &out, NULL, NULL) != J2_OK || strcmp(out, want) != 0)
+        {
+            ++job->failed;
+        }
+        j2_string_free(out);
+        out = NULL;
+        /* Adding is allowed at any time, also under a name that another thread uses */
+        if (j2_env_add_template(job->env, name, "{{ echo(g).args[0] }}", 21) != J2_OK || j2_env_add_template(job->env, "all", "x", 1) != J2_OK
+            || j2_env_add_global_json(job->env, "g", "[1]", 3, NULL) != J2_OK || j2_env_add_filter(job->env, name, echo, NULL, NULL) != J2_OK
+            || j2_env_load_template(job->env, name, &mine, NULL) != J2_OK || j2_render_json(mine, NULL, 0, &out, NULL, NULL) != J2_OK
+            || strcmp(out, "[1]") != 0 || j2_env_load_template(job->env, "absent", &absent, &err) != J2_ERROR)
+        {
+            ++job->failed;
+        }
+        j2_string_free(out);
+        j2_error_free(err);
+        j2_template_free(mine);
+    }
+    return NULL;
+}
+
+static void test_threads(void)
+{
+    static const char source[] = "{{ echo(n).args[0] }}{% include 'shared' %}";
+    pthread_t threads[THREADS];
+    thread_job jobs[THREADS];
+    j2_env* env = NULL;
+    j2_template* tmpl = NULL;
+    int i;
+    CHECK(j2_env_new(J2_PRESET_DEFAULT, &env) == J2_OK);
+    CHECK(j2_env_add_loader(env, NULL, load_shared, NULL, NULL) == J2_OK);
+    CHECK(j2_env_add_function(env, "echo", echo, NULL, NULL) == J2_OK);
+    CHECK(j2_template_from_string(env, source, strlen(source), NULL, &tmpl, NULL) == J2_OK);
+    for (i = 0; i < THREADS; ++i)
+    {
+        jobs[i].env = env;
+        jobs[i].tmpl = tmpl;
+        jobs[i].number = i;
+        jobs[i].failed = 0;
+        CHECK(pthread_create(&threads[i], NULL, use_environment, &jobs[i]) == 0);
+    }
+    for (i = 0; i < THREADS; ++i)
+    {
+        CHECK(pthread_join(threads[i], NULL) == 0);
+        CHECK(jobs[i].failed == 0);
+    }
+    j2_template_free(tmpl);
+    j2_env_free(env);
+}
 #endif
 
 int main(void)
 {
 #if defined(__linux__)
     test_small_stacks();
+    test_threads();
 #endif
     test_version();
+    test_constants();
     test_render();
     test_embedded_nul();
     test_errors();

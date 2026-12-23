@@ -115,13 +115,19 @@ jobs:
           -DCMAKE_BUILD_TYPE=Release \
           -DJINJA2CPP_DEPS_MODE=internal \
           -DJINJA2CPP_BUILD_SHARED=ON \
+          -DJINJA2CPP_BUILD_C_API=ON \
           -DJINJA2CPP_CXX_STANDARD=17 \
           -DJINJA2CPP_BUILD_TESTS=$WITH_TESTS
+        # The C API's sources alone (docs/tasks/0618): its library links a second, static build of the engine next to
+        # a shared one, which would put every engine source in the database twice
+        c_api=$(ninja -C .build -t targets all | sed -n 's/^\(CMakeFiles\/jinja2cpp_c\.dir\/[^:]*\.o\):.*/\1/p')
+        test -n "$c_api"
         if [ "$WITH_TESTS" = ON ]; then
           cmake --build .build --parallel --target jinja2cpp jinja2cpp_tests
         else
           cmake --build .build --parallel --target jinja2cpp
         fi
+        ninja -C .build $c_api
 
     # An empty category keeps the default one, so existing alerts stay attached.
     - name: Perform CodeQL Analysis
