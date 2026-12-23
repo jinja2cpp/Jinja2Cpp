@@ -742,9 +742,10 @@ are the architect plan's recommendations, taken as given unless Ruslan overrules
   - `test/c_api/c_api_test.c` in plain C; the header also compiles with `-std=c89 -pedantic-errors`.
   - An exported-symbol check, plus ASan/UBSan, TSan and MSVC rows.
   - The `ParityCApi` run of the parity corpus, held to the narrow result.
-  - `fuzz/fuzz_c_api.cpp`.
+  - `fuzz/fuzz_c_api.cpp`, and `test/c_api/alloc_failure_test.cpp`, which fails each allocation in turn.
   - A Go cgo sample in `bindings/go/`, built in CI against the installed package.
-  - An abidw baseline `abi/libjinja2cpp_c.so.1.abi` under 0285.
+  - An abidw baseline `abi/libjinja2cpp_c.so.1.abi` under 0285; until then CI reports the changes since the last
+    master build. The constants, which abidw does not see, are pinned in `test/c_api/c_api_test.c`.
 - **Phases** (about 8 PRs, two threads):
   1. This record.
   2. Target, header and core.
