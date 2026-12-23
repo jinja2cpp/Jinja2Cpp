@@ -1,4 +1,9 @@
 /* The C API as a C89 program uses it (docs/tasks/0618). No test framework: it must build as plain C */
+#if defined(__linux__)
+/* For pthread_attr_setstacksize */
+#define _POSIX_C_SOURCE 200112L
+#include <pthread.h>
+#endif
 #include <jinja2cpp/c/jinja2cpp_c.h>
 
 #include <stdio.h>
@@ -1079,8 +1084,89 @@ static void test_render_to(void)
     j2_env_free(env);
 }
 
+#if defined(__linux__)
+/* What one thread renders: `source` with the data `json` */
+typedef struct
+{
+    j2_env* env;
+    const char* source;
+    const char* json;
+    int code;
+} stack_job;
+
+static void* render_on_thread(void* arg)
+{
+    stack_job* job = (stack_job*)arg;
+    j2_template* tmpl = NULL;
+    j2_error* err = NULL;
+    char* out = NULL;
+    size_t out_len = 0;
+    if (j2_template_from_string(job->env, job->source, strlen(job->source), NULL, &tmpl, &err) == J2_OK)
+    {
+        j2_render_json(tmpl, job->json, strlen(job->json), &out, &out_len, &err);
+    }
+    job->code = j2_error_code(err);
+    j2_string_free(out);
+    j2_error_free(err);
+    j2_template_free(tmpl);
+    return NULL;
+}
+
+/* Reading and writing JSON recurse, and on a thread whose stack is too small for all the levels they allow they fail
+   with an error */
+static void test_small_stacks(void)
+{
+    enum
+    {
+        LEVELS = 125
+    };
+    static const size_t sizes[] = { 64, 128, 256 };
+    char list[2 * LEVELS + 1];
+    char data[2 * LEVELS + 16];
+    size_t i;
+    j2_env* env = NULL;
+    call_state state;
+    memset(&state, 0, sizeof(state));
+    memset(list, '[', LEVELS);
+    memset(list + LEVELS, ']', LEVELS);
+    list[2 * LEVELS] = '\0';
+    strcpy(data, "{\"d\": ");
+    strcat(data, list);
+    strcat(data, "}");
+    CHECK(j2_env_new(J2_PRESET_DEFAULT, &env) == J2_OK);
+    CHECK(j2_env_add_function(env, "answer", answer, &state, NULL) == J2_OK);
+    CHECK(j2_env_add_global_json(env, "g", list, 2 * LEVELS, NULL) == J2_OK);
+    for (i = 0; i < sizeof(sizes) / sizeof(sizes[0]); ++i)
+    {
+        stack_job jobs[2];
+        size_t k;
+        jobs[0].source = "{{ 1 }}";
+        jobs[0].json = data;
+        jobs[1].source = "{{ answer(g) }}";
+        jobs[1].json = "{}";
+        for (k = 0; k < 2; ++k)
+        {
+            pthread_attr_t attr;
+            pthread_t thread;
+            jobs[k].env = env;
+            jobs[k].code = -1;
+            CHECK(pthread_attr_init(&attr) == 0);
+            CHECK(pthread_attr_setstacksize(&attr, sizes[i] * 1024) == 0);
+            CHECK(pthread_create(&thread, &attr, render_on_thread, &jobs[k]) == 0);
+            CHECK(pthread_join(thread, NULL) == 0);
+            pthread_attr_destroy(&attr);
+            CHECK(jobs[k].code != -1);
+        }
+    }
+    j2_env_free(env);
+}
+#endif
+
 int main(void)
 {
+#if defined(__linux__)
+    test_small_stacks();
+#endif
     test_version();
     test_render();
     test_embedded_nul();

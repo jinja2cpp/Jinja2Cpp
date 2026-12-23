@@ -5,6 +5,7 @@
 #include "../error_detail.h"
 #include "../internal_value.h"
 #include "../json_reader.h"
+#include "../recursion_guard.h"
 
 #include <jinja2cpp/big_int.h>
 #include <jinja2cpp/generic_list.h>
@@ -104,6 +105,7 @@ private:
 
     void Enter()
     {
+        CheckStack();
         if (++m_depth > JsonReadLimits().maxDepth)
         {
             throw TemplateRuntimeError(TemplateRuntimeError::PythonClass::ValueError, "The arguments nest too deeply for JSON, or contain themselves");

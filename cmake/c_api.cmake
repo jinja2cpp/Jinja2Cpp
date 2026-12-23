@@ -86,7 +86,10 @@ endif ()
 if (JINJA2CPP_BUILD_TESTS)
     # A program in plain C89, as the header promises
     add_executable(jinja2cpp_c_api_tests test/c_api/c_api_test.c)
-    target_link_libraries(jinja2cpp_c_api_tests PRIVATE jinja2cpp_c)
+    # It renders on threads with small stacks
+    set(THREADS_PREFER_PTHREAD_FLAG ON)
+    find_package(Threads REQUIRED)
+    target_link_libraries(jinja2cpp_c_api_tests PRIVATE jinja2cpp_c Threads::Threads)
     set_target_properties(jinja2cpp_c_api_tests PROPERTIES C_STANDARD 90 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
     if (MSVC)
         target_compile_options(jinja2cpp_c_api_tests PRIVATE /W4 /WX)

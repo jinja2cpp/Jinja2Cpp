@@ -21,8 +21,9 @@
  *   Configure an environment first (its settings, directories and loaders), on one thread. After that any number
  *   of threads may load templates from it and render, the same template included. Freeing a handle
  *   must not run at the same time as another call that is given that handle.
- *   A thread that loads or renders needs a stack of 256 KiB or more, for the check that stops deep
- *   recursion to work.
+ *   A thread that loads or renders needs a stack of 128 KiB or more, and of 256 KiB or more when the library was built
+ *   without optimisation or with a sanitizer. A larger one allows deeper recursion and data: what does not fit fails
+ *   with an error.
  */
 #ifndef JINJA2CPP_C_JINJA2CPP_C_H
 #define JINJA2CPP_C_JINJA2CPP_C_H

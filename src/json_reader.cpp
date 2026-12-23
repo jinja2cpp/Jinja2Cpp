@@ -3,6 +3,7 @@
 #include "decimal_number.h"
 #include "internal_value.h"
 #include "make_unexpected.h"
+#include "recursion_guard.h"
 
 #include <jinja2cpp/big_int.h>
 #include <jinja2cpp/value.h>
@@ -21,7 +22,7 @@ inline namespace v2
 {
 namespace
 {
-// A recursive-descent reader. Recursion is bounded by JsonReadLimits::maxDepth, and every
+// A recursive-descent reader. Recursion is bounded by JsonReadLimits::maxDepth and the stack, and every
 // failure records its message and offset and unwinds through `false`.
 class JsonReader
 {
@@ -177,7 +178,8 @@ private:
 
     bool Enter(std::size_t depth)
     {
-        if (depth >= m_maxDepth)
+        // A host may read on a thread whose stack is too small for maxDepth, or from a callback deep in a render
+        if (depth >= m_maxDepth || StackNearlyExhausted())
         {
             return Fail("Nesting too deep", m_pos);
         }
