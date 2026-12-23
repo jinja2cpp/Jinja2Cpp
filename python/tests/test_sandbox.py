@@ -1797,3 +1797,18 @@ def test_a_changed_default_table_is_called_not_taken_for_the_stock_operator(monk
     for source in ("{{ 1 + 2 }}", "{{ -x }}"):
         with pytest.raises(TemplateRuntimeError, match="refused"):
             env.from_string(source).render(x=1)
+
+
+def test_a_hook_patched_onto_the_class_is_called_not_taken_for_the_stock_one(monkeypatch):
+    # Codex review of #1104: call_binop or call_unop replaced on SandboxedEnvironment itself is the host's hook
+    def refuse(*args):
+        raise TemplateRuntimeError("refused")
+
+    monkeypatch.setattr(jinja2cpp.sandbox.SandboxedEnvironment, "call_binop", refuse)
+    monkeypatch.setattr(jinja2cpp.sandbox.SandboxedEnvironment, "call_unop", refuse)
+    env = jinja2cpp.sandbox.SandboxedEnvironment(fallback="never")
+    env.intercepted_binops = frozenset(["+"])
+    env.intercepted_unops = frozenset(["-"])
+    for source in ("{{ 1 + 2 }}", "{{ -x }}"):
+        with pytest.raises(TemplateRuntimeError, match="refused"):
+            env.from_string(source).render(x=1)

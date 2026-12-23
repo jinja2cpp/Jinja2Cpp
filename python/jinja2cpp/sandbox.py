@@ -282,7 +282,7 @@ class SandboxedEnvironment(Environment):
         # The functions themselves, not default_*_table, which a host may change before an environment copies it
         default = _STOCK_UNOPS if unary else _STOCK_BINOPS
         method = getattr(self, name, None)
-        if getattr(method, "__self__", None) is not self or getattr(method, "__func__", None) is not SandboxedEnvironment.__dict__[name]:
+        if getattr(method, "__self__", None) is not self or getattr(method, "__func__", None) is not _STOCK_OPERATOR_HOOKS[name]:
             return False
         try:
             return operator in default and table[operator] is default[operator]
@@ -455,6 +455,10 @@ def is_stock_sandbox_hook(env: t.Any, name: str) -> bool:
     method = getattr(env, name, None)
     return getattr(method, "__self__", None) is env and getattr(method, "__func__", None) is _STOCK_HOOK_FUNCTIONS[name]
 
+
+#: call_binop and call_unop as defined here, saved at import: a replacement patched onto the class later is the host's
+#: hook, which :meth:`SandboxedEnvironment._engine_applies_operator` must not take for the stock one
+_STOCK_OPERATOR_HOOKS = {name: SandboxedEnvironment.__dict__[name] for name in ("call_binop", "call_unop")}
 
 #: Python's plain operators, which :meth:`SandboxedEnvironment._engine_applies_operator` compares a table entry with:
 #: read-only, apart from the public default tables a host may change
