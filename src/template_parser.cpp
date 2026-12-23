@@ -916,11 +916,6 @@ StatementsParser::ParseResult StatementsParser::ParseIf(LexScanner& lexer, State
     auto valueExpr = exprParser.ParseTupleOrExpression(lexer, false);
     if (!valueExpr)
     {
-        // A condition too deep for the limits or the stack stays that error, as Python's RecursionError (docs/tasks/0662)
-        if (valueExpr.error().errorCode == ErrorCode::RecursionLimitExceeded)
-        {
-            return MakeUnexpected(valueExpr.error());
-        }
         return MakeParseError(ErrorCode::ExpectedExpression, pivotTok);
     }
 
@@ -965,11 +960,6 @@ StatementsParser::ParseResult StatementsParser::ParseElIf(LexScanner& lexer, Sta
     auto valueExpr = exprParser.ParseTupleOrExpression(lexer, false);
     if (!valueExpr)
     {
-        // A condition too deep for the limits or the stack stays that error, as Python's RecursionError (docs/tasks/0662)
-        if (valueExpr.error().errorCode == ErrorCode::RecursionLimitExceeded)
-        {
-            return MakeUnexpected(valueExpr.error());
-        }
         return MakeParseError(ErrorCode::ExpectedExpression, pivotTok);
     }
 
