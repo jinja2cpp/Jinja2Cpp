@@ -47,6 +47,11 @@ set_target_properties(jinja2cpp_c PROPERTIES
     CXX_STANDARD_REQUIRED ON
     CXX_VISIBILITY_PRESET hidden
     VISIBILITY_INLINES_HIDDEN ON)
+# Installed, it finds a shared {fmt} next to it (BUILD_SHARED_LIBS), as the C++ library does
+get_target_property(_rpath ${LIB_TARGET_NAME} INSTALL_RPATH)
+if (_rpath)
+    set_target_properties(jinja2cpp_c PROPERTIES INSTALL_RPATH "${_rpath}")
+endif ()
 # Hidden visibility leaves the weak symbols of the standard library's templates; these lists hide them too
 if (APPLE)
     set(_exports ${CMAKE_CURRENT_SOURCE_DIR}/src/c_api/exports.txt)
