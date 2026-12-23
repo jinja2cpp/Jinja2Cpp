@@ -8,7 +8,8 @@
  *
  * Strings
  *   Text is UTF-8. A source, a JSON document or an output is a pointer with its length in bytes and
- *   may hold NUL characters; a name or a message is NUL-terminated.
+ *   may hold NUL characters; a name is NUL-terminated, and so are an error's strings, which a NUL
+ *   character of the template or its data therefore ends early.
  *
  * Errors
  *   A function that can fail returns a j2_status. One with a `j2_error **err` parameter sets *err to
@@ -20,6 +21,8 @@
  *   Configure an environment first (j2_env_configure_json), on one thread. After that any number
  *   of threads may load templates from it and render, the same template included. Freeing a handle
  *   must not run at the same time as another call that is given that handle.
+ *   A thread that loads or renders needs a stack of 256 KiB or more, for the check that stops deep
+ *   recursion to work.
  */
 #ifndef JINJA2CPP_C_JINJA2CPP_C_H
 #define JINJA2CPP_C_JINJA2CPP_C_H
@@ -160,7 +163,8 @@ J2_API void j2_env_free(j2_env* env);
  *   limits:         {"maxRange", "maxSequenceSize", "maxOutputSize", "maxTemplateSize", "maxTemplateLoads",
  *                   "maxRenderSteps", "maxRenderTime" (milliseconds), "maxRenderDepth",
  *                   "maxExpressionDepth", "maxExpressionOperators", "maxBlockNesting", "maxRenderMemory":
- *                   an integer, 0 or more}
+ *                   an integer from 0 to 2^63 - 1, or 2^32 - 1 for
+ *                   the depth, operator and nesting limits}
  *
  * An unknown key, a value of another type and malformed JSON are J2_EINVAL, with an error of code
  * J2_CODE_DATA_READ_ERROR whose second detail is the path of the value ("limits.maxRange").
@@ -170,16 +174,16 @@ J2_API j2_status j2_env_configure_json(j2_env* env, const char* json, size_t len
 
 /* ---- Templates ---- */
 
-/* Parses a template. `name` is the one its errors report and autoescapeSelector reads; NULL is a
-   template without a name */
+/* Parses a template. `name` is the one its errors report and autoescapeSelector reads; NULL or "" is a
+   template without a name, whose errors say "noname.j2tpl" */
 J2_API j2_status j2_template_from_string(j2_env* env, const char* source, size_t len, const char* name, j2_template** out, j2_error** err);
-/* A render of the template that is running goes on. NULL is ignored */
+/* NULL is ignored */
 J2_API void j2_template_free(j2_template* tmpl);
 
 /*
  * Renders the template with the members of the JSON object `json` as its variables; `json` NULL with
  * `len` 0 is no variables. The document is untrusted input: at most 128 arrays and objects inside each
- * other, and no array, object or string longer than the limit maxSequenceSize. A document that cannot
+ * other, and no array, object, string or number longer than the limit maxSequenceSize. A document that cannot
  * be read is J2_ERROR with J2_CODE_DATA_READ_ERROR.
  * *out is the output, which the caller frees with j2_string_free, with a NUL after its *out_len bytes;
  * `out_len` may be NULL.
@@ -203,7 +207,7 @@ J2_API const char* j2_error_file(const j2_error* err);
 J2_API unsigned int j2_error_line(const j2_error* err);
 J2_API unsigned int j2_error_column(const j2_error* err);
 /* The parts the message was made of, whose meaning the code gives (jinja2::ErrorCode, "ExtraParams"):
-   detail 0 of J2_CODE_TEMPLATE_NOT_FOUND is the name, detail 1 of J2_CODE_RESOURCE_LIMIT_EXCEEDED
+   detail 0 of J2_CODE_TEMPLATE_NOT_FOUND is the name, or the names joined with ", ", detail 1 of J2_CODE_RESOURCE_LIMIT_EXCEEDED
    the limit's. NULL from j2_error_detail_count on */
 J2_API size_t j2_error_detail_count(const j2_error* err);
 J2_API const char* j2_error_detail(const j2_error* err, size_t index);

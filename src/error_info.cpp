@@ -6,6 +6,7 @@
 
 #include <jinja2cpp/big_int.h>
 #include <jinja2cpp/generic_list.h>
+#include <jinja2cpp/generic_list_iterator.h>
 #include <jinja2cpp/markup.h>
 #include <jinja2cpp/string_helpers.h>
 #include <jinja2cpp/value.h>
@@ -109,7 +110,20 @@ struct ValueRenderer
 
     void operator()(const jinja2::GenericMap& /*val*/) const {}
 
-    void operator()(const jinja2::GenericList& /*val*/) const {}
+    // The names of a TemplateNotFound, the one list the engine puts in an error
+    void operator()(const jinja2::GenericList& vals) const
+    {
+        bool isFirst = true;
+        for (const jinja2::Value& val : vals)
+        {
+            if (!isFirst)
+            {
+                fmt::format_to(ctx->out(), UNIVERSAL_STR(", ").GetValue<CharT>());
+            }
+            isFirst = false;
+            std::visit(ValueRenderer<FmtCtx>(ctx), val.GetData());
+        }
+    }
 
     void operator()(const jinja2::UserCallable& /*val*/) const {}
 

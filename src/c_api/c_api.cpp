@@ -68,7 +68,14 @@ j2_status Guarded(j2_error** err, Body&& body) noexcept
         }
         catch (...)
         {
-            return Report(J2_ERROR, err, MakeError(detail::CurrentExceptionToError<char>(std::string())));
+            j2_error error = MakeError(detail::CurrentExceptionToError<char>(std::string()));
+            // Raised outside a template, so the place the boundary gives it is none
+            if (error.file.empty())
+            {
+                error.line = 0;
+                error.column = 0;
+            }
+            return Report(J2_ERROR, err, std::move(error));
         }
     }
     catch (...)

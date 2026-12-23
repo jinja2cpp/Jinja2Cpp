@@ -146,6 +146,7 @@ TEST_F(IncludeTest, TestMissingIncludesError2)
     const auto& error = renderResult.error();
     EXPECT_EQ(jinja2::ErrorCode::TemplateNotFound, error.GetCode());
     const auto& extraParams = error.GetExtraParams();
+    EXPECT_NE(std::string::npos, error.ToString().find("Template(s) not found: missing, missing2\n")) << error;
     // A list of names is marked as one (0458): Python's select_template raises TemplatesNotFound
     ASSERT_EQ(2ULL, extraParams.size());
     const auto* filesList = std::get_if<jinja2::GenericList>(&extraParams[0].GetData());

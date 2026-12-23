@@ -3,6 +3,8 @@
 #include <jinja2cpp/big_int.h>
 #include <jinja2cpp/c/jinja2cpp_c.h>
 #include <jinja2cpp/error_info.h>
+#include <jinja2cpp/generic_list.h>
+#include <jinja2cpp/generic_list_iterator.h>
 #include <jinja2cpp/string_helpers.h>
 #include <jinja2cpp/value.h>
 
@@ -19,8 +21,28 @@ namespace capi
 {
 namespace
 {
-// A detail as text. The engine gives strings, and a KeyError's key may also be None, a bool or a number
-std::string DetailText(const Value& value)
+std::string DetailText(const Value& value);
+
+template<typename List>
+std::string JoinDetails(const List& list)
+{
+    std::string result;
+    bool isFirst = true;
+    for (const Value& item : list)
+    {
+        if (!isFirst)
+        {
+            result += ", ";
+        }
+        isFirst = false;
+        result += DetailText(item);
+    }
+    return result;
+}
+
+// A detail as text. The engine gives strings; the names of a TemplateNotFound are a list, and a
+// KeyError's key may also be a bool, a number or None
+std::string DetailText(const Value& value) // NOLINT(misc-no-recursion): the lists hold strings
 {
     if (value.IsString())
     {
@@ -44,7 +66,18 @@ std::string DetailText(const Value& value)
     }
     if (value.IsDouble())
     {
-        return fmt::format("{}", value.AsDouble());
+        // As Python spells it: a whole number keeps its ".0"
+        std::string text = fmt::format("{}", value.AsDouble());
+        if (text.find_first_not_of("-0123456789") == std::string::npos)
+        {
+            text += ".0";
+        }
+        return text;
+    }
+    if (value.IsList())
+    {
+        const ValuesList* list = nullptr;
+        return value.AsList(list) ? JoinDetails(*list) : JoinDetails(value.As<GenericList>());
     }
     return {};
 }
@@ -124,6 +157,11 @@ j2_error MakeError(const ErrorInfo& error)
     for (const Value& param : error.GetExtraParams())
     {
         result.details.push_back(DetailText(param));
+    }
+    // A KeyError's key is there only when it is known, so an empty one is None
+    if (error.GetCode() == ErrorCode::TemplateRuntimeError && error.GetExtraParams().size() > 2 && error.GetExtraParams()[2].IsNone())
+    {
+        result.details[2] = "None";
     }
     return result;
 }

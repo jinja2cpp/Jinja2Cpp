@@ -82,7 +82,9 @@ option(JINJA2CPP_INSTALL "Add installation rules for JinjaCpp targets" ${JINJA2C
 # static copy of the library, so the library is built static and position-independent
 option(JINJA2CPP_BUILD_PYTHON "Build the Python module (python/); pyproject.toml turns it on" OFF)
 # The stable C API (docs/api-2.0.md 3.11, docs/tasks/0618). The shared library carries the engine as
-# position-independent code: this build's own static library, or a second compilation next to a shared one
+# position-independent code: this build's own static library, which is then built and installed with
+# JINJA2CPP_PIC and the JINJA2CPP_TLS_INITIAL_EXEC default of a shared one, or a second compilation next to a
+# shared library
 option(JINJA2CPP_BUILD_C_API "Build and install the C API: the shared library jinja2cpp_c and jinja2cpp/c/jinja2cpp_c.h" OFF)
 if (DEFINED BUILD_SHARED_LIBS)
     set(JINJA2CPP_BUILD_SHARED ${BUILD_SHARED_LIBS})

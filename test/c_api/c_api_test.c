@@ -151,6 +151,36 @@ static void test_errors(void)
     j2_env_free(env);
 }
 
+/* Details are text whatever the engine keeps */
+static void check_detail(const char* source, int code, size_t index, const char* want, int line)
+{
+    j2_env* env = new_env(J2_PRESET_DEFAULT, NULL);
+    j2_template* tmpl = NULL;
+    j2_error* err = NULL;
+    char* out = NULL;
+    check(j2_template_from_string(env, source, strlen(source), NULL, &tmpl, NULL) == J2_OK, source, line);
+    check(j2_render_json(tmpl, NULL, 0, &out, NULL, &err) == J2_ERROR, source, line);
+    check(j2_error_code(err) == code, source, line);
+    check_str(j2_error_detail(err, index), want, line);
+    check_str(j2_error_file(err), "noname.j2tpl", line);
+    j2_error_free(err);
+    j2_template_free(tmpl);
+    j2_env_free(env);
+}
+
+static void test_details(void)
+{
+    check_detail("{% include 'nope' %}", J2_CODE_TEMPLATE_NOT_FOUND, 0, "nope", __LINE__);
+    check_detail("{% include ['a', 'b'] %}", J2_CODE_TEMPLATE_NOT_FOUND, 0, "a, b", __LINE__);
+    check_detail("{{ {}.pop('k') }}", J2_CODE_TEMPLATE_RUNTIME_ERROR, 1, "KeyError", __LINE__);
+    check_detail("{{ {}.pop('k') }}", J2_CODE_TEMPLATE_RUNTIME_ERROR, 2, "k", __LINE__);
+    check_detail("{{ {}.pop(none) }}", J2_CODE_TEMPLATE_RUNTIME_ERROR, 2, "None", __LINE__);
+    check_detail("{{ {}.pop(true) }}", J2_CODE_TEMPLATE_RUNTIME_ERROR, 2, "True", __LINE__);
+    check_detail("{{ {}.pop(5) }}", J2_CODE_TEMPLATE_RUNTIME_ERROR, 2, "5", __LINE__);
+    check_detail("{{ {}.pop(1.0) }}", J2_CODE_TEMPLATE_RUNTIME_ERROR, 2, "1.0", __LINE__);
+    FAILS(NULL, "{% include 'nope' %}", NULL, J2_CODE_TEMPLATE_NOT_FOUND, "not found: nope");
+}
+
 static void test_bad_data(void)
 {
     char deep[600];
@@ -164,8 +194,8 @@ static void test_bad_data(void)
     /* The environment's own limit bounds the data */
     FAILS("{\"limits\": {\"maxSequenceSize\": 3}}", "x", "{\"a\": [1, 2, 3, 4]}", J2_CODE_DATA_READ_ERROR, "Too many items");
     RENDERS("{\"limits\": {\"maxSequenceSize\": 3}}", "{{ a[2] }}", "{\"a\": [1, 2, 3]}", "3");
-    strcpy(deep, "{\"a\": ");
-    for (i = strlen(deep); i < sizeof(deep) - 1; ++i)
+    memcpy(deep, "{\"a\": ", 6);
+    for (i = 6; i < sizeof(deep) - 1; ++i)
     {
         deep[i] = '[';
     }
@@ -219,6 +249,34 @@ static void check_bad_settings(const char* json, const char* message, const char
 }
 #define BAD_SETTINGS(json, message, path) check_bad_settings(json, message, path, __LINE__)
 
+/* The template fails with the limit and not without it */
+static void check_limit(const char* name, const char* value, const char* source, int code, int line)
+{
+    char settings[100];
+    j2_env* env = new_env(J2_PRESET_DEFAULT, NULL);
+    j2_template* tmpl = NULL;
+    j2_error* err = NULL;
+    char* out = NULL;
+    j2_status status = J2_OK;
+    sprintf(settings, "{\"limits\": {\"%s\": %s}}", name, value);
+    check(j2_env_configure_json(env, settings, strlen(settings), NULL) == J2_OK, name, line);
+    status = j2_template_from_string(env, source, strlen(source), NULL, &tmpl, &err);
+    if (status == J2_OK)
+    {
+        status = j2_render_json(tmpl, NULL, 0, &out, NULL, &err);
+    }
+    check(status == J2_ERROR && j2_error_code(err) == code, name, line);
+    if (code == J2_CODE_RESOURCE_LIMIT_EXCEEDED)
+    {
+        check_str(j2_error_detail(err, 1), name, line);
+    }
+    j2_string_free(out);
+    j2_error_free(err);
+    j2_template_free(tmpl);
+    j2_env_free(env);
+}
+#define LIMIT(name, value, source, code) check_limit(name, value, source, code, __LINE__)
+
 static void test_settings(void)
 {
     RENDERS("{\"trimBlocks\": true, \"lstripBlocks\": true}", "  {% if 1 %}\nx{% endif %}", NULL, "x");
@@ -242,8 +300,19 @@ static void test_settings(void)
     RENDERS("{\"extensions\": {\"i18n\": true, \"i18nTrimmed\": true, \"i18nNewstyle\": false}}", "{% trans %}\n a\n b\n{% endtrans %}", NULL, "a b");
     FAILS("{\"immutableContainers\": true}", "{{ [1].append(2) }}", NULL, J2_CODE_SECURITY_ERROR, "append");
     FAILS("{\"limits\": {\"maxOutputSize\": 2}}", "abc{{ 1 }}", NULL, J2_CODE_RESOURCE_LIMIT_EXCEEDED, "");
-    FAILS("{\"limits\": {\"maxTemplateSize\": 2, \"maxRenderTime\": 1000, \"maxTemplateLoads\": 1, \"maxRenderSteps\": 1}}", "abc", NULL, J2_CODE_RESOURCE_LIMIT_EXCEEDED, "");
-    FAILS("{\"limits\": {\"maxExpressionDepth\": 2, \"maxExpressionOperators\": 2, \"maxBlockNesting\": 2, \"maxRenderDepth\": 2, \"maxRenderMemory\": 1000}}", "{{ (((1))) }}", NULL, J2_CODE_RECURSION_LIMIT_EXCEEDED, "");
+    /* Every limit alone stops the template that passes it, and no template passes another */
+    LIMIT("maxRange", "2", "{% for i in range(3) %}{% endfor %}", J2_CODE_RESOURCE_LIMIT_EXCEEDED);
+    LIMIT("maxSequenceSize", "2", "{{ [0] * 3 }}", J2_CODE_RESOURCE_LIMIT_EXCEEDED);
+    LIMIT("maxOutputSize", "2", "{{ 1 }}{{ 2 }}{{ 3 }}", J2_CODE_RESOURCE_LIMIT_EXCEEDED);
+    LIMIT("maxTemplateSize", "2", "abc", J2_CODE_RESOURCE_LIMIT_EXCEEDED);
+    LIMIT("maxRenderSteps", "5", "{% for i in 'abcdefghij' %}{{ i }}{% endfor %}", J2_CODE_RESOURCE_LIMIT_EXCEEDED);
+    LIMIT("maxRenderTime", "1", "{% for i in range(100000000) %}{% endfor %}", J2_CODE_RESOURCE_LIMIT_EXCEEDED);
+    LIMIT("maxRenderMemory", "2000", "{% set x = ['a' * 10000, 'b' * 10000] %}{% for i in 'abc' %}{% endfor %}", J2_CODE_RESOURCE_LIMIT_EXCEEDED);
+    LIMIT("maxRenderDepth", "3", "{% macro m(n) %}{% if n %}{{ m(n - 1) }}{% endif %}{% endmacro %}{{ m(5) }}", J2_CODE_RECURSION_LIMIT_EXCEEDED);
+    LIMIT("maxExpressionDepth", "2", "{{ (((1))) }}", J2_CODE_RECURSION_LIMIT_EXCEEDED);
+    LIMIT("maxExpressionOperators", "2", "{{ 1 + 1 + 1 + 1 + 1 }}", J2_CODE_RECURSION_LIMIT_EXCEEDED);
+    LIMIT("maxBlockNesting", "2", "{% if 1 %}{% if 1 %}{% if 1 %}{% endif %}{% endif %}{% endif %}", J2_CODE_RECURSION_LIMIT_EXCEEDED);
+    RENDERS("{\"limits\": {\"maxTemplateLoads\": 9223372036854775807}}", "x", NULL, "x");
 
     BAD_SETTINGS("{\"trimBlocks\": false, \"trim_blocks\": true}", "trim_blocks: unknown setting", "trim_blocks");
     BAD_SETTINGS("{\"trimBlocks\": false, \"limits\": {\"maxRange\": 1, \"range\": 2}}", "unknown setting", "limits.range");
@@ -305,6 +374,10 @@ static void test_misuse(void)
     CHECK(j2_render_json(tmpl, NULL, 0, NULL, NULL, NULL) == J2_EINVAL);
     CHECK(out == NULL);
     j2_template_free(tmpl);
+    /* A length no string has fails without a place in a template */
+    CHECK(j2_template_from_string(env, "x", (size_t)-1, NULL, &tmpl, &err) == J2_ERROR);
+    CHECK(j2_error_line(err) == 0 && j2_error_column(err) == 0);
+    j2_error_free(err);
     j2_env_free(env);
 
     j2_env_free(NULL);
@@ -323,6 +396,7 @@ int main(void)
     test_render();
     test_embedded_nul();
     test_errors();
+    test_details();
     test_bad_data();
     test_presets();
     test_settings();
