@@ -1,0 +1,1 @@
+{% set row = cycler("odd", "even") %}{% set sep = joiner(", ") %}{% for i in range(100) %}{% set step = row.next %}{{ sep() }}{{ step() }} {{ row.next() }} {{ row.current }}{% endfor %}

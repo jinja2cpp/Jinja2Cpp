@@ -784,8 +784,8 @@ struct ClassGlobal
 
 // The function `cls.method` of a class global (Cycler.next): one for the class, so that two reads of it are one function
 // (Callable::IsSame). Called as `cycler.next(c)` it calls the method `c` has, as Python's function does with its self;
-// another value is the TypeError Python gives (docs/tasks/0643)
-InternalValue MakeClassMethod(const char* cls, const char* method, const char* attribute)
+// another value is the TypeError Python gives (docs/tasks/0643). `doc` is its __doc__ (docs/tasks/0653)
+InternalValue MakeClassMethod(const char* cls, const char* method, const char* attribute, InternalValue doc)
 {
     Callable result(Callable::GlobalFunc, [cls, attribute](const CallParams& params, RenderContext& context) -> InternalValue {
         // The object is `self`, positional or by keyword
@@ -811,7 +811,8 @@ InternalValue MakeClassMethod(const char* cls, const char* method, const char* a
     });
     result.SetAttributes(std::make_shared<const InternalValueMap>(InternalValueMap{ { "__name__", InternalValue(std::string(method)) },
                                                                                     { "__qualname__", InternalValue(std::string(cls) + "." + method) },
-                                                                                    { "__module__", InternalValue(std::string("jinja2.utils")) } }));
+                                                                                    { "__module__", InternalValue(std::string("jinja2.utils")) },
+                                                                                    { "__doc__", std::move(doc) } }));
     return InternalValue(std::move(result));
 }
 
@@ -833,8 +834,8 @@ const std::vector<ClassGlobal>& ClassGlobals()
         return std::vector<ClassGlobal>{
             { "range", "range", "builtins", MakeClassGlobal(CallRange, "<class 'range'>", "range", "builtins") },
             { "dict", "dict", "builtins", MakeClassGlobal(CallDict, "<class 'dict'>", "dict", "builtins") },
-            { "cycler", "Cycler", "jinja2.utils", MakeClassGlobal(CallCycler, "<class 'jinja2.utils.Cycler'>", "Cycler", "jinja2.utils", { { "next", MakeClassMethod("Cycler", "next", "next") }, { "reset", MakeClassMethod("Cycler", "reset", "reset") } }) },
-            { "joiner", "Joiner", "jinja2.utils", MakeClassGlobal(CallJoiner, "<class 'jinja2.utils.Joiner'>", "Joiner", "jinja2.utils") },
+            { "cycler", "Cycler", "jinja2.utils", MakeClassGlobal(CallCycler, "<class 'jinja2.utils.Cycler'>", "Cycler", "jinja2.utils", { { "next", MakeClassMethod("Cycler", "next", "next", InternalValue(std::string("Return the current item, then advance :attr:`current` to the\n        next item.\n        "))) }, { "reset", MakeClassMethod("Cycler", "reset", "reset", InternalValue(std::string("Resets the current item to the first item."))) } }) },
+            { "joiner", "Joiner", "jinja2.utils", MakeClassGlobal(CallJoiner, "<class 'jinja2.utils.Joiner'>", "Joiner", "jinja2.utils", { { "__call__", MakeClassMethod("Joiner", "__call__", "__call__", InternalValue(NoneValue())) } }) },
             { "namespace", "Namespace", "jinja2.utils", MakeClassGlobal(CallNamespace, "<class 'jinja2.utils.Namespace'>", "Namespace", "jinja2.utils") },
         };
     }();
@@ -858,6 +859,24 @@ void SetupGlobals(InternalValueMap& globalParams)
     globalParams.emplace("lipsum", std::move(lipsum));
 }
 } // namespace
+
+std::optional<InternalValue> ClassGlobalMethod(std::string_view className, std::string_view name)
+{
+    for (const auto& cls : ClassGlobals())
+    {
+        if (cls.name != className)
+        {
+            continue;
+        }
+        const auto& attributes = cls.value.GetAttributes();
+        const auto found = attributes->find(std::string(name));
+        if (found != attributes->end())
+        {
+            return found->second;
+        }
+    }
+    return std::nullopt;
+}
 
 std::optional<InternalValue> ClassGlobalOf(std::string_view module, std::string_view name)
 {

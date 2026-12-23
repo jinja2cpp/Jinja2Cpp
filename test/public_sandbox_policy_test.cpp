@@ -3,6 +3,7 @@
 // Python Jinja2 3.1.6's SandboxedEnvironment and ImmutableSandboxedEnvironment where they have one
 
 #include <jinja2cpp/error_info.h>
+#include <jinja2cpp/filesystem_handler.h>
 #include <jinja2cpp/host_object.h>
 #include <jinja2cpp/sandbox_policy.h>
 #include <jinja2cpp/template.h>
@@ -14,9 +15,11 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -89,6 +92,82 @@ public:
     {
         return Value((formatMap ? "map " : "format ") + self.AsString() + " " + std::to_string(CountOf(params.extraPosArgs)));
     }
+};
+
+// Intercepts `intercepted` and records each question. Multiply and Power refuse a result over 100 (items or value), and
+// Subtract answers itself; the others decline, so the engine applies the operator
+class OperatorPolicy final : public ISandboxPolicy
+{
+public:
+    explicit OperatorPolicy(SandboxOperatorSet intercepted)
+        : m_intercepted(intercepted)
+    {
+    }
+
+    [[nodiscard]] std::optional<Value> NativeAttribute(const Value&, std::string_view) const override { return std::nullopt; }
+    [[nodiscard]] SandboxOperatorSet InterceptedOperators() const override
+    {
+        const std::scoped_lock lock(m_guard);
+        return m_intercepted;
+    }
+    [[nodiscard]] std::optional<Value> CallOperator(SandboxOperator op, const UserCallableParams& params) const override
+    {
+        const auto* operands = params.extraPosArgs.GetIf<ValuesList>();
+        if (!operands || params.context.IsNone())
+        {
+            throw std::logic_error("no operands or context");
+        }
+        std::string question = std::to_string(static_cast<int>(op));
+        for (const auto& operand : *operands)
+        {
+            const auto* number = operand.GetIf<int64_t>();
+            question += " " + (number ? std::to_string(*number) : operand.IsString() ? "str"
+                                                              : UndefinedOf(operand) ? "undefined"
+                                                                                     : "other");
+        }
+        {
+            const std::scoped_lock lock(m_guard);
+            m_asked.push_back(question);
+        }
+        if (op == SandboxOperator::Subtract)
+        {
+            return Value("minus");
+        }
+        if (op == SandboxOperator::Multiply || op == SandboxOperator::Power)
+        {
+            const auto* right = (*operands)[1].GetIf<int64_t>();
+            if (right && *right > 100)
+            {
+                throw std::runtime_error("result too large");
+            }
+        }
+        return std::nullopt;
+    }
+
+    void Intercept(SandboxOperatorSet intercepted)
+    {
+        const std::scoped_lock lock(m_guard);
+        m_intercepted = intercepted;
+    }
+    [[nodiscard]] std::vector<std::string> TakeAsked() const
+    {
+        const std::scoped_lock lock(m_guard);
+        return std::exchange(m_asked, {});
+    }
+
+private:
+    mutable std::mutex m_guard;
+    SandboxOperatorSet m_intercepted;
+    mutable std::vector<std::string> m_asked;
+};
+
+constexpr SandboxOperatorSet AllOperators = (SandboxOperatorBit(SandboxOperator::UnaryMinus) << 1U) - 1U;
+
+class ThrowingSetPolicy final : public ISandboxPolicy
+{
+public:
+    [[nodiscard]] std::optional<Value> NativeAttribute(const Value&, std::string_view) const override { return std::nullopt; }
+    [[nodiscard]] SandboxOperatorSet InterceptedOperators() const override { throw std::runtime_error("no set"); }
 };
 
 std::string RenderOrError(TemplateEnv& env, const std::string& source, ErrorInfo* errorOut = nullptr, const ValuesMap& params = {})
@@ -347,4 +426,128 @@ TEST(PublicSandboxPolicyTest, TheClassOfAValueAsksThePolicy)
     EXPECT_EQ("False|False|False|False", RenderOrError(env, "{{ 'a'.__class__ is defined }}|{{ 'a'['__class__'] is defined }}|{{ ('a'|attr('__class__')) is defined }}|{{ {}.__class__ is defined }}"));
     TemplateEnv plain;
     EXPECT_EQ("<class 'str'>|<class 'str'>|<class 'str'>|<class 'dict'>", RenderOrError(plain, "{{ 'a'.__class__ }}|{{ 'a'['__class__'] }}|{{ 'a'|attr('__class__') }}|{{ {}.__class__ }}"));
+}
+
+// docs/tasks/0412: Jinja2's intercepted_binops and intercepted_unops
+TEST(PublicSandboxPolicyTest, AnInterceptedOperatorCallsThePolicyAndFallsBackWhereItDeclines)
+{
+    auto policy = std::make_shared<OperatorPolicy>(AllOperators);
+    TemplateEnv env;
+    env.GetSettings().sandboxPolicy = policy;
+    EXPECT_EQ("3|minus|12|3.5|3|49|1|5|-5", RenderOrError(env, "{{ 1 + 2 }}|{{ 7 - 2 }}|{{ 3 * 4 }}|{{ 7 / 2 }}|{{ 7 // 2 }}|{{ 7 ** 2 }}|{{ 7 % 2 }}|{{ +x }}|{{ -x }}", nullptr, { { "x", 5 } }));
+    const std::vector<std::string> expected{ "0 1 2", "1 7 2", "2 3 4", "3 7 2", "4 7 2", "5 7 2", "6 7 2", "7 5", "8 5" };
+    EXPECT_EQ(expected, policy->TakeAsked());
+    // The engine's own operator, strings, Markup and % formatting among them
+    EXPECT_EQ("ab|xxx|[1, 2]|x 3", RenderOrError(env, "{{ 'a' + 'b' }}|{{ 'x' * 3 }}|{{ [1] + [2] }}|{{ 'x %s' % 3 }}"));
+    EXPECT_EQ(4U, policy->TakeAsked().size());
+    // Not interceptable
+    EXPECT_EQ("12|True|True|2|False", RenderOrError(env, "{{ 1 ~ 2 }}|{{ 1 < 2 }}|{{ 1 in [1] }}|{{ 1 and 2 }}|{{ not 1 }}"));
+    EXPECT_TRUE(policy->TakeAsked().empty());
+    // An undefined operand is one for the policy, and the engine's operator fails on it
+    ErrorInfo error;
+    const auto text = RenderOrError(env, "{{ missing + 1 }}", &error);
+    EXPECT_EQ(ErrorCode::UndefinedError, error.GetCode()) << text;
+    EXPECT_EQ(std::vector<std::string>{ "0 undefined 1" }, policy->TakeAsked());
+}
+
+TEST(PublicSandboxPolicyTest, AnInterceptingPolicyCanRefuseALargeResult)
+{
+    auto policy = std::make_shared<OperatorPolicy>(SandboxOperatorBit(SandboxOperator::Multiply) | SandboxOperatorBit(SandboxOperator::Power));
+    TemplateEnv env;
+    env.GetSettings().sandboxPolicy = policy;
+    for (const auto* source : { "{{ 'x' * 10 ** 9 }}", "{{ 'x' * 1000000000 }}", "{{ 2 ** 1000 }}", "{% set n = 10 ** 9 %}{{ n }}", "{{ ('x' * n)|length }}" })
+    {
+        const auto text = RenderOrError(env, source, nullptr, { { "n", 1000000 } });
+        EXPECT_NE(text.find(std::string(source) == "{% set n = 10 ** 9 %}{{ n }}" ? "1000000000" : "result too large"), std::string::npos) << source << ": " << text;
+    }
+    EXPECT_EQ("1024|xx|3", RenderOrError(env, "{{ 2 ** 10 }}|{{ 'x' * 2 }}|{{ 1 + 2 }}"));
+}
+
+TEST(PublicSandboxPolicyTest, AnInterceptedOperationIsNeverFolded)
+{
+    auto policy = std::make_shared<OperatorPolicy>(AllOperators);
+    TemplateEnv env;
+    env.GetSettings().sandboxPolicy = policy;
+    auto tpl = env.FromString("{{ 1 + 2 }}{{ -1 }}{{ (2 * 3)|string }}{% if false %}{{ 4 + 4 }}{% endif %}");
+    ASSERT_TRUE(tpl) << tpl.error().ToString();
+    EXPECT_TRUE(policy->TakeAsked().empty());
+    for (int i = 0; i != 2; ++i)
+    {
+        EXPECT_EQ("3-16", tpl->RenderAsString({}).value());
+        EXPECT_EQ((std::vector<std::string>{ "0 1 2", "8 1", "2 2 3" }), policy->TakeAsked());
+    }
+}
+
+TEST(PublicSandboxPolicyTest, NothingIsInterceptedWithoutAPolicyOrWithAnEmptySet)
+{
+    TemplateEnv plain;
+    EXPECT_EQ("3|-1", RenderOrError(plain, "{{ 1 + 2 }}|{{ -1 }}"));
+    auto policy = std::make_shared<OperatorPolicy>(0);
+    TemplateEnv env;
+    env.GetSettings().sandboxPolicy = policy;
+    EXPECT_EQ("5|-1", RenderOrError(env, "{{ 7 - 2 }}|{{ -1 }}"));
+    EXPECT_TRUE(policy->TakeAsked().empty());
+}
+
+TEST(PublicSandboxPolicyTest, AnInterceptedWideTemplateAsksThePolicy)
+{
+    auto policy = std::make_shared<OperatorPolicy>(AllOperators);
+    TemplateEnv env;
+    env.GetSettings().sandboxPolicy = policy;
+    auto tpl = env.FromString(L"{{ 1 + x }}|{{ 7 - 2 }}|{{ 'a' + 'b' }}|{{ '%s' % x }}");
+    ASSERT_TRUE(tpl) << tpl.error().ToString();
+    EXPECT_EQ(L"3|minus|ab|2", tpl->RenderAsString({ { "x", 2 } }).value());
+    EXPECT_EQ(4U, policy->TakeAsked().size());
+}
+
+TEST(PublicSandboxPolicyTest, TheSetIsReadAtEachTemplateLoad)
+{
+    auto policy = std::make_shared<OperatorPolicy>(0);
+    TemplateEnv env;
+    auto fs = std::make_shared<MemoryFileSystem>();
+    fs->AddFile("inc", "{{ 7 - 2 }}");
+    fs->AddFile("mod", "{% macro f() %}{{ 7 - 2 }}{% endmacro %}");
+    fs->AddFile("later", "{{ 7 - 2 }}");
+    env.AddFilesystemHandler("", fs);
+    env.GetSettings().sandboxPolicy = policy;
+    env.GetSettings().cacheSize = 100;
+    auto before = env.FromString("{{ 7 - 2 }}|{% include 'inc' %}|{% import 'mod' as m %}{{ m.f() }}");
+    ASSERT_TRUE(before) << before.error().ToString();
+    auto loaded = env.LoadTemplate("later");
+    ASSERT_TRUE(loaded) << loaded.error().ToString();
+    policy->Intercept(SandboxOperatorBit(SandboxOperator::Subtract));
+    // Its own operator keeps what it was loaded with; what it loads now is loaded with the set as it is now
+    EXPECT_EQ("5|minus|minus", before->RenderAsString({}).value());
+    EXPECT_EQ("5", loaded->RenderAsString({}).value());
+    auto after = env.FromString("{{ 7 - 2 }}");
+    ASSERT_TRUE(after) << after.error().ToString();
+    policy->Intercept(0);
+    EXPECT_EQ("minus", after->RenderAsString({}).value());
+}
+
+TEST(PublicSandboxPolicyTest, AThrowingOperatorSetFailsTheLoad)
+{
+    TemplateEnv env;
+    env.GetSettings().sandboxPolicy = std::make_shared<const ThrowingSetPolicy>();
+    const auto text = RenderOrError(env, "{{ 1 }}");
+    EXPECT_NE(text.find("load error: "), std::string::npos) << text;
+    EXPECT_NE(text.find("no set"), std::string::npos) << text;
+}
+
+// A tree loaded with an intercepting policy and run by a render without one fails closed (a host that dropped
+// Settings::sandboxPolicy between loads, while the cache kept the included template)
+TEST(PublicSandboxPolicyTest, AnInterceptedOperatorWithoutThePolicyFailsClosed)
+{
+    auto policy = std::make_shared<OperatorPolicy>(SandboxOperatorBit(SandboxOperator::Subtract));
+    TemplateEnv env;
+    auto fs = std::make_shared<MemoryFileSystem>();
+    fs->AddFile("inc", "{{ 7 - 2 }}");
+    env.AddFilesystemHandler("", fs);
+    env.GetSettings().cacheSize = 100;
+    env.GetSettings().sandboxPolicy = policy;
+    EXPECT_EQ("minus", RenderOrError(env, "{% include 'inc' %}"));
+    env.GetSettings().sandboxPolicy = nullptr;
+    ErrorInfo error;
+    const auto text = RenderOrError(env, "{% include 'inc' %}", &error);
+    EXPECT_EQ(ErrorCode::SecurityError, error.GetCode()) << text;
 }
