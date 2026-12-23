@@ -35,6 +35,8 @@ change it), and top-level read permissions for CodeQL.
 - After the first Scorecard run on master, fix or file what it reports. Expected: unpinned pip
   and `curl` downloads in workflows, branch protection (a repository setting for Ruslan), and no
   dependency update tool (Dependabot would have to keep `sbom/components.json` in step).
+- Two Dependabot alerts are open on test-only dependencies (transformers, high; pytest, medium).
+  PRs #1085 and #807 are the merge steward's; merge them before the badge application.
 - Ruslan applies for the Best Practices badge with
   [openssf-best-practices.md](../openssf-best-practices.md).
 - 0619 adds its binaries to `release.yml`, so that they are attested with the archive.
