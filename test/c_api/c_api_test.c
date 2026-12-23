@@ -930,12 +930,21 @@ static void test_call_limits(void)
 /* The arrays and objects that callbacks return count towards the render's memory */
 static void test_call_memory(void)
 {
-    static const char* const results[] = { "[1, 2, 3, 4, 5, 6, 7, 8]", "{\"a\": 1, \"b\": [\"\", \"\"]}" };
+    /* The last one is 4000 digits, of which 100 are over the limit */
+    static char integer[4003];
+    const char* results[3];
+    static const char* const data[] = { "{\"n\": 1000}", "{\"n\": 1000}", "{\"n\": 100}" };
     static const char source[] = "{% set l = range(n)|map('f')|list %}{{ l|length }}";
     static const char settings[] = "{\"limits\": {\"maxRenderMemory\": 100000}}";
     call_state state;
     size_t i;
     memset(&state, 0, sizeof(state));
+    memset(integer, '7', sizeof(integer) - 1);
+    integer[0] = '[';
+    integer[sizeof(integer) - 2] = ']';
+    results[0] = "[1, 2, 3, 4, 5, 6, 7, 8]";
+    results[1] = "{\"a\": 1, \"b\": [\"\", \"\"]}";
+    results[2] = integer;
     for (i = 0; i < sizeof(results) / sizeof(results[0]); ++i)
     {
         j2_env* env = new_env(J2_PRESET_DEFAULT, settings);
@@ -949,7 +958,7 @@ static void test_call_memory(void)
         CHECK_STR(out, "10");
         j2_string_free(out);
         out = NULL;
-        CHECK(j2_render_json(tmpl, "{\"n\": 1000}", 11, &out, NULL, &err) == J2_ERROR);
+        CHECK(j2_render_json(tmpl, data[i], strlen(data[i]), &out, NULL, &err) == J2_ERROR);
         CHECK(j2_error_code(err) == J2_CODE_RESOURCE_LIMIT_EXCEEDED);
         CHECK_STR(j2_error_detail(err, 1), "maxRenderMemory");
         j2_error_free(err);
