@@ -390,6 +390,8 @@ private:
     InternalValue Round(const InternalValue& baseVal, RenderContext& context);
 
     Mode m_mode;
+    // int(base=..., default=...): the call writes base first, so it is evaluated first (docs/tasks/0660)
+    bool m_baseFirst = false;
 };
 
 class XmlAttrFilter : public FilterBase
