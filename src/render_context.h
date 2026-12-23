@@ -1696,6 +1696,9 @@ private:
     // A closure whose body links below `link` (EnterCapturedScope) and is called in a call of a kept closure has that
     // one's context
     [[nodiscard]] const InternalValue* FindContextValue(const std::string& name, std::size_t hash, size_t link) const;
+    // What an include in a call of a closure that kept `kept` finds for `name`, a name one of its frames reset: what
+    // Jinja2's context holds (EnterCapturedScope)
+    [[nodiscard]] InternalValue ResetContextValue(const ClosureKept& kept, const std::string& name, std::size_t hash, size_t link) const;
     // Forgets the scopes of what kept closures saw (EnterCapturedScope) from `depth` up, which
     // a call leaves
     void DropKeptAbove(size_t depth) noexcept
@@ -2305,6 +2308,9 @@ private:
         size_t pruneAt = 16;
     };
     std::unique_ptr<ClosureCaptures> m_captures;
+    // The innermost scope of this context a call of a kept closure entered its copies in, below `link`; null when none.
+    // Defined in statements.cpp
+    [[nodiscard]] const ClosureCaptures::Kept* KeptScopeBelow(size_t link) const;
     // The `self` of the block call this context runs, when it sees more than its template's
     // top level (FindSelf); not copied
     std::unique_ptr<InternalValue> m_blockSelf;

@@ -3764,6 +3764,30 @@ const InternalValue* ContextValueIn(const InternalValueMap& names, const Closure
     return found != names.end() ? &found->second : nullptr;
 }
 
+// Whether `capture`'s copy stands for a context (ContextValueIn)
+bool IsContextCopy(const ClosureCapture& capture)
+{
+    return capture.kind == CapturedFrame::Context || capture.kind == CapturedFrame::Derived;
+}
+
+// ContextValueIn of the copies of the ended frames from `first` outwards; `isContext` is set when one of them stands
+// for a context, so that the caller looks no further than the render's params and globals
+const InternalValue* ContextValueInChain(const ClosureCapture* first, const std::string& name, std::size_t hash, bool& isContext)
+{
+    for (const auto* frame = first; frame && frame->ended; frame = frame->outer.get())
+    {
+        if (const auto names = frame->names.lock())
+        {
+            if (const auto* value = ContextValueIn(*names, *frame, name, hash))
+            {
+                return value;
+            }
+            isContext = isContext || IsContextCopy(*frame);
+        }
+    }
+    return nullptr;
+}
+
 // The names of the frames a closure kept whose innermost copy is a reset (CapturedFrame::Reset)
 SmallVector<const std::string*, 4> CapturedResetNames(const ClosureKept& kept)
 {
@@ -3777,7 +3801,7 @@ SmallVector<const std::string*, 4> CapturedResetNames(const ClosureKept& kept)
         for (const auto& entry : *kept.frames[idx])
         {
             // A frame inside that bound the name hides this reset
-            const auto end = kept.frames.begin() + static_cast<std::ptrdiff_t>(idx);
+            const auto* const end = kept.frames.begin() + static_cast<std::ptrdiff_t>(idx);
             if (std::none_of(kept.frames.begin(), end, [&entry](const auto& inner) { return inner->find(entry.first) != inner->end(); }))
             {
                 names.push_back(&entry.first);
@@ -3788,24 +3812,30 @@ SmallVector<const std::string*, 4> CapturedResetNames(const ClosureKept& kept)
 }
 } // namespace
 
+const RenderContext::ClosureCaptures::Kept* RenderContext::KeptScopeBelow(size_t link) const
+{
+    if (!m_captures || link < m_parentDepth)
+    {
+        return nullptr;
+    }
+    const ClosureCaptures::Kept* found = nullptr;
+    for (const auto& kept : m_captures->kept)
+    {
+        if (kept.depth > m_parentDepth && kept.depth <= link + 1 && (!found || kept.depth > found->depth) && HasScopeBelow(kept.depth, kept.serial))
+        {
+            found = &kept;
+        }
+    }
+    return found;
+}
+
 const InternalValue* RenderContext::FindContextValue(const std::string& name, std::size_t hash, size_t link) const
 {
     // A closure called in a call of a kept closure has that one's context: what the outer call found for its own reset,
     // in the scope below its copies, or what the copies it kept hold for the context (EnterCapturedScope)
     for (const auto* ctx = this; ctx; ctx = ctx->m_parent)
     {
-        if (!ctx->m_captures || link < ctx->m_parentDepth)
-        {
-            continue;
-        }
-        const ClosureCaptures::Kept* outer = nullptr;
-        for (const auto& kept : ctx->m_captures->kept)
-        {
-            if (kept.depth > ctx->m_parentDepth && kept.depth <= link + 1 && (!outer || kept.depth > outer->depth) && ctx->HasScopeBelow(kept.depth, kept.serial))
-            {
-                outer = &kept;
-            }
-        }
+        const auto* outer = ctx->KeptScopeBelow(link);
         if (!outer)
         {
             continue;
@@ -3818,17 +3848,9 @@ const InternalValue* RenderContext::FindContextValue(const std::string& name, st
             }
         }
         bool isContext = false;
-        const auto capture = outer->capture.lock();
-        for (const auto* frame = capture.get(); frame && frame->ended; frame = frame->outer.get())
+        if (const auto* value = ContextValueInChain(outer->capture.lock().get(), name, hash, isContext))
         {
-            if (const auto names = frame->names.lock())
-            {
-                if (const auto* value = ContextValueIn(*names, *frame, name, hash))
-                {
-                    return value;
-                }
-                isContext = isContext || frame->kind == CapturedFrame::Context || frame->kind == CapturedFrame::Derived;
-            }
+            return value;
         }
         if (isContext)
         {
@@ -3841,6 +3863,21 @@ const InternalValue* RenderContext::FindContextValue(const std::string& name, st
         return value;
     }
     return FindParentName(name);
+}
+
+InternalValue RenderContext::ResetContextValue(const ClosureKept& kept, const std::string& name, std::size_t hash, size_t link) const
+{
+    bool isContext = false;
+    for (size_t idx = 0; idx != kept.frames.size(); ++idx)
+    {
+        if (const auto* copied = ContextValueIn(*kept.frames[idx], *kept.captures[idx], name, hash))
+        {
+            return MacroStatement::StrengthenCapture(*copied);
+        }
+        isContext = isContext || IsContextCopy(*kept.captures[idx]);
+    }
+    const auto* live = isContext ? FindInOuterLevels(name) : FindContextValue(name, hash, link);
+    return live ? *live : MakeUndefined(*this, name);
 }
 
 void RenderContext::EnterCapturedScope(const ClosureKept& kept, size_t link, const std::shared_ptr<ClosureCapture>& capture)
@@ -3859,15 +3896,7 @@ void RenderContext::EnterCapturedScope(const ClosureKept& kept, size_t link, con
         for (const auto* name : resets)
         {
             const auto hash = HashedName::Hash(*name);
-            const InternalValue* copied = nullptr;
-            bool isContext = false;
-            for (size_t idx = 0; idx != kept.frames.size() && !copied; ++idx)
-            {
-                copied = ContextValueIn(*kept.frames[idx], *kept.captures[idx], *name, hash);
-                isContext = isContext || kept.captures[idx]->kind == CapturedFrame::Context || kept.captures[idx]->kind == CapturedFrame::Derived;
-            }
-            const auto* live = copied ? nullptr : (isContext ? FindInOuterLevels(*name) : FindContextValue(*name, hash, link));
-            values.push_back(copied ? MacroStatement::StrengthenCapture(*copied) : (live ? *live : MakeUndefined(*this, *name)));
+            values.push_back(ResetContextValue(kept, *name, hash, link));
             hashes.push_back(hash);
         }
         {
