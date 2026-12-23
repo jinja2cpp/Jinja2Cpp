@@ -912,8 +912,50 @@ static void test_call_limits(void)
     CHECK(j2_render_json(tmpl, NULL, 0, &out, NULL, &err) == J2_ERROR);
     CHECK(state.calls == 1 && strstr(j2_error_message(err), "String too long") != NULL);
     j2_error_free(err);
+    /* A string result too, and with the limit the template was made with */
+    state.string = "0123456789012345678901234567890123456789012345678901234567890123456789";
+    CHECK(j2_env_configure_json(env, "{\"limits\": {\"maxSequenceSize\": 0}}", 34, NULL) == J2_OK);
+    CHECK(j2_render_json(tmpl, NULL, 0, &out, NULL, &err) == J2_ERROR);
+    CHECK_STR(j2_error_detail(err, 1), "maxSequenceSize");
+    j2_error_free(err);
+    j2_template_free(tmpl);
+    CHECK(j2_template_from_string(env, "{{ f() }}", 9, NULL, &tmpl, NULL) == J2_OK);
+    CHECK(j2_render_json(tmpl, NULL, 0, &out, NULL, NULL) == J2_OK);
+    CHECK_STR(out, state.string);
+    j2_string_free(out);
     j2_template_free(tmpl);
     j2_env_free(env);
+}
+
+/* The arrays and objects that callbacks return count towards the render's memory */
+static void test_call_memory(void)
+{
+    static const char* const results[] = { "[1, 2, 3, 4, 5, 6, 7, 8]", "{\"a\": 1, \"b\": [\"\", \"\"]}" };
+    static const char source[] = "{% set l = range(n)|map('f')|list %}{{ l|length }}";
+    static const char settings[] = "{\"limits\": {\"maxRenderMemory\": 100000}}";
+    call_state state;
+    size_t i;
+    memset(&state, 0, sizeof(state));
+    for (i = 0; i < sizeof(results) / sizeof(results[0]); ++i)
+    {
+        j2_env* env = new_env(J2_PRESET_DEFAULT, settings);
+        j2_template* tmpl = NULL;
+        j2_error* err = NULL;
+        char* out = NULL;
+        state.json = results[i];
+        CHECK(j2_env_add_filter(env, "f", answer, &state, NULL) == J2_OK);
+        CHECK(j2_template_from_string(env, source, strlen(source), NULL, &tmpl, NULL) == J2_OK);
+        CHECK(j2_render_json(tmpl, "{\"n\": 10}", 9, &out, NULL, NULL) == J2_OK);
+        CHECK_STR(out, "10");
+        j2_string_free(out);
+        out = NULL;
+        CHECK(j2_render_json(tmpl, "{\"n\": 1000}", 11, &out, NULL, &err) == J2_ERROR);
+        CHECK(j2_error_code(err) == J2_CODE_RESOURCE_LIMIT_EXCEEDED);
+        CHECK_STR(j2_error_detail(err, 1), "maxRenderMemory");
+        j2_error_free(err);
+        j2_template_free(tmpl);
+        j2_env_free(env);
+    }
 }
 
 /* The untrusted preset bounds what callbacks return and globals hold, with no settings of the host's */
@@ -1187,6 +1229,7 @@ int main(void)
     test_call_arguments();
     test_call_results();
     test_call_limits();
+    test_call_memory();
     test_preset_call_limits();
     test_globals();
     test_render_to();

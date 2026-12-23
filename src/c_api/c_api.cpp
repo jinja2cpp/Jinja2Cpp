@@ -158,7 +158,7 @@ j2_status AddCallable(j2_env* env, const char* name, j2_function_fn function, Us
         {
             return J2_EINVAL;
         }
-        env->callbacks->Keep(std::move(data), [&](void* kept) { add(env->env, name, MakeCallable(function, kept, env->limits)); });
+        env->callbacks->Keep(std::move(data), [&](void* kept) { add(env->env, name, MakeCallable(function, kept)); });
         return J2_OK;
     });
 }
@@ -236,13 +236,11 @@ j2_status j2_env_new(int preset, j2_env** out)
         auto env = std::make_unique<j2_env>();
         env->templates = std::make_shared<TemplateStore>();
         env->env.AddFilesystemHandler(std::string(), env->templates);
-        env->limits = std::make_shared<CallLimits>();
         env->callbacks = std::make_shared<CallbackData>();
         if (preset == J2_PRESET_UNTRUSTED)
         {
             env->env.SetSettings(jinja2::UntrustedSettings());
         }
-        env->limits->maxSequenceSize = env->env.GetSettings().limits.maxSequenceSize;
         *out = env.release();
         return J2_OK;
     });
@@ -274,7 +272,6 @@ j2_status j2_env_configure_json(j2_env* env, const char* json, size_t len, j2_er
         {
             return Report(J2_EINVAL, err, MakeDataError(what, std::move(error.message), std::move(error.path)));
         }
-        env->limits->maxSequenceSize = env->env.GetSettings().limits.maxSequenceSize;
         return J2_OK;
     });
 }
@@ -429,7 +426,7 @@ j2_status j2_env_add_global_json(j2_env* env, const char* name, const char* json
         {
             return ReportMisuse(err, "j2_env_add_global_json: env, name and json must not be NULL, nor len too large");
         }
-        auto value = ReadJsonValue(std::string_view(json, len), DataLimits(env->limits->maxSequenceSize));
+        auto value = ReadJsonValue(std::string_view(json, len), DataLimits(env->env.GetSettings().limits.maxSequenceSize));
         if (!value)
         {
             return Report(J2_ERROR, err, MakeDataError("cannot read the JSON data", std::move(value.error()), std::string()));

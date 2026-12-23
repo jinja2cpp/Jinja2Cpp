@@ -19,7 +19,6 @@ namespace capi
 {
 class TemplateStore;
 class CallbackData;
-struct CallLimits;
 } // namespace capi
 } // namespace v2
 } // namespace jinja2
@@ -34,7 +33,6 @@ struct j2_env
     jinja2::TemplateEnv env;
     // j2_env_add_template's, the first loader of `env`
     std::shared_ptr<jinja2::capi::TemplateStore> templates;
-    std::shared_ptr<jinja2::capi::CallLimits> limits;
 };
 
 struct j2_template

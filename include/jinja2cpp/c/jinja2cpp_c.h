@@ -237,7 +237,9 @@ J2_API j2_status j2_env_add_loader(j2_env* env, const char* prefix, j2_load_fn l
    The arguments are text a template chose, so treat them as untrusted. `args_json` and `out` live until
    the callback returns. It may run on several threads at once, and it may load and render templates */
 typedef int (*j2_function_fn)(void* ud, const char* args_json, size_t len, j2_result* out);
-/* All copy the text. The last result set is the one used. A document that cannot be read fails the call. The text
+/* All copy the text. The last result set is the one used. A document that cannot be read fails the call, and so does a
+   result longer than the limit maxSequenceSize of the template. The arrays and objects of a document count towards
+   its maxRenderMemory until the render ends, even when the template keeps none of them. The text
    of j2_result_set_string must be UTF-8; it is escaped as any string where autoescape is on, but not when
    `is_safe` is not 0, so pass that only for markup whose untrusted parts the callback has escaped */
 J2_API void j2_result_set_json(j2_result* out, const char* json, size_t len);
