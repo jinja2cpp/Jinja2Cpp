@@ -2082,11 +2082,18 @@ private:
     // over a name bound at entry in a scope below `entryPassDepth` (PassOverEntryBindings)
     [[nodiscard]] LookupResult FindInScopesWithViews(size_t count, const HashedName& val, size_t& link, size_t entryPassDepth) const
     {
+        // A context that holds no kept closure has no reset to pass over (IsOwnReset): its loop stays as short
+        // as one that checks the entry bindings only
+        return m_captures ? FindInScopesWithViews<true>(count, val, link, entryPassDepth) : FindInScopesWithViews<false>(count, val, link, entryPassDepth);
+    }
+    template<bool HasKept>
+    [[nodiscard]] LookupResult FindInScopesWithViews(size_t count, const HashedName& val, size_t& link, size_t entryPassDepth) const
+    {
         // The views of the scopes a child does not see are passed over
         size_t views = m_views.size();
         for (size_t idx = count; idx != 0; --idx)
         {
-            if (const auto* p = FindIn(m_scopes[idx - 1], val); p && (m_parentDepth + idx > entryPassDepth || !IsOwnPassedOver(m_parentDepth + idx, p->second, val.hash)))
+            if (const auto* p = FindIn(m_scopes[idx - 1], val); p && (m_parentDepth + idx > entryPassDepth || !IsPassedOverHere<HasKept>(m_parentDepth + idx, p->second, val.hash)))
             {
                 return LookupResult(p->second);
             }
@@ -2118,32 +2125,41 @@ private:
     // there at its entry, or one a frame around a kept closure reset (EnterCapturedScope, docs/tasks/0663)
     [[nodiscard]] bool IsPassedOverAt(size_t index, const InternalValue& value, std::size_t hash) const
     {
-        if (IsEntryBinding(value, hash))
+        const auto* undefined = GetIf<UndefinedValue>(&value);
+        return undefined && (IsEntryBinding(*undefined, hash) || IsResetAt(index, hash));
+    }
+    // IsPassedOverAt for the scope `depth - 1`, which this context owns; `HasKept` when it has kept-closure scopes
+    template<bool HasKept>
+    [[nodiscard]] bool IsPassedOverHere(size_t depth, const InternalValue& value, std::size_t hash) const
+    {
+        if constexpr (HasKept)
         {
-            return true;
+            const auto* undefined = GetIf<UndefinedValue>(&value);
+            return undefined && (IsEntryBinding(*undefined, hash) || (m_captures && IsOwnReset(depth, hash)));
         }
+        else
+        {
+            static_cast<void>(depth);
+            return IsEntryBinding(value, hash);
+        }
+    }
+    // Whether the undefined value under `hash` in the scope at `index` of the stack this context sees is one the frames
+    // a kept closure was defined in reset (EnterCapturedScope). Out of line: only a render that keeps closures past a
+    // loop finds one
+    [[nodiscard]] JINJA2CPP_NOINLINE_INLINE bool IsResetAt(size_t index, std::size_t hash) const
+    {
         for (const auto* ctx = this; ctx; ctx = ctx->m_parent)
         {
             if (index >= ctx->m_parentDepth)
             {
-                return ctx->m_captures && ctx->IsOwnReset(index + 1, value, hash);
+                return ctx->m_captures && ctx->IsOwnReset(index + 1, hash);
             }
         }
         return false;
     }
-    // IsPassedOverAt for the scope `depth - 1`, which this context owns
-    [[nodiscard]] bool IsOwnPassedOver(size_t depth, const InternalValue& value, std::size_t hash) const
+    // IsResetAt for the scope `depth - 1` of this context, which has kept-closure scopes
+    [[nodiscard]] JINJA2CPP_NOINLINE_INLINE bool IsOwnReset(size_t depth, std::size_t hash) const
     {
-        return IsEntryBinding(value, hash) || (m_captures && IsOwnReset(depth, value, hash));
-    }
-    // Whether `value` under `hash` in the scope `depth - 1` of this context is one the frames a kept closure was
-    // defined in reset. Out of line: only a render that keeps closures past a loop gets here
-    [[nodiscard]] JINJA2CPP_NOINLINE_INLINE bool IsOwnReset(size_t depth, const InternalValue& value, std::size_t hash) const
-    {
-        if (!GetIf<UndefinedValue>(&value))
-        {
-            return false;
-        }
         const auto& kept = m_captures->kept;
         return std::any_of(kept.begin(), kept.end(), [depth, hash, this](const ClosureCaptures::Kept& k) {
             return k.depth == depth && HasScopeBelow(k.depth, k.serial) && std::binary_search(k.resets.begin(), k.resets.end(), hash);
@@ -2154,7 +2170,11 @@ private:
     static bool IsEntryBinding(const InternalValue& value, std::size_t hash)
     {
         const auto* undefined = GetIf<UndefinedValue>(&value);
-        return undefined != nullptr && undefined->atEntry && undefined->entryHash == static_cast<std::uint32_t>(hash);
+        return undefined != nullptr && IsEntryBinding(*undefined, hash);
+    }
+    static bool IsEntryBinding(const UndefinedValue& undefined, std::size_t hash)
+    {
+        return undefined.atEntry && undefined.entryHash == static_cast<std::uint32_t>(hash);
     }
     // The scopes a child sees of its parent are still there (see the constructor): the
     // parent pushes and pops only above them
