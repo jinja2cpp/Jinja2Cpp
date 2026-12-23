@@ -6988,13 +6988,16 @@ struct PythonGlobalCall
 // GenericMap) is the host's own and stays borrowed. True for a list or a map, whose items are owned next
 bool OwnReturnedView(Value& value)
 {
+    // The copy is the engine's allocation, which the sequence cap bounds (several items may view one argument)
     if (const auto* view = value.GetIf<std::string_view>())
     {
+        CheckSequenceSize(view->size(), "a string a host's call returned");
         value = std::string(*view);
         return false;
     }
     if (const auto* wideView = value.GetIf<std::wstring_view>())
     {
+        CheckSequenceSize(wideView->size(), "a string a host's call returned");
         value = std::wstring(*wideView);
         return false;
     }
@@ -7066,10 +7069,12 @@ struct UserCallableBody
         // A string view is copied once, into the engine's text: it may point into the call's arguments
         if (const auto* view = returned.GetIf<std::string_view>())
         {
+            CheckSequenceSize(view->size(), "a string a host's call returned");
             result = InternalValue::FromText(*view);
         }
         else if (const auto* wideView = returned.GetIf<std::wstring_view>())
         {
+            CheckSequenceSize(wideView->size(), "a string a host's call returned");
             result = InternalValue::FromText(*wideView);
         }
         else
