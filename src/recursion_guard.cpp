@@ -114,7 +114,9 @@ StackBounds CurrentThreadStack()
             // musl reports only the mapped part of the main thread's stack, which grows on demand up to
             // RLIMIT_STACK (glibc reports the limit itself): taken as it is, a template on the main thread would
             // stop at the depth a 128 KiB stack allows (docs/tasks/0662)
-            struct rlimit limit{};
+            struct rlimit limit
+            {
+            };
             if (getpid() == static_cast<pid_t>(syscall(SYS_gettid)) && getrlimit(RLIMIT_STACK, &limit) == 0 && limit.rlim_cur != RLIM_INFINITY
                 && limit.rlim_cur > size && limit.rlim_cur < bounds.high)
             {

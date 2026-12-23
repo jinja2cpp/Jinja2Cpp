@@ -2,7 +2,7 @@
 status: open
 priority: medium
 area: robustness
-depends: [661]
+depends: [0661]
 touches: [src/public_sandbox_policy.cpp#NativeAttribute, src/public_host_object.cpp, include/jinja2cpp/sandbox_policy.h, include/jinja2cpp/host_object.h]
 ---
 # Other host results can still be string views into the call's temporaries

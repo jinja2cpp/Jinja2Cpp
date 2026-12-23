@@ -31,7 +31,9 @@ between two checks fits. Document the smallest supported stack (docs/api-2.0.md 
 **Decision (2026-12-23, as built).** Scale. A thread stack no larger than twice the reserve (256 KiB, 1 MiB under
 ASan) keeps half of itself free instead of going unchecked; a stack whose half is below 32 KiB (128 KiB under ASan)
 fails at its first check. So 64 KiB is the smallest thread stack that renders (256 KiB under ASan), and musl's 128 KiB
-renders with a 64 KiB reserve. A fiber's stack (`RenderSuspension`) keeps the 0457 rule (no larger than the reserve:
+renders with a 64 KiB reserve. On Linux without glibc (musl), the main thread's bounds come from `RLIMIT_STACK`: musl reports only the
+mapped part of a stack that grows to the limit, which the half rule would have capped at 64 KiB. A fiber's stack
+(`RenderSuspension`) keeps the 0457 rule (no larger than the reserve:
 fails at once). Measured: with `-O2 -fstack-usage` the largest frame of the library is about 10 KiB
 (`SequenceAccessor::Filter`, `RandomItem`); the one outlier, a 64 Ki-character buffer in
 `BasicTemplate::Load(std::istream&)` (256 KiB for `wchar_t`, every `LoadTemplate` from a file handler), now reads
