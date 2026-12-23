@@ -199,7 +199,8 @@ static void test_hostile_names(void)
         CHECK(j2_template_from_string(env, sources[i], strlen(sources[i]), NULL, &tmpl, NULL) == J2_OK);
         CHECK(j2_render_json(tmpl, NULL, 0, &out, NULL, &err) == J2_ERROR);
         CHECK(strlen(j2_error_message(err)) < 20000);
-        CHECK(strstr(j2_error_message(err), "...") != NULL);
+        /* A small stack, as MSVC's 1 MiB, may end the nesting first */
+        CHECK(strstr(j2_error_message(err), "...") != NULL || j2_error_code(err) == J2_CODE_RECURSION_LIMIT_EXCEEDED);
         j2_error_free(err);
         j2_template_free(tmpl);
         j2_env_free(env);
