@@ -4340,6 +4340,26 @@ void IncludeStatement::Render(OutStream& os, RenderContext& values)
     RenderByNames(values, doRender);
 }
 
+namespace
+{
+// A name for the error, which outlives the render's data: a view of host text is copied
+InternalValue OwnedName(InternalValue name)
+{
+    if (IsStringView(name))
+    {
+        if (const auto text = AsStringView<char>(name))
+        {
+            return InternalValue(std::string(*text));
+        }
+        if (const auto text = AsStringView<wchar_t>(name))
+        {
+            return InternalValue(std::wstring(*text));
+        }
+    }
+    return name;
+}
+} // namespace
+
 JINJA2CPP_NOINLINE
 void IncludeStatement::RenderByNames(RenderContext& values, FunctionRef<bool(const IRendererCallback::LoadTemplateResult&)> doRender) const // NOLINT(readability-function-cognitive-complexity): score 31, kept whole (task 0600)
 {
@@ -4414,6 +4434,10 @@ void IncludeStatement::RenderByNames(RenderContext& values, FunctionRef<bool(con
         {
             // A list of names is Python's select_template, which raises TemplatesNotFound
             const auto count = tried.size();
+            for (auto& name : tried)
+            {
+                name = OwnedName(std::move(name));
+            }
             extraParams.push_back(IntValue2Value(ListAdapter::CreateAdapter(std::move(tried))));
             extraParams.emplace_back(std::string("list"));
             if (!undefinedMessages.empty())
@@ -4425,7 +4449,7 @@ void IncludeStatement::RenderByNames(RenderContext& values, FunctionRef<bool(con
         else
         {
             const auto* joined = callback->LastJoinedName();
-            files.push_back(joined ? InternalValue(*joined) : templateNames);
+            files.push_back(joined ? InternalValue(*joined) : OwnedName(templateNames));
             extraParams.push_back(IntValue2Value(ListAdapter::CreateAdapter(std::move(files))));
         }
 

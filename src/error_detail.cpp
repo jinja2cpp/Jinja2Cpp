@@ -41,6 +41,14 @@ std::string ScalarText(const Value& value)
     {
         return ConvertString<std::string>(value.AsWString());
     }
+    if (const auto* text = value.GetIf<std::string_view>())
+    {
+        return std::string(*text);
+    }
+    if (const auto* text = value.GetIf<std::wstring_view>())
+    {
+        return ConvertString<std::string>(*text);
+    }
     if (value.IsBool())
     {
         return value.AsBool() ? "True" : "False";

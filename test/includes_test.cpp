@@ -159,6 +159,21 @@ TEST_F(IncludeTest, TestMissingIncludesError2)
 }
 
 // 0458: the names of an include as Python's get_or_select_template takes them
+// The error owns the names it has from the render's data (docs/tasks/0618)
+TEST_F(IncludeTest, ErrorNamesOutliveTheData)
+{
+    const auto fail = [this](const char* source) {
+        const jinja2::ValuesMap params = { { "narrow", std::string("a narrow name too long for a small buffer") },
+                                           { "wide", std::wstring(L"a wide name too long for a small buffer") } };
+        return m_env.FromString(source).value().RenderAsString(params).error();
+    };
+    EXPECT_NE(std::string::npos, fail("{% include narrow %}").ToString().find("Template(s) not found: a narrow name too long for a small buffer\n"));
+    EXPECT_NE(std::string::npos,
+              fail("{% include [narrow, wide, 'other'] %}")
+                  .ToString()
+                  .find("Template(s) not found: a narrow name too long for a small buffer, a wide name too long for a small buffer, other\n"));
+}
+
 TEST_F(IncludeTest, NamesAsSelectTemplateTakesThem)
 {
     auto render = [this](const std::string& source) {

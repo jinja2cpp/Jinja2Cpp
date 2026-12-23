@@ -181,6 +181,24 @@ static void test_details(void)
     FAILS(NULL, "{% include 'nope' %}", NULL, J2_CODE_TEMPLATE_NOT_FOUND, "not found: nope");
 }
 
+/* A name that comes from the data is in the message and the detail */
+static void test_names_from_data(void)
+{
+    static const char source[] = "{% include [n, 'other'] %}";
+    static const char json[] = "{\"n\": \"a name too long for a small buffer.html\"}";
+    j2_env* env = new_env(J2_PRESET_DEFAULT, NULL);
+    j2_template* tmpl = NULL;
+    j2_error* err = NULL;
+    char* out = NULL;
+    CHECK(j2_template_from_string(env, source, strlen(source), NULL, &tmpl, NULL) == J2_OK);
+    CHECK(j2_render_json(tmpl, json, strlen(json), &out, NULL, &err) == J2_ERROR);
+    CHECK(strstr(j2_error_message(err), "Template(s) not found: a name too long for a small buffer.html, other") != NULL);
+    CHECK_STR(j2_error_detail(err, 0), "a name too long for a small buffer.html, other");
+    j2_error_free(err);
+    j2_template_free(tmpl);
+    j2_env_free(env);
+}
+
 /* Text a template chooses neither overflows the stack nor grows without a bound in an error */
 static void test_hostile_names(void)
 {
@@ -433,6 +451,7 @@ int main(void)
     test_embedded_nul();
     test_errors();
     test_details();
+    test_names_from_data();
     test_hostile_names();
     test_bad_data();
     test_presets();
