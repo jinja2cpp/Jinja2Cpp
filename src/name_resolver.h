@@ -434,6 +434,8 @@ private:
         ArenaSpan<SlotName> names;
         std::uint32_t firstRead = 0;
         FrameId frame = NoFrame;
+        // The first frame after the ones inside `frame`
+        FrameId end = NoFrame;
     };
     std::vector<PendingResets> m_pendingResets;
     // The last macro frame pushed: frames are numbered as they start, so a frame holds a macro if it came after it

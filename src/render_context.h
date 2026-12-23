@@ -390,7 +390,6 @@ public:
     // By a name the parse tree holds, with its hash
     InternalValue& ForName(const HashedName& name);
     void Erase(const std::string& name);
-    [[nodiscard]] RenderContext& Context() const { return *m_context; }
     void Clear();
     // Empties the scope as Clear does, handing what it held to `kept` (what `kept` held goes): the last pass of a
     // recursive loop's body, which its closures read once the loop ends (docs/tasks/0537)

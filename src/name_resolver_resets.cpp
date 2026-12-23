@@ -1,7 +1,9 @@
 // The names a frame's closures read as undefined once it ends (docs/tasks/0526, 0655): kept apart from
 // name_resolver.cpp, where this code made the compiler outline NodeArena::Locate on the load path
 #include "name_resolver.h"
+#include "internal_value.h"
 #include "node_arena.h"
+#include "slot_frame.h"
 #include "small_vector.h"
 #include "span.h"
 #include "statements.h"
@@ -10,8 +12,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <string_view>
-#include <unordered_set>
+#include <unordered_map>
 #include <utility>
+#include <vector>
 
 namespace jinja2
 {
@@ -61,10 +64,14 @@ ArenaSpan<SlotName> NameResolver::NamesResetAtEnd(FrameId frameId, NodeArena& no
         read.erase(std::remove_if(read.begin(), read.end(), [&stored](const std::pair<std::size_t, std::string_view>& name) { return std::binary_search(stored.begin(), stored.end(), name); }), read.end());
     }
     SmallVector<SlotName, 8> names;
-    names.reserve(stored.size() + read.size());
+    names.reserve(stored.size() + read.size() + 1);
     for (const auto& [hash, name] : stored)
     {
         names.push_back({ nodes.MakeText(name), hash });
+    }
+    if (!read.empty())
+    {
+        names.push_back({ nodes.MakeText(SlotName::ReadsMarkerName), SlotName::ReadsMarker });
     }
     for (const auto& [hash, name] : read)
     {
@@ -73,7 +80,7 @@ ArenaSpan<SlotName> NameResolver::NamesResetAtEnd(FrameId frameId, NodeArena& no
     const auto span = nodes.MakeSpan(names);
     if (!read.empty())
     {
-        m_pendingResets.push_back(PendingResets{ span, static_cast<std::uint32_t>(stored.size()), frameId });
+        m_pendingResets.push_back(PendingResets{ span, static_cast<std::uint32_t>(stored.size() + 1), frameId, static_cast<FrameId>(m_frames.size()) });
     }
     return span;
 }
@@ -169,6 +176,29 @@ void NameResolver::ResolveResets(NodeArena& nodes)
     FrameNameIndex index;
     FrameNameIndex binders;
     MakeFrameNameIndex(nodes, index, binders);
+    // The frames storing each name, in order: a closure in a frame inside that stores the name (a macro's, a call
+    // block's) reads the frame's copy in Jinja2, which the reset does not reach. Kept for any frame inside, as before
+    std::unordered_map<std::string_view, std::vector<FrameId>> storeFrames;
+    for (const auto& store : m_stores)
+    {
+        if (store.kind != StoreKind::Hidden)
+        {
+            storeFrames[store.name].push_back(store.frame);
+        }
+    }
+    for (auto& [name, frames] : storeFrames)
+    {
+        std::sort(frames.begin(), frames.end());
+    }
+    const auto storedInside = [&storeFrames](const PendingResets& pending, std::string_view name) {
+        const auto found = storeFrames.find(name);
+        if (found == storeFrames.end())
+        {
+            return false;
+        }
+        const auto inner = std::upper_bound(found->second.begin(), found->second.end(), pending.frame);
+        return inner != found->second.end() && *inner < pending.end;
+    };
     for (const auto& pending : m_pendingResets)
     {
         auto names = nodes.Edit(pending.names);
@@ -176,7 +206,7 @@ void NameResolver::ResolveResets(NodeArena& nodes)
         {
             const auto name = nodes.Text(names[idx].name);
             // The frame binds the name, or a frame around it holds it
-            if (binders.count(FrameName{ pending.frame, name }) != 0 || IsBoundOutsideIndexed(pending.frame, name, index))
+            if (binders.count(FrameName{ pending.frame, name }) != 0 || storedInside(pending, name) || IsBoundOutsideIndexed(pending.frame, name, index))
             {
                 names[idx] = SlotName{ ArenaText(), names[idx].hash };
             }

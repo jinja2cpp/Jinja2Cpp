@@ -29128,6 +29128,131 @@
    "output": "|[3]<>"
   },
   {
+   "id": "statements.macro_of_loop_in_scoped_block_includes_template_variable",
+   "template": "{% set ns = namespace() %}{% set x = 'TOP' %}{% block b scoped %}{% for k in [1] %}{{ x }}{% macro m() %}{% include 'i' %}{% endmacro %}{% set ns.f = m %}{% endfor %}{% endblock %}|{{ ns.f() }}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "i": "[{{ x }}]"
+   },
+   "output": "TOP|[TOP]"
+  },
+  {
+   "id": "statements.macro_of_loop_in_included_template_includes_parent_variable",
+   "template": "{% set ns = namespace() %}{% set x = 'TOP' %}{% include 'l' %}|{{ ns.f() }}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "i": "[{{ x }}]",
+    "l": "{% for k in [1] %}{{ x }}{% macro m() %}{% include 'i' %}{% endmacro %}{% set ns.f = m %}{% endfor %}"
+   },
+   "output": "TOP|[TOP]"
+  },
+  {
+   "id": "statements.macro_of_macro_in_loop_storing_global_the_loop_read",
+   "template": "{% set ns = namespace() %}{% for i in [1] %}{{ x }}{% macro o() %}{% if false %}{% set x = 1 %}{% endif %}{% macro m() %}<{{ x }}>{% endmacro %}{% set ns.f = m %}{% endmacro %}{{ o() }}{% endfor %}|{{ ns.f() }}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {},
+   "output": "3|<3>"
+  },
+  {
    "id": "statements.macro_of_loop_in_macro_whose_default_reads_global",
    "template": "{% set ns = namespace() %}{% macro o(a=x) %}{% for i in [1] %}{{ x }}{% macro m() %}<{{ x }}>{% endmacro %}{% set ns.f = m %}{% endfor %}{% endmacro %}{{ o() }}|{{ ns.f() }}",
    "context": {
