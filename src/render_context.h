@@ -2086,14 +2086,14 @@ private:
         // as one that checks the entry bindings only
         return m_captures ? FindInScopesWithViews<true>(count, val, link, entryPassDepth) : FindInScopesWithViews<false>(count, val, link, entryPassDepth);
     }
-    template<bool HasKept>
+    template<bool hasKept>
     [[nodiscard]] LookupResult FindInScopesWithViews(size_t count, const HashedName& val, size_t& link, size_t entryPassDepth) const
     {
         // The views of the scopes a child does not see are passed over
         size_t views = m_views.size();
         for (size_t idx = count; idx != 0; --idx)
         {
-            if (const auto* p = FindIn(m_scopes[idx - 1], val); p && (m_parentDepth + idx > entryPassDepth || !IsPassedOverHere<HasKept>(m_parentDepth + idx, p->second, val.hash)))
+            if (const auto* p = FindIn(m_scopes[idx - 1], val); p && (m_parentDepth + idx > entryPassDepth || !IsPassedOverHere<hasKept>(m_parentDepth + idx, p->second, val.hash)))
             {
                 return LookupResult(p->second);
             }
@@ -2126,16 +2126,16 @@ private:
     [[nodiscard]] bool IsPassedOverAt(size_t index, const InternalValue& value, std::size_t hash) const
     {
         const auto* undefined = GetIf<UndefinedValue>(&value);
-        return undefined && (IsEntryBinding(*undefined, hash) || IsResetAt(index, hash));
+        return undefined != nullptr && (IsEntryBinding(*undefined, hash) || IsResetAt(index, hash));
     }
-    // IsPassedOverAt for the scope `depth - 1`, which this context owns; `HasKept` when it has kept-closure scopes
-    template<bool HasKept>
+    // IsPassedOverAt for the scope `depth - 1`, which this context owns; `hasKept` when it has kept-closure scopes
+    template<bool hasKept>
     [[nodiscard]] bool IsPassedOverHere(size_t depth, const InternalValue& value, std::size_t hash) const
     {
-        if constexpr (HasKept)
+        if constexpr (hasKept)
         {
             const auto* undefined = GetIf<UndefinedValue>(&value);
-            return undefined && (IsEntryBinding(*undefined, hash) || (m_captures && IsOwnReset(depth, hash)));
+            return undefined != nullptr && (IsEntryBinding(*undefined, hash) || (m_captures && IsOwnReset(depth, hash)));
         }
         else
         {
