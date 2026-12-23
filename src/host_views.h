@@ -61,6 +61,7 @@ inline void OwnViewsInto(Value& value, std::string_view text)
     {
         if (detail::IsViewInto(*view, text))
         {
+            CheckSequenceSize(view->size(), "a string a host's call returned");
             value = std::string(*view);
         }
     }

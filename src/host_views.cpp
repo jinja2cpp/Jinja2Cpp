@@ -50,6 +50,7 @@ struct ViewInto
     {
         if (const auto* view = value.GetIf<std::string_view>(); view && detail::IsViewInto(*view, text))
         {
+            CheckSequenceSize(view->size(), "a string a host's call returned");
             value = std::string(*view);
         }
     }

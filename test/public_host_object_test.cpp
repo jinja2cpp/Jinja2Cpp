@@ -3000,8 +3000,8 @@ TEST(PublicHostObjectTest, TheCopyOfAReturnedViewRespectsTheSequenceLimit)
 {
     TemplateEnv env;
     env.GetSettings().limits.maxSequenceSize = 16;
-    const ValuesMap params{ { "v", MakeHostValue<ViewAnswering>() }, { "s", std::string(40, 'a') }, { "l", "list" + std::string(40, 'a') } };
-    for (const char* source : { "{{ v + s }}", "{{ v[s] }}", "{% set r = v[l] %}" })
+    const ValuesMap params{ { "v", MakeHostValue<ViewAnswering>() }, { "s", std::string(40, 'a') }, { "l", "list" + std::string(40, 'a') }, { "m", GenericMap(std::make_shared<const NameViewMap>()) } };
+    for (const char* source : { "{{ v + s }}", "{{ v[s] }}", "{% set r = v[l] %}", "{{ m[s] }}", "{% set r = m[l] %}" })
     {
         SCOPED_TRACE(source);
         Template tpl(&env);

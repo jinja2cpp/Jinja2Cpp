@@ -41,7 +41,8 @@ states what a returned view may point into.
 1. *Copy every view* where the result belongs to one call: `ISandboxPolicy::NativeAttribute` and everything an
    `IHostObject` returns (`GetAttr`, `GetItem`, `GetSlice`, `Operate`, `ItemAtTo`, `ToInt`, `ToFloat`, and
    `HostResult::Set(Value)`). `HostResult::SetString` already copied, and the object may itself be a temporary of
-   the expression, so a view into the object was no safer than one into the argument. `maxSequenceSize` bounds each copy.
+   the expression, so a view into the object was no safer than one into the argument. `maxSequenceSize` bounds each copy,
+   here and in rule 2.
 2. *Copy only a view into the name asked for* where an `IMapItemAccessor` answers a read. Reflected strings are read
    through this path and must stay borrowed; whether the view lies inside the name's characters is two pointer
    comparisons. The headers say a view must not point into the name, as a `GenericMap` read from C++ does not copy it.
