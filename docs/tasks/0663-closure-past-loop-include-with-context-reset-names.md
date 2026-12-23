@@ -33,5 +33,16 @@ Also found there, unpinned, on master too: `{% set x = x %}` (or `with x = x`, `
 closure, after the loop reset `x`, hands the include the context's `x` as defined; Jinja2 copies `missing` and the
 include sees `x` undefined.
 
+Also found by the 0655 verifier (round 3), each as master renders it, so unpinned:
+- The include rule goes by the names all closures of the frame read together: one macro that includes with context
+  keeps the reads for every other closure of the loop, `{% macro a() %}<{{ x }}>{% endmacro %}{% macro b() %}{% include 'i' %}{% endmacro %}`
+  prints `<3>` from `a`, Jinja2 `<>`.
+- A name a macro or call block in the body stores is kept for every closure of the body, though only the closures
+  inside that macro read its copy in Jinja2: `{% macro o() %}{% set x = 1 %}{% endmacro %}` beside the kept `m` makes
+  `m` print `<3>`, Jinja2 `<>`.
+- NameResolver::ResolveResets walks the frames around each reset name: load time grows with names times nesting depth
+  (240 nested `with` with 400 reads each, 1 MB: 25 ms on master, 0.75 s), bounded by the parser's depth limit. An index
+  of the names bound up each frame's chain would make it linear.
+
 **Done when.** Both divergence lines are gone, with corpus rows where an outer kept frame holds the name (a scoped
 block, an include under `set`, `extends` whose layout sets it) staying as they are.

@@ -806,6 +806,7 @@ CASES = [
     ('macro_of_loop_in_included_template_includes_parent_variable', "{% set ns = namespace() %}{% set x = 'TOP' %}{% include 'l' %}|{{ ns.f() }}", {"templates": {"i": "[{{ x }}]", "l": "{% for k in [1] %}{{ x }}{% macro m() %}{% include 'i' %}{% endmacro %}{% set ns.f = m %}{% endfor %}"}}),
     # a macro inside the loop that stores the name copies it as it is called: its closures keep that copy
     ('macro_of_macro_in_loop_storing_global_the_loop_read', "{% set ns = namespace() %}{% for i in [1] %}{{ x }}{% macro o() %}{% if false %}{% set x = 1 %}{% endif %}{% macro m() %}<{{ x }}>{% endmacro %}{% set ns.f = m %}{% endmacro %}{{ o() }}{% endfor %}|{{ ns.f() }}"),
+    ('macro_of_loop_reads_global_its_else_or_with_sets', "{% set ns = namespace() %}{% for i in [1] %}{{ x }}{% macro m() %}<{{ x }}>{% endmacro %}{% set ns.f = m %}{% with %}{% set x = 1 %}{% endwith %}{% else %}{% set x = 2 %}{% endfor %}|{{ ns.f() }}"),
     # a macro's or call block's defaults are read in its frame: a loop inside it keeps the name
     ('macro_of_loop_in_macro_whose_default_reads_global', "{% set ns = namespace() %}{% macro o(a=x) %}{% for i in [1] %}{{ x }}{% macro m() %}<{{ x }}>{% endmacro %}{% set ns.f = m %}{% endfor %}{% endmacro %}{{ o() }}|{{ ns.f() }}"),
     ('macro_of_loop_in_call_block_whose_default_reads_global', "{% set ns = namespace() %}{% macro k() %}{{ caller() }}{% endmacro %}{% call(a=x) k() %}{% for i in [1] %}{{ x }}{% macro m() %}<{{ x }}>{% endmacro %}{% set ns.f = m %}{% endfor %}{% endcall %}|{{ ns.f() }}"),

@@ -176,12 +176,12 @@ void NameResolver::ResolveResets(NodeArena& nodes)
     FrameNameIndex index;
     FrameNameIndex binders;
     MakeFrameNameIndex(nodes, index, binders);
-    // The frames storing each name, in order: a closure in a frame inside that stores the name (a macro's, a call
-    // block's) reads the frame's copy in Jinja2, which the reset does not reach. Kept for any frame inside, as before
+    // The macro and call block frames storing each name, in order: a closure in one inside the frame reads its copy
+    // in Jinja2, which the reset does not reach. Kept for any closure of the frame then (docs/tasks/0663)
     std::unordered_map<std::string_view, std::vector<FrameId>> storeFrames;
     for (const auto& store : m_stores)
     {
-        if (store.kind != StoreKind::Hidden)
+        if (store.kind != StoreKind::Hidden && m_frames[store.frame].isMacro)
         {
             storeFrames[store.name].push_back(store.frame);
         }

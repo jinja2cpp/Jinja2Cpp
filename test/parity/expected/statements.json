@@ -29253,6 +29253,46 @@
    "output": "3|<3>"
   },
   {
+   "id": "statements.macro_of_loop_reads_global_its_else_or_with_sets",
+   "template": "{% set ns = namespace() %}{% for i in [1] %}{{ x }}{% macro m() %}<{{ x }}>{% endmacro %}{% set ns.f = m %}{% with %}{% set x = 1 %}{% endwith %}{% else %}{% set x = 2 %}{% endfor %}|{{ ns.f() }}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {},
+   "output": "3|<>"
+  },
+  {
    "id": "statements.macro_of_loop_in_macro_whose_default_reads_global",
    "template": "{% set ns = namespace() %}{% macro o(a=x) %}{% for i in [1] %}{{ x }}{% macro m() %}<{{ x }}>{% endmacro %}{% set ns.f = m %}{% endfor %}{% endmacro %}{{ o() }}|{{ ns.f() }}",
    "context": {
