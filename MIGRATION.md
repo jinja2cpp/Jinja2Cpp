@@ -26,8 +26,8 @@ cmake --build build 2>&1 | tee build.log          # MSVC: C4996 is on at /W3; ad
 python3 jinja2cpp/scripts/jinja2cpp_migrate.py --log build.log --root .
 #    (GCC built with -fdiagnostics-column-unit=byte: add --gcc-column-unit=byte; GCC's
 #    default display columns, where a tab counts up to 8, are converted)
-# 4. Rebuild; repeat 2-3 until no jinja2cpp-2 warning remains (MSVC can report only one
-#    of several deprecated calls on a line, so a line may need a second pass)
+# 4. Rebuild; repeat 2-3 until no jinja2cpp-2 warning remains (MSVC reports one deprecated
+#    call per line, so a line with four of them takes four passes)
 ```
 
 Add `--dry-run` to see a diff instead of writing. The script prints each change and a list
@@ -55,7 +55,7 @@ What that upgrade took:
 |---|---|---|
 | Build files | | `add_subdirectory` of the 1.3.2 tree became `find_package(jinja2cpp 2 REQUIRED)`; `jinja2cpp::jinja2cpp` is the target (the plain `jinja2cpp` alias still works). Bumping the vendored tree and keeping `add_subdirectory` works too |
 | Compile errors | `--rewrite`: `nonstd::optional` in two overrides, `extensions.Do`, `m_defaultMetadataType`, `nonstd::expected<T, ErrorInfo>`, `get_unexpected()`, `EmptyValue` | `IListItemAccessor::CreateEnumerator`'s return type; the `jinja2CompatMode` line (both reported by the script) |
-| Deprecations | `--log`, one pass with GCC or Clang: `get`, `getPtr`, `isEmpty`, `isString`, `asString`, `isList`, `isMap`, free `AsString` | |
+| Deprecations | `--log`, one pass with GCC or Clang (four with MSVC, which reports one call per line): `get`, `getPtr`, `isEmpty`, `isString`, `asString`, `isList`, `isMap`, free `AsString` | |
 | Run time | | `money` registered with `AddFilter` instead of `AddGlobal`; `keepTrailingNewline = true` to keep 1.x's line breaks after `{% include %}` and at the end; four templates: `{}` placeholders to `str.format`, a macro reading the caller's loop variable to take it as an argument, `{% macro m %}` and `{'a' = 1}` to Jinja2 syntax (1.3.2 parsed only `=` in dict literals), trailing spaces after a tag |
 
 Before the template edits, the 2.0 build loads and renders the untouched templates with the

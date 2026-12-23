@@ -51,7 +51,9 @@ TAG_1X = "1.3.2"
 COMMIT_1X = "e97a54e51336938470eacb4ce261bde903e22e54"
 REPO_1X = "https://github.com/jinja2cpp/Jinja2Cpp.git"
 APP_FILES = ["main.cpp", "CMakeLists.txt", "templates"]
-MAX_LOG_PASSES = 3
+# MSVC reports one C4996 per source line, so a line with n deprecated calls takes n passes; the
+# money callable has four on one line
+MAX_LOG_PASSES = 6
 
 
 class Failure(Exception):
