@@ -205,8 +205,14 @@ public:
     // Called when the body of `frame` (a loop or a `with`, `filter`, `autoescape`, block `set` or `generation`
     // body) ends: the names it stores, in a branch too, which Jinja2 resets as the body ends, so that a closure
     // defined inside and kept past it reads them as undefined (FrameEnd::resets, docs/tasks/0526). Empty when
-    // no macro or call block is defined inside, which most frames are
-    [[nodiscard]] ArenaSpan<SlotName> NamesResetAtEnd(FrameId frame, NodeArena& nodes) const;
+    // no macro or call block is defined inside, which most frames are. With `withReads`, also the names the body
+    // reads from the context that no frame around it reads, stores or binds: Jinja2 resolves them into the body's
+    // frame and resets them too (docs/tasks/0655). Whether a frame around reads one is known once the template has
+    // parsed: Resolve blanks the ones it does (an entry with an empty name, which no reset uses)
+    [[nodiscard]] ArenaSpan<SlotName> NamesResetAtEnd(FrameId frame, NodeArena& nodes, bool withReads = true);
+    // A recursive loop's resets are copied after its reads (ForStatement::SetRecursiveBody): the copy at `to`, whose
+    // first `shift` entries are not from `from`, is the one Resolve finishes
+    void MoveResets(ArenaSpan<SlotName> from, ArenaSpan<SlotName> to, std::size_t shift);
 
     // Assigns the slots; called once, after a parse without errors. A template with no entry
     // binding and no macro or loop that binds slots has nothing to resolve
@@ -223,6 +229,10 @@ public:
         if (!m_bodyCalls.empty())
         {
             ResolveBodySets(nodes);
+        }
+        if (!m_pendingResets.empty())
+        {
+            ResolveResets(nodes);
         }
     }
     // The names a render looks up in the context, as jinja2.meta.find_undeclared_variables
@@ -360,6 +370,12 @@ private:
     [[nodiscard]] bool IsBoundOutside(FrameId frameId, const EntryName& entry, const NodeArena& nodes) const;
     // Gives each entry binding the names no frame around its own reads or binds
     void ResolveEntryBindings(NodeArena& nodes);
+    // Blanks the reads NamesResetAtEnd added that a frame around reads, stores or binds (docs/tasks/0655)
+    void ResolveResets(NodeArena& nodes);
+    // The names each frame reads or stores, for IsBoundOutside over many names
+    [[nodiscard]] std::unordered_set<FrameName, FrameNameHash> MakeFrameNameIndex(const NodeArena& nodes) const;
+    // Whether a frame around `frameId`, up to a block, reads, stores or binds `name`, by `index`
+    [[nodiscard]] bool IsBoundOutsideIndexed(FrameId frameId, std::string_view name, const std::unordered_set<FrameName, FrameNameHash>& index, const NodeArena& nodes) const;
     NodeRef<BindUndefinedStatement> MakeEntryBinding(FrameId frameId, NodeArena& nodes);
     void ResolveSlots(NodeArena& nodes);
     // The slot `ref` reads, Dynamic when it is looked up by name
@@ -410,6 +426,14 @@ private:
     // by their place in m_reads (AddStores, docs/tasks/0658)
     SmallVector<std::pair<NodeRef<ValueRefExpression>, FrameId>, 64, SmallVectorDoubling> m_reads;
     SmallVector<std::pair<std::uint32_t, HashedName>, 16, SmallVectorDoubling> m_targetReads;
+    // The resets NamesResetAtEnd made with reads, from entry `firstRead` on, that Resolve finishes
+    struct PendingResets
+    {
+        ArenaSpan<SlotName> names;
+        std::uint32_t firstRead = 0;
+        FrameId frame = NoFrame;
+    };
+    std::vector<PendingResets> m_pendingResets;
     // The names stored in frames, in parse order; most templates store a few
     SmallVector<Store, 8, SmallVectorDoubling> m_stores;
     std::vector<EntryName> m_entryNames;

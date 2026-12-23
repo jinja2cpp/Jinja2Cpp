@@ -198,11 +198,12 @@ std::pair<bool, bool> IsInside(const Frames& frames, std::uint32_t inner, std::u
 }
 } // namespace
 
-ArenaSpan<SlotName> NameResolver::NamesResetAtEnd(FrameId frameId, NodeArena& nodes) const
+ArenaSpan<SlotName> NameResolver::NamesResetAtEnd(FrameId frameId, NodeArena& nodes, bool withReads)
 {
     const auto& frame = m_frames[frameId];
     // Frames are numbered as they start: the ones after this one are inside it
-    if (!frame.hasStores || std::none_of(m_frames.begin() + std::size_t{ frameId } + 1, m_frames.end(), [](const Frame& inner) { return inner.isMacro; }))
+    const auto readsOwn = [this, frameId, &frame] { return std::any_of(m_reads.begin() + frame.firstRead, m_reads.end(), [frameId](const auto& read) { return read.second == frameId; }); };
+    if (std::none_of(m_frames.begin() + std::size_t{ frameId } + 1, m_frames.end(), [](const Frame& inner) { return inner.isMacro; }) || (!frame.hasStores && !(withReads && readsOwn())))
     {
         return {};
     }
@@ -218,13 +219,106 @@ ArenaSpan<SlotName> NameResolver::NamesResetAtEnd(FrameId frameId, NodeArena& no
     }
     std::sort(stored.begin(), stored.end());
     stored.erase(std::unique(stored.begin(), stored.end()), stored.end());
+    // The names the body itself reads, not in a frame inside it, and does not store or bind: `self` is the
+    // template's, and `super()` calls the block's parent, which no frame resolves
+    SmallVector<std::pair<std::size_t, std::string_view>, 8> read;
+    if (withReads)
+    {
+        for (auto idx = static_cast<std::size_t>(frame.firstRead); idx < m_reads.size(); ++idx)
+        {
+            if (m_reads[idx].second != frameId)
+            {
+                continue;
+            }
+            const auto name = ReadName(idx, nodes);
+            if (name.name != "self" && name.name != "super")
+            {
+                read.emplace_back(name.hash, name.name);
+            }
+        }
+        std::sort(read.begin(), read.end());
+        read.erase(std::unique(read.begin(), read.end()), read.end());
+        read.erase(std::remove_if(read.begin(), read.end(), [this, frameId, &stored, &nodes](const std::pair<std::size_t, std::string_view>& name) { return std::binary_search(stored.begin(), stored.end(), name) || BindsName(frameId, name.second, nodes); }), read.end());
+    }
     SmallVector<SlotName, 8> names;
-    names.reserve(stored.size());
+    names.reserve(stored.size() + read.size());
     for (const auto& [hash, name] : stored)
     {
         names.push_back({ nodes.MakeText(name), hash });
     }
-    return nodes.MakeSpan(names);
+    for (const auto& [hash, name] : read)
+    {
+        names.push_back({ nodes.MakeText(name), hash });
+    }
+    const auto span = nodes.MakeSpan(names);
+    if (!read.empty())
+    {
+        m_pendingResets.push_back(PendingResets{ span, static_cast<std::uint32_t>(stored.size()), frameId });
+    }
+    return span;
+}
+
+void NameResolver::MoveResets(ArenaSpan<SlotName> from, ArenaSpan<SlotName> to, std::size_t shift)
+{
+    for (auto& pending : m_pendingResets)
+    {
+        if (!from.empty() && NodeArena::OffsetOf(pending.names) == NodeArena::OffsetOf(from) && pending.names.size() == from.size())
+        {
+            pending.names = to;
+            pending.firstRead += static_cast<std::uint32_t>(shift);
+        }
+    }
+}
+
+std::unordered_set<NameResolver::FrameName, NameResolver::FrameNameHash> NameResolver::MakeFrameNameIndex(const NodeArena& nodes) const
+{
+    std::unordered_set<FrameName, FrameNameHash> index;
+    for (const auto& store : m_stores)
+    {
+        index.emplace(store.frame, store.name);
+    }
+    for (std::size_t idx = 0; idx < m_reads.size(); ++idx)
+    {
+        index.emplace(m_reads[idx].second, ReadName(idx, nodes).name);
+    }
+    return index;
+}
+
+bool NameResolver::IsBoundOutsideIndexed(FrameId frameId, std::string_view name, const std::unordered_set<FrameName, FrameNameHash>& index, const NodeArena& nodes) const
+{
+    // A block sees no frame around it
+    if (m_frames[frameId].isBlock)
+    {
+        return false;
+    }
+    for (auto outer = m_frames[frameId].parent; outer != NoFrame; outer = m_frames[outer].parent)
+    {
+        if (index.count(FrameName{ outer, name }) != 0 || BindsName(outer, name, nodes))
+        {
+            return true;
+        }
+        if (m_frames[outer].isBlock)
+        {
+            return false;
+        }
+    }
+    return false;
+}
+
+void NameResolver::ResolveResets(NodeArena& nodes)
+{
+    const auto index = MakeFrameNameIndex(nodes);
+    for (const auto& pending : m_pendingResets)
+    {
+        auto names = nodes.Edit(pending.names);
+        for (auto idx = static_cast<std::size_t>(pending.firstRead); idx < names.size(); ++idx)
+        {
+            if (IsBoundOutsideIndexed(pending.frame, nodes.Text(names[idx].name), index, nodes))
+            {
+                names[idx] = SlotName{ ArenaText(), names[idx].hash };
+            }
+        }
+    }
 }
 
 void NameResolver::NoteBodyCall(NodeRef<CallExpression> call)

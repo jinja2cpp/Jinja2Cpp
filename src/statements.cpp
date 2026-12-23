@@ -3478,6 +3478,11 @@ void RenderContext::CaptureClosuresImpl(const FrameEnd& end) // NOLINT(readabili
         // And those it stored before: a loop's body scope is emptied after each pass, a branch may not have run
         for (const auto& name : end.resets)
         {
+            // An entry Resolve blanked: a frame around reads the name, which the body aliased (docs/tasks/0655)
+            if (name.name.empty())
+            {
+                continue;
+            }
             if (keeps.readsAll || keeps.Reads(name.hash))
             {
                 const auto text = Nodes().Text(name.name);

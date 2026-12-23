@@ -884,7 +884,11 @@ StatementsParser::ParseResult StatementsParser::ParseEndFor(LexScanner&, Stateme
     }
     else
     {
-        renderer.SetRecursiveBody(m_nodes, m_names.NamesResetAtEnd(info.frame, m_nodes), renderer.HasFilter() ? Span<const std::size_t>() : m_names.EndReads(info.useMark), hasElse);
+        // Only one with an `else` resets names as it ends, the context names its body reads among them (docs/tasks/0655)
+        const auto stores = m_names.NamesResetAtEnd(info.frame, m_nodes, hasElse);
+        const auto reads = renderer.HasFilter() ? Span<const std::size_t>() : m_names.EndReads(info.useMark);
+        renderer.SetRecursiveBody(m_nodes, stores, reads, hasElse);
+        m_names.MoveResets(stores, renderer.GetResetsAtEnd(), reads.size());
     }
     renderer.SetBodyReadsLoop(renderer.IsRecursive() || bodyEndReads != info.marks.loopReads);
     // An included template reads the loop it is included from only outside its own loops' bodies

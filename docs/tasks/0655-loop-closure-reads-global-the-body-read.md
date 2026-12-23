@@ -21,4 +21,12 @@ recursive loop with a non-empty `else` (0651). Pinned by `statements.macro_of_lo
 sentinel): it is a code-generation artefact, and matching it means hiding globals from such closures. If matched,
 add the context names the body reads to the loop's resets (NameResolver::NamesResetAtEnd).
 
+**Decision.** Ruslan, 2026-12-23 (decision card): match Jinja2. With the default undefined the difference is silent
+output (`3|<3>` against `3|<>`), and no lifetime or safety reason argues for a deliberate entry.
+
+**Resolution.** NameResolver::NamesResetAtEnd adds the context names a loop, `else`, `with`, `filter`, `autoescape` or
+block `set` body reads itself (not `self`, `super`, nor a name the body stores or binds) to the names reset at its
+end, when a macro or call block is defined inside; a recursive loop only with an `else`. Resolve blanks the ones a
+frame around it, up to a block, reads, stores or binds anywhere, which Jinja2 aliases to the outer frame.
+
 **Done when.** The divergence line is gone or reworded as deliberate with a recorded decision.
