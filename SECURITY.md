@@ -2,8 +2,9 @@
 
 ## Reporting a vulnerability
 
-Report vulnerabilities privately through GitHub: open the repository's **Security** tab and
-choose **Report a vulnerability**. Please do not open a public issue, pull request or
+Report vulnerabilities privately through GitHub: use
+<https://github.com/jinja2cpp/Jinja2Cpp/security/advisories/new> (the repository's **Security**
+tab, **Report a vulnerability**). Please do not open a public issue, pull request or
 discussion for a suspected vulnerability.
 
 Include the Jinja2C++ version or commit, the compiler and platform, the settings and loader
