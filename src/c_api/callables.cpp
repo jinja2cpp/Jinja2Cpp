@@ -28,7 +28,7 @@ namespace
     throw Exception(ErrorCode::UserCallableException, message);
 }
 
-Value TakeResult(j2_result&& result, const CallLimits& limits)
+Value TakeResult(j2_result& result, const CallLimits& limits)
 {
     switch (result.kind)
     {
@@ -64,6 +64,8 @@ UserCallable MakeCallable(j2_function_fn function, void* data, std::shared_ptr<c
 {
     UserCallable result;
     result.argsInfo = { ArgInfo(ArgInfo::VarArgs), ArgInfo(ArgInfo::VarKwArgs) };
+    // A dictsort pair then arrives as the 2-tuple it is in Python, not as a map
+    result.keepUndefined = true;
     result.callable = [function, data, limits = std::move(limits)](const UserCallableParams& params) {
         const std::string arguments = WriteArguments(params.extraPosArgs, params.extraKwArgs);
         j2_result answer;
@@ -76,7 +78,7 @@ UserCallable MakeCallable(j2_function_fn function, void* data, std::shared_ptr<c
         {
             Fail(answer.error.empty() ? "the function failed" : answer.error);
         }
-        return TakeResult(std::move(answer), *limits);
+        return TakeResult(answer, *limits);
     };
     return result;
 }

@@ -827,6 +827,8 @@ static void test_call_arguments(void)
     ARGUMENTS("{{ f([], (1, [2]), {'z': 1, 'a': {}}, range(3), missing) }}", "{\"args\":[[],[1,[2]],{\"z\":1,\"a\":{}},[0,1,2],null],\"kwargs\":{}}");
     ARGUMENTS("{{ f({1: 'a', 1.5: 'b', none: 'c', true: 'd'}) }}", "{\"args\":[{\"1\":\"d\",\"1.5\":\"b\",\"null\":\"c\"}],\"kwargs\":{}}");
     ARGUMENTS("{{ f(m.b|map('string')) }}", "{\"args\":[[\"1.0\",\"2.5\",\"True\",\"None\"]],\"kwargs\":{}}");
+    ARGUMENTS("{{ f({'b': 1, 'a': missing}|dictsort, x={'c': 2}.items()) }}", "{\"args\":[[[\"a\",null],[\"b\",1]]],\"kwargs\":{\"x\":[[\"c\",2]]}}");
+    ARGUMENTS("{% for p in {'a': 1}|dictsort %}{{ f(p) }}{% endfor %}", "{\"args\":[[\"a\",1]],\"kwargs\":{}}");
     ARGUMENTS("{{ 'v'|g(1, k=2) }}", "{\"args\":[\"v\",1],\"kwargs\":{\"k\":2}}");
     ARGUMENTS("{% if n is h(3) %}{% endif %}", "{\"args\":[1,3],\"kwargs\":{}}");
     ARGUMENTS("{{ f(*[1, 2], **{'a': 3}) }}", "{\"args\":[1,2],\"kwargs\":{\"a\":3}}");
@@ -906,6 +908,30 @@ static void test_call_limits(void)
     CHECK(state.calls == 1 && strstr(j2_error_message(err), "String too long") != NULL);
     j2_error_free(err);
     j2_template_free(tmpl);
+    j2_env_free(env);
+}
+
+/* The untrusted preset bounds what callbacks return and globals hold, with no settings of the host's */
+static void test_preset_call_limits(void)
+{
+    static char json[2000003];
+    call_state state;
+    j2_env* env = new_env(J2_PRESET_UNTRUSTED, NULL);
+    j2_template* tmpl = NULL;
+    j2_error* err = NULL;
+    char* out = NULL;
+    memset(&state, 0, sizeof(state));
+    memset(json, 'x', sizeof(json) - 1);
+    json[0] = '"';
+    json[sizeof(json) - 2] = '"';
+    state.json = json;
+    CHECK(j2_env_add_function(env, "f", answer, &state, NULL) == J2_OK);
+    CHECK(j2_template_from_string(env, "{{ f()|length }}", 16, NULL, &tmpl, NULL) == J2_OK);
+    CHECK(j2_render_json(tmpl, NULL, 0, &out, NULL, &err) == J2_ERROR);
+    CHECK(strstr(j2_error_message(err), "String too long") != NULL);
+    j2_error_free(err);
+    j2_template_free(tmpl);
+    CHECK(j2_env_add_global_json(env, "g", json, sizeof(json) - 1, NULL) == J2_ERROR);
     j2_env_free(env);
 }
 
@@ -1075,6 +1101,7 @@ int main(void)
     test_call_arguments();
     test_call_results();
     test_call_limits();
+    test_preset_call_limits();
     test_globals();
     test_render_to();
     if (failures != 0)

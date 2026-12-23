@@ -215,20 +215,22 @@ J2_API void j2_source_set_error(j2_source* out, const char* message);
 
 /* Adds a callback. The template it finds is kept until the cache drops it, so for one that may change set
    cacheSize to 0. `destroy`, which may be NULL, is called with `ud` once: when the environment and
-   every template made with it are freed, by the call that frees the last, or before this function returns when
-   it fails */
+   every template made with it are freed, by the call that frees the last or, when a callback makes that call, by the
+   render it runs in. When this function fails it calls `destroy` before it returns */
 J2_API j2_status j2_env_add_loader(j2_env* env, const char* prefix, j2_load_fn load, void* ud, void (*destroy)(void*));
 
 /* ---- Functions, filters, tests and global variables ----
  *
- * A template that is already loaded keeps the filters and tests it was loaded with; globals it looks up at each
- * render. Any thread may add them at any time.
+ * Add filters and tests before loading the templates that use them: a loaded template keeps those it names itself,
+ * though not those it names to map() or select(). Globals are looked up at each render. Any thread may add
+ * them at any time.
  */
 
 /* Answers one call. `args_json` is {"args": [...], "kwargs": {...}} with a NUL after its `len` bytes; a filter or a
    test has the value it is applied to as its first argument. An undefined value is null, a string marked safe is a
    plain string, a tuple or another sequence is an array, and an integer may have any number of digits. A call with
-   an argument that JSON has no form for (infinity, a macro, a list inside itself) fails without calling back.
+   an argument that JSON has no form for (infinity, a macro, a list inside itself), or whose document is longer than
+   the limit maxSequenceSize, fails without calling back.
    Returns J2_OK after one j2_result_set_json or j2_result_set_string, or after none for None. Any other value fails the
    render with J2_CODE_USER_CALLABLE_EXCEPTION and the message of j2_result_set_error.
    The arguments are text a template chose, so treat them as untrusted. `args_json` and `out` live until
@@ -276,7 +278,8 @@ J2_API j2_status j2_render_json(const j2_template* tmpl, const char* json, size_
    character. Returns J2_OK to go on; any other value ends the render, which then fails with
    J2_CODE_USER_CALLABLE_EXCEPTION. It is called on the thread that renders */
 typedef int (*j2_write_fn)(void* ud, const char* chunk, size_t len);
-/* As j2_render_json, but passes the output to `write` piece by piece, so it is never held whole. What was written before
+/* As j2_render_json, but passes the output to `write` piece by piece as it is made; what a filter or call block
+   captures is one piece. What was written before
    a failure stays written: a caller that shows the output must be able to take it back or mark it incomplete */
 J2_API j2_status j2_render_json_to(const j2_template* tmpl, const char* json, size_t len, j2_write_fn write, void* ud, j2_error** err);
 

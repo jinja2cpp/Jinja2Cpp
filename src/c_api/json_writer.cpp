@@ -9,6 +9,7 @@
 #include <jinja2cpp/big_int.h>
 #include <jinja2cpp/generic_list.h>
 #include <jinja2cpp/generic_list_iterator.h>
+#include <jinja2cpp/host_object.h>
 #include <jinja2cpp/markup.h>
 #include <jinja2cpp/string_helpers.h>
 #include <jinja2cpp/value.h>
@@ -18,6 +19,7 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <variant>
 
 namespace jinja2
@@ -90,7 +92,15 @@ private:
         m_out += text;
     }
 
-    void Write(const Value& value) { std::visit(*this, value.GetData()); } // NOLINT(misc-no-recursion): Enter bounds the depth
+    void Write(const Value& value)
+    {
+        if (UndefinedOf(value))
+        {
+            Append("null");
+            return;
+        }
+        std::visit(*this, value.GetData());
+    }
 
     void Enter()
     {
@@ -143,7 +153,7 @@ private:
         {
             throw TemplateRuntimeError(TemplateRuntimeError::PythonClass::TypeError, "keys must be str, int, float, bool or None");
         }
-        const bool isText = key.IsString() || key.IsWString() || key.GetIf<std::string_view>() || key.GetIf<std::wstring_view>();
+        const bool isText = key.IsString() || key.IsWString() || key.GetIf<std::string_view>() != nullptr || key.GetIf<std::wstring_view>() != nullptr;
         Append(isText ? "" : "\"");
         Write(key);
         Append(isText ? "" : "\"");
@@ -185,15 +195,20 @@ private:
         switch (ch)
         {
         case '"':
-            return Append("\\\"");
+            Append("\\\"");
+            break;
         case '\\':
-            return Append("\\\\");
+            Append("\\\\");
+            break;
         case '\n':
-            return Append("\\n");
+            Append("\\n");
+            break;
         case '\r':
-            return Append("\\r");
+            Append("\\r");
+            break;
         case '\t':
-            return Append("\\t");
+            Append("\\t");
+            break;
         default:
         {
             static constexpr std::string_view digits = "0123456789abcdef";

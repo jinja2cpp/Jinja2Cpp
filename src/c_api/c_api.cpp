@@ -168,7 +168,7 @@ j2_status AddCallable(j2_env* env, const char* name, j2_function_fn function, Us
 template<typename Render>
 j2_status RenderWith(const j2_template& tmpl, const char* json, std::size_t len, j2_error** err, Render&& render)
 {
-    const j2_template running = tmpl;
+    const j2_template running = tmpl; // NOLINT(performance-unnecessary-copy-initialization): the share that outlives the handle
     ValuesMap params;
     if (const j2_status status = ReadParams(json, len, running.maxSequenceSize, params, err); status != J2_OK)
     {
@@ -242,6 +242,7 @@ j2_status j2_env_new(int preset, j2_env** out)
         {
             env->env.SetSettings(jinja2::UntrustedSettings());
         }
+        env->limits->maxSequenceSize = env->env.GetSettings().limits.maxSequenceSize;
         *out = env.release();
         return J2_OK;
     });
@@ -405,11 +406,11 @@ void j2_result_set_json(j2_result* out, const char* json, size_t len)
     }
 }
 
-void j2_result_set_string(j2_result* out, const char* text, size_t len, int is_safe)
+void j2_result_set_string(j2_result* out, const char* text, size_t len, int isSafe)
 {
     if (out && IsText(text, len) && Store(*out, out->text, AsView(text, len)))
     {
-        out->kind = is_safe ? j2_result::Kind::SafeString : j2_result::Kind::String;
+        out->kind = isSafe ? j2_result::Kind::SafeString : j2_result::Kind::String;
     }
 }
 
