@@ -4,6 +4,7 @@ priority: medium
 area: robustness
 depends: []
 touches: [src/internal_value.cpp#UserCallableBody, include/jinja2cpp/value.h#UserCallable, include/jinja2cpp/sandbox_policy.h]
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1114
 ---
 # A host callable that returns a string_view into its own arguments is a use after free
 

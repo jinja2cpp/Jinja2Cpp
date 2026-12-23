@@ -5,6 +5,7 @@ area: robustness
 depends: []
 touches: [src/recursion_guard.cpp, test/recursion_limits_test.cpp]
 shares: [src/template.cpp, src/template_parser.cpp, docs/api-2.0.md]
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1114
 ---
 # Template recursion overflows a thread stack of 128 KiB or less
 
