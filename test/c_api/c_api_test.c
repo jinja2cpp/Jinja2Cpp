@@ -1127,22 +1127,30 @@ static void test_render_to(void)
 }
 
 #if defined(__linux__)
-/* What one thread renders: `source` with the data `json` */
+/* What one thread renders: `source` with the data `json`, after `used` KiB of its stack are taken */
 typedef struct
 {
     j2_env* env;
     const char* source;
     const char* json;
+    size_t used;
     int code;
 } stack_job;
 
-static void* render_on_thread(void* arg)
+static void render_deep(stack_job* job, size_t used)
 {
-    stack_job* job = (stack_job*)arg;
     j2_template* tmpl = NULL;
     j2_error* err = NULL;
     char* out = NULL;
     size_t out_len = 0;
+    if (used > 0)
+    {
+        volatile char taken[1024];
+        taken[0] = 0;
+        render_deep(job, used - 1);
+        taken[1023] = taken[0];
+        return;
+    }
     if (j2_template_from_string(job->env, job->source, strlen(job->source), NULL, &tmpl, &err) == J2_OK)
     {
         j2_render_json(tmpl, job->json, strlen(job->json), &out, &out_len, &err);
@@ -1151,56 +1159,95 @@ static void* render_on_thread(void* arg)
     j2_string_free(out);
     j2_error_free(err);
     j2_template_free(tmpl);
+}
+
+static void* render_on_thread(void* arg)
+{
+    stack_job* job = (stack_job*)arg;
+    render_deep(job, job->used);
     return NULL;
 }
 
-/* Reading and writing JSON recurse, and on a thread whose stack is too small for all the levels they allow they fail
-   with an error */
+static int render_with_stack(j2_env* env, const char* source, const char* json, size_t used)
+{
+    stack_job job;
+    pthread_attr_t attr;
+    pthread_t thread;
+    job.env = env;
+    job.source = source;
+    job.json = json;
+    job.used = used;
+    job.code = -1;
+    CHECK(pthread_attr_init(&attr) == 0);
+    CHECK(pthread_attr_setstacksize(&attr, (size_t)J2_TEST_STACK_KIB * 1024) == 0);
+    CHECK(pthread_create(&thread, &attr, render_on_thread, &job) == 0);
+    CHECK(pthread_join(thread, NULL) == 0);
+    pthread_attr_destroy(&attr);
+    return job.code;
+}
+
+/* Reading and writing JSON recurse. On the smallest stack the header allows, however much of it is in use, they
+   succeed or fail with an error, and where a flat value still fits a deep one fails */
 static void test_small_stacks(void)
 {
     enum
     {
-        LEVELS = 125
+        LEVELS = 120
     };
-    static const size_t sizes[] = { 64, 128, 256 };
-    char list[2 * LEVELS + 1];
-    char data[2 * LEVELS + 16];
-    size_t i;
-    j2_env* env = NULL;
+    static const char* const opening[] = { "[", "{\"a\":" };
+    static const char* const middle[] = { "", "1" };
+    static const char* const closing[] = { "]", "}" };
     call_state state;
+    size_t i;
+    size_t used;
     memset(&state, 0, sizeof(state));
-    memset(list, '[', LEVELS);
-    memset(list + LEVELS, ']', LEVELS);
-    list[2 * LEVELS] = '\0';
-    strcpy(data, "{\"d\": ");
-    strcat(data, list);
-    strcat(data, "}");
-    CHECK(j2_env_new(J2_PRESET_DEFAULT, &env) == J2_OK);
-    CHECK(j2_env_add_function(env, "answer", answer, &state, NULL) == J2_OK);
-    CHECK(j2_env_add_global_json(env, "g", list, 2 * LEVELS, NULL) == J2_OK);
-    for (i = 0; i < sizeof(sizes) / sizeof(sizes[0]); ++i)
+    for (i = 0; i < 2; ++i)
     {
-        stack_job jobs[2];
+        char value[LEVELS * 6 + 2];
+        char data[LEVELS * 6 + 16];
         size_t k;
-        jobs[0].source = "{{ 1 }}";
-        jobs[0].json = data;
-        jobs[1].source = "{{ answer(g) }}";
-        jobs[1].json = "{}";
-        for (k = 0; k < 2; ++k)
+        int read_stopped = 0;
+        int write_stopped = 0;
+        j2_env* env = NULL;
+        value[0] = '\0';
+        for (k = 0; k < LEVELS; ++k)
         {
-            pthread_attr_t attr;
-            pthread_t thread;
-            jobs[k].env = env;
-            jobs[k].code = -1;
-            CHECK(pthread_attr_init(&attr) == 0);
-            CHECK(pthread_attr_setstacksize(&attr, sizes[i] * 1024) == 0);
-            CHECK(pthread_create(&thread, &attr, render_on_thread, &jobs[k]) == 0);
-            CHECK(pthread_join(thread, NULL) == 0);
-            pthread_attr_destroy(&attr);
-            CHECK(jobs[k].code != -1);
+            strcat(value, opening[i]);
         }
+        strcat(value, middle[i]);
+        for (k = 0; k < LEVELS; ++k)
+        {
+            strcat(value, closing[i]);
+        }
+        strcpy(data, "{\"d\": ");
+        strcat(data, value);
+        strcat(data, "}");
+        CHECK(j2_env_new(J2_PRESET_DEFAULT, &env) == J2_OK);
+        CHECK(j2_env_add_function(env, "answer", answer, &state, NULL) == J2_OK);
+        CHECK(j2_env_add_global_json(env, "g", value, strlen(value), NULL) == J2_OK);
+        for (used = 0; used < J2_TEST_STACK_KIB / 2; ++used)
+        {
+            const int read = render_with_stack(env, "{{ 1 }}", data, used);
+            const int flat = render_with_stack(env, "{{ answer(1) }}", "{}", used);
+            const int deep = render_with_stack(env, "{{ answer(g) }}", "{}", used);
+            CHECK(read != -1 && flat != -1 && deep != -1);
+            CHECK(used != 0 || flat == 0);
+            read_stopped += read == J2_CODE_DATA_READ_ERROR ? 1 : 0;
+            write_stopped += flat == 0 && deep == J2_CODE_RECURSION_LIMIT_EXCEEDED ? 1 : 0;
+            /* And a result to read */
+            state.json = value;
+            CHECK(render_with_stack(env, "{{ answer(g)|length }}", "{}", used) != -1);
+            state.json = NULL;
+        }
+        CHECK(read_stopped > 0);
+#ifndef J2_TEST_SANITIZED
+        /* ASan keeps the writer's locals off the stack */
+        CHECK(write_stopped > 0);
+#else
+        (void)write_stopped;
+#endif
+        j2_env_free(env);
     }
-    j2_env_free(env);
 }
 #endif
 

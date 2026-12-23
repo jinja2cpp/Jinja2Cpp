@@ -86,7 +86,12 @@ endif ()
 if (JINJA2CPP_BUILD_TESTS)
     # A program in plain C89, as the header promises
     add_executable(jinja2cpp_c_api_tests test/c_api/c_api_test.c)
-    # It renders on threads with small stacks
+    # It renders on threads with the smallest stack the header allows: 128 KiB, or 256 KiB unoptimised or sanitized
+    if (JINJA2CPP_WITH_SANITIZERS STREQUAL "none")
+        target_compile_definitions(jinja2cpp_c_api_tests PRIVATE J2_TEST_STACK_KIB=$<IF:$<CONFIG:Debug,>,256,128>)
+    else ()
+        target_compile_definitions(jinja2cpp_c_api_tests PRIVATE J2_TEST_STACK_KIB=256 J2_TEST_SANITIZED)
+    endif ()
     set(THREADS_PREFER_PTHREAD_FLAG ON)
     find_package(Threads REQUIRED)
     target_link_libraries(jinja2cpp_c_api_tests PRIVATE jinja2cpp_c Threads::Threads)
