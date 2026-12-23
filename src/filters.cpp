@@ -2805,6 +2805,32 @@ InternalValue ValueConverter::Items(const InternalValue& baseVal, RenderContext&
     return result;
 }
 
+namespace
+{
+// int(x) of a host object, then int(float(x)); a float that is inf or nan has no int
+std::optional<InternalValue> HostIntOf(const IEngineHostObject& host)
+{
+    auto result = host.ToInt();
+    // Only an integer is int(x); any other answer means the host found none, so it is the default
+    if (result)
+    {
+        if (result->Kind() != ValueKind::Int && result->Kind() != ValueKind::BigInt)
+        {
+            result.reset();
+        }
+        return result;
+    }
+    if (auto asFloat = host.ToFloat())
+    {
+        if (const auto* dbl = GetIf<double>(&*asFloat))
+        {
+            return FloatToInt(*dbl);
+        }
+    }
+    return std::nullopt;
+}
+} // namespace
+
 InternalValue ValueConverter::ToInt(const InternalValue& baseVal, RenderContext& context)
 {
     // Jinja2's do_int: int(value[, base]), then int(float(value)), then the default. Python evaluates
@@ -2843,24 +2869,7 @@ InternalValue ValueConverter::ToInt(const InternalValue& baseVal, RenderContext&
     }
     else if (const auto* host = GetHostObject(baseVal))
     {
-        // int(x), then int(float(x)); a float that is inf or nan has no int
-        result = host->ToInt();
-        // Only an integer is int(x); any other answer means the host found none, so it is the default
-        const bool answered = result.has_value();
-        if (result && result->Kind() != ValueKind::Int && result->Kind() != ValueKind::BigInt)
-        {
-            result.reset();
-        }
-        if (!answered)
-        {
-            if (auto asFloat = host->ToFloat())
-            {
-                if (const auto* dbl = GetIf<double>(&*asFloat))
-                {
-                    result = FloatToInt(*dbl);
-                }
-            }
-        }
+        result = HostIntOf(*host);
     }
     if (result)
     {
