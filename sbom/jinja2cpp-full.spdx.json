@@ -994,6 +994,48 @@
       "comment": "role: tooling; phases: ci; exposure: none; delivery: ci; selected-by: always; used-for: CI; why: CI; lighten: Pinned by commit SHA with the release tag in a comment; sha: ea165f8d65b6e75b540449e92b4886f43607fa02"
     },
     {
+      "SPDXID": "SPDXRef-Package-gha-attest-build-provenance",
+      "name": "actions/attest-build-provenance",
+      "versionInfo": "v4.2.2",
+      "supplier": "Organization: GitHub",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/actions/attest-build-provenance",
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "MIT",
+      "copyrightText": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:githubactions/actions/attest-build-provenance@v4.2.2"
+        }
+      ],
+      "primaryPackagePurpose": "APPLICATION",
+      "comment": "role: tooling; phases: ci; exposure: none; delivery: ci; selected-by: always; used-for: Release build provenance; why: CI; lighten: Pinned by commit SHA with the release tag in a comment; sha: 4d101475d8b20a2381f78447822ac1eab6504dd8"
+    },
+    {
+      "SPDXID": "SPDXRef-Package-gha-scorecard",
+      "name": "ossf/scorecard-action",
+      "versionInfo": "v2.5.0",
+      "supplier": "Organization: OpenSSF",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/ossf/scorecard-action",
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "Apache-2.0",
+      "copyrightText": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:githubactions/ossf/scorecard-action@v2.5.0"
+        }
+      ],
+      "primaryPackagePurpose": "APPLICATION",
+      "comment": "role: tooling; phases: ci; exposure: none; delivery: ci; selected-by: always; used-for: OpenSSF Scorecard; why: CI; lighten: Pinned by commit SHA with the release tag in a comment; third-party, runs with the workflow token; sha: fa7117db83c52d787ae5a89f350999701505d78e"
+    },
+    {
       "SPDXID": "SPDXRef-Package-gha-cache",
       "name": "actions/cache",
       "versionInfo": "v4.3.0",
@@ -1295,6 +1337,16 @@
       "relatedSpdxElement": "SPDXRef-Package-jinja2cpp"
     },
     {
+      "spdxElementId": "SPDXRef-Package-gha-attest-build-provenance",
+      "relationshipType": "DEV_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-Package-jinja2cpp"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-gha-scorecard",
+      "relationshipType": "DEV_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-Package-jinja2cpp"
+    },
+    {
       "spdxElementId": "SPDXRef-Package-gha-cache",
       "relationshipType": "DEV_TOOL_OF",
       "relatedSpdxElement": "SPDXRef-Package-jinja2cpp"
@@ -1315,5 +1367,5 @@
       "relatedSpdxElement": "SPDXRef-Package-jinja2cpp"
     }
   ],
-  "documentNamespace": "https://github.com/jinja2cpp/Jinja2Cpp/sbom/jinja2cpp-2.0.0-full-b239cb759ab9e742"
+  "documentNamespace": "https://github.com/jinja2cpp/Jinja2Cpp/sbom/jinja2cpp-2.0.0-full-637254187eecf337"
 }

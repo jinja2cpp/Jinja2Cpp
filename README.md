@@ -6,6 +6,7 @@
 [![Standard](https://img.shields.io/badge/c%2B%2B-17-blue.svg)](https://en.wikipedia.org/wiki/C%2B%2B#Standardization)
 [![Standard](https://img.shields.io/badge/c%2B%2B-20-blue.svg)](https://en.wikipedia.org/wiki/C%2B%2B#Standardization)
 [![Standard](https://img.shields.io/badge/c%2B%2B-23-blue.svg)](https://en.wikipedia.org/wiki/C%2B%2B#Standardization)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/jinja2cpp/Jinja2Cpp/badge)](https://scorecard.dev/viewer/?uri=github.com/jinja2cpp/Jinja2Cpp)
 [![Coverage Status](https://codecov.io/gh/jinja2cpp/Jinja2Cpp/branch/master/graph/badge.svg)](https://codecov.io/gh/jinja2cpp/Jinja2Cpp)
 [![Github Releases](https://img.shields.io/github/release/jinja2cpp/Jinja2Cpp/all.svg)](https://github.com/jinja2cpp/Jinja2Cpp/releases)
 [![Github Issues](https://img.shields.io/github/issues/jinja2cpp/Jinja2Cpp.svg)](http://github.com/jinja2cpp/Jinja2Cpp/issues)
@@ -131,6 +132,9 @@ Your own types (a `QVariantMap`, a struct) are exposed by specializing `jinja2::
 `jinja2::IHostObject` (`include/jinja2cpp/host_object.h`).
 
 More detailed examples and features description can be found in the documentation: [https://jinja2cpp.github.io/docs/usage](https://jinja2cpp.github.io/docs/usage)
+
+## Roadmap
+What 2.0 brings, what is left before it is tagged and what comes after: [docs/roadmap.md](docs/roadmap.md).
 
 ## Current Jinja2 support
 Jinja2C++ aims to render what Python Jinja2 renders, and to reject what it rejects: Python Jinja2

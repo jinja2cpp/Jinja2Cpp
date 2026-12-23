@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:e523327a-9867-5490-8d12-64d56333b286",
+  "serialNumber": "urn:uuid:754a697b-adf6-556d-a604-b24ec7fa73d1",
   "version": 1,
   "metadata": {
     "timestamp": "2026-10-18T00:00:00Z",
@@ -2797,6 +2797,130 @@
     },
     {
       "type": "application",
+      "bom-ref": "gha-attest-build-provenance",
+      "name": "actions/attest-build-provenance",
+      "version": "v4.2.2",
+      "supplier": {
+        "name": "GitHub"
+      },
+      "scope": "excluded",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "purl": "pkg:githubactions/actions/attest-build-provenance@v4.2.2",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/actions/attest-build-provenance"
+        }
+      ],
+      "properties": [
+        {
+          "name": "jinja2cpp:role",
+          "value": "tooling"
+        },
+        {
+          "name": "jinja2cpp:phases",
+          "value": "ci"
+        },
+        {
+          "name": "jinja2cpp:exposure",
+          "value": "none"
+        },
+        {
+          "name": "jinja2cpp:delivery",
+          "value": "ci"
+        },
+        {
+          "name": "jinja2cpp:selected-by",
+          "value": "always"
+        },
+        {
+          "name": "jinja2cpp:used-for",
+          "value": "Release build provenance"
+        },
+        {
+          "name": "jinja2cpp:why",
+          "value": "CI"
+        },
+        {
+          "name": "jinja2cpp:lighten",
+          "value": "Pinned by commit SHA with the release tag in a comment"
+        },
+        {
+          "name": "jinja2cpp:sha",
+          "value": "4d101475d8b20a2381f78447822ac1eab6504dd8"
+        }
+      ]
+    },
+    {
+      "type": "application",
+      "bom-ref": "gha-scorecard",
+      "name": "ossf/scorecard-action",
+      "version": "v2.5.0",
+      "supplier": {
+        "name": "OpenSSF"
+      },
+      "scope": "excluded",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "purl": "pkg:githubactions/ossf/scorecard-action@v2.5.0",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/ossf/scorecard-action"
+        }
+      ],
+      "properties": [
+        {
+          "name": "jinja2cpp:role",
+          "value": "tooling"
+        },
+        {
+          "name": "jinja2cpp:phases",
+          "value": "ci"
+        },
+        {
+          "name": "jinja2cpp:exposure",
+          "value": "none"
+        },
+        {
+          "name": "jinja2cpp:delivery",
+          "value": "ci"
+        },
+        {
+          "name": "jinja2cpp:selected-by",
+          "value": "always"
+        },
+        {
+          "name": "jinja2cpp:used-for",
+          "value": "OpenSSF Scorecard"
+        },
+        {
+          "name": "jinja2cpp:why",
+          "value": "CI"
+        },
+        {
+          "name": "jinja2cpp:lighten",
+          "value": "Pinned by commit SHA with the release tag in a comment; third-party, runs with the workflow token"
+        },
+        {
+          "name": "jinja2cpp:sha",
+          "value": "fa7117db83c52d787ae5a89f350999701505d78e"
+        }
+      ]
+    },
+    {
+      "type": "application",
       "bom-ref": "gha-cache",
       "name": "actions/cache",
       "version": "v4.3.0",
@@ -3087,6 +3211,8 @@
         "gha-checkout",
         "gha-setup-python",
         "gha-upload-artifact",
+        "gha-attest-build-provenance",
+        "gha-scorecard",
         "gha-cache",
         "gha-codeql",
         "gha-ccache-action",

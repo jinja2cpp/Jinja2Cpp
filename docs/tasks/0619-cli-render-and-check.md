@@ -25,3 +25,6 @@ metadata can already find them.
 
 **Done when.** Both subcommands work with the options above, the release workflow uploads
 the binaries, and the README shows a one-line example.
+
+The release workflow is `.github/workflows/release.yml` (0621): add the binaries to its `dist/`
+so that they are attested and attached with the source archive.

@@ -59,7 +59,8 @@ when the PR is marked ready (`ready_for_review`) and on every push after that. C
    PRs: refresh the `docs/parity.md` table from `python3 test/parity/generate.py --report`
    (replace rows from `| area | cases` to `| **total`); parity PRs themselves never edit
    `parity.md` or `docs/tasks/README.md`. Leave the `docs/release-2.0.md` corpus line to the
-   backlog thread.
+   backlog thread. Check that [roadmap.md](roadmap.md) still agrees: a gate or a linked task the
+   train closes leaves its "still open" column (0617).
 5. Conflicts are mostly allow-lists (`test/parity/divergences/<area>.txt`,
    `python/tests/parity/module-divergences.txt`): drop the lines another PR removed, merge them
    keyed by case id, not by union. Never `checkout --ours` a whole `docs/parity.md`.

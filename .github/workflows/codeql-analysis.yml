@@ -38,6 +38,9 @@ on:
     - cron: '23 15 * * 2'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   # The draft flag keeps the all-skipped run of a draft push from cancelling the full run that
   # marking the PR ready just started

@@ -38,6 +38,22 @@ either tier, though a report that a known gap is worse than described is welcome
 | older 2.x minor releases | no: upgrade to the latest minor |
 | 1.x | no |
 
+## Verifying a release
+
+From 2.0 on, a release carries the source archive, the SBOM (`sbom/jinja2cpp.cdx.json` and
+`.spdx.json`), `SHA256SUMS` and a signed SLSA build provenance attestation for each of them,
+made by `.github/workflows/release.yml`. Check a downloaded file with the GitHub CLI:
+
+```sh
+gh attestation verify jinja2cpp-<version>.tar.gz --repo jinja2cpp/Jinja2Cpp \
+    --signer-workflow jinja2cpp/Jinja2Cpp/.github/workflows/release.yml \
+    --source-ref refs/tags/v<version>
+```
+
+`--source-ref` matters: the workflow's dry runs attest files too, but never from a release tag.
+
+The "Source code" archives GitHub adds to a release by itself are not attested.
+
 ## Disclosure
 
 We aim to release a fix within 90 days of the report and coordinate the disclosure date with
