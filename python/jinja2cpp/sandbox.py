@@ -279,7 +279,8 @@ class SandboxedEnvironment(Environment):
         lacks; any other hook or table entry is called as Jinja2 calls it."""
         name = "call_unop" if unary else "call_binop"
         table = self.unop_table if unary else self.binop_table
-        default = SandboxedEnvironment.default_unop_table if unary else SandboxedEnvironment.default_binop_table
+        # The functions themselves, not default_*_table, which a host may change before an environment copies it
+        default = _STOCK_UNOPS if unary else _STOCK_BINOPS
         method = getattr(self, name, None)
         if getattr(method, "__self__", None) is not self or getattr(method, "__func__", None) is not SandboxedEnvironment.__dict__[name]:
             return False
@@ -453,6 +454,14 @@ def is_stock_sandbox_hook(env: t.Any, name: str) -> bool:
     environment (a bound method of it)."""
     method = getattr(env, name, None)
     return getattr(method, "__self__", None) is env and getattr(method, "__func__", None) is _STOCK_HOOK_FUNCTIONS[name]
+
+
+#: Python's plain operators, which :meth:`SandboxedEnvironment._engine_applies_operator` compares a table entry with:
+#: read-only, apart from the public default tables a host may change
+_STOCK_BINOPS = types.MappingProxyType(
+    {"+": operator.add, "-": operator.sub, "*": operator.mul, "/": operator.truediv, "//": operator.floordiv, "**": operator.pow, "%": operator.mod}
+)
+_STOCK_UNOPS = types.MappingProxyType({"+": operator.pos, "-": operator.neg})
 
 
 #: The other hooks the fallback forwards, as defined here (see :func:`is_stock_sandbox_hook`; fallback._owner_override)

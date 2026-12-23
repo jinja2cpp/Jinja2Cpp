@@ -1781,3 +1781,19 @@ def test_an_intercepted_operator_with_the_stock_hook_keeps_the_engine_caps():
     calls.clear()
     assert logging.from_string("{{ 'a' * 3 }}").render() == "aaa"
     assert calls == ["*"]
+
+
+def test_a_changed_default_table_is_called_not_taken_for_the_stock_operator(monkeypatch):
+    # Codex review of #1104: an entry the host put in default_binop_table before the environment copied it is the
+    # host's callback, not Python's operator, so the engine must not apply the operator in its place
+    def refuse(*args):
+        raise TemplateRuntimeError("refused")
+
+    monkeypatch.setitem(jinja2cpp.sandbox.SandboxedEnvironment.default_binop_table, "+", refuse)
+    monkeypatch.setitem(jinja2cpp.sandbox.SandboxedEnvironment.default_unop_table, "-", refuse)
+    env = jinja2cpp.sandbox.SandboxedEnvironment(fallback="never")
+    env.intercepted_binops = frozenset(["+"])
+    env.intercepted_unops = frozenset(["-"])
+    for source in ("{{ 1 + 2 }}", "{{ -x }}"):
+        with pytest.raises(TemplateRuntimeError, match="refused"):
+            env.from_string(source).render(x=1)
