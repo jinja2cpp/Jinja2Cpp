@@ -80,7 +80,7 @@ inline bool ArgumentRunsCode(const ArenaView& nodes, NodeRef<Expression> expr)
     {
         return false;
     }
-    return !nodes[expr].ConstantAt(nodes);
+    return nodes[expr].ConstantAt(nodes) == nullptr;
 }
 
 // The arguments a filter passes on to the filter, test or callable it calls (map, select,
