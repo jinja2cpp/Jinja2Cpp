@@ -39,6 +39,10 @@ JINJA2CPP_EXPORT nonstd::expected<ValuesMap, std::string> ReadJsonObject(std::st
 // Reads a JSON document of any value, as ReadJsonObject does
 JINJA2CPP_EXPORT nonstd::expected<Value, std::string> ReadJsonValue(std::string_view text, const JsonReadLimits& limits);
 
+// The length of the well-formed UTF-8 sequence at `pos` (RFC 3629: no overlong forms, no surrogates, nothing
+// past U+10FFFF), or 0. For a character past ASCII
+[[nodiscard]] std::size_t Utf8SequenceLength(std::string_view text, std::size_t pos) noexcept;
+
 } // namespace v2
 } // namespace jinja2
 

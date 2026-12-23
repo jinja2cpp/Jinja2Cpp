@@ -29,7 +29,9 @@ endif ()
 
 add_library(jinja2cpp_c SHARED
     src/c_api/c_api.cpp
+    src/c_api/callables.cpp
     src/c_api/error.cpp
+    src/c_api/json_writer.cpp
     src/c_api/loaders.cpp
     src/c_api/settings_json.cpp)
 add_library(jinja2cpp::c ALIAS jinja2cpp_c)

@@ -1,7 +1,6 @@
 #include "loaders.h"
 
 #include "../file_stream.h"
-#include "user_data.h"
 
 #include <jinja2cpp/c/jinja2cpp_c.h>
 #include <jinja2cpp/error_info.h>
@@ -83,16 +82,16 @@ FilesystemHandlerPtr WithPrefix(std::string prefix, FilesystemHandlerPtr loader)
 class CallbackLoader final : public IFilesystemHandler
 {
 public:
-    CallbackLoader(j2_load_fn load, UserData data) noexcept
+    CallbackLoader(j2_load_fn load, void* data) noexcept
         : m_load(load)
-        , m_data(std::move(data))
+        , m_data(data)
     {
     }
 
     [[nodiscard]] CharFileStreamPtr OpenStream(const std::string& name) const override
     {
         j2_source source;
-        const int result = m_load(m_data.Get(), name.c_str(), name.size(), &source);
+        const int result = m_load(m_data, name.c_str(), name.size(), &source);
         if (source.outOfMemory)
         {
             throw std::bad_alloc();
@@ -120,7 +119,7 @@ private:
     [[noreturn]] static void Fail(const std::string& message) { throw Exception(ErrorCode::UserCallableException, message); }
 
     j2_load_fn m_load;
-    UserData m_data;
+    void* m_data;
 };
 } // namespace
 
@@ -169,9 +168,9 @@ FilesystemHandlerPtr MakeDirectoryLoader(std::string prefix, std::string root)
     return WithPrefix(std::move(prefix), std::make_shared<ConfinedFileSystem>(std::move(root)));
 }
 
-FilesystemHandlerPtr MakeCallbackLoader(std::string prefix, j2_load_fn load, UserData data)
+FilesystemHandlerPtr MakeCallbackLoader(std::string prefix, j2_load_fn load, void* data)
 {
-    return WithPrefix(std::move(prefix), std::make_shared<CallbackLoader>(load, std::move(data)));
+    return WithPrefix(std::move(prefix), std::make_shared<CallbackLoader>(load, data));
 }
 } // namespace capi
 } // namespace v2

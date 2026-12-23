@@ -1,6 +1,8 @@
 #ifndef JINJA2CPP_SRC_C_API_USER_DATA_H
 #define JINJA2CPP_SRC_C_API_USER_DATA_H
 
+#include <list>
+#include <mutex>
 #include <utility>
 
 namespace jinja2
@@ -41,6 +43,28 @@ public:
 private:
     void* m_data;
     Destroy m_destroy;
+};
+
+// The callbacks' data of one environment, owned by its handle and by those of its templates. The engine only
+// points to it: a thread keeps the globals of its last render, functions included, until its next one, which would
+// put off `destroy` past the host's teardown
+class CallbackData
+{
+public:
+    // Calls `add` with the data's address, then keeps the data. When `add` throws, destroys it
+    template<typename Add>
+    void Keep(UserData data, Add&& add)
+    {
+        std::list<UserData> node;
+        node.push_back(std::move(data));
+        std::forward<Add>(add)(node.front().Get());
+        const std::scoped_lock lock(m_guard);
+        m_data.splice(m_data.end(), node);
+    }
+
+private:
+    std::mutex m_guard;
+    std::list<UserData> m_data;
 };
 } // namespace capi
 } // namespace v2

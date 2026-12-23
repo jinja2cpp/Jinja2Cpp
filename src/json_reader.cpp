@@ -341,50 +341,6 @@ private:
         }
     }
 
-    // The length of the well-formed UTF-8 sequence at m_pos (RFC 3629: no overlong forms,
-    // no surrogates, nothing past U+10FFFF), or 0
-    [[nodiscard]] std::size_t Utf8Length() const
-    {
-        const auto byte = [this](std::size_t i) { return m_pos + i < m_text.size() ? static_cast<unsigned char>(m_text[m_pos + i]) : 0U; };
-        const unsigned lead = byte(0);
-        std::size_t length = 0;
-        // The range of the second byte, narrower than 0x80-0xBF after E0, ED, F0 and F4
-        unsigned low = 0x80;
-        unsigned high = 0xBF;
-        if (lead >= 0xC2 && lead <= 0xDF)
-        {
-            length = 2;
-        }
-        else if (lead >= 0xE0 && lead <= 0xEF)
-        {
-            length = 3;
-            low = lead == 0xE0 ? 0xA0 : low;
-            high = lead == 0xED ? 0x9F : high;
-        }
-        else if (lead >= 0xF0 && lead <= 0xF4)
-        {
-            length = 4;
-            low = lead == 0xF0 ? 0x90 : low;
-            high = lead == 0xF4 ? 0x8F : high;
-        }
-        else
-        {
-            return 0;
-        }
-        if (byte(1) < low || byte(1) > high)
-        {
-            return 0;
-        }
-        for (std::size_t i = 2; i != length; ++i)
-        {
-            if ((byte(i) & 0xC0U) != 0x80U)
-            {
-                return 0;
-            }
-        }
-        return length;
-    }
-
     bool ReadString(std::string& out)
     {
         const std::size_t start = m_pos;
@@ -411,7 +367,7 @@ private:
             }
             if (static_cast<unsigned char>(ch) >= 0x80)
             {
-                const std::size_t length = Utf8Length();
+                const std::size_t length = Utf8SequenceLength(m_text, m_pos);
                 if (length == 0)
                 {
                     return Fail("Invalid UTF-8 at", m_pos);
@@ -605,6 +561,48 @@ private:
     std::size_t m_errorPos = 0;
 };
 } // namespace
+
+std::size_t Utf8SequenceLength(std::string_view text, std::size_t pos) noexcept
+{
+    const auto byte = [text, pos](std::size_t i) { return pos + i < text.size() ? static_cast<unsigned char>(text[pos + i]) : 0U; };
+    const unsigned lead = byte(0);
+    std::size_t length = 0;
+    // The range of the second byte, narrower than 0x80-0xBF after E0, ED, F0 and F4
+    unsigned low = 0x80;
+    unsigned high = 0xBF;
+    if (lead >= 0xC2 && lead <= 0xDF)
+    {
+        length = 2;
+    }
+    else if (lead >= 0xE0 && lead <= 0xEF)
+    {
+        length = 3;
+        low = lead == 0xE0 ? 0xA0 : low;
+        high = lead == 0xED ? 0x9F : high;
+    }
+    else if (lead >= 0xF0 && lead <= 0xF4)
+    {
+        length = 4;
+        low = lead == 0xF0 ? 0x90 : low;
+        high = lead == 0xF4 ? 0x8F : high;
+    }
+    else
+    {
+        return 0;
+    }
+    if (byte(1) < low || byte(1) > high)
+    {
+        return 0;
+    }
+    for (std::size_t i = 2; i != length; ++i)
+    {
+        if ((byte(i) & 0xC0U) != 0x80U)
+        {
+            return 0;
+        }
+    }
+    return length;
+}
 
 nonstd::expected<ValuesMap, std::string> ReadJsonObject(std::string_view text, const JsonReadLimits& limits)
 {

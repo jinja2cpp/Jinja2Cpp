@@ -18,6 +18,8 @@ inline namespace v2
 namespace capi
 {
 class TemplateStore;
+class CallbackData;
+struct CallLimits;
 } // namespace capi
 } // namespace v2
 } // namespace jinja2
@@ -27,13 +29,18 @@ class TemplateStore;
 // NOLINTBEGIN(readability-identifier-naming): the names the C header declares
 struct j2_env
 {
+    // First, so that it goes last
+    std::shared_ptr<jinja2::capi::CallbackData> callbacks;
     jinja2::TemplateEnv env;
     // j2_env_add_template's, the first loader of `env`
     std::shared_ptr<jinja2::capi::TemplateStore> templates;
+    std::shared_ptr<jinja2::capi::CallLimits> limits;
 };
 
 struct j2_template
 {
+    // The environment's
+    std::shared_ptr<jinja2::capi::CallbackData> callbacks;
     jinja2::Template tmpl;
     // Settings::Limits::maxSequenceSize as it was when the template was made: it bounds the data too
     std::uint64_t maxSequenceSize = 0;

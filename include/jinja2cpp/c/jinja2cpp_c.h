@@ -132,6 +132,7 @@ typedef struct j2_env j2_env;
 typedef struct j2_template j2_template;
 typedef struct j2_error j2_error;
 typedef struct j2_source j2_source;
+typedef struct j2_result j2_result;
 
 /* The J2_ABI_VERSION the library was built with */
 J2_API unsigned int j2_abi_version(void);
@@ -213,9 +214,41 @@ J2_API void j2_source_set(j2_source* out, const char* text, size_t len);
 J2_API void j2_source_set_error(j2_source* out, const char* message);
 
 /* Adds a callback. The template it finds is kept until the cache drops it, so for one that may change set
-   cacheSize to 0. `destroy`, which may be NULL, is called with `ud` once: when neither the environment nor a
-   template made with it needs the callback any more, or before this function returns when it fails */
+   cacheSize to 0. `destroy`, which may be NULL, is called with `ud` once: when the environment and
+   every template made with it are freed, by the call that frees the last, or before this function returns when
+   it fails */
 J2_API j2_status j2_env_add_loader(j2_env* env, const char* prefix, j2_load_fn load, void* ud, void (*destroy)(void*));
+
+/* ---- Functions, filters, tests and global variables ----
+ *
+ * A template that is already loaded keeps the filters and tests it was loaded with; globals it looks up at each
+ * render. Any thread may add them at any time.
+ */
+
+/* Answers one call. `args_json` is {"args": [...], "kwargs": {...}} with a NUL after its `len` bytes; a filter or a
+   test has the value it is applied to as its first argument. An undefined value is null, a string marked safe is a
+   plain string, a tuple or another sequence is an array, and an integer may have any number of digits. A call with
+   an argument that JSON has no form for (infinity, a macro, a list inside itself) fails without calling back.
+   Returns J2_OK after one j2_result_set_json or j2_result_set_string, or after none for None. Any other value fails the
+   render with J2_CODE_USER_CALLABLE_EXCEPTION and the message of j2_result_set_error.
+   The arguments are text a template chose, so treat them as untrusted. `args_json` and `out` live until
+   the callback returns. It may run on several threads at once, and it may load and render templates */
+typedef int (*j2_function_fn)(void* ud, const char* args_json, size_t len, j2_result* out);
+/* All copy the text. The last result set is the one used. A document that cannot be read fails the call. The text
+   of j2_result_set_string must be UTF-8; it is escaped as any string where autoescape is on, but not when
+   `is_safe` is not 0, so pass that only for markup whose untrusted parts the callback has escaped */
+J2_API void j2_result_set_json(j2_result* out, const char* json, size_t len);
+J2_API void j2_result_set_string(j2_result* out, const char* text, size_t len, int is_safe);
+J2_API void j2_result_set_error(j2_result* out, const char* message);
+
+/* Add a global function, a filter or a test, or replace the one of that name, a built-in one included. `destroy` is
+   called as for j2_env_add_loader, for one that was replaced too */
+J2_API j2_status j2_env_add_function(j2_env* env, const char* name, j2_function_fn function, void* ud, void (*destroy)(void*));
+J2_API j2_status j2_env_add_filter(j2_env* env, const char* name, j2_function_fn function, void* ud, void (*destroy)(void*));
+J2_API j2_status j2_env_add_test(j2_env* env, const char* name, j2_function_fn function, void* ud, void (*destroy)(void*));
+
+/* Adds a global variable, any JSON value, or replaces it. It is read as the data of j2_render_json */
+J2_API j2_status j2_env_add_global_json(j2_env* env, const char* name, const char* json, size_t len, j2_error** err);
 
 /* ---- Templates ---- */
 

@@ -1,4 +1,5 @@
 #include "handles.h"
+#include "callables.h"
 #include "loaders.h"
 #include "user_data.h"
 
@@ -118,10 +119,7 @@ j2_status ReadParams(const char* json, std::size_t len, std::uint64_t maxSequenc
     {
         return J2_OK;
     }
-    JsonReadLimits limits;
-    limits.maxSequenceSize = maxSequenceSize;
-    limits.exactIntegers = true;
-    auto params = ReadJsonObject(std::string_view(json, len), limits);
+    auto params = ReadJsonObject(std::string_view(json, len), DataLimits(maxSequenceSize));
     if (!params)
     {
         return Report(J2_ERROR, err, MakeDataError("cannot read the JSON data", std::move(params.error()), std::string()));
@@ -135,9 +133,38 @@ std::string ToString(const char* text)
     return text ? std::string(text) : std::string();
 }
 
+// Keeps the text a callback gives its answer; returns false, noted in the answer, when memory is short
+template<typename Answer>
+bool Store(Answer& answer, std::string& field, std::string_view text) noexcept
+{
+    try
+    {
+        field.assign(text);
+        return true;
+    }
+    catch (...)
+    {
+        answer.outOfMemory = true;
+        return false;
+    }
+}
+
+template<typename Add>
+j2_status AddCallable(j2_env* env, const char* name, j2_function_fn function, UserData data, Add add) noexcept
+{
+    return Guarded(nullptr, [&]() -> j2_status {
+        if (!env || !name || !function)
+        {
+            return J2_EINVAL;
+        }
+        env->callbacks->Keep(std::move(data), [&](void* kept) { add(env->env, name, MakeCallable(function, kept, env->limits)); });
+        return J2_OK;
+    });
+}
+
 j2_template* MakeTemplate(const j2_env& env, const Template& tmpl)
 {
-    return std::make_unique<j2_template>(j2_template{ tmpl, env.env.GetSettings().limits.maxSequenceSize }).release();
+    return std::make_unique<j2_template>(j2_template{ env.callbacks, tmpl, env.env.GetSettings().limits.maxSequenceSize }).release();
 }
 } // namespace
 } // namespace capi
@@ -171,6 +198,8 @@ j2_status j2_env_new(int preset, j2_env** out)
         auto env = std::make_unique<j2_env>();
         env->templates = std::make_shared<TemplateStore>();
         env->env.AddFilesystemHandler(std::string(), env->templates);
+        env->limits = std::make_shared<CallLimits>();
+        env->callbacks = std::make_shared<CallbackData>();
         if (preset == J2_PRESET_UNTRUSTED)
         {
             env->env.SetSettings(jinja2::UntrustedSettings());
@@ -188,7 +217,7 @@ void j2_env_free(j2_env* env)
 j2_status j2_env_configure_json(j2_env* env, const char* json, size_t len, j2_error** err)
 {
     return Guarded(err, [&]() -> j2_status {
-        if (!env || !json)
+        if (!env || !json || !IsText(json, len))
         {
             return ReportMisuse(err, "j2_env_configure_json: env and json must not be NULL, nor len too large");
         }
@@ -206,6 +235,7 @@ j2_status j2_env_configure_json(j2_env* env, const char* json, size_t len, j2_er
         {
             return Report(J2_EINVAL, err, MakeDataError(what, std::move(error.message), std::move(error.path)));
         }
+        env->limits->maxSequenceSize = env->env.GetSettings().limits.maxSequenceSize;
         return J2_OK;
     });
 }
@@ -264,41 +294,26 @@ j2_status j2_env_add_loader(j2_env* env, const char* prefix, j2_load_fn load, vo
         {
             return J2_EINVAL;
         }
-        env->env.AddFilesystemHandler(std::string(), MakeCallbackLoader(ToString(prefix), load, std::move(data)));
+        env->callbacks->Keep(std::move(data), [&](void* kept) {
+            env->env.AddFilesystemHandler(std::string(), MakeCallbackLoader(ToString(prefix), load, kept));
+        });
         return J2_OK;
     });
 }
 
 void j2_source_set(j2_source* out, const char* text, size_t len)
 {
-    if (!out || !IsText(text, len))
+    if (out && IsText(text, len) && Store(*out, out->text, AsView(text, len)))
     {
-        return;
-    }
-    try
-    {
-        out->text.assign(AsView(text, len));
         out->hasText = true;
-    }
-    catch (...)
-    {
-        out->outOfMemory = true;
     }
 }
 
 void j2_source_set_error(j2_source* out, const char* message)
 {
-    if (!out || !message)
+    if (out && message)
     {
-        return;
-    }
-    try
-    {
-        out->error = message;
-    }
-    catch (...)
-    {
-        out->outOfMemory = true;
+        Store(*out, out->error, message);
     }
 }
 
@@ -319,6 +334,68 @@ j2_status j2_env_load_template(j2_env* env, const char* name, j2_template** out,
             return Report(J2_ERROR, err, MakeError(tmpl.error()));
         }
         *out = MakeTemplate(*env, *tmpl);
+        return J2_OK;
+    });
+}
+
+j2_status j2_env_add_function(j2_env* env, const char* name, j2_function_fn function, void* ud, void (*destroy)(void*))
+{
+    return AddCallable(env, name, function, UserData(ud, destroy), [](jinja2::TemplateEnv& to, const char* as, jinja2::UserCallable callable) {
+        to.AddGlobal(as, jinja2::Value(std::move(callable)));
+    });
+}
+
+j2_status j2_env_add_filter(j2_env* env, const char* name, j2_function_fn function, void* ud, void (*destroy)(void*))
+{
+    return AddCallable(env, name, function, UserData(ud, destroy), [](jinja2::TemplateEnv& to, const char* as, jinja2::UserCallable callable) {
+        to.AddFilter(as, std::move(callable));
+    });
+}
+
+j2_status j2_env_add_test(j2_env* env, const char* name, j2_function_fn function, void* ud, void (*destroy)(void*))
+{
+    return AddCallable(env, name, function, UserData(ud, destroy), [](jinja2::TemplateEnv& to, const char* as, jinja2::UserCallable callable) {
+        to.AddTest(as, std::move(callable));
+    });
+}
+
+void j2_result_set_json(j2_result* out, const char* json, size_t len)
+{
+    if (out && IsText(json, len) && Store(*out, out->text, AsView(json, len)))
+    {
+        out->kind = j2_result::Kind::Json;
+    }
+}
+
+void j2_result_set_string(j2_result* out, const char* text, size_t len, int is_safe)
+{
+    if (out && IsText(text, len) && Store(*out, out->text, AsView(text, len)))
+    {
+        out->kind = is_safe ? j2_result::Kind::SafeString : j2_result::Kind::String;
+    }
+}
+
+void j2_result_set_error(j2_result* out, const char* message)
+{
+    if (out && message)
+    {
+        Store(*out, out->error, message);
+    }
+}
+
+j2_status j2_env_add_global_json(j2_env* env, const char* name, const char* json, size_t len, j2_error** err)
+{
+    return Guarded(err, [&]() -> j2_status {
+        if (!env || !name || !json || !IsText(json, len))
+        {
+            return ReportMisuse(err, "j2_env_add_global_json: env, name and json must not be NULL, nor len too large");
+        }
+        auto value = ReadJsonValue(std::string_view(json, len), DataLimits(env->limits->maxSequenceSize));
+        if (!value)
+        {
+            return Report(J2_ERROR, err, MakeDataError("cannot read the JSON data", std::move(value.error()), std::string()));
+        }
+        env->env.AddGlobal(name, std::move(*value));
         return J2_OK;
     });
 }
@@ -344,13 +421,13 @@ j2_status j2_render_json(const j2_template* tmpl, const char* json, size_t len, 
             return ReportMisuse(err, "j2_render_json: tmpl, json and out must not be NULL, nor len too large");
         }
         // Shares the template, so that a callback may free the handle
-        const jinja2::Template running = tmpl->tmpl;
+        const j2_template running = *tmpl;
         jinja2::ValuesMap params;
-        if (const j2_status status = ReadParams(json, len, tmpl->maxSequenceSize, params, err); status != J2_OK)
+        if (const j2_status status = ReadParams(json, len, running.maxSequenceSize, params, err); status != J2_OK)
         {
             return status;
         }
-        auto text = running.RenderAsString(params);
+        auto text = running.tmpl.RenderAsString(params);
         if (!text)
         {
             return Report(J2_ERROR, err, MakeError(text.error()));

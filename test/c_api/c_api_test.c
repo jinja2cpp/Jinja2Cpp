@@ -718,6 +718,258 @@ static void test_load_limits(void)
     j2_env_free(env);
 }
 
+/* What a callback was called with, and what it answers */
+typedef struct
+{
+    char args[2000];
+    const char* json;
+    const char* string;
+    int is_safe;
+    const char* error;
+    int status;
+    int calls;
+    int destroyed;
+} call_state;
+
+static int answer(void* ud, const char* args_json, size_t len, j2_result* out)
+{
+    call_state* state = (call_state*)ud;
+    ++state->calls;
+    CHECK(strlen(args_json) == len);
+    if (len < sizeof(state->args))
+    {
+        memcpy(state->args, args_json, len + 1);
+    }
+    if (state->json)
+    {
+        j2_result_set_json(out, state->json, strlen(state->json));
+    }
+    if (state->string)
+    {
+        j2_result_set_string(out, state->string, strlen(state->string), state->is_safe);
+    }
+    if (state->error)
+    {
+        j2_result_set_error(out, state->error);
+    }
+    return state->status;
+}
+
+static void destroy_call(void* ud)
+{
+    ++((call_state*)ud)->destroyed;
+}
+
+/* Renders with the function f, the filter g and the test h all `answer`. Checks the output, or a part of the
+   message when `code` is not 0, and the arguments of the last call when `args` is not NULL */
+static void check_call(const char* source, call_state* state, const char* args, const char* want, int code, int line)
+{
+    static const char json[] = "{\"n\": 1, \"s\": \"a\\\"\\\\\\n\\u0001\\u00e9\\ud83d\\ude00\", \"big\": 123456789012345678901234567890, \"m\": {\"b\": [1.0, 2.5, true, null], \"a\": {}}}";
+    j2_env* env = new_env(J2_PRESET_DEFAULT, "{\"autoescape\": true, \"extensions\": {\"doStatement\": true}}");
+    j2_template* tmpl = NULL;
+    j2_error* err = NULL;
+    char* out = NULL;
+    j2_status status = J2_OK;
+    check(j2_env_add_function(env, "f", answer, state, destroy_call) == J2_OK, source, line);
+    check(j2_env_add_filter(env, "g", answer, state, destroy_call) == J2_OK, source, line);
+    check(j2_env_add_test(env, "h", answer, state, destroy_call) == J2_OK, source, line);
+    check(j2_template_from_string(env, source, strlen(source), NULL, &tmpl, NULL) == J2_OK, source, line);
+    j2_env_free(env);
+    check(state->destroyed == 0, "the template keeps the callbacks", line);
+    status = j2_render_json(tmpl, json, strlen(json), &out, NULL, &err);
+    if (code == 0)
+    {
+        check(status == J2_OK, j2_error_message(err), line);
+        check_str(out, want, line);
+    }
+    else
+    {
+        check(status == J2_ERROR && j2_error_code(err) == code, j2_error_message(err), line);
+        check(strstr(j2_error_message(err), want) != NULL, j2_error_message(err), line);
+    }
+    if (args)
+    {
+        check_str(state->args, args, line);
+    }
+    j2_string_free(out);
+    j2_error_free(err);
+    j2_template_free(tmpl);
+    check(state->destroyed == 3, "each callback is destroyed once", line);
+}
+
+/* The arguments of `source`, which calls back once */
+static void check_arguments(const char* source, const char* args, int line)
+{
+    call_state state;
+    memset(&state, 0, sizeof(state));
+    state.string = "";
+    check_call(source, &state, args, "", 0, line);
+    check(state.calls == 1, "one call", line);
+}
+#define ARGUMENTS(source, args) check_arguments(source, args, __LINE__)
+
+/* A call that fails before it reaches the host */
+static void check_no_call(const char* source, const char* want, int line)
+{
+    call_state state;
+    memset(&state, 0, sizeof(state));
+    check_call(source, &state, NULL, want, J2_CODE_TEMPLATE_RUNTIME_ERROR, line);
+    check(state.calls == 0, "no call", line);
+}
+#define NO_CALL(source, want) check_no_call(source, want, __LINE__)
+
+static void test_call_arguments(void)
+{
+    ARGUMENTS("{{ f() }}", "{\"args\":[],\"kwargs\":{}}");
+    ARGUMENTS("{{ f(1, -2, 1.0, 1e300, true, none, x=n, y='z') }}", "{\"args\":[1,-2,1.0,1e+300,true,null],\"kwargs\":{\"x\":1,\"y\":\"z\"}}");
+    ARGUMENTS("{{ f(s, 't'|safe) }}", "{\"args\":[\"a\\\"\\\\\\n\\u0001\303\251\360\237\230\200\",\"t\"],\"kwargs\":{}}");
+    ARGUMENTS("{{ f(big, m) }}", "{\"args\":[123456789012345678901234567890,{\"b\":[1.0,2.5,true,null],\"a\":{}}],\"kwargs\":{}}");
+    ARGUMENTS("{{ f([], (1, [2]), {'z': 1, 'a': {}}, range(3), missing) }}", "{\"args\":[[],[1,[2]],{\"z\":1,\"a\":{}},[0,1,2],null],\"kwargs\":{}}");
+    ARGUMENTS("{{ f({1: 'a', 1.5: 'b', none: 'c', true: 'd'}) }}", "{\"args\":[{\"1\":\"d\",\"1.5\":\"b\",\"null\":\"c\"}],\"kwargs\":{}}");
+    ARGUMENTS("{{ f(m.b|map('string')) }}", "{\"args\":[[\"1.0\",\"2.5\",\"True\",\"None\"]],\"kwargs\":{}}");
+    ARGUMENTS("{{ 'v'|g(1, k=2) }}", "{\"args\":[\"v\",1],\"kwargs\":{\"k\":2}}");
+    ARGUMENTS("{% if n is h(3) %}{% endif %}", "{\"args\":[1,3],\"kwargs\":{}}");
+    ARGUMENTS("{{ f(*[1, 2], **{'a': 3}) }}", "{\"args\":[1,2],\"kwargs\":{\"a\":3}}");
+
+    NO_CALL("{{ f(1e308 * 10) }}", "not JSON compliant");
+    NO_CALL("{{ f(f) }}", "Object of type function is not JSON serializable");
+    NO_CALL("{% macro m2() %}{% endmacro %}{{ f([m2]) }}", "not JSON serializable");
+    NO_CALL("{{ f(namespace(a=1)) }}", "Object of type Namespace is not JSON serializable");
+    NO_CALL("{{ f({(1, 2): 3}) }}", "keys must be str");
+    NO_CALL("{% set l = [] %}{% do l.append(l) %}{{ f(l) }}", "contain themselves");
+    NO_CALL("{% set l = [] %}{% set d = {'l': l} %}{% do l.append(d) %}{{ f(x=d) }}", "contain themselves");
+    NO_CALL("{{ f('\377') }}", "not valid UTF-8");
+}
+
+/* The result, or the error, of a callback */
+static void check_result(const char* source, const char* json, const char* string, int is_safe, const char* want, int line)
+{
+    call_state state;
+    memset(&state, 0, sizeof(state));
+    state.json = json;
+    state.string = string;
+    state.is_safe = is_safe;
+    check_call(source, &state, NULL, want, 0, line);
+}
+
+static void test_call_results(void)
+{
+    call_state state;
+    check_result("{{ f() }}", "{\"a\": [1, 2.0, null, true]}", NULL, 0, "{&#39;a&#39;: [1, 2.0, None, True]}", __LINE__);
+    check_result("{{ f() + 1 }}", "41", NULL, 0, "42", __LINE__);
+    check_result("{{ f() }}", "123456789012345678901234567890", NULL, 0, "123456789012345678901234567890", __LINE__);
+    check_result("{{ f().a.b }}", "{\"a\": {\"b\": \"<\"}}", NULL, 0, "&lt;", __LINE__);
+    check_result("{{ f() }}{{ 1|g }}", NULL, "<b>", 0, "&lt;b&gt;&lt;b&gt;", __LINE__);
+    check_result("{{ f() }}{{ 1|g }}", NULL, "<b>", 1, "<b><b>", __LINE__);
+    check_result("{{ f() }} {{ f() is none }}", NULL, NULL, 0, "None True", __LINE__);
+    check_result("{{ 1 is h }} {{ 1 is not h }}", "[]", NULL, 0, "False True", __LINE__);
+    check_result("{{ 1 is h }}", "[0]", NULL, 0, "True", __LINE__);
+    /* The last result set */
+    check_result("{{ f() }}", "1", "two", 0, "two", __LINE__);
+
+    memset(&state, 0, sizeof(state));
+    state.json = "[1, 2";
+    check_call("{{ f() }}", &state, NULL, "cannot read the JSON of the function's result: ", J2_CODE_USER_CALLABLE_EXCEPTION, __LINE__);
+    memset(&state, 0, sizeof(state));
+    state.status = J2_ERROR;
+    state.json = "1";
+    check_call("a\n{{ f() }}", &state, NULL, "2:1: error: ", J2_CODE_USER_CALLABLE_EXCEPTION, __LINE__);
+    memset(&state, 0, sizeof(state));
+    state.status = -1;
+    state.error = "no such user";
+    check_call("{{ 1|g }}", &state, NULL, "no such user", J2_CODE_USER_CALLABLE_EXCEPTION, __LINE__);
+}
+
+static void test_call_limits(void)
+{
+    call_state state;
+    j2_env* env = new_env(J2_PRESET_DEFAULT, NULL);
+    static const char settings[] = "{\"limits\": {\"maxSequenceSize\": 50}}";
+    static const char source[] = "{{ f(['0123456789'] * 10) }}";
+    j2_template* tmpl = NULL;
+    j2_error* err = NULL;
+    char* out = NULL;
+    memset(&state, 0, sizeof(state));
+    /* The limit holds for callbacks added before it was set, for their arguments and for their results */
+    CHECK(j2_env_add_function(env, "f", answer, &state, NULL) == J2_OK);
+    CHECK(j2_env_configure_json(env, settings, strlen(settings), NULL) == J2_OK);
+    CHECK(j2_template_from_string(env, source, strlen(source), NULL, &tmpl, NULL) == J2_OK);
+    CHECK(j2_render_json(tmpl, NULL, 0, &out, NULL, &err) == J2_ERROR);
+    CHECK(j2_error_code(err) == J2_CODE_RESOURCE_LIMIT_EXCEEDED);
+    CHECK_STR(j2_error_detail(err, 1), "maxSequenceSize");
+    CHECK(state.calls == 0);
+    j2_error_free(err);
+    j2_template_free(tmpl);
+    state.json = "\"0123456789012345678901234567890123456789012345678901234567890123456789\"";
+    CHECK(j2_template_from_string(env, "{{ f() }}", 9, NULL, &tmpl, NULL) == J2_OK);
+    CHECK(j2_render_json(tmpl, NULL, 0, &out, NULL, &err) == J2_ERROR);
+    CHECK(state.calls == 1 && strstr(j2_error_message(err), "String too long") != NULL);
+    j2_error_free(err);
+    j2_template_free(tmpl);
+    j2_env_free(env);
+}
+
+/* A callback that renders another template of the same environment */
+static int render_again(void* ud, const char* args_json, size_t len, j2_result* out)
+{
+    j2_template* tmpl = NULL;
+    char* text = NULL;
+    size_t text_len = 0;
+    j2_status status = j2_env_load_template((j2_env*)ud, "inner", &tmpl, NULL);
+    if (status == J2_OK)
+    {
+        status = j2_render_json(tmpl, args_json, len, &text, &text_len, NULL);
+    }
+    if (status == J2_OK)
+    {
+        j2_result_set_string(out, text, text_len, 1);
+    }
+    j2_string_free(text);
+    j2_template_free(tmpl);
+    return status;
+}
+
+static void test_globals(void)
+{
+    static const char source[] = "{{ render(1, k='<') }}|{{ site.name }}|{{ upper }}";
+    call_state state;
+    j2_env* env = new_env(J2_PRESET_UNTRUSTED, NULL);
+    j2_template* tmpl = NULL;
+    j2_error* err = NULL;
+    char* out = NULL;
+    add_template(env, "inner", "<i>{{ args[0] }}{{ kwargs.k }}{{ site.name }}</i>");
+    CHECK(j2_env_add_function(env, "render", render_again, env, NULL) == J2_OK);
+    CHECK(j2_env_add_global_json(env, "site", "{\"name\": \"A&B\"}", 15, NULL) == J2_OK);
+    CHECK(j2_env_add_global_json(env, "upper", "18446744073709551615", 20, NULL) == J2_OK);
+    CHECK(j2_template_from_string(env, source, strlen(source), NULL, &tmpl, NULL) == J2_OK);
+    CHECK(j2_render_json(tmpl, NULL, 0, &out, NULL, NULL) == J2_OK);
+    CHECK_STR(out, "<i>1&lt;A&amp;B</i>|A&amp;B|18446744073709551615");
+    j2_string_free(out);
+    j2_template_free(tmpl);
+
+    CHECK(j2_env_add_global_json(env, "bad", "{", 1, &err) == J2_ERROR);
+    CHECK(j2_error_code(err) == J2_CODE_DATA_READ_ERROR);
+    j2_error_free(err);
+    CHECK(j2_env_add_global_json(NULL, "a", "1", 1, NULL) == J2_EINVAL);
+    CHECK(j2_env_add_global_json(env, NULL, "1", 1, NULL) == J2_EINVAL);
+    CHECK(j2_env_add_global_json(env, "a", NULL, 0, NULL) == J2_EINVAL);
+
+    memset(&state, 0, sizeof(state));
+    CHECK(j2_env_add_function(NULL, "f", answer, &state, destroy_call) == J2_EINVAL);
+    CHECK(j2_env_add_filter(env, NULL, answer, &state, destroy_call) == J2_EINVAL);
+    CHECK(j2_env_add_test(env, "f", NULL, &state, destroy_call) == J2_EINVAL);
+    CHECK(state.destroyed == 3);
+    /* One of the same name replaces the first */
+    CHECK(j2_env_add_filter(env, "f", answer, &state, destroy_call) == J2_OK);
+    CHECK(j2_env_add_filter(env, "f", answer, &state, NULL) == J2_OK);
+    CHECK(state.destroyed == 3);
+    j2_result_set_json(NULL, "1", 1);
+    j2_result_set_string(NULL, "1", 1, 0);
+    j2_result_set_error(NULL, "1");
+    j2_env_free(env);
+    CHECK(state.destroyed == 4);
+}
+
 int main(void)
 {
     test_version();
@@ -737,6 +989,10 @@ int main(void)
     test_directory();
     test_loader();
     test_load_limits();
+    test_call_arguments();
+    test_call_results();
+    test_call_limits();
+    test_globals();
     if (failures != 0)
     {
         fprintf(stderr, "%d checks failed\n", failures);

@@ -1,7 +1,6 @@
 #ifndef JINJA2CPP_SRC_C_API_LOADERS_H
 #define JINJA2CPP_SRC_C_API_LOADERS_H
 
-#include "user_data.h"
 
 #include <jinja2cpp/c/jinja2cpp_c.h>
 #include <jinja2cpp/filesystem_handler.h>
@@ -54,9 +53,9 @@ private:
 };
 
 // The directory of j2_env_add_directory and the callback of j2_env_add_loader. Each gets the names that start
-// with `prefix`, without it (Jinja2's PrefixLoader)
+// with `prefix`, without it (Jinja2's PrefixLoader). `data` outlives the loader
 FilesystemHandlerPtr MakeDirectoryLoader(std::string prefix, std::string root);
-FilesystemHandlerPtr MakeCallbackLoader(std::string prefix, j2_load_fn load, UserData data);
+FilesystemHandlerPtr MakeCallbackLoader(std::string prefix, j2_load_fn load, void* data);
 } // namespace capi
 } // namespace v2
 } // namespace jinja2
