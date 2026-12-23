@@ -112,7 +112,7 @@ struct EnumName
 };
 
 template<typename Enum, std::size_t N>
-void ReadEnum(const Value& value, const Path& path, const EnumName<Enum> (&names)[N], Enum& out) // NOLINT(modernize-avoid-c-arrays): deduces the size of a braced table
+void ReadEnum(const Value& value, const Path& path, const EnumName<Enum> (&names)[N], Enum& out)
 {
     std::string text;
     Read(value, path, text);
@@ -170,7 +170,7 @@ void ReadMember(const Value& value, const Path& path, Object& object)
 }
 
 template<typename Object, std::size_t N>
-void ReadFields(const ValuesMap& json, const Path& path, const Field<Object> (&fields)[N], Object& object) // NOLINT(modernize-avoid-c-arrays): deduces the size of a table
+void ReadFields(const ValuesMap& json, const Path& path, const Field<Object> (&fields)[N], Object& object)
 {
     for (const auto& [key, value] : json)
     {

@@ -87,6 +87,12 @@ else
   fi
 fi
 
+if python3 scripts/stale_nolint.py; then
+  record PASS "NOLINT comments name enabled checks"
+else
+  record FAIL "NOLINT comments: scripts/stale_nolint.py (drop the comment)"
+fi
+
 # 3. CodeQL cpp/suspicious-add-sizeof: pointer + sizeof(...) on added lines. A heuristic;
 # CodeQL flags it unless the pointer is char-sized, so name the byte offset instead.
 hits=$(git diff -U0 "$base" -- src include bindings | grep -E '^\+[^+]' \

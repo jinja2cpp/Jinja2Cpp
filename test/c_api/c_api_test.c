@@ -249,16 +249,26 @@ static void check_bad_settings(const char* json, const char* message, const char
 }
 #define BAD_SETTINGS(json, message, path) check_bad_settings(json, message, path, __LINE__)
 
+/* strcat, which MSVC warns about */
+static void append(char* text, const char* more)
+{
+    memcpy(text + strlen(text), more, strlen(more) + 1);
+}
+
 /* The template fails with the limit and not without it */
 static void check_limit(const char* name, const char* value, const char* source, int code, int line)
 {
-    char settings[100];
+    char settings[100] = "";
     j2_env* env = new_env(J2_PRESET_DEFAULT, NULL);
     j2_template* tmpl = NULL;
     j2_error* err = NULL;
     char* out = NULL;
     j2_status status = J2_OK;
-    sprintf(settings, "{\"limits\": {\"%s\": %s}}", name, value);
+    append(settings, "{\"limits\": {\"");
+    append(settings, name);
+    append(settings, "\": ");
+    append(settings, value);
+    append(settings, "}}");
     check(j2_env_configure_json(env, settings, strlen(settings), NULL) == J2_OK, name, line);
     status = j2_template_from_string(env, source, strlen(source), NULL, &tmpl, &err);
     if (status == J2_OK)

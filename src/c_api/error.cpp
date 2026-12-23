@@ -42,7 +42,7 @@ std::string JoinDetails(const List& list)
 
 // A detail as text. The engine gives strings; the names of a TemplateNotFound are a list, and a
 // KeyError's key may also be a bool, a number or None
-std::string DetailText(const Value& value) // NOLINT(misc-no-recursion): the lists hold strings
+std::string DetailText(const Value& value)
 {
     if (value.IsString())
     {

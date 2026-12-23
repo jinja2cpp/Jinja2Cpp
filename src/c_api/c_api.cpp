@@ -131,7 +131,7 @@ j2_status ReadParams(const char* json, std::size_t len, std::uint64_t maxSequenc
 } // namespace v2
 } // namespace jinja2
 
-using namespace jinja2::capi; // NOLINT(google-build-using-namespace): the file defines the C functions over it
+using namespace jinja2::capi;
 
 unsigned int j2_abi_version(void)
 {
