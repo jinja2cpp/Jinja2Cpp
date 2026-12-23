@@ -3,14 +3,13 @@
 # Jinja2С++
 
 [![Language](https://img.shields.io/badge/language-C++-blue.svg)](https://isocpp.org/)
-[![Standard](https://img.shields.io/badge/c%2B%2B-14-blue.svg)](https://en.wikipedia.org/wiki/C%2B%2B#Standardization)
 [![Standard](https://img.shields.io/badge/c%2B%2B-17-blue.svg)](https://en.wikipedia.org/wiki/C%2B%2B#Standardization)
 [![Standard](https://img.shields.io/badge/c%2B%2B-20-blue.svg)](https://en.wikipedia.org/wiki/C%2B%2B#Standardization)
+[![Standard](https://img.shields.io/badge/c%2B%2B-23-blue.svg)](https://en.wikipedia.org/wiki/C%2B%2B#Standardization)
 [![Coverage Status](https://codecov.io/gh/jinja2cpp/Jinja2Cpp/branch/master/graph/badge.svg)](https://codecov.io/gh/jinja2cpp/Jinja2Cpp)
 [![Github Releases](https://img.shields.io/github/release/jinja2cpp/Jinja2Cpp/all.svg)](https://github.com/jinja2cpp/Jinja2Cpp/releases)
 [![Github Issues](https://img.shields.io/github/issues/jinja2cpp/Jinja2Cpp.svg)](http://github.com/jinja2cpp/Jinja2Cpp/issues)
 [![GitHub License](https://img.shields.io/badge/license-Mozilla-blue.svg)](https://raw.githubusercontent.com/jinja2cpp/Jinja2Cpp/master/LICENSE)
-[![conan.io](https://api.bintray.com/packages/conan/conan-center/jinja2cpp%3A_/images/download.svg?version=1.2.1%3A_) ](https://conan.io/center/jinja2cpp)
 [![Gitter Chat](https://badges.gitter.im/Join%20Chat.svg)](https://gitter.im/Jinja2Cpp/Lobby)
 
 C++ implementation of the Jinja2 Python template engine. This library brings support of powerful Jinja2 template features into the C++ world, reports  dynamic HTML pages and source code generation.
@@ -34,21 +33,29 @@ For instance, this simple code:
 ```c++
 #include <jinja2cpp/template.h>
 
-std::string source = R"(
+#include <iostream>
+#include <string>
+
+int main()
+{
+    std::string source = R"(
 {{ ("Hello", 'world') | join }}!!!
 {{ ("Hello", 'world') | join(', ') }}!!!
 {{ ("Hello", 'world') | join(d = '; ') }}!!!
 {{ ("Hello", 'world') | join(d = '; ') | lower }}!!!
 )";
 
-Template tpl;
-if (auto loaded = tpl.Load(source); !loaded)
-    std::cerr << loaded.error() << std::endl;
-
-std::string result = tpl.RenderAsString({}).value();
+    jinja2::Template tpl;
+    if (auto loaded = tpl.Load(source); !loaded)
+    {
+        std::cerr << loaded.error() << std::endl;
+        return 1;
+    }
+    std::cout << tpl.RenderAsString({}).value();
+}
 ```
 
-produces the result string:
+prints:
 
 ```
 Helloworld!!!
@@ -59,10 +66,9 @@ hello; world!!!
 
 ## Getting started
 
-To use Jinja2C++ in your project you have to:
-* Clone the Jinja2C++ repository
-* Build it according to the [instructions](https://jinja2cpp.github.io/docs/build_and_install.html)
-* Link to your project.
+To use Jinja2C++ in your project, build and install it and link `jinja2cpp::jinja2cpp`
+([Build and install](#build-and-install)), or add its source tree to your CMake build
+([From source with CMake](#from-source-with-cmake)). Coming from 1.x: [MIGRATION.md](MIGRATION.md).
 
 Usage of Jinja2C++ in the code is pretty simple:
 1.  Declare the jinja2::Template object:
@@ -127,25 +133,17 @@ Your own types (a `QVariantMap`, a struct) are exposed by specializing `jinja2::
 More detailed examples and features description can be found in the documentation: [https://jinja2cpp.github.io/docs/usage](https://jinja2cpp.github.io/docs/usage)
 
 ## Current Jinja2 support
-Currently, Jinja2C++ supports the limited number of Jinja2 features. By the way, Jinja2C++ is planned to be a fully [jinja2 specification](http://jinja.pocoo.org/docs/2.10/templates/)-conformant. The current support is limited to:
--  expressions. You can use almost every expression style: simple, filtered, conditional, and so on.
--  the big number of filters (**sort, default, first, last, length, max, min, reverse, unique, sum, attr, map, reject, rejectattr, select, selectattr, pprint, dictsort, abs, float, int, list, round, random, trim, title, upper, wordcount, replace, truncate, groupby, urlencode, capitalize, escape, tojson, striptags, center, xmlattr**)
--  the big number of testers (**eq, defined, ge, gt, iterable, le, lt, mapping, ne, number, sequence, string, undefined, in, even, odd, lower, upper**)
--  the number of functions (**range**, **loop.cycle**)
--  'if' statement (with 'elif' and 'else' branches)
--  'for' statement (with 'else' branch and 'if' part support)
--  'include' statement
--  'import'/'from' statements
--  'set' statement (both line and block)
--  'filter' statement
--  'extends'/'block' statements
--  'macro'/'call' statements
--  'with' statement
--  'do' extension statement
--  recursive loops
--  space control and 'raw'/'endraw' blocks
+Jinja2C++ aims to render what Python Jinja2 renders, and to reject what it rejects: Python Jinja2
+3.1 is the oracle. A differential corpus of over 4000 templates (`test/parity/`) is rendered by
+both engines on every pull request; [docs/parity.md](docs/parity.md) has the area-by-area
+summary and lists each remaining difference with the task that closes it. Statements, filters,
+tests, globals, macros and `call` blocks, template inheritance, `include` and `import`,
+autoescape, the sandbox, i18n and the loop and namespace objects are covered. A few filters
+exist only in Jinja2C++ ([docs/cpp-only-filters.md](docs/cpp-only-filters.md)).
 
-Full information about Jinja2 specification support and compatibility table can be found here: [https://jinja2cpp.github.io/docs/j2_compatibility.html](https://jinja2cpp.github.io/docs/j2_compatibility.html).
+The documentation on [jinja2cpp.github.io](https://jinja2cpp.github.io) describes 1.x; the
+supported 2.0 documentation is this repository's README, [MIGRATION.md](MIGRATION.md) and
+[docs/](docs/) ([docs/project-support.md](docs/project-support.md)).
 
 ## Supported standards and compilers
 Jinja2C++ requires C++17. C++17, C++20 and C++23 are supported and tested; C++26 is built
@@ -272,6 +270,23 @@ cmake --install build-conan --prefix <install folder>
 
 Then use the install as in [Using the installed library](#using-the-installed-library).
 
+### From source with CMake
+
+Without installing, add the source tree to your build with FetchContent (or
+`add_subdirectory` of a checkout) and link the same target:
+
+```cmake
+include(FetchContent)
+FetchContent_Declare(jinja2cpp GIT_REPOSITORY https://github.com/jinja2cpp/Jinja2Cpp.git GIT_TAG master) # a 2.x tag once released
+set(JINJA2CPP_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+FetchContent_MakeAvailable(jinja2cpp)
+target_link_libraries(my_app PRIVATE jinja2cpp::jinja2cpp)
+```
+
+The internal dependencies mode then downloads expected-lite, fmt and fast_float at configure
+time. A JSON binding is the component target `jinja2cpp::nlohmann_json` (find or fetch
+nlohmann/json first).
+
 ### Additional CMake build flags
 You can define (via -D command-line CMake option) the following build flags:
 
@@ -296,18 +311,18 @@ Python integers have no size limit. Jinja2C++ computes in `int64_t` and calls a 
 
 ```c++
 #include <jinja2cpp/big_int/boost_cpp_int.h> // needs the Boost.Multiprecision and Boost.Config headers
+#include <jinja2cpp/template.h>
+#include <jinja2cpp/template_env.h>
 
 jinja2::TemplateEnv env;
 env.SetBigIntBackend(jinja2::BoostCppIntBackend()); // or the library's built-in one, or your own
 jinja2::Template tpl(&env);
-tpl.Load("{{ 2 ** 100 }}"); // renders 1267650600228229401496703205376
+if (tpl.Load("{{ 2 ** 100 }}"))
+    std::cout << tpl.RenderAsString({}).value(); // 1267650600228229401496703205376
 ```
 
 `jinja2cpp/big_int/boost_cpp_int.h` is also the sample for writing a backend over another library. `env.SetBigIntBackend(nullptr)` turns big-integer arithmetic off for one environment.
 
-
-### Build with C++17 standard enabled
-Jinja2C++ tries to use standard versions of `std::variant`, `std::string_view` and `std::optional` if possible.
 
 ## Acknowledgments
 Thanks to **@flexferrum** for creating this library, for being one of the brightest minds in software engineering community. Rest in peace, friend.
@@ -322,217 +337,5 @@ Thanks to **@martinus** for the fast hash maps implementation.
 
 
 ## Changelog
-
-### Unreleased
-
-#### Breaking changes
-- Values print the way Python Jinja2 prints them (`str()`): booleans as `True`/`False`,
-  floats in shortest round-trip form with `.0` on whole numbers (`2.0`, `0.30000000000000004`,
-  `1e+16`), lists, tuples and dicts as `[1, 'a']`, `(1, 2)`, `{'a': 1}` instead of nothing,
-  and `join` converts non-string items instead of dropping them. Templates that relied on
-  `true`/`false` or on 8-digit floats need updating. Integer `%` and `**` now give integers (`10 % 3` is `1`, not `1.0`).
-- `jinja2::Value` stores a C++ `float` as a `float` (its last alternative): `IsFloat()` and
-  `AsFloat()` read it, and `IsDouble()` is false for it, so code that read `Value(1.5f)` as a
-  `double` must test for both. A template sees the Python float its shortest digits name, so
-  `12.123f` prints `12.123` (not `12.123000144958496`) and compares equal to `12.123`; values
-  coming back from a template are `double`. `Reflect` keeps `float` members `float`.
-- A single newline at the end of a template is removed, as Jinja2 does by default; set
-  `Settings::keepTrailingNewline` to keep it. `\r\n` and `\r` in templates become `\n`, or
-  `Settings::newlineSequence` when set. `trim_blocks` now removes only a newline directly
-  after a tag (not spaces before it) and no longer applies after `{% raw %}`, and `-%}`
-  strips all following whitespace, several newlines included.
-- Tag delimiters and line statement/comment prefixes are configurable (`Settings::variableStartString`,
-  `blockStartString`, `commentStartString`, their `...EndString` pairs, `lineStatementPrefix`,
-  `lineCommentPrefix`); set `lineStatementPrefix = "#"` for the old `useLineStatements`.
-  As in Jinja2, an end delimiter inside a string literal or open brackets does not end a tag
-  (`{{ {'a': {'b': 1}} }}` parses), and a stray `}}`, `%}` or `#}` in text is text, not an error.
-- `None` and undefined are told apart. A `jinja2::Value()` (empty) in the context, in
-  globals or returned by a user callable is Python's `None`: it prints as `None` and
-  `is defined` is true. A missing name, attribute or item is undefined and still prints
-  as nothing. `undefined == none` is now false, and the `none` test is available.
-- Undefined values follow Jinja2's `Undefined`: printing, testing and iterating one is
-  fine (`nope|length` is `0`), but an attribute, item or call of a missing name, or of a
-  missing attribute (`{{ user.adress.city }}`), is an error (`ErrorCode::UndefinedError`)
-  instead of rendering empty. `Settings::undefinedPolicy` selects `Strict` (any use but
-  `is defined` and `default` fails), `Chainable` (attributes of undefined stay undefined)
-  or `Debug` (prints `{{ name }}`), as Jinja2's `undefined` option does.
-- `Settings` fields follow the `camelBack` naming: `m_defaultMetadataType` is
-  `defaultMetadataType` and `extensions.Do` is `extensions.doStatement`. `useLineStatements`
-  (use `lineStatementPrefix = "#"`) and the unused `jinja2CompatMode`/`Jinja2CompatMode` are
-  removed. `TemplateEnv` keeps its state behind a pointer: its layout no longer changes when
-  it gains a member, templates keep that state alive (they may outlive the environment), and
-  the internal `IsEqual`, `TimePoint` and `TimeStamp` are gone. `ApplyGlobals` passes the
-  globals as `const ValuesMap&`. New: `TemplateEnv::FromString` (Jinja2 `env.from_string`),
-  `AddTest`/`RemoveTest`/`FindTest` for custom tests.
-- Macro bodies, `{% call %}` bodies, a recursive loop's `loop(...)` and `super()` resolve
-  names where they are defined, as in Jinja2, not where they are called: a macro no longer
-  sees its caller's loop variables or `set` names, and a call body sees the names around the
-  `{% call %}`, not the macro's. A macro that read its caller's loop variable should take it
-  as an argument: `{% macro row(item) %}{{ item }}{% endmacro %}{% for item in items %}{{ row(item) }}{% endfor %}`.
-  A macro or call body kept and called after the loop, macro call or include that defined it
-  has ended reads that frame's names as undefined.
-- `jinja2::ValuesMap` keeps insertion order, like a Python dict: it is based on
-  `jinja2::OrderedMap` (`jinja2cpp/utils/ordered_map.h`) instead of `std::unordered_map`.
-  Iteration over a context dict, its repr (`{{ d }}`), `items()`, `first`, `join` and
-  `xmlattr` follow the order the C++ code inserted the keys, the same on every standard
-  library, and `**kwargs` handed to a user callable follow the call order. Dict reprs no
-  longer sort their keys; reflected structs still list theirs sorted. The map keeps the
-  `std::unordered_map` interface except the bucket API, node handles, `hash_function`,
-  `key_eq` and `get_allocator`, and no longer converts to `std::unordered_map<std::string, Value>&`.
-  The library's SOVERSION is now 2.
-- `jinja2::Reflect` accepts `nlohmann::ordered_json` (nlohmann 3.9 and later), whose objects
-  keep document order; `nlohmann::json` objects iterate sorted, as before.
-
-- Boost is no longer a dependency of the library (docs/tasks/0230). The installed package
-  names no Boost in any dependencies mode: the internal mode no longer installs Boost's
-  headers and libraries next to Jinja2C++, the installed CMake config no longer calls
-  `find_dependency(Boost)`, and the exported target no longer defines
-  `BOOST_SYSTEM_NO_DEPRECATED` and `BOOST_ERROR_CODE_HEADER_ONLY`. A consumer that used the
-  Boost installed with Jinja2C++, or relied on those defines, must provide them itself. The
-  `external-boost` dependencies mode is deprecated (it now builds as `internal`), and Conan
-  builds use a header-only Boost.
-
-#### Changes and improvements
-- Boost.Regex is no longer a dependency, so external and Conan Boost builds need no compiled
-  regex library. The `JINJA2CPP_USE_REGEX` CMake option is deprecated and ignored.
-
-### Version 1.3.2
-
-#### What's Changed
-- Fix empty dict literal parsing in https://github.com/jinja2cpp/Jinja2Cpp/pull/243
-- Fixing missing life rage protection for the reverse filter (and others). by @jferreyra-sc in https://github.com/jinja2cpp/Jinja2Cpp/pull/246
-- Ability to disable JinjaCpp installation rules by @ilya-lavrenov in https://github.com/jinja2cpp/Jinja2Cpp/pull/250
-- Cmake finds only downloaded rapidjson by @ilya-lavrenov in https://github.com/jinja2cpp/Jinja2Cpp/pull/254
-- Update boost dependencies by @Cheaterdev in https://github.com/jinja2cpp/Jinja2Cpp/pull/253
-
-#### New Contributors
-- @jferreyra-sc made their first contribution in https://github.com/jinja2cpp/Jinja2Cpp/pull/246
-- @ilya-lavrenov made their first contribution in https://github.com/jinja2cpp/Jinja2Cpp/pull/250
-- @Cheaterdev made their first contribution in https://github.com/jinja2cpp/Jinja2Cpp/pull/253
-
-### Version 1.3.1
-
-#### Changes and improvements
-- bump deps versions
-- add new json binding - boost::json
-- speedup regex parsing by switching to boost::regex(std::regex extremely slow)
-    - templates are now loading faster
-
-#### Fixed bugs
-- small fixes across code base
-
-#### Breaking changes
-- internal deps now used through cmake fetch_content
-- default json serializer/deserializer is switched to boost::json
-
-### Version 1.2.1
-
-#### Changes and improvements
-- bump deps versions
-- support modern compilers(up to Clang 12) and standards(C++20)
-- tiny code style cleanup
-
-#### Fixed bugs
-- small fixes across code base
-
-#### Breaking changes
-- internal deps point to make based boost build
-
-### Version 1.1.0
-#### Changes and improvements
-- `batch` filter added
-- `slice` filter added
-- `format` filter added
-- `tojson` filter added
-- `striptags` filter added
-- `center` filter added
-- `xmlattr` filter added
-- `raw`/`endraw` tags added
-- repeat string operator added (e. g. `'a' * 5` will produce `'aaaaa'`)
-- support for templates metadata (`meta`/`endmeta` tags) added
-- `-fPIC` flag added to Linux build configuration
-
-#### Fixed bugs
-- Fix behavior of lstripblock/trimblocks global settings. Now it fully corresponds to the origina jinja2
-- Fix bug with rendering parent `block` content if child doesn't override this block
-- Fix compilation issues with user-defined callables with number of arguments more than 2
-- Fix access to global Jinja2 functions from included/extended templates
-- Fix point of evaluation of macro params
-- Fix looping over the strings
-- Cleanup warnings
-
-#### Breaking changes
-- From now with C++17 standard enabled Jinja2C++ uses standard versions of types `variant`, `string_view` and `optional`
-
-### Version 1.0.0
-#### Changes and improvements
-- `default` attribute added to the `map` filter (#48)
-- escape sequences support added to the string literals (#49)
-- arbitrary ranges, generated sequences, input iterators, etc. now can be used with `GenericList` type (#66)
-- nonstd::string_view is now one of the possible types for the `Value`
-- `filter` tag support added to the template parser (#44)
-- `escape` filter support added to the template parser (#140)
-- `capitalize` filter support added to the template parser (#137)
-- the multiline version of `set` tag added to the parser (#45)
-- added built-in reflection for nlohmann JSON and RapidJSON libraries (#78)
-- `loop.depth` and `loop.depth0` variables support added
-- {fmt} is now used as a formatting library instead of iostreams
-- robin hood hash map is now used for internal value storage
-- rendering performance improvements
-- template cache implemented in `TemplateEnv`
-- user-defined callables now can accept global context via `*context` special param
-- MinGW, clang >= 7.0, XCode >= 9, gcc >= 7.0 are now officially supported as a target compilers (#79)
-
-#### Fixed bugs
-- Fixed pipe (`|`) operator precedence (#47)
-- Fixed bug in internal char <-> wchar_t converter on Windows
-- Fixed crash in parsing `endblock` tag
-- Fixed scope control for `include` and `for` tags
-- Fixed bug with macros call within expression context
-
-#### Breaking changes
-- MSVC runtime type is now defined by `JINJA2CPP_MSVC_RUNTIME_TYPE` CMake variable
-
-### Version 0.9.2
-#### Major changes
-- User-defined callables implemented. Now you can define your own callable objects, pass them as input parameters and use them inside templates as regular (global) functions, filters or testers. See details here: https://jinja2cpp.github.io/docs/usage/ud_callables.html
-- Now you can define global (template environment-wide) parameters that are accessible for all templates bound to this environment.
-- `include`, `import` and `from` statements implemented. Now it's possible to include other templates and use macros from other templates.
-- `with` statement implemented
-- `do` statement implemented
-- Sample build projects for various Jinja2C++ usage variants created: https://github.com/jinja2cpp/examples-build](https://github.com/jinja2cpp/examples-build)
-- Documentation site created for Jinja2C++: https://jinja2cpp.github.io
-
-#### Minor changes
-- Render-time error handling added
-- Dependency management mode added to the build script
-- Fix bugs with error reporting during the parse time
-- Upgraded versions of external dependencies
-
-#### Breaking changes
-- `RenderAsString` method now returns `nonstd::expected` instead of regular `std::string`
-- Templates with `import`, `extends` and `include` generate errors if parsed without `TemplateEnv` set
-- Release bundles (archives) are configured with `external` dependency management mode by default
-
-### Version 0.9.1
--  `applymacro` filter added which allows applying arbitrary macro as a filter
--  dependencies to boost removed from the public interface
--  CMake scripts improved
--  Various bugs fixed
--  Improve reflection
--  Warnings cleanup
-
-### Version 0.9
--  Support of 'extents'/'block' statements
--  Support of 'macro'/'call' statements
--  Rich error reporting
--  Support for recursive loops
--  Support for space control before and after control blocks
--  Improve reflection
-
-### Version 0.6
--  A lot of filters have been implemented. Full set of supported filters listed here: [https://github.com/flexferrum/Jinja2Cpp/issues/7](https://github.com/flexferrum/Jinja2Cpp/issues/7)
--  A lot of testers have been implemented. Full set of supported testers listed here: [https://github.com/flexferrum/Jinja2Cpp/issues/8](https://github.com/flexferrum/Jinja2Cpp/issues/8)
--  'Concatenate as string' operator ('~') has been implemented
--  For-loop with 'if' condition has been implemented
--  Fixed some bugs in parser
+Release notes are in [CHANGELOG.md](CHANGELOG.md); the 2.0 changes a 1.x user acts on are in
+[MIGRATION.md](MIGRATION.md).

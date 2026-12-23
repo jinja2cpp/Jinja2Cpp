@@ -1,0 +1,3 @@
+{% macro line(item) %}
+{{ item.sku }} x{{ item.qty }} {{ (item.qty * item.price) | money }}
+{% endmacro %}

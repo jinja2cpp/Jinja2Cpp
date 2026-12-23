@@ -1,0 +1,2 @@
+{% macro label() %}[{{ item.sku }}]{% endmacro %}
+{% for item in items %}{{ label() }}{% endfor %}

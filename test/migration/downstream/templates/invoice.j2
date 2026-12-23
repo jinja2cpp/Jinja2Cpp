@@ -1,0 +1,12 @@
+{% include "layouts/header.j2" %}
+{% import "macros.j2" as m %}
+To: {{ customer.name }} <{{ customer.email }}>{% if customer.vip %} (VIP){% endif %}
+
+{% set skus = [] %}
+{% for item in items %}
+{{ m.line(item) }}
+{% do skus.append(item.sku) %}
+{% endfor %}
+SKUs: {{ skus | join(',') }}
+Total: {{ items | map(attribute='price') | sum | money(currency=config.currency) }}
+Due: {{ due | join(', ') }} (first {{ due[0] }}, {{ due | length }} dates)
