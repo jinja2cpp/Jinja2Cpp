@@ -2349,3 +2349,58 @@ TEST(UserCallableRangeTest, ErrorNamesTheParameter)
     EXPECT_EQ("callable argument -1099511627776 is out of range for its 32-bit signed integer parameter",
               result.error().GetExtraParams().at(0).AsString());
 }
+
+// A string view a host's callable returns into one of its own arguments: the engine owns its text, as the argument,
+// a temporary of the call, is freed when the call returns (docs/tasks/0661). The text is longer than any small-string
+// buffer, so that ASan sees a read of the freed argument
+TEST(UserCallableTestSingle, ReturnedViewIntoOwnArgument)
+{
+    const ValuesMap params{
+        { "s", std::string(40, 'a') + "z" },
+        { "tail", MakeCallable([](std::string_view text) { return text.substr(text.size() / 2); }, ArgInfo{ "text" }) },
+        { "wtail", MakeCallable([](std::wstring_view text) { return text.substr(text.size() / 2); }, ArgInfo{ "text" }) },
+        { "parts", MakeCallable([](std::string_view text) { return Value(ValuesList{ text.substr(1), ValuesList{ text.substr(2) } }); }, ArgInfo{ "text" }) },
+        { "fields", MakeCallable([](std::string_view text) { return Value(ValuesMap{ { "rest", text.substr(3) }, { "inner", ValuesMap{ { "rest", text.substr(4) } } } }); }, ArgInfo{ "text" }) },
+    };
+    const std::string doubled = std::string(40, 'a') + "z" + std::string(40, 'a') + "z";
+    Template tpl;
+    ASSERT_TRUE(tpl.Load("{{ tail(s ~ s) }}|{{ wtail(s ~ s) }}|{% set p = parts(s ~ s) %}{{ p[0] }}|{{ p[1][0] }}|{% set f = fields(s ~ s) %}{{ f.rest }}|{{ f.inner.rest }}").has_value());
+    const auto result = tpl.RenderAsString(params);
+    ASSERT_TRUE(result.has_value()) << result.error().ToString();
+    const auto half = doubled.substr(doubled.size() / 2);
+    EXPECT_EQ(half + "|" + half + "|" + doubled.substr(1) + "|" + doubled.substr(2) + "|" + doubled.substr(3) + "|" + doubled.substr(4), *result);
+}
+
+// The copy of a returned view is the engine's allocation: Settings::Limits::maxSequenceSize bounds it (docs/tasks/0661)
+TEST(UserCallableTestSingle, ReturnedViewCopyRespectsSequenceLimit)
+{
+    Settings settings;
+    settings.limits.maxSequenceSize = 16;
+    TemplateEnv env;
+    env.SetSettings(settings);
+    const ValuesMap params{
+        { "s", std::string(40, 'a') },
+        // A raw UserCallable: MakeCallable already copies a view it returns at the top level (docs/tasks/0296)
+        { "same",
+          UserCallable(
+              [](const UserCallableParams& p) {
+                  std::string_view text;
+                  const auto arg = p.args.find("text");
+                  return arg != p.args.end() && arg->second.AsString(text) ? Value(text) : Value();
+              },
+              std::vector<ArgInfo>{ ArgInfo{ "text" } }) },
+        { "many", MakeCallable([](std::string_view text) { return Value(ValuesList{ text, text }); }, ArgInfo{ "text" }) },
+    };
+    for (const char* source : { "{{ same(s ~ s) }}", "{{ many(s)|length }}" })
+    {
+        SCOPED_TRACE(source);
+        Template tpl(&env);
+        ASSERT_TRUE(tpl.Load(source).has_value());
+        const auto result = tpl.RenderAsString(params);
+        ASSERT_FALSE(result.has_value());
+        EXPECT_EQ(ErrorCode::ResourceLimitExceeded, result.error().GetCode()) << result.error().ToString();
+    }
+    Template small(&env);
+    ASSERT_TRUE(small.Load("{{ same('short') }}").has_value());
+    EXPECT_EQ("short", small.RenderAsString(params).value());
+}

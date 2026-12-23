@@ -24,6 +24,11 @@
 #include <windows.h>
 #elif defined(__APPLE__) || defined(__linux__) || defined(__FreeBSD__)
 #include <pthread.h>
+#if defined(__linux__) && !defined(__GLIBC__)
+#include <sys/resource.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+#endif
 #ifdef __FreeBSD__
 #include <pthread_np.h>
 #endif
@@ -105,6 +110,19 @@ StackBounds CurrentThreadStack()
             // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): an address as an integer, compared with stack bounds or printed as an identity, never converted back
             bounds.low = reinterpret_cast<std::uintptr_t>(addr);
             bounds.high = bounds.low + size;
+#if defined(__linux__) && !defined(__GLIBC__)
+            // musl reports only the mapped part of the main thread's stack, which grows on demand up to
+            // RLIMIT_STACK (glibc reports the limit itself): taken as it is, a template on the main thread would
+            // stop at the depth a 128 KiB stack allows (docs/tasks/0662)
+            struct rlimit limit
+            {
+            };
+            if (getpid() == static_cast<pid_t>(syscall(SYS_gettid)) && getrlimit(RLIMIT_STACK, &limit) == 0 && limit.rlim_cur != RLIM_INFINITY
+                && limit.rlim_cur > size && limit.rlim_cur < bounds.high)
+            {
+                bounds.low = bounds.high - static_cast<std::uintptr_t>(limit.rlim_cur);
+            }
+#endif
         }
         pthread_attr_destroy(&attr);
     }
@@ -112,6 +130,29 @@ StackBounds CurrentThreadStack()
     return bounds;
 }
 
+// A thread's stack too small for the whole reserve keeps half of it free instead (musl gives a thread 128 KiB): a
+// template there recurses less deep but still fails with a recursion error rather than overflow the stack. A stack
+// whose half is below SmallStackReserve fails at the first check, as a fiber's no larger than the reserve does
+// (docs/tasks/0662)
+#ifdef JINJA2CPP_ASAN
+constexpr std::uintptr_t SmallStackReserve = std::uintptr_t{ 128 } * 1024;
+#else
+constexpr std::uintptr_t SmallStackReserve = std::uintptr_t{ 32 } * 1024;
+#endif
+
+detail::ThreadStack ThreadStackOf(std::uintptr_t low, std::uintptr_t high) noexcept
+{
+    const auto size = high - low;
+    if (size > 2 * StackReserve)
+    {
+        return detail::StackOf(low, high);
+    }
+    detail::ThreadStack stack;
+    stack.low = low;
+    stack.limit = size / 2 >= SmallStackReserve ? low + (size / 2) : high;
+    stack.renderLimit = stack.limit;
+    return stack;
+}
 } // namespace
 
 namespace detail
@@ -122,10 +163,10 @@ bool StackNearlyExhaustedSlow(std::uintptr_t frame)
     if (stack.limit == UINTPTR_MAX)
     {
         const auto bounds = CurrentThreadStack();
-        // A stack too small for the reserve, or of unknown bounds, is not checked
-        const bool known = bounds.high - bounds.low > StackReserve;
+        // A stack of unknown bounds is not checked
+        const bool known = bounds.high > bounds.low;
         const auto renderLimit = stack.renderLimit;
-        stack = known ? StackOf(bounds.low, bounds.high) : ThreadStack{ 0, 0, 0 };
+        stack = known ? ThreadStackOf(bounds.low, bounds.high) : ThreadStack{ 0, 0, 0 };
         stack.renderLimit = t_renderLimits.active || t_renderLimits.eachPiece ? renderLimit : stack.limit;
     }
     // A frame below the stack runs on one of its own (a fiber, a coroutine): no check

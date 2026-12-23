@@ -163,6 +163,24 @@ private:
 
 constexpr SandboxOperatorSet AllOperators = (SandboxOperatorBit(SandboxOperator::UnaryMinus) << 1U) - 1U;
 
+// Answers `left + right` with a view into the left operand, a temporary of the call (docs/tasks/0661)
+class ViewAnsweringPolicy final : public ISandboxPolicy
+{
+public:
+    [[nodiscard]] std::optional<Value> NativeAttribute(const Value&, std::string_view) const override { return std::nullopt; }
+    [[nodiscard]] SandboxOperatorSet InterceptedOperators() const override { return SandboxOperatorBit(SandboxOperator::Add); }
+    [[nodiscard]] std::optional<Value> CallOperator(SandboxOperator /*op*/, const UserCallableParams& params) const override
+    {
+        std::string_view left;
+        const auto* operands = params.extraPosArgs.GetIf<ValuesList>();
+        if (!operands || !(*operands)[0].AsString(left))
+        {
+            return std::nullopt;
+        }
+        return Value(left.substr(1));
+    }
+};
+
 class ThrowingSetPolicy final : public ISandboxPolicy
 {
 public:
@@ -550,4 +568,12 @@ TEST(PublicSandboxPolicyTest, AnInterceptedOperatorWithoutThePolicyFailsClosed)
     ErrorInfo error;
     const auto text = RenderOrError(env, "{% include 'inc' %}", &error);
     EXPECT_EQ(ErrorCode::SecurityError, error.GetCode()) << text;
+}
+
+TEST(PublicSandboxPolicyTest, AViewIntoAnOperandOutlivesTheCall)
+{
+    TemplateEnv env;
+    env.GetSettings().sandboxPolicy = std::make_shared<const ViewAnsweringPolicy>();
+    // The operand `s ~ s`, 40 characters, is freed when the call returns
+    EXPECT_EQ(std::string(39, 'a'), RenderOrError(env, "{{ (s ~ s) + 1 }}", nullptr, { { "s", std::string(20, 'a') } }));
 }

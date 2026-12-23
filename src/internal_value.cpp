@@ -6983,6 +6983,67 @@ struct PythonGlobalCall
 
 // The function of a callable converted from a jinja2::UserCallable, which Callable::IsSame
 // reads the identity of
+// A string view a host's call returns, alone or in a list or a map it built, owns its text: it may point into one of
+// the call's own arguments, which are freed when the call returns (docs/tasks/0661). Reflected data (GenericList,
+// GenericMap) is the host's own and stays borrowed. True for a list or a map, whose items are owned next
+bool OwnReturnedView(Value& value)
+{
+    // The copy is the engine's allocation, which the sequence cap bounds (several items may view one argument)
+    if (const auto* view = value.GetIf<std::string_view>())
+    {
+        CheckSequenceSize(view->size(), "a string a host's call returned");
+        value = std::string(*view);
+        return false;
+    }
+    if (const auto* wideView = value.GetIf<std::wstring_view>())
+    {
+        CheckSequenceSize(wideView->size(), "a string a host's call returned");
+        value = std::wstring(*wideView);
+        return false;
+    }
+    return value.GetIf<ValuesList>() != nullptr || value.GetIf<ValuesMap>() != nullptr;
+}
+
+// The items of `container`, a list or a map; those that are lists or maps themselves go to `pending`
+void OwnReturnedItems(Value& container, std::vector<Value*>& pending)
+{
+    const auto own = [&pending](Value& item) {
+        if (OwnReturnedView(item))
+        {
+            pending.push_back(&item);
+        }
+    };
+    if (auto* list = container.GetIf<ValuesList>())
+    {
+        std::for_each(list->begin(), list->end(), own);
+    }
+    else if (auto* map = container.GetIf<ValuesMap>())
+    {
+        for (auto& entry : *map)
+        {
+            own(entry.second);
+        }
+    }
+}
+
+// Iterative: the nesting of what the host built is unbounded. A result without a list or a map inside a list or a map
+// allocates nothing
+void OwnReturnedViews(Value& value)
+{
+    if (!OwnReturnedView(value))
+    {
+        return;
+    }
+    std::vector<Value*> pending;
+    OwnReturnedItems(value, pending);
+    while (!pending.empty())
+    {
+        auto* container = pending.back();
+        pending.pop_back();
+        OwnReturnedItems(*container, pending);
+    }
+}
+
 struct UserCallableBody
 {
     UserCallable val;
@@ -7003,7 +7064,24 @@ struct UserCallableBody
         scope.args = &args;
         scope.params = &ucParams;
         // Converted while the call's scope is live: what it was handed comes back as itself
-        auto result = scope.ToInternal(CallHost(ucParams), context);
+        auto returned = CallHost(ucParams);
+        InternalValue result;
+        // A string view is copied once, into the engine's text: it may point into the call's arguments
+        if (const auto* view = returned.GetIf<std::string_view>())
+        {
+            CheckSequenceSize(view->size(), "a string a host's call returned");
+            result = InternalValue::FromText(*view);
+        }
+        else if (const auto* wideView = returned.GetIf<std::wstring_view>())
+        {
+            CheckSequenceSize(wideView->size(), "a string a host's call returned");
+            result = InternalValue::FromText(*wideView);
+        }
+        else
+        {
+            OwnReturnedViews(returned);
+            result = scope.ToInternal(std::move(returned), context);
+        }
         AfterHostCall();
         return result;
     }
