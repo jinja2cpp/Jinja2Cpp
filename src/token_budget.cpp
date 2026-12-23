@@ -104,16 +104,21 @@ auto CallHost(const Call& call) -> decltype(call())
 } // namespace
 
 Tokenizer::Tokenizer(CountFunction count, PrefixFunction prefix)
+    : Tokenizer(std::move(count), std::move(prefix), BatchCountFunction())
+{
+}
+
+Tokenizer::Tokenizer(CountFunction count, PrefixFunction prefix, BatchCountFunction countBatch)
 {
     if (!count)
     {
-        if (prefix)
+        if (prefix || countBatch)
         {
-            throw std::invalid_argument("a Tokenizer needs a count function for its prefix function");
+            throw std::invalid_argument("a Tokenizer needs a count function for its prefix and batch count functions");
         }
         return;
     }
-    m_impl = std::make_shared<const detail::TokenizerImpl>(std::move(count), std::move(prefix));
+    m_impl = std::make_shared<const detail::TokenizerImpl>(std::move(count), std::move(prefix), std::move(countBatch));
 }
 
 std::size_t Tokenizer::Count(std::string_view text) const
@@ -138,6 +143,39 @@ std::size_t TokenMeter::CountUtf8(std::string_view text) const
         return EstimateTokens(text.size());
     }
     return CallHost([&] { return m_impl->CountFunction()(text); });
+}
+
+std::vector<std::size_t> TokenMeter::CountBatchUtf8(const std::vector<std::string_view>& texts) const
+{
+    std::vector<std::size_t> counts(texts.size(), 0);
+    std::vector<std::string_view> nonEmpty;
+    std::vector<std::size_t> positions;
+    for (std::size_t n = 0; n != texts.size(); ++n)
+    {
+        if (!texts[n].empty())
+        {
+            nonEmpty.push_back(texts[n]);
+            positions.push_back(n);
+        }
+    }
+    if (nonEmpty.empty())
+    {
+        return counts;
+    }
+    const auto& countBatch = m_impl->BatchCountFunction();
+    const auto result = CallHost([&] {
+        auto hostCounts = countBatch(nonEmpty);
+        if (hostCounts.size() != nonEmpty.size())
+        {
+            throw std::length_error("Tokenizer batch count returned " + std::to_string(hostCounts.size()) + " counts for " + std::to_string(nonEmpty.size()) + " texts");
+        }
+        return hostCounts;
+    });
+    for (std::size_t n = 0; n != positions.size(); ++n)
+    {
+        counts[positions[n]] = result[n];
+    }
+    return counts;
 }
 
 std::size_t TokenMeter::PrefixUtf8(std::string_view text, std::size_t maxTokens) const
@@ -320,6 +358,151 @@ std::vector<std::size_t> ConsiderationOrder(const InternalValueList& items, bool
     }
     return order;
 }
+
+// The UTF-8 texts of one batch call, a wide text converted
+class ChunkTexts
+{
+public:
+    explicit ChunkTexts(bool wide) noexcept
+        : m_wide(wide)
+    {
+    }
+
+    [[nodiscard]] std::size_t Size() const noexcept { return m_texts.size() + m_converted.size(); }
+    [[nodiscard]] std::uint64_t Bytes() const noexcept { return m_bytes; }
+
+    void Add(InternalValue text)
+    {
+        if (m_wide)
+        {
+            const auto view = AsStringView<wchar_t>(text);
+            m_converted.push_back(view ? ConvertString<std::string>(*view) : std::string());
+            m_bytes += m_converted.back().size();
+            return;
+        }
+        const auto view = AsStringView<char>(text);
+        m_bytes += view ? view->size() : 0;
+        m_texts.push_back(std::move(text));
+    }
+
+    // Taken once the texts no longer move
+    [[nodiscard]] std::vector<std::string_view> Views() const
+    {
+        if (m_wide)
+        {
+            return { m_converted.begin(), m_converted.end() };
+        }
+        std::vector<std::string_view> views;
+        views.reserve(m_texts.size());
+        for (const auto& text : m_texts)
+        {
+            const auto view = AsStringView<char>(text);
+            views.push_back(view ? *view : std::string_view());
+        }
+        return views;
+    }
+
+private:
+    bool m_wide;
+    InternalValueList m_texts;
+    std::vector<std::string> m_converted;
+    std::uint64_t m_bytes = 0;
+};
+
+// In a handler of an item's data error: rethrown for the first item of a call, else kept for when packing reaches it
+void KeepDataError(bool first, std::exception_ptr& failure)
+{
+    if (first)
+    {
+        throw;
+    }
+    failure = std::current_exception();
+}
+
+// The tokens of the items of order from first on, in one host call (docs/tasks/0396). A call takes at most
+// maxChunkItems texts and stops after the one that reaches maxChunkBytes of UTF-8, so a batch keeps at most that much
+// text alive past what the per-item path keeps. The first item's error leaves as the per-item path raises it; a later
+// item whose text fails as template data does (an undefined value, a runtime error) ends the call before it, and the error
+// is kept in failure for when packing reaches that item. Every other error (a limit, a cancel, a host's) leaves at once
+std::vector<std::size_t> CountChunk(const TokenMeter& meter, const InternalValueList& items, const std::vector<std::size_t>& order, std::size_t first, const InternalValueList* path, RenderContext& context, std::exception_ptr& failure)
+{
+    constexpr std::size_t maxChunkItems = 1024;
+    constexpr std::uint64_t maxChunkBytes = std::uint64_t{ 256 } * 1024;
+    auto* callback = context.GetRendererCallback();
+    const auto textOf = [&](const InternalValue& value) {
+        // str() of an undefined value is empty, which StrictUndefined refuses (as CountValue)
+        CheckUndefinedUse(value, UndefinedUse::Operator);
+        return TextValue(value, callback);
+    };
+    ChunkTexts texts(callback->IsWideTarget());
+    for (std::size_t position = first; position != order.size() && texts.Size() < maxChunkItems && texts.Bytes() < maxChunkBytes; ++position)
+    {
+        InternalValue text;
+        try
+        {
+            const InternalValue& item = items[order[position]];
+            text = path ? textOf(ItemAttribute(item, *path, context)) : textOf(item);
+        }
+        catch (const UndefinedError&)
+        {
+            KeepDataError(position == first, failure);
+            break;
+        }
+        catch (const TemplateRuntimeError&)
+        {
+            KeepDataError(position == first, failure);
+            break;
+        }
+        texts.Add(std::move(text));
+    }
+    return meter.CountBatchUtf8(texts.Views());
+}
+
+// The tokens of pack's items by their position in the consideration order, each measured once: one at a time, or with a
+// batch count function in calls over the next items, made when packing reaches an item not yet measured
+class ItemMeter
+{
+public:
+    ItemMeter(const TokenMeter& meter, const InternalValueList& items, const std::vector<std::size_t>& order, const InternalValueList* path, RenderContext& context)
+        : m_meter(meter)
+        , m_items(items)
+        , m_order(order)
+        , m_path(path)
+        , m_context(context)
+    {
+    }
+
+    std::size_t Tokens(std::size_t position)
+    {
+        if (!m_meter.CountsBatches())
+        {
+            const InternalValue& item = m_items[m_order[position]];
+            auto* callback = m_context.GetRendererCallback();
+            return m_path ? CountValue(m_meter, ItemAttribute(item, *m_path, m_context), callback) : CountValue(m_meter, item, callback);
+        }
+        if (position == m_chunkStart + m_counts.size())
+        {
+            // The previous call ended before this item as its text failed
+            if (m_failure)
+            {
+                std::rethrow_exception(m_failure);
+            }
+            m_chunkStart = position;
+            m_counts = CountChunk(m_meter, m_items, m_order, position, m_path, m_context, m_failure);
+        }
+        return m_counts[position - m_chunkStart];
+    }
+
+private:
+    const TokenMeter& m_meter;
+    const InternalValueList& m_items;
+    const std::vector<std::size_t>& m_order;
+    const InternalValueList* m_path;
+    RenderContext& m_context;
+    std::vector<std::size_t> m_counts;
+    std::size_t m_chunkStart = 0;
+    std::exception_ptr m_failure;
+};
 } // namespace
 
 TokenBudget::TokenBudget(const FilterParams& params, Mode mode)
@@ -438,18 +621,18 @@ InternalValue TokenBudget::Pack(const InternalValue& baseVal, RenderContext& con
     const TokenMeter meter(callback->GetSettings().tokenizer);
     auto remaining = static_cast<std::uint64_t>(budget) - static_cast<std::uint64_t>(reserve);
     std::vector<bool> kept(items.size(), false);
+    ItemMeter itemMeter(meter, items, order, attributeGiven ? &path : nullptr, context);
     // An item is measured when it is considered, at most once, and none once the budget is spent
-    for (const auto index : order)
+    for (std::size_t position = 0; position != order.size(); ++position)
     {
         if (remaining == 0)
         {
             break;
         }
-        const InternalValue& item = items[index];
-        const std::size_t tokens = attributeGiven ? CountValue(meter, ItemAttribute(item, path, context), callback) : CountValue(meter, item, callback);
+        const std::size_t tokens = itemMeter.Tokens(position);
         if (tokens <= remaining)
         {
-            kept[index] = true;
+            kept[order[position]] = true;
             remaining -= tokens;
         }
         else if (stop)

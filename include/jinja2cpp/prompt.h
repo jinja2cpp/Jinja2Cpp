@@ -122,6 +122,9 @@ public:
     using CountFunction = std::function<std::size_t(std::string_view text)>;
     //! The bytes of the longest prefix of UTF-8 `text` that is at most `maxTokens` tokens and ends on a token boundary
     using PrefixFunction = std::function<std::size_t(std::string_view text, std::size_t maxTokens)>;
+    //! The tokens of each UTF-8 text, in their order, as \ref CountFunction counts one: what `pack` measures its items
+    //! with, several at a time. The result must have one count per text
+    using BatchCountFunction = std::function<std::vector<std::size_t>(const std::vector<std::string_view>& texts)>;
 
     //! The byte estimate
     Tokenizer() = default;
@@ -131,6 +134,16 @@ public:
      * Throws std::invalid_argument when given without `count`
      */
     explicit Tokenizer(CountFunction count, PrefixFunction prefix = {});
+    /*!
+     * \param count Required, as above
+     * \param prefix Optional, as above
+     * \param countBatch Optional: `pack` measures its items in a few calls instead of one call per item, each over the
+     * next items it considers (at most 1024, and about 256 KiB of text), passing no empty text. The items it keeps are
+     * those of the per-item path. A call can measure items the per-item path would not reach once the budget is spent,
+     * which takes render steps and memory: a render limit, a cancel or a host error met there fails the render.
+     * Throws std::invalid_argument when given without `count`
+     */
+    explicit Tokenizer(CountFunction count, PrefixFunction prefix, BatchCountFunction countBatch);
 
     //! Whether a count function is set
     explicit operator bool() const noexcept { return static_cast<bool>(m_impl); }
