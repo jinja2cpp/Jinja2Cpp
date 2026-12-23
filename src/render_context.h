@@ -328,6 +328,7 @@ class RenderContext;
 class ClosureSite;
 struct ClosureCapture;
 struct ClosureHome;
+struct ClosureCapture;
 // What a call of a closure sees of the frames it was defined in, which have ended
 // (ClosureCapture, ClosureSite::Kept): their copies, the innermost frame's first, each over
 // the ones after it
@@ -339,14 +340,16 @@ enum class CapturedFrame : uint8_t
     // The names a loop, `with`, `filter`, `autoescape` or block `set` body reset as it ended (FrameEnd::Soft):
     // undefined to the closure, which an include or import with context passes over (docs/tasks/0663)
     Reset,
-    // Every name from the first scope up: a scoped block's derived context, an included or imported template's top level
+    // Every name from the first scope up at an included or imported template's top level: what its context held
     Context,
+    // Every name from the first scope up in a scoped block call: its derived context, and its body's names
+    Derived,
 };
 struct ClosureKept
 {
     SmallVector<std::shared_ptr<const InternalValueMap>, 2> frames;
-    // What each of `frames` stands for
-    SmallVector<CapturedFrame, 2> kinds;
+    // The capture of each of `frames`, which the call's capture holds while it enters them (EnterCapturedScope)
+    SmallVector<const ClosureCapture*, 2> captures;
 };
 // How a frame that may hold closures ends (RenderContext::CaptureClosures)
 struct FrameEnd
@@ -1688,6 +1691,11 @@ private:
     // (HomeCall::EnterCaptured); `capture` is the closure's (CaptureOfScope finds it for the
     // scope). Defined in statements.cpp. Throws std::bad_alloc
     void EnterCapturedScope(const ClosureKept& kept, size_t link, const std::shared_ptr<ClosureCapture>& capture);
+    // What Jinja2's context holds for `name` here: the template's top level, a scoped block's derived context, the
+    // render's params and globals (FindTopLevelName, FindParentName); null when none has it. Defined in statements.cpp
+    // A closure whose body links below `link` (EnterCapturedScope) and is called in a call of a kept closure has that
+    // one's context
+    [[nodiscard]] const InternalValue* FindContextValue(const std::string& name, std::size_t hash, size_t link) const;
     // Forgets the scopes of what kept closures saw (EnterCapturedScope) from `depth` up, which
     // a call leaves
     void DropKeptAbove(size_t depth) noexcept
@@ -2576,6 +2584,9 @@ struct ClosureCapture
     bool readsAll = false;
     // What its copy stands for (EnterCapturedScope)
     CapturedFrame kind = CapturedFrame::Locals;
+    // For CapturedFrame::Derived, the hashes of the names the copy took from the block's own scopes, which are no names
+    // of its derived context, sorted, unique
+    SmallVector<std::size_t, 4> bodyNames;
     // The hashes of the names the closures that see the scope read, sorted, unique: the closures
     // of the scope, and those of the frames above it that ended (docs/tasks/0375)
     // Inline: most closures read a few names, and a capture that never escapes allocates nothing more

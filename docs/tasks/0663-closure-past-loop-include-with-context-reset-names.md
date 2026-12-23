@@ -48,12 +48,15 @@ Also found by the 0655 verifier (round 3), each as master renders it, so unpinne
 **Done when.** Both divergence lines are gone, with corpus rows where an outer kept frame holds the name (a scoped
 block, an include under `set`, `extends` whose layout sets it) staying as they are.
 
-**Resolution.** Step 1 of /mnt/project-files/0663/plan.md (option A). A capture records what its copy stands for
-(CapturedFrame: Locals, Reset for a FrameEnd::Soft, Context for a copy from the first scope up). When a reset lies
-above a Context copy (a scoped block, an included template, a layout), EnterCapturedScope puts the Context copies in
-a scope of their own below and the rest above, and lists on the kept record the names whose innermost copy is a reset.
-An include or import with context passes over those (IsPassedOverAt, beside the entry bindings) in lookups, in-place
-writes, CollectVisibleNames and CollectNamesDownTo, so it sees the outer copy or the context, while the closure's own
-reads stay undefined. The readsAll skip of 0655 is gone, which also fixes the readsAll union over sibling closures.
-Both divergence lines are gone; 16 corpus rows added. Left over: copies of the reset name and sibling-macro stores,
-and the ResolveResets load-time index, filed as 0668; the namespace copy of an entry binding as 0669.
+**Resolution.** Steps 1 and 2 of /mnt/project-files/0663/plan.md. A capture records what its copy stands for
+(CapturedFrame: Locals, Reset for a FrameEnd::Soft, Context for a template's top level, Derived for a scoped block
+call, with the names the block's own scopes set). A call of a kept closure whose frames reset names enters a scope
+below its copies holding, for each reset name, what Jinja2's context has: the copied top level or derived context
+(less the block's own names), else the context of an outer kept closure the call runs in, else the live top level or
+derived context, the params and globals, else undefined. The kept record lists the reset names, which an include or
+import with context passes over (IsPassedOverAt, beside the entry bindings) in lookups, in-place writes,
+CollectVisibleNames and CollectNamesDownTo; the closure's own reads stay undefined. The readsAll skip of 0655 is gone,
+which also fixes the readsAll union over sibling closures and `with x = x`. Both divergence lines are gone; 22 corpus
+rows added. A 12000-seed differential fuzz (verifier) went from 5422 to 9058 of 11414 matching Jinja2, with no case
+that master matched now differing. Left over: copies of the reset name and sibling-macro stores, and the ResolveResets
+load-time index, filed as 0668; the namespace copy of an entry binding as 0669.

@@ -3218,7 +3218,7 @@ ClosureKept ClosureSite::Kept(const ClosureHome& home) const
         if (auto names = frame->names.lock())
         {
             kept.frames.push_back(std::move(names));
-            kept.kinds.push_back(frame->kind);
+            kept.captures.push_back(frame);
         }
     }
     return kept;
@@ -3502,6 +3502,42 @@ void RenderContext::CaptureClosuresImpl(const FrameEnd& end) // NOLINT(readabili
             names.reset();
         }
     }
+    // What the copy stands for (EnterCapturedScope); a scoped block call's names its own scopes set are no names of its
+    // derived context (docs/tasks/0663)
+    const auto kind = !end.copies ? CapturedFrame::Reset
+                      : end.copyFrom != 0 ? CapturedFrame::Locals
+                      : (m_ownsDerivedCaptures || m_selfOwner) ? CapturedFrame::Derived
+                                                                : CapturedFrame::Context;
+    SmallVector<std::size_t, 4> bodyNames;
+    if (kind == CapturedFrame::Derived && names)
+    {
+        const size_t derived = m_derivedDepth;
+        VisitScopes(
+            *this,
+            [&bodyNames, derived](const InternalValueMap* scope, size_t depth) {
+                if (depth < derived)
+                {
+                    return true;
+                }
+                for (const auto& entry : *scope)
+                {
+                    bodyNames.push_back(HashedName::Hash(entry.first));
+                }
+                return false;
+            },
+            [&bodyNames, derived](const FrameView& view, size_t depth) {
+                if (depth >= derived)
+                {
+                    for (const auto& slotName : view.names)
+                    {
+                        bodyNames.push_back(slotName.hash);
+                    }
+                }
+                return false;
+            });
+        std::sort(bodyNames.begin(), bodyNames.end());
+        bodyNames.erase(std::unique(bodyNames.begin(), bodyNames.end()), bodyNames.end());
+    }
     // Made before the frame's captures leave the list: the frame below is another scope
     const auto outer = CaptureOfScope(end.continuation);
     if (outer)
@@ -3511,7 +3547,8 @@ void RenderContext::CaptureClosuresImpl(const FrameEnd& end) // NOLINT(readabili
     for (auto& capture : ending)
     {
         capture->ended = true;
-        capture->kind = !end.copies ? CapturedFrame::Reset : (end.copyFrom == 0 ? CapturedFrame::Context : CapturedFrame::Locals);
+        capture->kind = kind;
+        capture->bodyNames = bodyNames;
         capture->outer = outer;
         if (!names)
         {
@@ -3714,93 +3751,143 @@ void RenderContext::HideNamesDownTo(InternalValueMap& hidden, size_t lowest, con
 
 namespace
 {
-// Where the frames a closure kept that a scope of their own takes start (EnterCapturedScope): the first copy of
-// every name from the first scope up, when a reset lies above it; else `frames.size()`
-size_t CapturedContextStart(const ClosureKept& kept)
+// What Jinja2's context holds for `name` in `names`, the copy of an ended frame `capture` stands for: a copy of a
+// template's top level holds its context, a copy of a scoped block call its derived context, less the names the block's
+// own scopes set. Null for any other copy, or when it does not hold the name
+const InternalValue* ContextValueIn(const InternalValueMap& names, const ClosureCapture& capture, const std::string& name, std::size_t hash)
 {
-    JINJA2CPP_ASSERT(kept.kinds.size() == kept.frames.size());
-    bool reset = false;
-    for (size_t idx = 0; idx != kept.kinds.size(); ++idx)
+    if (capture.kind != CapturedFrame::Context && (capture.kind != CapturedFrame::Derived || std::binary_search(capture.bodyNames.begin(), capture.bodyNames.end(), hash)))
     {
-        if (kept.kinds[idx] == CapturedFrame::Context)
-        {
-            return reset ? idx : kept.frames.size();
-        }
-        reset = reset || kept.kinds[idx] == CapturedFrame::Reset;
+        return nullptr;
     }
-    return kept.frames.size();
+    const auto found = names.find(name);
+    return found != names.end() ? &found->second : nullptr;
 }
 
-// The sorted hashes of the names `frames` (inner first) hold whose innermost copy is a reset (CapturedFrame::Reset)
-SmallVector<std::size_t, 4> CapturedResets(const ClosureKept& kept, size_t frames)
+// The names of the frames a closure kept whose innermost copy is a reset (CapturedFrame::Reset)
+SmallVector<const std::string*, 4> CapturedResetNames(const ClosureKept& kept)
 {
-    SmallVector<std::size_t, 4> resets;
-    for (size_t idx = 0; idx != frames; ++idx)
+    SmallVector<const std::string*, 4> names;
+    for (size_t idx = 0; idx != kept.frames.size(); ++idx)
     {
-        if (kept.kinds[idx] != CapturedFrame::Reset)
+        if (kept.captures[idx]->kind != CapturedFrame::Reset)
         {
             continue;
         }
         for (const auto& entry : *kept.frames[idx])
         {
             // A frame inside that bound the name hides this reset
-            const auto hidden = std::any_of(kept.frames.begin(), kept.frames.begin() + static_cast<std::ptrdiff_t>(idx),
-                                            [&entry](const auto& inner) { return inner->find(entry.first) != inner->end(); });
-            if (!hidden)
+            const auto end = kept.frames.begin() + static_cast<std::ptrdiff_t>(idx);
+            if (std::none_of(kept.frames.begin(), end, [&entry](const auto& inner) { return inner->find(entry.first) != inner->end(); }))
             {
-                resets.push_back(HashedName::Hash(entry.first));
+                names.push_back(&entry.first);
             }
         }
     }
-    std::sort(resets.begin(), resets.end());
-    resets.erase(std::unique(resets.begin(), resets.end()), resets.end());
-    return resets;
-}
-
-// CopyCaptured of the frames of `kept` from `begin` to `end`
-void CopyCapturedPart(ScopeRef& scope, const ClosureKept& kept, size_t begin, size_t end)
-{
-    if (begin == 0 && end == kept.frames.size())
-    {
-        CopyCaptured(scope, kept);
-        return;
-    }
-    ClosureKept part;
-    for (size_t idx = begin; idx != end; ++idx)
-    {
-        part.frames.push_back(kept.frames[idx]);
-        part.kinds.push_back(kept.kinds[idx]);
-    }
-    CopyCaptured(scope, part);
+    return names;
 }
 } // namespace
+
+const InternalValue* RenderContext::FindContextValue(const std::string& name, std::size_t hash, size_t link) const
+{
+    // A closure called in a call of a kept closure has that one's context: what the outer call found for its own reset,
+    // in the scope below its copies, or what the copies it kept hold for the context (EnterCapturedScope)
+    for (const auto* ctx = this; ctx; ctx = ctx->m_parent)
+    {
+        if (!ctx->m_captures || link < ctx->m_parentDepth)
+        {
+            continue;
+        }
+        const ClosureCaptures::Kept* outer = nullptr;
+        for (const auto& kept : ctx->m_captures->kept)
+        {
+            if (kept.depth > ctx->m_parentDepth && kept.depth <= link + 1 && (!outer || kept.depth > outer->depth) && ctx->HasScopeBelow(kept.depth, kept.serial))
+            {
+                outer = &kept;
+            }
+        }
+        if (!outer)
+        {
+            continue;
+        }
+        if (std::binary_search(outer->resets.begin(), outer->resets.end(), hash) && outer->depth >= 2 + ctx->m_parentDepth)
+        {
+            if (const auto* p = FindIn(ctx->m_scopes[outer->depth - 2 - ctx->m_parentDepth], HashedName{ name, hash }))
+            {
+                return &p->second;
+            }
+        }
+        bool isContext = false;
+        const auto capture = outer->capture.lock();
+        for (const auto* frame = capture.get(); frame && frame->ended; frame = frame->outer.get())
+        {
+            if (const auto names = frame->names.lock())
+            {
+                if (const auto* value = ContextValueIn(*names, *frame, name, hash))
+                {
+                    return value;
+                }
+                isContext = isContext || frame->kind == CapturedFrame::Context || frame->kind == CapturedFrame::Derived;
+            }
+        }
+        if (isContext)
+        {
+            return FindInOuterLevels(name);
+        }
+        break;
+    }
+    if (const auto* value = FindTopLevelName(name))
+    {
+        return value;
+    }
+    return FindParentName(name);
+}
 
 void RenderContext::EnterCapturedScope(const ClosureKept& kept, size_t link, const std::shared_ptr<ClosureCapture>& capture)
 {
     // The names a loop or `with` body around the closure reset read as undefined there, but an include or import with
-    // context passes over them, as over Jinja2's `missing`, to what the frames below held or the context. A copy of
-    // every name from the first scope up (an included template's top level, a scoped block's derived context) under
-    // such a reset goes in a scope of its own below, so that the include sees it (docs/tasks/0663)
-    const size_t split = CapturedContextStart(kept);
-    if (split != kept.frames.size())
+    // context passes over them, as over Jinja2's `missing`, to the context: not to frame locals around (docs/tasks/0663).
+    // A scope below the closure's holds what the include finds for them there: the copy of the template's top level the
+    // closure kept, once that has ended (an included template's), with the names it held for the template's context,
+    // else the context now (the top level, a scoped block's derived context, the render's params and globals), else
+    // undefined
+    const auto resets = CapturedResetNames(kept);
+    SmallVector<std::size_t, 4> hashes;
+    if (!resets.empty())
     {
+        SmallVector<InternalValue, 4> values;
+        for (const auto* name : resets)
+        {
+            const auto hash = HashedName::Hash(*name);
+            const InternalValue* copied = nullptr;
+            bool isContext = false;
+            for (size_t idx = 0; idx != kept.frames.size() && !copied; ++idx)
+            {
+                copied = ContextValueIn(*kept.frames[idx], *kept.captures[idx], *name, hash);
+                isContext = isContext || kept.captures[idx]->kind == CapturedFrame::Context || kept.captures[idx]->kind == CapturedFrame::Derived;
+            }
+            const auto* live = copied ? nullptr : (isContext ? FindInOuterLevels(*name) : FindContextValue(*name, hash, link));
+            values.push_back(copied ? MacroStatement::StrengthenCapture(*copied) : (live ? *live : MakeUndefined(*this, *name)));
+            hashes.push_back(hash);
+        }
         {
             auto lower = EnterScope();
-            CopyCapturedPart(lower, kept, split, kept.frames.size());
+            for (size_t idx = 0; idx != resets.size(); ++idx)
+            {
+                lower[*resets[idx]] = std::move(values[idx]);
+            }
         }
         if (link < GetScopesCount() - 1)
         {
             PushFrameView({}, link);
         }
+        std::sort(hashes.begin(), hashes.end());
+        hashes.erase(std::unique(hashes.begin(), hashes.end()), hashes.end());
+        SetHasEntryBindings();
     }
     {
         auto scope = EnterScope();
-        CopyCapturedPart(scope, kept, 0, split);
-    }
-    auto resets = CapturedResets(kept, split);
-    if (!resets.empty())
-    {
-        SetHasEntryBindings();
+        CopyCaptured(scope, kept);
     }
     // A frame of the call that ends sees the closure's frames below it (CaptureOfScope)
     if (capture)
@@ -3811,9 +3898,9 @@ void RenderContext::EnterCapturedScope(const ClosureKept& kept, size_t link, con
         {
             m_captures = std::make_unique<ClosureCaptures>();
         }
-        m_captures->kept.push_back({ depth, serial, capture, std::move(resets) });
+        m_captures->kept.push_back({ depth, serial, capture, std::move(hashes) });
     }
-    if (split == kept.frames.size() && link < GetScopesCount() - 1)
+    if (resets.empty() && link < GetScopesCount() - 1)
     {
         PushFrameView({}, link);
     }
