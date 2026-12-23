@@ -53,6 +53,7 @@ jobs:
       run: |
         cmake -S . -B .build -G Ninja -DCMAKE_BUILD_TYPE=Debug \
           -DJINJA2CPP_DEPS_MODE=internal -DJINJA2CPP_CXX_STANDARD=23 \
+          -DJINJA2CPP_BUILD_C_API=ON \
           -DJINJA2CPP_STRICT_WARNINGS=ON "-DCMAKE_CXX_FLAGS=-Wno-error=maybe-uninitialized"
 
     - name: Build
@@ -92,6 +93,7 @@ jobs:
           -DJINJA2CPP_WITH_SANITIZERS=address+undefined \
           -DJINJA2CPP_SANITIZE_IMPLICIT_CONVERSION=ON \
           -DJINJA2CPP_CHECK_SLOTS=ON \
+          -DJINJA2CPP_BUILD_C_API=ON \
           -DJINJA2CPP_STRICT_WARNINGS=OFF
 
     - name: Build
@@ -123,7 +125,7 @@ jobs:
       run: |
         mkdir .build
         cd .build
-        cmake .. -G Ninja -DCMAKE_POLICY_DEFAULT_CMP0141=NEW -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded -DCMAKE_BUILD_TYPE=Debug -DJINJA2CPP_MSVC_RUNTIME_TYPE="/MD" -DJINJA2CPP_DEPS_MODE=internal -DJINJA2CPP_BUILD_SHARED=FALSE -DJINJA2CPP_CXX_STANDARD=23 -DJINJA2CPP_WITH_BIGINT=none
+        cmake .. -G Ninja -DCMAKE_POLICY_DEFAULT_CMP0141=NEW -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded -DCMAKE_BUILD_TYPE=Debug -DJINJA2CPP_MSVC_RUNTIME_TYPE="/MD" -DJINJA2CPP_DEPS_MODE=internal -DJINJA2CPP_BUILD_SHARED=FALSE -DJINJA2CPP_CXX_STANDARD=23 -DJINJA2CPP_WITH_BIGINT=none -DJINJA2CPP_BUILD_C_API=ON
         cmake --build . --config Debug --parallel
 
     # Debug lists every test, so a test that hangs is the last one named when the timeout ends it

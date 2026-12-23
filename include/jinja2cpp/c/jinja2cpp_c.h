@@ -1,0 +1,217 @@
+/*
+ * The stable C API of Jinja2C++ (docs/api-2.0.md, 3.11).
+ *
+ * It is a library of its own, libjinja2cpp_c.so.1 (jinja2cpp::c in CMake, jinja2cpp-c in
+ * pkg-config), whose binary interface does not follow the C++ library's: within ABI version 1
+ * functions, constants and settings are only added. Strict C89: opaque handles, pointers and
+ * int-sized constants, no struct layouts.
+ *
+ * Strings
+ *   Text is UTF-8. A source, a JSON document or an output is a pointer with its length in bytes and
+ *   may hold NUL characters; a name or a message is NUL-terminated.
+ *
+ * Errors
+ *   A function that can fail returns a j2_status. One with a `j2_error **err` parameter sets *err to
+ *   NULL first and, when it fails, to a new error that the caller frees with j2_error_free; `err` may
+ *   be NULL. J2_ENOMEM leaves *err NULL. An out parameter is NULL (or 0) after a failure.
+ *   An error's text may quote the template and its data: escape it before showing it in HTML.
+ *
+ * Threads
+ *   Configure an environment first (j2_env_configure_json), on one thread. After that any number
+ *   of threads may load templates from it and render, the same template included. Freeing a handle
+ *   must not run at the same time as another call that is given that handle.
+ */
+#ifndef JINJA2CPP_C_JINJA2CPP_C_H
+#define JINJA2CPP_C_JINJA2CPP_C_H
+
+#include <stddef.h>
+
+#ifndef J2_API
+#if defined(_WIN32)
+#ifdef J2_BUILDING_LIBRARY
+#define J2_API __declspec(dllexport)
+#else
+#define J2_API __declspec(dllimport)
+#endif
+#elif defined(__GNUC__)
+#define J2_API __attribute__((visibility("default")))
+#else
+#define J2_API
+#endif
+#endif
+
+#ifdef __cplusplus
+extern "C"
+{
+#endif
+
+/* The ABI version of this header; j2_abi_version returns the library's */
+#define J2_ABI_VERSION 1
+
+/* What a call returned. More values may be added: treat an unknown one as J2_ERROR */
+typedef int j2_status;
+enum
+{
+    J2_OK = 0,
+    /* A template or its data failed: see the error */
+    J2_ERROR = 1,
+    /* Out of memory */
+    J2_ENOMEM = 2,
+    /* The host made a wrong call: a required argument is NULL, a value is not one the function knows */
+    J2_EINVAL = 3
+};
+
+/* The settings an environment starts with */
+enum
+{
+    /* Jinja2's defaults, for templates the host trusts: no autoescape, no limits but the nesting ones */
+    J2_PRESET_DEFAULT = 0,
+    /* For templates the host's users write: autoescape on, and bounds on a render's range(), sequences,
+       output, steps and memory (jinja2::UntrustedSettings). It has no time limit: see "maxRenderTime" */
+    J2_PRESET_UNTRUSTED = 1
+};
+
+/* What j2_error_code returns: the values of jinja2::ErrorCode (jinja2cpp/error_info.h describes each).
+   A value never changes and more may be added, so accept unknown ones */
+enum
+{
+    J2_CODE_UNSPECIFIED = 0,
+    J2_CODE_UNEXPECTED_EXCEPTION = 1,
+    J2_CODE_YET_UNSUPPORTED = 2,
+    J2_CODE_FILE_NOT_FOUND = 3,
+    J2_CODE_EXTENSION_DISABLED = 4,
+    J2_CODE_TEMPLATE_ENV_ABSENT = 5,
+    J2_CODE_TEMPLATE_NOT_FOUND = 6,
+    J2_CODE_TEMPLATE_NOT_PARSED = 7,
+    J2_CODE_INVALID_VALUE_TYPE = 8,
+    J2_CODE_INVALID_TEMPLATE_NAME = 9,
+    J2_CODE_METADATA_PARSE_ERROR = 10,
+    J2_CODE_UNDEFINED_ERROR = 11,
+    J2_CODE_RECURSION_LIMIT_EXCEEDED = 12,
+    J2_CODE_UNKNOWN_FILTER = 13,
+    J2_CODE_UNKNOWN_TEST = 14,
+    J2_CODE_USER_CALLABLE_EXCEPTION = 15,
+    J2_CODE_INTEGER_OUT_OF_RANGE = 16,
+    J2_CODE_TEMPLATE_RUNTIME_ERROR = 17,
+    J2_CODE_RESOURCE_LIMIT_EXCEEDED = 18,
+    J2_CODE_TEMPLATE_EXPIRED = 19,
+    J2_CODE_DATA_READ_ERROR = 20,
+    J2_CODE_SECURITY_ERROR = 21,
+    J2_CODE_EXPECTED_STRING_LITERAL = 1001,
+    J2_CODE_EXPECTED_IDENTIFIER = 1002,
+    J2_CODE_EXPECTED_SQUARE_BRACKET = 1003,
+    J2_CODE_EXPECTED_ROUND_BRACKET = 1004,
+    J2_CODE_EXPECTED_CURLY_BRACKET = 1005,
+    J2_CODE_EXPECTED_TOKEN = 1006,
+    J2_CODE_EXPECTED_EXPRESSION = 1007,
+    J2_CODE_EXPECTED_END_OF_STATEMENT = 1008,
+    J2_CODE_EXPECTED_RAW_END = 1009,
+    J2_CODE_EXPECTED_META_END = 1010,
+    J2_CODE_UNEXPECTED_TOKEN = 1011,
+    J2_CODE_UNEXPECTED_STATEMENT = 1012,
+    J2_CODE_UNEXPECTED_COMMENT_BEGIN = 1013,
+    J2_CODE_UNEXPECTED_COMMENT_END = 1014,
+    J2_CODE_UNEXPECTED_EXPR_BEGIN = 1015,
+    J2_CODE_UNEXPECTED_EXPR_END = 1016,
+    J2_CODE_UNEXPECTED_STMT_BEGIN = 1017,
+    J2_CODE_UNEXPECTED_STMT_END = 1018,
+    J2_CODE_UNEXPECTED_RAW_BEGIN = 1019,
+    J2_CODE_UNEXPECTED_RAW_END = 1020,
+    J2_CODE_UNEXPECTED_META_BEGIN = 1021,
+    J2_CODE_UNEXPECTED_META_END = 1022,
+    J2_CODE_TEMPLATE_SYNTAX_ERROR = 1023,
+    J2_CODE_TEMPLATE_ASSERTION_ERROR = 1024
+};
+
+typedef struct j2_env j2_env;
+typedef struct j2_template j2_template;
+typedef struct j2_error j2_error;
+
+/* The J2_ABI_VERSION the library was built with */
+J2_API unsigned int j2_abi_version(void);
+/* The version of Jinja2C++, such as "2.0.0"; static */
+J2_API const char* j2_version_string(void);
+
+/* ---- Environment ---- */
+
+/* Makes an environment with one of the J2_PRESET_* settings. There is no default on purpose: whether the
+   templates are trusted is the host's decision */
+J2_API j2_status j2_env_new(int preset, j2_env** out);
+/* Templates made with the environment stay valid and keep what they need of it. NULL is ignored */
+J2_API void j2_env_free(j2_env* env);
+
+/*
+ * Changes settings of the templates made from now on. `json` is one object; a key it does not name
+ * keeps its value, and when the call fails nothing changes. The keys are the members of
+ * jinja2::Settings (jinja2cpp/template_env.h describes each):
+ *
+ *   true or false:  trimBlocks, lstripBlocks, keepTrailingNewline, autoReload, autoescape,
+ *                   immutableContainers
+ *   a string:       newlineSequence, variableStartString, variableEndString, blockStartString,
+ *                   blockEndString, commentStartString, commentEndString, lineStatementPrefix,
+ *                   lineCommentPrefix
+ *   an integer:     cacheSize
+ *   undefinedPolicy:    "default", "strict", "chainable" or "debug"
+ *   templateLookup:     "oncePerRender" or "everyUse"
+ *   autoescapeSelector: null, or {"enabledExtensions": ["html", "htm", "xml"], "disabledExtensions": [],
+ *                       "defaultForString": true, "defaultValue": false}, these being the defaults;
+ *                       it chooses by the template's name and wins over autoescape
+ *   extensions:     {"doStatement", "loopControls", "i18n", "i18nNewstyle", "i18nTrimmed": true or false}
+ *   limits:         {"maxRange", "maxSequenceSize", "maxOutputSize", "maxTemplateSize", "maxTemplateLoads",
+ *                   "maxRenderSteps", "maxRenderTime" (milliseconds), "maxRenderDepth",
+ *                   "maxExpressionDepth", "maxExpressionOperators", "maxBlockNesting", "maxRenderMemory":
+ *                   an integer, 0 or more}
+ *
+ * An unknown key, a value of another type and malformed JSON are J2_EINVAL, with an error of code
+ * J2_CODE_DATA_READ_ERROR whose second detail is the path of the value ("limits.maxRange").
+ * Not to be called while another thread uses the environment.
+ */
+J2_API j2_status j2_env_configure_json(j2_env* env, const char* json, size_t len, j2_error** err);
+
+/* ---- Templates ---- */
+
+/* Parses a template. `name` is the one its errors report and autoescapeSelector reads; NULL is a
+   template without a name */
+J2_API j2_status j2_template_from_string(j2_env* env, const char* source, size_t len, const char* name, j2_template** out, j2_error** err);
+/* A render of the template that is running goes on. NULL is ignored */
+J2_API void j2_template_free(j2_template* tmpl);
+
+/*
+ * Renders the template with the members of the JSON object `json` as its variables; `json` NULL with
+ * `len` 0 is no variables. The document is untrusted input: at most 128 arrays and objects inside each
+ * other, and no array, object or string longer than the limit maxSequenceSize. A document that cannot
+ * be read is J2_ERROR with J2_CODE_DATA_READ_ERROR.
+ * *out is the output, which the caller frees with j2_string_free, with a NUL after its *out_len bytes;
+ * `out_len` may be NULL.
+ */
+J2_API j2_status j2_render_json(const j2_template* tmpl, const char* json, size_t len, char** out, size_t* out_len, j2_error** err);
+
+/* Frees a string this library returned for the caller to free, which free() must not. NULL is ignored */
+J2_API void j2_string_free(char* str);
+
+/* ---- Errors ---- */
+
+/* The strings live until j2_error_free. A NULL error has code 0, empty strings, line 0 and column 0 */
+
+/* A J2_CODE_* value */
+J2_API int j2_error_code(const j2_error* err);
+/* The whole error as text for a person: the place, what happened and the line of the template */
+J2_API const char* j2_error_message(const j2_error* err);
+/* The name of the template the error is in, or "" when it is in none (bad data or settings) */
+J2_API const char* j2_error_file(const j2_error* err);
+/* Its line and column in that template, from 1; 0 when it is in none */
+J2_API unsigned int j2_error_line(const j2_error* err);
+J2_API unsigned int j2_error_column(const j2_error* err);
+/* The parts the message was made of, whose meaning the code gives (jinja2::ErrorCode, "ExtraParams"):
+   detail 0 of J2_CODE_TEMPLATE_NOT_FOUND is the name, detail 1 of J2_CODE_RESOURCE_LIMIT_EXCEEDED
+   the limit's. NULL from j2_error_detail_count on */
+J2_API size_t j2_error_detail_count(const j2_error* err);
+J2_API const char* j2_error_detail(const j2_error* err, size_t index);
+/* NULL is ignored */
+J2_API void j2_error_free(j2_error* err);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* JINJA2CPP_C_JINJA2CPP_C_H */

@@ -81,6 +81,9 @@ option(JINJA2CPP_INSTALL "Add installation rules for JinjaCpp targets" ${JINJA2C
 # builds for the wheel. It uses the public API only (docs/tasks/0357); the wheel carries its own
 # static copy of the library, so the library is built static and position-independent
 option(JINJA2CPP_BUILD_PYTHON "Build the Python module (python/); pyproject.toml turns it on" OFF)
+# The stable C API (docs/api-2.0.md 3.11, docs/tasks/0618). The shared library carries the engine as
+# position-independent code: this build's own static library, or a second compilation next to a shared one
+option(JINJA2CPP_BUILD_C_API "Build and install the C API: the shared library jinja2cpp_c and jinja2cpp/c/jinja2cpp_c.h" OFF)
 if (DEFINED BUILD_SHARED_LIBS)
     set(JINJA2CPP_BUILD_SHARED ${BUILD_SHARED_LIBS})
 endif ()
@@ -90,17 +93,21 @@ if (JINJA2CPP_BUILD_SHARED)
     set(JINJA2CPP_MSVC_RUNTIME_TYPE "/MD")
 endif ()
 
+if (JINJA2CPP_BUILD_C_API)
+    set(JINJA2CPP_PIC ON)
+endif ()
+
 # The library's thread-locals with the initial-exec TLS model (docs/tasks/0514). Position-independent
 # code otherwise reaches each of them through a call into the dynamic loader (__tls_get_addr): in a
 # shared library that cost 5-20% of a render's instructions, 27% of the smallest. Initial-exec puts the
 # library's thread-locals (about 660 bytes) in the static TLS block, which a library loaded with dlopen
 # takes from the loader's reserve; when another library has used that reserve up, the dlopen fails
 # with "cannot allocate memory in static TLS block", and this option set OFF is the fix.
-# On by default for a shared library with glibc, whose loader keeps that reserve; musl's refuses
+# On by default for a shared library with glibc (the C API is one too), whose loader keeps that reserve; musl's refuses
 # initial-exec TLS in a library loaded with dlopen at all, so elsewhere it stays opt-in.
 # JINJA2CPP_BUILD_PYTHON turns it on for the wheel's static copy, and a static library installed for
 # python/ built alone should set it
-if (JINJA2CPP_BUILD_SHARED AND UNIX AND NOT APPLE)
+if ((JINJA2CPP_BUILD_SHARED OR JINJA2CPP_BUILD_C_API) AND UNIX AND NOT APPLE)
     include(CheckCXXSourceCompiles)
     check_cxx_source_compiles("#include <features.h>
 #ifndef __GLIBC__
@@ -108,7 +115,7 @@ if (JINJA2CPP_BUILD_SHARED AND UNIX AND NOT APPLE)
 #endif
 int main() { return 0; }" JINJA2CPP_GLIBC_TARGET)
 endif ()
-if (JINJA2CPP_BUILD_SHARED AND JINJA2CPP_GLIBC_TARGET)
+if ((JINJA2CPP_BUILD_SHARED OR JINJA2CPP_BUILD_C_API) AND JINJA2CPP_GLIBC_TARGET)
     set(JINJA2CPP_TLS_INITIAL_EXEC_DEFAULT ON)
 else ()
     set(JINJA2CPP_TLS_INITIAL_EXEC_DEFAULT OFF)
@@ -331,6 +338,9 @@ set(JINJA2CPP_SOURCES
 )
 
 CollectSources(PublicSources PublicHeaders ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/include)
+# The C API's header goes with its own library (cmake/c_api.cmake)
+set(JINJA2CPP_C_HEADERS include/jinja2cpp/c/jinja2cpp_c.h)
+list(REMOVE_ITEM PublicHeaders ${JINJA2CPP_C_HEADERS})
 # The chat-template preset is its header and one source file; what it switches on is in the core
 # either way, so the switch changes no other part of the library or its ABI (docs/tasks/0360)
 if (JINJA2CPP_WITH_CHAT_TEMPLATES)
@@ -797,6 +807,10 @@ if (JINJA2CPP_BUILD_TESTS)
             -DJINJA2CPP_CHAT_TEMPLATES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/test/chat_templates"
     )
 
+endif ()
+
+if (JINJA2CPP_BUILD_C_API)
+    include(cmake/c_api.cmake)
 endif ()
 
 if (JINJA2CPP_BUILD_BENCHMARKS)

@@ -44,7 +44,8 @@ $all || [ -n "$base" ] || { echo "--base or --all is required" >&2; exit 2; }
 # include path (docs/tasks/0311; the big-integer adapter is analysed through
 # test/big_int_test.cpp, 0272); vendored files; generated test data (included by a test); the
 # installed-package consumers, built outside this compile database; the 1.x migration fixture,
-# which compiles only once migrated (0077). --bindings is the bindings job's configuration:
+# which compiles only once migrated (0077); the C API's header, whose C89 the C++ checks would
+# modernise (0618). --bindings is the bindings job's configuration:
 # Boost.JSON has its include path there, the big-integer adapter still goes through
 # test/big_int_test.cpp.
 if $bindings; then
@@ -54,7 +55,7 @@ elif $python; then
 else
   scope=(src include bindings test fuzz ':!bindings/boost_*' ':!test/binding/boost_json*'
          ':!include/jinja2cpp/polymorphic_value/*' ':!src/ankerl/*' ':!src/lexertk.h'
-         ':!src/unicode_tables.h' ':!test/*.inc' ':!test/package/*' ':!test/migration/*')
+         ':!src/unicode_tables.h' ':!include/jinja2cpp/c/*' ':!test/*.inc' ':!test/package/*' ':!test/migration/*')
 fi
 if $all; then
   listing=(git ls-files -- "${scope[@]}")

@@ -1,0 +1,296 @@
+#include "handles.h"
+
+#include "../error_boundary.h"
+#include "../json_reader.h"
+
+#include <jinja2cpp/c/jinja2cpp_c.h>
+#include <jinja2cpp/config.h>
+#include <jinja2cpp/error_info.h>
+#include <jinja2cpp/template.h>
+#include <jinja2cpp/template_env.h>
+#include <jinja2cpp/value.h>
+
+#include <cstddef>
+#include <cstdint>
+#include <cstdlib>
+#include <cstring>
+#include <memory>
+#include <new>
+#include <string>
+#include <string_view>
+#include <utility>
+
+// The exported functions of jinja2cpp_c.h (docs/api-2.0.md, 3.11). No exception leaves one: each that
+// can throw runs its body in Guarded.
+
+namespace jinja2
+{
+inline namespace v2
+{
+namespace capi
+{
+namespace
+{
+j2_status Report(j2_status status, j2_error** err, j2_error error)
+{
+    if (err)
+    {
+        *err = std::make_unique<j2_error>(std::move(error)).release();
+    }
+    return status;
+}
+
+// A wrong call, which only the host's own code can make
+j2_status ReportMisuse(j2_error** err, const char* message)
+{
+    j2_error error;
+    error.message = message;
+    return Report(J2_EINVAL, err, std::move(error));
+}
+
+// Runs `body` with *err cleared; what it throws becomes the status and the error
+template<typename Body>
+j2_status Guarded(j2_error** err, Body&& body) noexcept
+{
+    if (err)
+    {
+        *err = nullptr;
+    }
+    try
+    {
+        try
+        {
+            return std::forward<Body>(body)();
+        }
+        catch (const std::bad_alloc&)
+        {
+            return J2_ENOMEM;
+        }
+        catch (...)
+        {
+            return Report(J2_ERROR, err, MakeError(detail::CurrentExceptionToError<char>(std::string())));
+        }
+    }
+    catch (...)
+    {
+        // Describing the failure failed, which only a lack of memory does
+        return J2_ENOMEM;
+    }
+}
+
+// Whether (data, len) is text: only an empty one may have no address
+bool IsText(const char* data, std::size_t len)
+{
+    return len == 0 || data != nullptr;
+}
+
+std::string_view AsView(const char* data, std::size_t len)
+{
+    return data ? std::string_view(data, len) : std::string_view();
+}
+
+// A copy that j2_string_free frees, with a NUL after it
+char* CopyOut(const std::string& text)
+{
+    // malloc and not new[]: a plain block, which std::free gives back without knowing its size
+    auto* copy = static_cast<char*>(std::malloc(text.size() + 1)); // NOLINT(cppcoreguidelines-no-malloc,cppcoreguidelines-owning-memory): the C caller owns it
+    if (!copy)
+    {
+        throw std::bad_alloc();
+    }
+    std::memcpy(copy, text.c_str(), text.size() + 1);
+    return copy;
+}
+
+// The variables of a render. Returns J2_OK or the reported failure
+j2_status ReadParams(const char* json, std::size_t len, std::uint64_t maxSequenceSize, ValuesMap& out, j2_error** err)
+{
+    if (!json)
+    {
+        return J2_OK;
+    }
+    JsonReadLimits limits;
+    limits.maxSequenceSize = maxSequenceSize;
+    auto params = ReadJsonObject(std::string_view(json, len), limits);
+    if (!params)
+    {
+        return Report(J2_ERROR, err, MakeDataError("cannot read the JSON data", std::move(params.error()), std::string()));
+    }
+    out = std::move(*params);
+    return J2_OK;
+}
+} // namespace
+} // namespace capi
+} // namespace v2
+} // namespace jinja2
+
+using namespace jinja2::capi; // NOLINT(google-build-using-namespace): the file defines the C functions over it
+
+unsigned int j2_abi_version(void)
+{
+    return J2_ABI_VERSION;
+}
+
+const char* j2_version_string(void)
+{
+    return JINJA2CPP_VERSION_STRING;
+}
+
+j2_status j2_env_new(int preset, j2_env** out)
+{
+    if (!out)
+    {
+        return J2_EINVAL;
+    }
+    *out = nullptr;
+    if (preset != J2_PRESET_DEFAULT && preset != J2_PRESET_UNTRUSTED)
+    {
+        return J2_EINVAL;
+    }
+    return Guarded(nullptr, [&]() -> j2_status {
+        auto env = std::make_unique<j2_env>();
+        if (preset == J2_PRESET_UNTRUSTED)
+        {
+            env->env.SetSettings(jinja2::UntrustedSettings());
+        }
+        *out = env.release();
+        return J2_OK;
+    });
+}
+
+void j2_env_free(j2_env* env)
+{
+    delete env; // NOLINT(cppcoreguidelines-owning-memory): the handle j2_env_new released
+}
+
+j2_status j2_env_configure_json(j2_env* env, const char* json, size_t len, j2_error** err)
+{
+    return Guarded(err, [&]() -> j2_status {
+        if (!env || !json)
+        {
+            return ReportMisuse(err, "j2_env_configure_json: env and json must not be NULL");
+        }
+        static constexpr const char* what = "cannot read the settings";
+        auto object = jinja2::ReadJsonObject(std::string_view(json, len), jinja2::JsonReadLimits());
+        if (!object)
+        {
+            return Report(J2_EINVAL, err, MakeDataError(what, std::move(object.error()), std::string()));
+        }
+        try
+        {
+            env->env.ModifySettings([&](jinja2::Settings& settings) { ReadSettings(*object, settings); });
+        }
+        catch (SettingsError& error)
+        {
+            return Report(J2_EINVAL, err, MakeDataError(what, std::move(error.message), std::move(error.path)));
+        }
+        return J2_OK;
+    });
+}
+
+j2_status j2_template_from_string(j2_env* env, const char* source, size_t len, const char* name, j2_template** out, j2_error** err)
+{
+    if (out)
+    {
+        *out = nullptr;
+    }
+    return Guarded(err, [&]() -> j2_status {
+        if (!env || !out || !IsText(source, len))
+        {
+            return ReportMisuse(err, "j2_template_from_string: env, source and out must not be NULL");
+        }
+        auto tmpl = env->env.FromString(AsView(source, len), name ? std::string(name) : std::string());
+        if (!tmpl)
+        {
+            return Report(J2_ERROR, err, MakeError(tmpl.error()));
+        }
+        *out = std::make_unique<j2_template>(j2_template{ *tmpl, std::as_const(env->env).GetSettings().limits.maxSequenceSize }).release();
+        return J2_OK;
+    });
+}
+
+void j2_template_free(j2_template* tmpl)
+{
+    delete tmpl; // NOLINT(cppcoreguidelines-owning-memory): the handle j2_template_from_string released
+}
+
+j2_status j2_render_json(const j2_template* tmpl, const char* json, size_t len, char** out, size_t* outLen, j2_error** err)
+{
+    if (out)
+    {
+        *out = nullptr;
+    }
+    if (outLen)
+    {
+        *outLen = 0;
+    }
+    return Guarded(err, [&]() -> j2_status {
+        if (!tmpl || !out || !IsText(json, len))
+        {
+            return ReportMisuse(err, "j2_render_json: tmpl, json and out must not be NULL");
+        }
+        // Shares the template, so that a callback may free the handle
+        const jinja2::Template running = tmpl->tmpl;
+        jinja2::ValuesMap params;
+        if (const j2_status status = ReadParams(json, len, tmpl->maxSequenceSize, params, err); status != J2_OK)
+        {
+            return status;
+        }
+        auto text = running.RenderAsString(params);
+        if (!text)
+        {
+            return Report(J2_ERROR, err, MakeError(text.error()));
+        }
+        *out = CopyOut(*text);
+        if (outLen)
+        {
+            *outLen = text->size();
+        }
+        return J2_OK;
+    });
+}
+
+void j2_string_free(char* str)
+{
+    std::free(str); // NOLINT(cppcoreguidelines-no-malloc,cppcoreguidelines-owning-memory): the block CopyOut made
+}
+
+int j2_error_code(const j2_error* err)
+{
+    return err ? err->code : static_cast<int>(J2_CODE_UNSPECIFIED);
+}
+
+const char* j2_error_message(const j2_error* err)
+{
+    return err ? err->message.c_str() : "";
+}
+
+const char* j2_error_file(const j2_error* err)
+{
+    return err ? err->file.c_str() : "";
+}
+
+unsigned int j2_error_line(const j2_error* err)
+{
+    return err ? err->line : 0;
+}
+
+unsigned int j2_error_column(const j2_error* err)
+{
+    return err ? err->column : 0;
+}
+
+size_t j2_error_detail_count(const j2_error* err)
+{
+    return err ? err->details.size() : 0;
+}
+
+const char* j2_error_detail(const j2_error* err, size_t index)
+{
+    return err && index < err->details.size() ? err->details[index].c_str() : nullptr;
+}
+
+void j2_error_free(j2_error* err)
+{
+    delete err; // NOLINT(cppcoreguidelines-owning-memory): the handle Report released
+}

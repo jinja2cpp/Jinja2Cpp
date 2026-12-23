@@ -52,5 +52,6 @@ fi
 # can configure and build at the same time without clobbering each other.
 cmake -S . -B build -G Ninja -C "$init_cache" \
   -DCMAKE_BUILD_TYPE=Debug \
+  -DJINJA2CPP_BUILD_C_API=ON \
   -DCMAKE_EXPORT_COMPILE_COMMANDS=ON >/dev/null
 cmake --build build --parallel

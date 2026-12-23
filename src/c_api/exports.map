@@ -1,0 +1,6 @@
+JINJA2CPP_C_1 {
+    global:
+        j2_*;
+    local:
+        *;
+};
