@@ -116,12 +116,49 @@ public:
         return helpers::EvaluateCallParams(m_exprs, context);
     }
 
+    // Whether evaluating them runs template code: an argument that is no literal. Python
+    // evaluates a call's arguments once, before the call; the values of a call that unpacks are
+    // already evaluated (docs/tasks/0660)
+    [[nodiscard]] bool RunsCode(const ArenaView& nodes) const
+    {
+        if (m_values)
+        {
+            return false;
+        }
+        const auto runsCode = [&nodes](const NodeRef<Expression>& expr) { return expr && !nodes[expr].ConstantAt(nodes); };
+        return std::any_of(m_exprs.posParams.begin(), m_exprs.posParams.end(), runsCode) || std::any_of(m_exprs.kwParams.begin(), m_exprs.kwParams.end(), [&runsCode](const auto& entry) { return runsCode(entry.second); });
+    }
+
     void VisitRefs(detail::RefChecker& refs) const { VisitCallParams(refs, m_exprs); }
 
 private:
     CallParamsInfo m_exprs;
     // Only a call that unpacks has them
     std::unique_ptr<CallParams> m_values;
+};
+
+// The arguments a filter passes on, for one of its calls: Python evaluates each argument expression once,
+// before the call, so one that runs template code is evaluated here, once, and the filter or test made
+// with them gets the values; it would evaluate an expression at each item it is called for, or never
+// for no item. Literals stay expressions, and cost nothing more (docs/tasks/0660)
+class ForwardedCall
+{
+public:
+    ForwardedCall(const ForwardedArgs& args, RenderContext& context)
+        : m_args(args)
+    {
+        if (args.RunsCode(context.Nodes()))
+        {
+            m_values.emplace(args.Evaluate(context));
+        }
+    }
+
+    // NOLINTNEXTLINE(google-explicit-constructor)
+    operator FunctionArgs() const { return m_values ? FunctionArgs(*m_values) : FunctionArgs(m_args); }
+
+private:
+    const ForwardedArgs& m_args;
+    std::optional<CallParams> m_values;
 };
 
 // What a filter or tester call binds: one node per declared parameter, in the order of its
@@ -190,6 +227,17 @@ public:
         return defVal;
     }
 
+    // Whether evaluating the arguments runs template code: one that is no literal (docs/tasks/0660)
+    [[nodiscard]] bool RunsCode(const ArenaView& nodes) const
+    {
+        if (!m_exprs)
+        {
+            return false;
+        }
+        const Span<const NodeRef<Expression>> exprs(m_exprs.get(), m_table->size());
+        return std::any_of(exprs.begin(), exprs.end(), [&nodes](const NodeRef<Expression>& expr) { return expr && !nodes[expr].ConstantAt(nodes); });
+    }
+
     void VisitRefs(detail::RefChecker& refs) const
     {
         if (m_exprs)
@@ -240,6 +288,9 @@ protected:
     InternalValue GetArgumentValue(std::string_view argName, RenderContext& context, bool& given) const;
     // Whether an optional argument read as `value` is set, as Python's `is not None` tells: None
     // and a parameter left out are not, an undefined value passed is
+    // Whether an argument runs template code when it is evaluated: a filter that reads one only on some
+    // paths reads it first, as Python evaluates every argument once, before the call (docs/tasks/0660)
+    [[nodiscard]] bool ArgumentsRunCode(const RenderContext& context) const { return m_args.RunsCode(context.Nodes()); }
     [[nodiscard]] static bool IsArgumentSet(const InternalValue& value, bool given) { return !value.IsNone() && (!value.IsUndefined() || given); }
 
     void SetArgumentsError(std::string message) { m_argsError = std::make_unique<std::string>(std::move(message)); }

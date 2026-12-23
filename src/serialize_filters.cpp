@@ -2040,6 +2040,8 @@ XmlAttrFilter::XmlAttrFilter(const FilterParams& params)
 
 InternalValue XmlAttrFilter::Filter(const InternalValue& baseVal, RenderContext& context) // NOLINT(readability-function-cognitive-complexity): score 26, kept whole (task 0600)
 {
+    // Evaluated before the call, as Python does, even where no attribute is written (docs/tasks/0660)
+    const InternalValue autospace = GetArgumentValue("autospace", context);
     // Python's do_xmlattr calls d.items(): an undefined value fails whatever its policy, and
     // anything that is not a mapping has no items
     CheckUndefinedUse(baseVal, UndefinedUse::Call);
@@ -2100,7 +2102,7 @@ InternalValue XmlAttrFilter::Filter(const InternalValue& baseVal, RenderContext&
         result += (result.empty() ? "" : " ") + escape(key) + "=\"" + text + "\"";
     }
 
-    if (!result.empty() && ConvertToBool(GetArgumentValue("autospace", context)))
+    if (!result.empty() && ConvertToBool(autospace))
     {
         result.insert(0, 1, ' ');
     }

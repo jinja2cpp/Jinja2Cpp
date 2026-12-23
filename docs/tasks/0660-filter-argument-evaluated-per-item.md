@@ -1,9 +1,10 @@
 ---
-status: open
+status: done
 priority: low
 area: parity
 depends: [0412]
-touches: [src/filters.cpp, src/testers.cpp]
+touches: [src/filters.cpp, src/function_base.h, src/serialize_filters.cpp, test/public_sandbox_policy_test.cpp, python/tests/test_sandbox.py]
+shares: [test/parity/cases/filters.py]
 ---
 # A filter's argument expression runs once per item, or never, instead of once
 
@@ -28,3 +29,18 @@ Python module test with an intercepting sandbox.
 
 **Done when** each argument expression of a filter or test call runs exactly once per call, the cases above match
 Jinja2, and no bench row regresses past the gate.
+
+**Result.** A probe of every builtin filter and test with a counting argument (a `cycler`'s `next()`) on inputs
+that take early returns found the forwarded arguments of `select`, `reject`, `selectattr`, `rejectattr` and `map`
+(per item, or never for no item), the `map(attribute=..., default=...)` arguments for an input that is not iterated,
+the `default` and `base` of `int` and the `default` of `float` (read only on the fallback path), the `autospace` of
+`xmlattr` (never read for an empty mapping) and `applymacro`'s arguments (not read when no macro is found). Each is
+now evaluated once, before the filter's work: `ForwardedCall` (src/function_base.h) evaluates the passed-on
+arguments once when one of them runs code, and the test or filter is made with the values, as for a call that
+unpacks; literal arguments stay expressions, so the common `select('gt', 1)` pays one constant check per argument.
+`int` and `float` read their arguments up front only when one runs code, so a plain `|int` pays a null check.
+`testers.cpp` needed no change: a test evaluates its arguments once per call, and the per-item tests of `select`
+now get values. Pinned by `filters.args_once_select`, `args_once_map`, `args_once_direct` (corpus),
+`PublicSandboxPolicyTest.AFilterArgumentIsEvaluatedOncePerCall` and two sources in the Python module's operator
+interception sweep. Left as they are, under the deliberate eager filters of 0399: `[]|items` raises at once
+where Python's generator raises when iterated, and `map('map', ...)` shows lists where Python shows generators.

@@ -563,4 +563,9 @@ CASES = [
     ("format_spec_char_sign", "{{ '{:+c}'.format(65) }}"),
     ("format_spec_char_alternate", "{{ '{:#c}'.format(65) }}"),
     ("format_spec_bound_method_names", "{% for x in [1] %}{{ loop.cycle.__name__ }}|{{ loop.cycle.__qualname__ }}|{{ loop.changed.__name__ }}|{{ loop.changed.__qualname__ }}{% endfor %}|{% set c = cycler(1, 2) %}{{ c.next.__name__ }}|{{ c.next.__qualname__ }}|{{ c.reset.__qualname__ }}"),
+    # Each argument of a filter call is evaluated once, before the call, used or not; a filter that passes
+    # arguments on to a test or filter per item evaluates them once too (docs/tasks/0660). The cycler counts
+    ("args_once_select", "{% set c = cycler(0, 1, 2, 3, 4, 5, 6, 7, 8, 9) %}{{ [1, 2, 3]|select('gt', c.next())|join(',') }}|{{ e|select('gt', c.next())|list|length }}|{{ [1, 2]|reject('equalto', c.next())|join(',') }}|{{ [1, 2]|selectattr('real', 'gt', c.next())|join(',') }}|{{ c.current }}"),
+    ("args_once_map", "{% set c = cycler(0, 1, 2, 3, 4, 5, 6, 7, 8, 9) %}{{ [1]|map('int', default=c.next())|join }}|{{ [1, 2]|map('default', c.next())|join(',') }}|{{ n|map(attribute='a', default=c.next())|list|length }}|{{ [[1], [2]]|map('join', c.next())|join(';') }}|{{ e|map('upper', c.next())|list|length }}|{{ c.current }}"),
+    ("args_once_direct", "{% set c = cycler(0, 1, 2, 3, 4, 5, 6, 7, 8, 9) %}{{ '3'|int(default=c.next()) }}|{{ '1.5'|float(default=c.next()) }}|[{{ {}|xmlattr(c.next()) }}]|{{ '7'|int(c.next(), c.next() + 10) }}|{{ c.current }}"),
 ]
