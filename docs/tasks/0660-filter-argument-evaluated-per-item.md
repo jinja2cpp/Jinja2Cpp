@@ -37,10 +37,14 @@ the `default` and `base` of `int` and the `default` of `float` (read only on the
 `xmlattr` (never read for an empty mapping) and `applymacro`'s arguments (not read when no macro is found). Each is
 now evaluated once, before the filter's work: `ForwardedCall` (src/function_base.h) evaluates the passed-on
 arguments once when one of them runs code, and the test or filter is made with the values, as for a call that
-unpacks; literal arguments stay expressions, so the common `select('gt', 1)` pays one constant check per argument.
-`int` and `float` read their arguments up front only when one runs code, so a plain `|int` pays a null check.
+unpacks; literals and plain variables run no code and read the same value at each item, so they stay expressions
+and `select('gt', 1)` or `selectattr('a', 'eq', x)` pays one node-kind check per argument (the verifier measured
++8-17% per call on such small templates before variables were exempted). `int` and `float` read their arguments
+up front only when one runs code, so a plain `|int` pays a null check; `int(base=..., default=...)` evaluates them
+in the order written. An argument that runs code costs a CallParams per call, and nested `map('map', ..., f())`
+holds value copies at each level (charged to the render memory budget as before).
 `testers.cpp` needed no change: a test evaluates its arguments once per call, and the per-item tests of `select`
 now get values. Pinned by `filters.args_once_select`, `args_once_map`, `args_once_direct` (corpus),
-`PublicSandboxPolicyTest.AFilterArgumentIsEvaluatedOncePerCall` and two sources in the Python module's operator
+`PublicSandboxPolicyTest.AFilterArgumentIsEvaluatedOncePerCall` (applymacro too) and two sources in the Python module's operator
 interception sweep. Left as they are, under the deliberate eager filters of 0399: `[]|items` raises at once
 where Python's generator raises when iterated, and `map('map', ...)` shows lists where Python shows generators.
