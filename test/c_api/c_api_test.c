@@ -1134,6 +1134,7 @@ typedef struct
     const char* source;
     const char* json;
     size_t used;
+    char* volatile taken;
     int code;
 } stack_job;
 
@@ -1145,10 +1146,11 @@ static void render_deep(stack_job* job, size_t used)
     size_t out_len = 0;
     if (used > 0)
     {
-        volatile char taken[1024];
-        taken[0] = 0;
+        /* Its address escapes, so that the compiler keeps all of it */
+        char taken[1024];
+        job->taken = taken;
         render_deep(job, used - 1);
-        taken[1023] = taken[0];
+        job->taken = NULL;
         return;
     }
     if (j2_template_from_string(job->env, job->source, strlen(job->source), NULL, &tmpl, &err) == J2_OK)
@@ -1177,6 +1179,7 @@ static int render_with_stack(j2_env* env, const char* source, const char* json, 
     job.source = source;
     job.json = json;
     job.used = used;
+    job.taken = NULL;
     job.code = -1;
     CHECK(pthread_attr_init(&attr) == 0);
     CHECK(pthread_attr_setstacksize(&attr, (size_t)J2_TEST_STACK_KIB * 1024) == 0);
@@ -1239,12 +1242,13 @@ static void test_small_stacks(void)
             CHECK(render_with_stack(env, "{{ answer(g)|length }}", "{}", used) != -1);
             state.json = NULL;
         }
-        CHECK(read_stopped > 0);
-#ifndef J2_TEST_SANITIZED
-        /* ASan keeps the writer's locals off the stack */
-        CHECK(write_stopped > 0);
-#else
+#ifdef J2_TEST_SANITIZED
+        /* ASan keeps the writer's locals off the stack, and TSan gives the thread a larger one */
+        (void)read_stopped;
         (void)write_stopped;
+#else
+        CHECK(read_stopped > 0);
+        CHECK(write_stopped > 0);
 #endif
         j2_env_free(env);
     }
