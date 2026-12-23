@@ -66,6 +66,8 @@ std::atomic<long> g_countdown{ -1 };
 std::atomic<long> g_armed{ -1 };
 // The allocations not freed yet, for the steady-state checks
 std::atomic<long> g_live{ 0 };
+// Every allocation made, for the per-operation counts
+std::atomic<long> g_total{ 0 };
 // Set when the armed failure happens in the exhausted mode: every later allocation fails too, until disarmed
 std::atomic<bool> g_spent{ false };
 
@@ -113,6 +115,7 @@ void* Allocate(std::size_t size)
     if (void* p = std::malloc(size == 0 ? 1 : size))
     {
         g_live.fetch_add(1, std::memory_order_relaxed);
+        g_total.fetch_add(1, std::memory_order_relaxed);
         return p;
     }
     throw std::bad_alloc();
@@ -750,6 +753,46 @@ TEST_F(ModuleCallTest, CallsStayFlat)
         // Each call kept about 30 allocations before 0301
         EXPECT_LE(g_live.load(std::memory_order_relaxed) - before, 16) << body;
     }
+}
+
+// A stored read of a cycler's method costs the new callable alone: the object it was read from, its __self__, is kept
+// beside the receiver, not in an attribute map of its own (docs/tasks/0653)
+TEST_F(AllocationFailureTest, CyclerMethodReadAllocations)
+{
+    JINJA2CPP_SKIP_UNREACHED_INJECTION();
+    const auto allocations = [](const std::string& read, int count) {
+        Template tpl;
+        const auto loaded = tpl.Load("{% set c = cycler(1, 2) %}{% for i in range(" + std::to_string(count) + ") %}{% set f = " + read + " %}{% endfor %}");
+        EXPECT_TRUE(!!loaded);
+        EXPECT_TRUE(!!tpl.RenderAsString({}));
+        const long before = g_total.load(std::memory_order_relaxed);
+        EXPECT_TRUE(!!tpl.RenderAsString({}));
+        return g_total.load(std::memory_order_relaxed) - before;
+    };
+    constexpr int Reads = 100;
+    // The reads alone: the loop costs the same when it stores the cycler
+    const long perRead = (allocations("c.next", Reads) - allocations("c", Reads)) / Reads;
+    std::fprintf(stderr, "allocations per read: %ld\n", perRead);
+    EXPECT_LE(perRead, 3);
+}
+
+// The object a stored read was read from is traversed by the cycle collector: here the cycler holds the namespace that
+// holds the read, a cycle each render makes (docs/tasks/0653)
+TEST_F(AllocationFailureTest, StoredCyclerMethodCycleStaysFlat)
+{
+    JINJA2CPP_SKIP_UNREACHED_INJECTION();
+    Template tpl;
+    ASSERT_TRUE(!!tpl.Load("{% set ns = namespace() %}{% set c = cycler(ns) %}{% set ns.f = c.next %}"));
+    const auto renderMany = [&tpl](int count) {
+        for (int i = 0; i != count; ++i)
+        {
+            EXPECT_TRUE(!!tpl.RenderAsString({}));
+        }
+    };
+    renderMany(10);
+    const long before = g_live.load(std::memory_order_relaxed);
+    renderMany(200);
+    EXPECT_LE(g_live.load(std::memory_order_relaxed) - before, 16);
 }
 
 // A macro each call stores keeps the module it runs in until a later call replaces it, as in Jinja2 (docs/tasks/0312): the

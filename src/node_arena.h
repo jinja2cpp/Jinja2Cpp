@@ -88,6 +88,7 @@ enum class NodeKind : std::uint8_t
     ConcatExpr,
     SliceExpr,
     TupleSliceExpr,
+    InterceptedExpr,
     CallExpr,
     FilterChain,
     IfExpr,

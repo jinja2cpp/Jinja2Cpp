@@ -104,6 +104,9 @@ std::shared_ptr<const jinja2::ISandboxPolicy> MakePythonSandboxPolicy(nb::handle
 
 // Calls `callable` with the engine's arguments (ArgInfo::VarArgs and ArgInfo::VarKwArgs), as a template calls it
 jinja2::Value CallPython(PyObject* callable, const jinja2::UserCallableParams& params);
+// call_binop or call_unop of a sandbox (`method`) for an intercepted operator `op`: (context, op, *operands), the operands
+// in params.extraPosArgs
+jinja2::Value CallPythonOperator(PyObject* method, std::string_view op, const jinja2::UserCallableParams& params);
 
 } // namespace jinja2cpp_py
 

@@ -765,11 +765,6 @@ struct SubscriptionVisitor : public visitors::BaseVisitor<>
 
     [[nodiscard]] static InternalValue SubscriptCallable(const Callable& callable, const std::string& field)
     {
-        // f.__call__ is the callable itself: m.__call__() calls the macro (docs/tasks/0214)
-        if (field == "__call__")
-        {
-            return InternalValue(callable);
-        }
         const auto& attributes = callable.GetAttributes();
         if (attributes)
         {
@@ -778,6 +773,20 @@ struct SubscriptionVisitor : public visitors::BaseVisitor<>
             {
                 return p->second;
             }
+        }
+        // f.__call__ is the callable itself: m.__call__() calls the macro (docs/tasks/0214), unless the class has a
+        // __call__ of its own (joiner.__call__, docs/tasks/0653)
+        if (field == "__call__")
+        {
+            return InternalValue(callable);
+        }
+        if (field == "__self__")
+        {
+            return MethodSelf(callable);
+        }
+        if (field == "__func__" || field == "__doc__" || field == "__module__")
+        {
+            return MethodFunctionAttribute(callable, field);
         }
         // A built-in method's __name__ and __qualname__ (tuple.count), from the name it keeps,
         // so that binding one allocates nothing more (docs/tasks/0571); a method bound through a
@@ -806,6 +815,49 @@ struct SubscriptionVisitor : public visitors::BaseVisitor<>
             return InternalValue();
         }
         return InternalValue(field == "__name__" ? std::string(method) : className + "." + method);
+    }
+
+    // The __self__ of a bound method that holds none as an attribute: what a stored method was read from, or what its
+    // receiver gives (docs/tasks/0653)
+    [[nodiscard]] static InternalValue MethodSelf(const Callable& callable)
+    {
+        if (callable.GetType() == Callable::Type::Expression)
+        {
+            const auto* call = callable.GetExpressionCallable().target<BoundMethodCall>();
+            if (call && !call->object.IsUndefined())
+            {
+                return call->object;
+            }
+        }
+        const auto& receiver = callable.GetBoundReceiver();
+        return receiver ? receiver->Self() : InternalValue();
+    }
+
+    // __func__ of a cycler's or joiner's method, the function of its class, whose __doc__ and __module__ are the
+    // method's too; a LoopContext method has no class global, so none of them (docs/tasks/0653)
+    [[nodiscard]] static InternalValue MethodFunctionAttribute(const Callable& callable, const std::string& field)
+    {
+        const auto& receiver = callable.GetBoundReceiver();
+        if (!receiver)
+        {
+            return InternalValue();
+        }
+        auto function = ClassGlobalMethod(receiver->GetClassName(), callable.GetBoundMethod());
+        if (!function)
+        {
+            return InternalValue();
+        }
+        if (field == "__func__")
+        {
+            return std::move(*function);
+        }
+        const auto* fn = GetIf<Callable>(&*function);
+        if (!fn || !fn->GetAttributes())
+        {
+            return InternalValue();
+        }
+        const auto found = fn->GetAttributes()->find(field);
+        return found != fn->GetAttributes()->end() ? found->second : InternalValue();
     }
 };
 
@@ -890,11 +942,10 @@ void NoteBoundMethodRead(InternalValue& value, const InternalValue& container)
     {
         return;
     }
-    if (auto read = callable->NewReadCopy())
+    // __self__ is the object the method was read from, which is not a copy (docs/tasks/0643): the read holds it, and the
+    // object holds the stored method, not this read
+    if (auto read = callable->NewReadCopy(container))
     {
-        // __self__ is the object the method was read from, which is not a copy (docs/tasks/0643): the read holds it, and
-        // the object holds the stored method, not this read
-        read->SetAttributes(std::make_shared<const InternalValueMap>(InternalValueMap{ { "__self__", container } }));
         value = InternalValue(std::move(*read));
     }
 }
@@ -7099,6 +7150,7 @@ void TraverseBoxed(const Callable& callable, const TraverseFn& fn)
             if (const auto* bound = fnCall->target<BoundMethodCall>())
             {
                 TraverseValue(bound->self, fn);
+                TraverseValue(bound->object, fn);
             }
         }
     }
@@ -7143,7 +7195,7 @@ void Callable::NewRead() noexcept
     m_read = ++reads;
 }
 
-std::optional<Callable> Callable::NewReadCopy() const
+std::optional<Callable> Callable::NewReadCopy(const InternalValue& object) const
 {
     if (GetType() != Type::Expression)
     {
@@ -7157,7 +7209,9 @@ std::optional<Callable> Callable::NewReadCopy() const
     // A holder shared by two boxes hides its receiver from the collector: a cycle through a stored `c.next` read would
     // outlive the render
     Callable read(*this);
-    read.m_callable = MakeHolder(ExpressionCallable(*call), 0);
+    BoundMethodCall fresh(*call);
+    fresh.object = object;
+    read.m_callable = MakeHolder(ExpressionCallable(std::move(fresh)), 0);
     return read;
 }
 

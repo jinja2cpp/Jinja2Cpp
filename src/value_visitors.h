@@ -1096,7 +1096,12 @@ inline std::string FunctionRepr(const Callable& callable)
             return fmt::format("<built-in method {} of {} object at {}>", method, Apply<PythonTypeNameGetter>(self->second), PrintedAddress(address));
         }
     }
-    const auto name = attributes->find("__name__");
+    // Python names a function by its qualified name (<function Cycler.next at 0x...>)
+    auto name = attributes->find("__qualname__");
+    if (name == attributes->end())
+    {
+        name = attributes->find("__name__");
+    }
     if (name != attributes->end() && IsStringValue(name->second))
     {
         return fmt::format("<function {} at {}>", AsString(name->second), PrintedAddress(address));

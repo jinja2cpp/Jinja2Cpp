@@ -29,6 +29,16 @@ std::optional<Value> ISandboxPolicy::Format(const Value& /*self*/, bool /*format
     return std::nullopt;
 }
 
+SandboxOperatorSet ISandboxPolicy::InterceptedOperators() const
+{
+    return 0;
+}
+
+std::optional<Value> ISandboxPolicy::CallOperator(SandboxOperator /*op*/, const UserCallableParams& /*params*/) const
+{
+    return std::nullopt;
+}
+
 namespace
 {
 // What the policy is asked about for a template callable that has no value of the host's (a macro, `caller`, a
@@ -109,21 +119,45 @@ public:
 
     std::optional<InternalValue> Format(const InternalValue& self, bool formatMap, const CallParams& params, RenderContext& context) const override
     {
-        // Through a callable of the engine, so that the arguments reach the policy as those of a host's callable do,
-        // lent for the call, and its result is converted while they are
+        return Ask(
+            [this, text = ToHostValue(self), formatMap](const UserCallableParams& callParams) { return m_policy->Format(text, formatMap, callParams); },
+            { ArgInfo(ArgInfo::VarArgs), ArgInfo(ArgInfo::VarKwArgs) },
+            params,
+            context);
+    }
+
+    [[nodiscard]] SandboxOperatorSet InterceptedOperators() const override { return m_policy->InterceptedOperators(); }
+
+    std::optional<InternalValue> CallOperator(SandboxOperator op, const CallParams& params, RenderContext& context) const override
+    {
+        // With the call site: the template's name and autoescape, which a host reading the context needs
+        return Ask(
+            [this, op](const UserCallableParams& callParams) { return m_policy->CallOperator(op, callParams); },
+            { ArgInfo(ArgInfo::VarArgs), ArgInfo(ArgInfo::VarKwArgs), ArgInfo(ArgInfo::Context) },
+            params,
+            context);
+    }
+
+private:
+    // `question` through a callable of the engine, so that the arguments reach the policy as those of a host's callable
+    // do, lent for the call, and its result is converted while they are; nullopt where the policy declines
+    template<typename Question>
+    static std::optional<InternalValue> Ask(Question question, std::vector<ArgInfo> argsInfo, const CallParams& params, RenderContext& context)
+    {
         bool declined = false;
         UserCallable call(
-            [this, &declined, text = ToHostValue(self), formatMap](const UserCallableParams& callParams) -> Value {
-                auto formatted = m_policy->Format(text, formatMap, callParams);
-                if (!formatted)
+            [&declined, &question](const UserCallableParams& callParams) -> Value {
+                auto answer = question(callParams);
+                if (!answer)
                 {
                     declined = true;
                     return Value();
                 }
-                return std::move(*formatted);
+                return std::move(*answer);
             },
-            { ArgInfo(ArgInfo::VarArgs), ArgInfo(ArgInfo::VarKwArgs) });
-        // An undefined argument formats as one
+            {});
+        call.argsInfo = std::move(argsInfo);
+        // An undefined argument is one for the policy, as in Jinja2
         call.keepUndefined = true;
         const auto callable = visitors::InputValueConvertor::ConvertUserCallable(call);
         auto result = GetIf<Callable>(&callable)->GetExpressionCallable()(params, context);
@@ -134,7 +168,6 @@ public:
         return result;
     }
 
-private:
     std::shared_ptr<const ISandboxPolicy> m_policy;
 };
 } // namespace

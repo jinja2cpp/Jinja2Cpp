@@ -15,6 +15,7 @@
 #include "python_format.h"
 #include "recursion_guard.h"
 #include "render_context.h"
+#include "sandbox_policy.h"
 #include "slot_frame.h"
 #include "small_vector.h"
 #include "span.h"
@@ -26,6 +27,7 @@
 
 #include <jinja2cpp/error_info.h>
 #include <jinja2cpp/host_object.h>
+#include <jinja2cpp/sandbox_policy.h>
 #include <jinja2cpp/string_helpers.h>
 #include <jinja2cpp/value.h>
 
@@ -855,8 +857,91 @@ bool BinaryExpression::RightFoldsAt(RenderContext& values) const
     return OperandFoldsAt(values, m_rightExpr, m_rightFold);
 }
 
+namespace
+{
+// Whether the sandbox of the template being loaded intercepts `op`
+bool IsIntercepted(SandboxOperator op)
+{
+    return (detail::t_parseLimits.interceptedOperators & SandboxOperatorBit(op)) != 0;
+}
+
+std::optional<SandboxOperator> InterceptableOperator(BinaryExpression::Operation oper)
+{
+    switch (oper)
+    {
+    case BinaryExpression::Plus:
+        return SandboxOperator::Add;
+    case BinaryExpression::Minus:
+        return SandboxOperator::Subtract;
+    case BinaryExpression::Mul:
+        return SandboxOperator::Multiply;
+    case BinaryExpression::Div:
+        return SandboxOperator::Divide;
+    case BinaryExpression::DivInteger:
+        return SandboxOperator::FloorDivide;
+    case BinaryExpression::Pow:
+        return SandboxOperator::Power;
+    case BinaryExpression::DivRemainder:
+        return SandboxOperator::Modulo;
+    default:
+        return std::nullopt;
+    }
+}
+} // namespace
+
+NodeRef<Expression> UnaryExpression::Make(NodeArena& nodes, Operation oper, NodeRef<Expression> expr)
+{
+    const NodeRef<Expression> plain = nodes.Make<UnaryExpression>(oper, expr);
+    const auto op = oper == UnaryPlus ? SandboxOperator::UnaryPlus : SandboxOperator::UnaryMinus;
+    if (oper == LogicalNot || !IsIntercepted(op))
+    {
+        return plain;
+    }
+    return nodes.Make<InterceptedExpression>(op, plain);
+}
+
+InternalValue InterceptedExpression::Evaluate(RenderContext& context)
+{
+    CheckStack();
+    const auto& nodes = context.Nodes();
+    const bool isUnary = m_op == SandboxOperator::UnaryPlus || m_op == SandboxOperator::UnaryMinus;
+    CallParams params;
+    if (isUnary)
+    {
+        params.posParams.push_back(nodes[nodes.Get<UnaryExpression>(m_operation).GetOperand()].Evaluate(context));
+    }
+    else
+    {
+        const auto& binary = nodes.Get<BinaryExpression>(m_operation);
+        params.posParams.reserve(2);
+        params.posParams.push_back(nodes[binary.GetLeftExpr()].Evaluate(context));
+        params.posParams.push_back(nodes[binary.GetRightExpr()].Evaluate(context));
+    }
+    // Null only for a tree loaded with the sandbox and run by a render without one (a host that changed
+    // Settings::sandboxPolicy between loads): the operator was to be judged, so it fails closed, never applied unasked
+    const auto* sandbox = context.GetSandboxPolicy();
+    if (!sandbox)
+    {
+        throw UndefinedError("an intercepted operator is used in a render without the sandbox policy it was loaded with", true);
+    }
+    if (auto result = sandbox->CallOperator(m_op, params, context))
+    {
+        return std::move(*result);
+    }
+    if (isUnary)
+    {
+        return nodes.Get<UnaryExpression>(m_operation).EvaluateWith(params.posParams[0]);
+    }
+    return nodes.Get<BinaryExpression>(m_operation).Apply(params.posParams[0], params.posParams[1], context);
+}
+
 NodeRef<Expression> BinaryExpression::Make(NodeArena& nodes, Operation oper, NodeRef<Expression> leftExpr, NodeRef<Expression> rightExpr)
 {
+    if (const auto op = InterceptableOperator(oper); op && IsIntercepted(*op))
+    {
+        const NodeRef<Expression> plain = nodes.Make<BinaryExpression>(nodes, oper, leftExpr, rightExpr);
+        return nodes.Make<InterceptedExpression>(*op, plain);
+    }
     if (oper == DivRemainder)
     {
         // Markup and wide literals keep the general path

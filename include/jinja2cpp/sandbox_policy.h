@@ -5,6 +5,7 @@
 #include "user_callable.h"
 #include "value.h"
 
+#include <cstdint>
 #include <optional>
 #include <string_view>
 
@@ -14,6 +15,29 @@ namespace jinja2
 {
 inline namespace v2
 {
+//! An operator a sandbox may intercept (Jinja2's `intercepted_binops` and `intercepted_unops`)
+enum class SandboxOperator : std::uint8_t
+{
+    Add,         //!< `left + right`
+    Subtract,    //!< `left - right`
+    Multiply,    //!< `left * right`
+    Divide,      //!< `left / right`
+    FloorDivide, //!< `left // right`
+    Power,       //!< `left ** right`
+    Modulo,      //!< `left % right`
+    UnaryPlus,   //!< `+arg`
+    UnaryMinus   //!< `-arg`
+};
+
+//! A set of operators: the bit `1u << op` of each (\ref SandboxOperatorBit)
+using SandboxOperatorSet = std::uint32_t;
+
+//! The bit of `op` in a \ref SandboxOperatorSet
+constexpr SandboxOperatorSet SandboxOperatorBit(SandboxOperator op) noexcept
+{
+    return SandboxOperatorSet{ 1 } << static_cast<unsigned>(op);
+}
+
 /*!
  * \brief A host's sandbox for the values of the engine (Jinja2's `SandboxedEnvironment`)
  *
@@ -25,7 +49,8 @@ inline namespace v2
  * The policy is asked:
  * - for every attribute or method a template reads from a value of the engine by name (`s.upper`, `l.append`,
  *   `x|attr('n')`, `loop.index`), found or not, before the engine's own answer is used;
- * - for `str.format` and `str.format_map`, which it may perform itself (\ref Format).
+ * - for `str.format` and `str.format_map`, which it may perform itself (\ref Format);
+ * - for the operators it intercepts (\ref InterceptedOperators), which it may perform itself (\ref CallOperator).
  *
  * Together with \ref Settings::immutableContainers, \ref ErrorCode::SecurityError and the `security` flag of
  * \ref UndefinedDescription it is what the Python module's `SandboxedEnvironment` and
@@ -74,6 +99,27 @@ public:
      *                   (and UserCallable::keepUndefined) gets them
      */
     [[nodiscard]] virtual std::optional<Value> Format(const Value& self, bool formatMap, const UserCallableParams& params) const;
+
+    /*!
+     * \brief Which operators the templates loaded from now on call \ref CallOperator for
+     *
+     * Read once for each template load, as Jinja2's compiler reads `intercepted_binops` and `intercepted_unops`: a
+     * template keeps the set it was loaded with. An operation of an intercepted operator is never folded at load.
+     * `~`, `and`, `or`, `not`, comparisons and `in` cannot be intercepted. Default: none
+     */
+    [[nodiscard]] virtual SandboxOperatorSet InterceptedOperators() const;
+
+    /*!
+     * \brief `left op right`, or `op arg`, of an intercepted operator
+     *
+     * Return the result, or `std::nullopt`, the default, for the engine's own operator. An exception thrown here
+     * fails the render as one a host's callable throws does.
+     *
+     * @param op      The operator
+     * @param params  `extraPosArgs` holds the one or two operands (a \ref ValuesList) and `context` the render's
+     *                context, valid during the call; an undefined operand is one (\ref UndefinedOf)
+     */
+    [[nodiscard]] virtual std::optional<Value> CallOperator(SandboxOperator op, const UserCallableParams& params) const;
 };
 } // namespace v2
 } // namespace jinja2

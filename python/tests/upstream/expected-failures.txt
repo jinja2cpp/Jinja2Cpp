@@ -52,8 +52,6 @@ test_pickle.py::test_environment                                                
 test_regression.py::TestBug::test_custom_context                                       unsupported a custom context_class
 test_regression.py::TestBug::test_grouper_repr                                         internals   jinja2.filters._GroupTuple
 test_runtime.py                                                                        internals   jinja2.runtime.LoopContext built by hand
-test_security.py::TestSandbox::test_binary_operator_intercepting                       divergence  0412 sandbox operator interception
-test_security.py::TestSandbox::test_unary_operator_intercepting                        divergence  0412 sandbox operator interception
 test_tests.py::test_is_filter                                                          unsupported Environment.call_test
 test_tests.py::test_is_test                                                            unsupported Environment.call_test
 test_utils.py::TestEscapeUrlizeTarget                                                  unsupported jinja2.utils.urlize as a Python function

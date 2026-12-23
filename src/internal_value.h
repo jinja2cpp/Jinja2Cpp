@@ -1978,6 +1978,9 @@ std::optional<InternalValue> ClassObjectAttribute(const InternalValue& value, st
 // The global that is the class `name` of `module` in Jinja2 (range, dict, cycler, joiner, namespace), the same object
 // for every render (global_functions.cpp); nullopt for another class
 std::optional<InternalValue> ClassGlobalOf(std::string_view module, std::string_view name);
+// The function `name` of the class global `className` (Cycler.next, Joiner.__call__), a method's __func__; nullopt for
+// a class without one (docs/tasks/0653)
+std::optional<InternalValue> ClassGlobalMethod(std::string_view className, std::string_view name);
 // The global Python Jinja2 has as `module.qualname`: the class globals and `lipsum` (jinja2.utils.generate_lorem_ipsum),
 // one object for every render (\ref PythonGlobal); nullopt for any other name
 std::optional<InternalValue> PythonGlobalOf(std::string_view module, std::string_view qualname);
@@ -2266,6 +2269,9 @@ public:
     // The identity of the object (IMapAccessor::GetIdentity) that stores the method and gives a new one on each read of
     // the attribute, as a cycler's `next` (NoteItemRead); null when each read makes the method anew (loop.cycle)
     [[nodiscard]] virtual const void* StoringObject() const noexcept { return nullptr; }
+    // The object as a value, the method's __self__, when the receiver can give it (loop.cycle's loop while its frame
+    // holds it, docs/tasks/0653); undefined otherwise
+    [[nodiscard]] virtual InternalValue Self() const { return {}; }
 };
 
 struct BoundMethodCall;
@@ -2372,7 +2378,8 @@ public:
     // A new read of a bound method its object stores, as a method bound to a value (BoundMethodCall): a copy with a
     // function of its own, so that each holder stays the sole owner of the receiver it holds and the cycle collector
     // still follows it (TraverseBoxed); nullopt for any other callable (docs/tasks/0625)
-    [[nodiscard]] std::optional<Callable> NewReadCopy() const;
+    // `object` is what the method was read from, its __self__ (BoundMethodCall::object)
+    [[nodiscard]] std::optional<Callable> NewReadCopy(const InternalValue& object) const;
     // The name of a bound method; null for other callables
     [[nodiscard]] const char* GetBoundMethod() const { return m_boundMethod; }
 
@@ -2464,10 +2471,20 @@ struct BoundMethodCall
 {
     using Method = InternalValue (*)(const InternalValue& self, const CallParams& params, RenderContext& context);
 
+    BoundMethodCall(InternalValue receiver, Method method)
+        : self(std::move(receiver))
+        , invoke(method)
+    {
+    }
+
     InternalValue operator()(const CallParams& params, RenderContext& context) const { return invoke(self, params, context); }
 
     InternalValue self;
     Method invoke;
+    // The object a new read of a stored method was read from (Callable::NewReadCopy), its __self__ where `self` is the
+    // state the method works on rather than that object (a cycler's `next`); undefined otherwise. Kept here, not as an
+    // attribute, so that a read allocates no map (docs/tasks/0653)
+    InternalValue object;
 };
 
 
