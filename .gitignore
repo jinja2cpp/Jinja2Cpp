@@ -16,6 +16,7 @@
 
 # Fortran module files
 *.mod
+!bindings/go/go.mod
 
 # Compiled Static libraries
 *.lai
