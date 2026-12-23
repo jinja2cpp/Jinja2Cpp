@@ -7001,35 +7001,43 @@ bool OwnReturnedView(Value& value)
     return value.GetIf<ValuesList>() != nullptr || value.GetIf<ValuesMap>() != nullptr;
 }
 
-// Iterative: the nesting of what the host built is unbounded. A result that is no list or map allocates nothing
+// The items of `container`, a list or a map; those that are lists or maps themselves go to `pending`
+void OwnReturnedItems(Value& container, std::vector<Value*>& pending)
+{
+    const auto own = [&pending](Value& item) {
+        if (OwnReturnedView(item))
+        {
+            pending.push_back(&item);
+        }
+    };
+    if (auto* list = container.GetIf<ValuesList>())
+    {
+        std::for_each(list->begin(), list->end(), own);
+    }
+    else if (auto* map = container.GetIf<ValuesMap>())
+    {
+        for (auto& entry : *map)
+        {
+            own(entry.second);
+        }
+    }
+}
+
+// Iterative: the nesting of what the host built is unbounded. A result without a list or a map inside a list or a map
+// allocates nothing
 void OwnReturnedViews(Value& value)
 {
     if (!OwnReturnedView(value))
     {
         return;
     }
-    std::vector<Value*> pending{ &value };
+    std::vector<Value*> pending;
+    OwnReturnedItems(value, pending);
     while (!pending.empty())
     {
         auto* container = pending.back();
         pending.pop_back();
-        const auto own = [&pending](Value& item) {
-            if (OwnReturnedView(item))
-            {
-                pending.push_back(&item);
-            }
-        };
-        if (auto* list = container->GetIf<ValuesList>())
-        {
-            std::for_each(list->begin(), list->end(), own);
-        }
-        else if (auto* map = container->GetIf<ValuesMap>())
-        {
-            for (auto& entry : *map)
-            {
-                own(entry.second);
-            }
-        }
+        OwnReturnedItems(*container, pending);
     }
 }
 
@@ -7054,8 +7062,21 @@ struct UserCallableBody
         scope.params = &ucParams;
         // Converted while the call's scope is live: what it was handed comes back as itself
         auto returned = CallHost(ucParams);
-        OwnReturnedViews(returned);
-        auto result = scope.ToInternal(std::move(returned), context);
+        InternalValue result;
+        // A string view is copied once, into the engine's text: it may point into the call's arguments
+        if (const auto* view = returned.GetIf<std::string_view>())
+        {
+            result = InternalValue::FromText(*view);
+        }
+        else if (const auto* wideView = returned.GetIf<std::wstring_view>())
+        {
+            result = InternalValue::FromText(*wideView);
+        }
+        else
+        {
+            OwnReturnedViews(returned);
+            result = scope.ToInternal(std::move(returned), context);
+        }
         AfterHostCall();
         return result;
     }

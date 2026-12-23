@@ -12,6 +12,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -571,6 +572,24 @@ constexpr bool AsanBuild = false;
 constexpr bool AsanBuild = false;
 #endif
 
+void* RunJob(void* arg)
+{
+    (*static_cast<std::function<void()>*>(arg))();
+    return nullptr;
+}
+
+// Runs `job` on a thread with a stack of `stackSize` bytes
+void RunOnStackOf(std::function<void()> job, std::size_t stackSize)
+{
+    pthread_attr_t attr;
+    EXPECT_EQ(0, pthread_attr_init(&attr));
+    EXPECT_EQ(0, pthread_attr_setstacksize(&attr, stackSize));
+    pthread_t thread{};
+    EXPECT_EQ(0, pthread_create(&thread, &attr, RunJob, &job));
+    pthread_join(thread, nullptr);
+    pthread_attr_destroy(&attr);
+}
+
 nonstd::expected<std::string, ErrorInfo> RenderOnStackOf(TemplateEnv* env, std::string source, std::size_t stackSize, ValuesMap params = {})
 {
     SmallStackRender job{ env, std::move(source), std::string(), std::move(params) };
@@ -592,6 +611,7 @@ TEST_F(RecursionLimitsTest, TinyThreadStacks)
 {
     const std::string recursive = "{% macro f(n) %}{% if n %}{{ f(n-1) }}{% endif %}{% endmacro %}{{ f(100000) }}";
     const std::string plain = "{% for i in range(3) %}{{ i ~ 'a'|upper }}{% endfor %}{{ [3, 1, 2]|sort|join(',') }}";
+    AddFile("tiny_plain", plain);
     for (const std::size_t kib : { std::size_t{ 64 }, std::size_t{ 128 }, std::size_t{ 256 } })
     {
         SCOPED_TRACE(kib);
@@ -624,10 +644,24 @@ TEST_F(RecursionLimitsTest, TinyThreadStacks)
         const auto nested = RenderOnStackOf(&m_env, "{{ nest(100000) }}", stackSize, nestedParams);
         EXPECT_FALSE(nested.has_value());
         const auto shallow = RenderOnStackOf(&m_env, plain, stackSize);
+        // A file read through a stream, narrow and wide: Load(std::istream&) once kept a buffer of 64 Ki characters on
+        // the stack
+        std::string fromFile;
+        std::wstring fromWideFile;
+        RunOnStackOf(
+            [&] {
+                auto narrow = m_env.LoadTemplate("tiny_plain");
+                fromFile = narrow ? narrow->RenderAsString({}).value_or("render error") : narrow.error().ToString();
+                auto wide = m_env.LoadTemplateW("tiny_plain");
+                fromWideFile = wide ? wide->RenderAsString({}).value_or(L"render error") : L"load error";
+            },
+            stackSize);
         if (!AsanBuild || kib >= 256)
         {
             ASSERT_TRUE(shallow.has_value()) << shallow.error().ToString();
             EXPECT_EQ("0A1A2A1,2,3", shallow.value());
+            EXPECT_EQ("0A1A2A1,2,3", fromFile);
+            EXPECT_EQ(L"0A1A2A1,2,3", fromWideFile);
         }
         else if (!shallow)
         {

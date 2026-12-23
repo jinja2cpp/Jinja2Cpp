@@ -24,6 +24,11 @@
 #include <windows.h>
 #elif defined(__APPLE__) || defined(__linux__) || defined(__FreeBSD__)
 #include <pthread.h>
+#if defined(__linux__) && !defined(__GLIBC__)
+#include <sys/resource.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+#endif
 #ifdef __FreeBSD__
 #include <pthread_np.h>
 #endif
@@ -105,6 +110,17 @@ StackBounds CurrentThreadStack()
             // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): an address as an integer, compared with stack bounds or printed as an identity, never converted back
             bounds.low = reinterpret_cast<std::uintptr_t>(addr);
             bounds.high = bounds.low + size;
+#if defined(__linux__) && !defined(__GLIBC__)
+            // musl reports only the mapped part of the main thread's stack, which grows on demand up to
+            // RLIMIT_STACK (glibc reports the limit itself): taken as it is, a template on the main thread would
+            // stop at the depth a 128 KiB stack allows (docs/tasks/0662)
+            struct rlimit limit{};
+            if (getpid() == static_cast<pid_t>(syscall(SYS_gettid)) && getrlimit(RLIMIT_STACK, &limit) == 0 && limit.rlim_cur != RLIM_INFINITY
+                && limit.rlim_cur > size && limit.rlim_cur < bounds.high)
+            {
+                bounds.low = bounds.high - static_cast<std::uintptr_t>(limit.rlim_cur);
+            }
+#endif
         }
         pthread_attr_destroy(&attr);
     }
