@@ -567,5 +567,5 @@ CASES = [
     # arguments on to a test or filter per item evaluates them once too (docs/tasks/0660). The cycler counts
     ("args_once_select", "{% set c = cycler(0, 1, 2, 3, 4, 5, 6, 7, 8, 9) %}{{ [1, 2, 3]|select('gt', c.next())|join(',') }}|{{ e|select('gt', c.next())|list|length }}|{{ [1, 2]|reject('equalto', c.next())|join(',') }}|{{ [1, 2]|selectattr('real', 'gt', c.next())|join(',') }}|{{ c.current }}"),
     ("args_once_map", "{% set c = cycler(0, 1, 2, 3, 4, 5, 6, 7, 8, 9) %}{{ [1]|map('int', default=c.next())|join }}|{{ [1, 2]|map('default', c.next())|join(',') }}|{{ n|map(attribute='a', default=c.next())|list|length }}|{{ [[1], [2]]|map('join', c.next())|join(';') }}|{{ e|map('upper', c.next())|list|length }}|{{ c.current }}"),
-    ("args_once_direct", "{% set c = cycler(0, 1, 2, 3, 4, 5, 6, 7, 8, 9) %}{{ '3'|int(default=c.next()) }}|{{ '1.5'|float(default=c.next()) }}|[{{ {}|xmlattr(c.next()) }}]|{{ '7'|int(c.next(), c.next() + 10) }}|{{ c.current }}"),
+    ("args_once_direct", "{% set c = cycler(0, 1, 2, 3, 4, 5, 6, 7, 8, 9) %}{{ '3'|int(default=c.next()) }}|{{ '1.5'|float(default=c.next()) }}|[{{ {}|xmlattr(c.next()) }}]|{{ '7'|int(c.next(), c.next() + 10) }}|{{ 'zz'|int(base=c.next() + 10, default=c.next()) }}|{{ c.current }}"),
 ]

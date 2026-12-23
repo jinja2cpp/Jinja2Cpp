@@ -498,6 +498,9 @@ TEST(PublicSandboxPolicyTest, AFilterArgumentIsEvaluatedOncePerCall)
     EXPECT_NE(std::string::npos, RenderOrError(env, "{{ []|select('gt', 2 * 1000)|list }}").find("result too large"));
     EXPECT_NE(std::string::npos, RenderOrError(env, "{{ [1]|reject('lt', 2 ** 1000)|list }}").find("result too large"));
     EXPECT_EQ((std::vector<std::string>{ "2 2 1000", "5 2 1000" }), policy->TakeAsked());
+    // applymacro evaluates its arguments when no macro is found too
+    EXPECT_EQ("|", RenderOrError(env, "{{ [1]|applymacro(macro='nosuch', a=0 + 1) }}|{{ [1]|applymacro(macro=none, a=2 + 3) }}"));
+    EXPECT_EQ((std::vector<std::string>{ "0 0 1", "0 2 3" }), policy->TakeAsked());
     // Literals stay as they are: the call asks nothing
     EXPECT_EQ("[2, 3]|[1]", RenderOrError(env, "{{ [1, 2, 3]|select('gt', 1)|list }}|{{ ['x']|map('default', 1)|map('int', default=1)|list }}"));
     EXPECT_TRUE(policy->TakeAsked().empty());

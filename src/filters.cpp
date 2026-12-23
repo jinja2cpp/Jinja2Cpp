@@ -1885,6 +1885,21 @@ ValueConverter::ValueConverter(const FilterParams& params, ValueConverter::Mode 
     {
         static const auto args = MakeArgumentsTable({ { "default"s, false, static_cast<int64_t>(0) }, { "base"s, false, static_cast<int64_t>(10) } });
         ParseParams(args, params);
+        // Python evaluates the arguments in the order written: base before default only as keywords written so
+        m_baseFirst = params.Visit([](const auto& call) {
+            for (const auto& entry : call.kwParams)
+            {
+                if (entry.first == "default")
+                {
+                    return false;
+                }
+                if (entry.first == "base")
+                {
+                    return true;
+                }
+            }
+            return false;
+        });
         break;
     }
     case ToListMode:
@@ -2839,8 +2854,15 @@ InternalValue ValueConverter::ToInt(const InternalValue& baseVal, RenderContext&
     std::optional<InternalValue> baseArg;
     if (ArgumentsRunCode(context))
     {
+        if (m_baseFirst)
+        {
+            baseArg = GetArgumentValue("base", context);
+        }
         defaultArg = GetArgumentValue("default", context);
-        baseArg = GetArgumentValue("base", context);
+        if (!m_baseFirst)
+        {
+            baseArg = GetArgumentValue("base", context);
+        }
     }
     if (auto asInt = PythonIntOf(baseVal))
     {

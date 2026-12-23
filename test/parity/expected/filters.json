@@ -34842,7 +34842,7 @@
   },
   {
    "id": "filters.args_once_direct",
-   "template": "{% set c = cycler(0, 1, 2, 3, 4, 5, 6, 7, 8, 9) %}{{ '3'|int(default=c.next()) }}|{{ '1.5'|float(default=c.next()) }}|[{{ {}|xmlattr(c.next()) }}]|{{ '7'|int(c.next(), c.next() + 10) }}|{{ c.current }}",
+   "template": "{% set c = cycler(0, 1, 2, 3, 4, 5, 6, 7, 8, 9) %}{{ '3'|int(default=c.next()) }}|{{ '1.5'|float(default=c.next()) }}|[{{ {}|xmlattr(c.next()) }}]|{{ '7'|int(c.next(), c.next() + 10) }}|{{ 'zz'|int(base=c.next() + 10, default=c.next()) }}|{{ c.current }}",
    "context": {
     "x": 3,
     "neg": -3,
@@ -34904,7 +34904,7 @@
    },
    "env": {},
    "templates": {},
-   "output": "3|1.5|[]|7|5"
+   "output": "3|1.5|[]|7|6|7"
   }
  ]
 }

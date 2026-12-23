@@ -66,6 +66,23 @@ private:
     const CallParams* m_values = nullptr;
 };
 
+// Whether evaluating an argument can run template code: a literal or a plain variable runs none, and
+// reads the same value at each item. Kind checks first, so that the usual arguments cost no virtual call
+// (docs/tasks/0660)
+inline bool ArgumentRunsCode(const ArenaView& nodes, NodeRef<Expression> expr)
+{
+    if (!expr)
+    {
+        return false;
+    }
+    const auto kind = nodes[expr].GetKind();
+    if (kind == NodeKind::ConstantExpr || kind == NodeKind::ScalarConstantExpr || ValueRefExpression::MatchesKind(kind))
+    {
+        return false;
+    }
+    return !nodes[expr].ConstantAt(nodes);
+}
+
 // The arguments a filter passes on to the filter, test or callable it calls (map, select,
 // applymacro, format, a filter of the environment): the expressions of a call bound at Load, or
 // the values of a call that unpacks. The values are behind a pointer, so a call bound at Load
@@ -116,7 +133,7 @@ public:
         return helpers::EvaluateCallParams(m_exprs, context);
     }
 
-    // Whether evaluating them runs template code: an argument that is no literal. Python
+    // Whether evaluating them runs template code: an argument that is no literal or variable. Python
     // evaluates a call's arguments once, before the call; the values of a call that unpacks are
     // already evaluated (docs/tasks/0660)
     [[nodiscard]] bool RunsCode(const ArenaView& nodes) const
@@ -125,7 +142,7 @@ public:
         {
             return false;
         }
-        const auto runsCode = [&nodes](const NodeRef<Expression>& expr) { return expr && !nodes[expr].ConstantAt(nodes); };
+        const auto runsCode = [&nodes](const NodeRef<Expression>& expr) { return ArgumentRunsCode(nodes, expr); };
         return std::any_of(m_exprs.posParams.begin(), m_exprs.posParams.end(), runsCode) || std::any_of(m_exprs.kwParams.begin(), m_exprs.kwParams.end(), [&runsCode](const auto& entry) { return runsCode(entry.second); });
     }
 
@@ -140,7 +157,7 @@ private:
 // The arguments a filter passes on, for one of its calls: Python evaluates each argument expression once,
 // before the call, so one that runs template code is evaluated here, once, and the filter or test made
 // with them gets the values; it would evaluate an expression at each item it is called for, or never
-// for no item. Literals stay expressions, and cost nothing more (docs/tasks/0660)
+// for no item. Literals and variables stay expressions (docs/tasks/0660)
 class ForwardedCall
 {
 public:
@@ -227,7 +244,7 @@ public:
         return defVal;
     }
 
-    // Whether evaluating the arguments runs template code: one that is no literal (docs/tasks/0660)
+    // Whether evaluating the arguments runs template code: one that is no literal or variable (docs/tasks/0660)
     [[nodiscard]] bool RunsCode(const ArenaView& nodes) const
     {
         if (!m_exprs)
@@ -235,7 +252,7 @@ public:
             return false;
         }
         const Span<const NodeRef<Expression>> exprs(m_exprs.get(), m_table->size());
-        return std::any_of(exprs.begin(), exprs.end(), [&nodes](const NodeRef<Expression>& expr) { return expr && !nodes[expr].ConstantAt(nodes); });
+        return std::any_of(exprs.begin(), exprs.end(), [&nodes](const NodeRef<Expression>& expr) { return ArgumentRunsCode(nodes, expr); });
     }
 
     void VisitRefs(detail::RefChecker& refs) const
