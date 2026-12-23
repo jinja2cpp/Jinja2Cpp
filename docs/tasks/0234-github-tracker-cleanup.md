@@ -27,7 +27,7 @@ issues and PRs is an outward action: Ruslan approves the list before anything is
 its fix; milestones 1.2 and 1.3 are closed; #284/#199/#197 are resolved; the 0221 RC
 checklist has this as a step.
 
-**Sweep 2026-12-23 (master 38e2c57, before the G1 freeze).** 46 open issues and 8 open PRs read.
+**Sweep 2026-12-23 (master 38e2c57, before the G1 freeze).** 48 open issues and 8 open PRs read.
 Repros re-run on master against Python Jinja2 3.1.6 where the issue has one.
 
 *Public C++ headers:* no open issue or external PR asks for a change to `include/jinja2cpp/`.
@@ -42,6 +42,7 @@ fmt formatter is internal (`src/error_info.cpp`) and `format` is const. The C AP
 | #119, #120, #134, #135, #172, #173, #174, #178, #193, #247, #252, #261-#268, #273, #287-#290, #111 | fixed on master, repro matches Jinja2 | parity tasks 0012-0030, 0091, 0003 fuzzing |
 | #123 | fixed (parse-time constant folding; loop unrolling not planned) | 0088 and the fold tasks, e.g. 0505, 0546 |
 | #160 | fixed (include depth limit) | 0097 |
+| #255 | served (`TemplateEnv`, filesystem handlers, `FromString`) | 0056 |
 | #203, #248, #257, #260, #282 | fixed by the dependency rework (FetchContent internal mode, external mode, installed package config finds fmt) | 0068, 0163 |
 | #196, #204 | obsolete (C++17 floor, VS2019 era build) | 0070 |
 | #224 | open task | 0238 |
