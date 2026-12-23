@@ -108,7 +108,9 @@ endif ()
 # On by default for a shared library with glibc (the C API is one too), whose loader keeps that reserve; musl's refuses
 # initial-exec TLS in a library loaded with dlopen at all, so elsewhere it stays opt-in.
 # JINJA2CPP_BUILD_PYTHON turns it on for the wheel's static copy, and a static library installed for
-# python/ built alone should set it
+# python/ built alone should set it.
+# Off by default with sanitizers: GCC's UBSan tests an initial-exec address for null with the flags of the `add` that
+# computes it, and in an executable the linker turns that `add` into a `lea`, which sets none, so the check misfires
 if ((JINJA2CPP_BUILD_SHARED OR JINJA2CPP_BUILD_C_API) AND UNIX AND NOT APPLE)
     include(CheckCXXSourceCompiles)
     check_cxx_source_compiles("#include <features.h>
@@ -117,7 +119,8 @@ if ((JINJA2CPP_BUILD_SHARED OR JINJA2CPP_BUILD_C_API) AND UNIX AND NOT APPLE)
 #endif
 int main() { return 0; }" JINJA2CPP_GLIBC_TARGET)
 endif ()
-if ((JINJA2CPP_BUILD_SHARED OR JINJA2CPP_BUILD_C_API) AND JINJA2CPP_GLIBC_TARGET)
+if ((JINJA2CPP_BUILD_SHARED OR JINJA2CPP_BUILD_C_API) AND JINJA2CPP_GLIBC_TARGET
+        AND JINJA2CPP_WITH_SANITIZERS STREQUAL "none")
     set(JINJA2CPP_TLS_INITIAL_EXEC_DEFAULT ON)
 else ()
     set(JINJA2CPP_TLS_INITIAL_EXEC_DEFAULT OFF)
