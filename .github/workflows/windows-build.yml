@@ -113,13 +113,14 @@ jobs:
 
     # The 2.0 side of the 1.3.2 application upgrade with MSVC diagnostics (docs/tasks/0222; the
     # 1.3.2 build runs in linux-build.yml). C4996 needs /W3, which CMake no longer adds by
-    # default; the consumer takes the static /MT runtime of this row's library.
+    # default. The consumer keeps CMake's default /MD: this row's library asks for /MT, but its
+    # objects import the CRT's math functions from the DLL (docs/tasks/0667).
     - name: Upgrade a 1.3.2 application
       if: matrix.artifact
       shell: cmd
       run: |
         cmake --install .build --prefix "%RUNNER_TEMP%\jinja2cpp" --config Release
-        python scripts\check_migration.py --prefix-2x "%RUNNER_TEMP%\jinja2cpp" --no-1x --work "%RUNNER_TEMP%\upgrade" --config Release --cmake-arg=-GNinja "--cmake-arg=-DCMAKE_CXX_FLAGS=/W3 /EHsc /diagnostics:column" --cmake-arg=-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded --transcript "%RUNNER_TEMP%\upgrade-transcript.md"
+        python scripts\check_migration.py --prefix-2x "%RUNNER_TEMP%\jinja2cpp" --no-1x --work "%RUNNER_TEMP%\upgrade" --config Release --cmake-arg=-GNinja "--cmake-arg=-DCMAKE_CXX_FLAGS=/W3 /EHsc /diagnostics:column" --transcript "%RUNNER_TEMP%\upgrade-transcript.md"
 
     - if: ${{ !cancelled() && matrix.artifact }}
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
