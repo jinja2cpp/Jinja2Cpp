@@ -6381,7 +6381,7 @@ struct LentCallable
             {
                 return std::move(*text);
             }
-            if (value.GetIf<ValuesList>() != nullptr || value.GetIf<ValuesMap>() != nullptr)
+            if (value.GetIf<ValuesList>() || value.GetIf<ValuesMap>())
             {
                 Value copy(value);
                 OwnViews(copy);

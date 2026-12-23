@@ -64,7 +64,7 @@ inline void OwnViewsInto(Value& value, std::string_view text)
             value = std::string(*view);
         }
     }
-    else if (value.GetIf<ValuesList>() != nullptr || value.GetIf<ValuesMap>() != nullptr)
+    else if (value.GetIf<ValuesList>() || value.GetIf<ValuesMap>())
     {
         detail::OwnItemViewsInto(value, text);
     }
