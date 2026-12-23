@@ -85,10 +85,10 @@ j2_status Guarded(j2_error** err, Body&& body) noexcept
     }
 }
 
-// Whether (data, len) is text: only an empty one may have no address
+// Whether (data, len) is text: only an empty one may have no address, and no object is longer than PTRDIFF_MAX
 bool IsText(const char* data, std::size_t len)
 {
-    return len == 0 || data != nullptr;
+    return len == 0 || (data != nullptr && len <= static_cast<std::size_t>(PTRDIFF_MAX));
 }
 
 std::string_view AsView(const char* data, std::size_t len)
@@ -175,7 +175,7 @@ j2_status j2_env_configure_json(j2_env* env, const char* json, size_t len, j2_er
     return Guarded(err, [&]() -> j2_status {
         if (!env || !json)
         {
-            return ReportMisuse(err, "j2_env_configure_json: env and json must not be NULL");
+            return ReportMisuse(err, "j2_env_configure_json: env and json must not be NULL, nor len too large");
         }
         static constexpr const char* what = "cannot read the settings";
         auto object = jinja2::ReadJsonObject(std::string_view(json, len), jinja2::JsonReadLimits());
@@ -204,7 +204,7 @@ j2_status j2_template_from_string(j2_env* env, const char* source, size_t len, c
     return Guarded(err, [&]() -> j2_status {
         if (!env || !out || !IsText(source, len))
         {
-            return ReportMisuse(err, "j2_template_from_string: env, source and out must not be NULL");
+            return ReportMisuse(err, "j2_template_from_string: env, source and out must not be NULL, nor len too large");
         }
         auto tmpl = env->env.FromString(AsView(source, len), name ? std::string(name) : std::string());
         if (!tmpl)
@@ -234,7 +234,7 @@ j2_status j2_render_json(const j2_template* tmpl, const char* json, size_t len, 
     return Guarded(err, [&]() -> j2_status {
         if (!tmpl || !out || !IsText(json, len))
         {
-            return ReportMisuse(err, "j2_render_json: tmpl, json and out must not be NULL");
+            return ReportMisuse(err, "j2_render_json: tmpl, json and out must not be NULL, nor len too large");
         }
         // Shares the template, so that a callback may free the handle
         const jinja2::Template running = tmpl->tmpl;

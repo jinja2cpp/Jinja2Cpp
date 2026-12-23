@@ -1,14 +1,10 @@
 #include "handles.h"
 
-#include <jinja2cpp/big_int.h>
+#include "../error_detail.h"
+
 #include <jinja2cpp/c/jinja2cpp_c.h>
 #include <jinja2cpp/error_info.h>
-#include <jinja2cpp/generic_list.h>
-#include <jinja2cpp/generic_list_iterator.h>
-#include <jinja2cpp/string_helpers.h>
 #include <jinja2cpp/value.h>
-
-#include <fmt/format.h>
 
 #include <string>
 #include <utility>
@@ -19,70 +15,6 @@ inline namespace v2
 {
 namespace capi
 {
-namespace
-{
-std::string DetailText(const Value& value);
-
-template<typename List>
-std::string JoinDetails(const List& list)
-{
-    std::string result;
-    bool isFirst = true;
-    for (const Value& item : list)
-    {
-        if (!isFirst)
-        {
-            result += ", ";
-        }
-        isFirst = false;
-        result += DetailText(item);
-    }
-    return result;
-}
-
-// A detail as text. The engine gives strings; the names of a TemplateNotFound are a list, and a
-// KeyError's key may also be a bool, a number or None
-std::string DetailText(const Value& value)
-{
-    if (value.IsString())
-    {
-        return value.AsString();
-    }
-    if (value.IsWString())
-    {
-        return ConvertString<std::string>(value.AsWString());
-    }
-    if (value.IsBool())
-    {
-        return value.AsBool() ? "True" : "False";
-    }
-    if (value.IsInt())
-    {
-        return std::to_string(value.AsInt());
-    }
-    if (value.IsBigInt())
-    {
-        return value.AsBigInt().ToString();
-    }
-    if (value.IsDouble())
-    {
-        // As Python spells it: a whole number keeps its ".0"
-        std::string text = fmt::format("{}", value.AsDouble());
-        if (text.find_first_not_of("-0123456789") == std::string::npos)
-        {
-            text += ".0";
-        }
-        return text;
-    }
-    if (value.IsList())
-    {
-        const ValuesList* list = nullptr;
-        return value.AsList(list) ? JoinDetails(*list) : JoinDetails(value.As<GenericList>());
-    }
-    return {};
-}
-} // namespace
-
 // The C values are part of the ABI, so each is checked against the enumerator; one the C header
 // lacks fails the build (-Wswitch)
 #define J2_CODE_CASE(cName, cppName) \

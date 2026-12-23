@@ -70,7 +70,9 @@ enum
     /* Jinja2's defaults, for templates the host trusts: no autoescape, no limits but the nesting ones */
     J2_PRESET_DEFAULT = 0,
     /* For templates the host's users write: autoescape on, and bounds on a render's range(), sequences,
-       output, steps and memory (jinja2::UntrustedSettings). It has no time limit: see "maxRenderTime" */
+       output, steps and memory (jinja2::UntrustedSettings). It has no time limit: see "maxRenderTime". The
+       host bounds what it passes in: the length of a source (or see "maxTemplateSize") and of a JSON
+       document, whose memory does not count towards "maxRenderMemory" */
     J2_PRESET_UNTRUSTED = 1
 };
 

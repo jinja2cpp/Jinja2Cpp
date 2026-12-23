@@ -286,6 +286,7 @@ set(JINJA2CPP_SOURCES
     src/confined_filesystem.cpp
     src/cycle_collector.cpp
     src/decimal_number.cpp
+    src/error_detail.cpp
     src/error_info.cpp
     src/big_int.cpp
     src/big_int_builtin.cpp

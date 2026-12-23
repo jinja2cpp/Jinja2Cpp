@@ -181,6 +181,31 @@ static void test_details(void)
     FAILS(NULL, "{% include 'nope' %}", NULL, J2_CODE_TEMPLATE_NOT_FOUND, "not found: nope");
 }
 
+/* Text a template chooses neither overflows the stack nor grows without a bound in an error */
+static void test_hostile_names(void)
+{
+    static const char* const sources[] = {
+        "{% set ns = namespace(t=1) %}{% for i in range(3000) %}{% set ns.t = (ns.t,) %}{% endfor %}{% include [ns.t] %}",
+        "{% set ns = namespace(t=1) %}{% for i in range(3000) %}{% set ns.t = (ns.t,) %}{% endfor %}{% include ns.t %}",
+        "{% include ['x' * 100000] * 1000 %}"
+    };
+    size_t i;
+    for (i = 0; i < sizeof(sources) / sizeof(sources[0]); ++i)
+    {
+        j2_env* env = new_env(J2_PRESET_UNTRUSTED, NULL);
+        j2_template* tmpl = NULL;
+        j2_error* err = NULL;
+        char* out = NULL;
+        CHECK(j2_template_from_string(env, sources[i], strlen(sources[i]), NULL, &tmpl, NULL) == J2_OK);
+        CHECK(j2_render_json(tmpl, NULL, 0, &out, NULL, &err) == J2_ERROR);
+        CHECK(strlen(j2_error_message(err)) < 20000);
+        CHECK(strstr(j2_error_message(err), "...") != NULL);
+        j2_error_free(err);
+        j2_template_free(tmpl);
+        j2_env_free(env);
+    }
+}
+
 static void test_bad_data(void)
 {
     char deep[600];
@@ -384,8 +409,8 @@ static void test_misuse(void)
     CHECK(j2_render_json(tmpl, NULL, 0, NULL, NULL, NULL) == J2_EINVAL);
     CHECK(out == NULL);
     j2_template_free(tmpl);
-    /* A length no string has fails without a place in a template */
-    CHECK(j2_template_from_string(env, "x", (size_t)-1, NULL, &tmpl, &err) == J2_ERROR);
+    /* A length no string has */
+    CHECK(j2_template_from_string(env, "x", (size_t)-1, NULL, &tmpl, &err) == J2_EINVAL);
     CHECK(j2_error_line(err) == 0 && j2_error_column(err) == 0);
     j2_error_free(err);
     j2_env_free(env);
@@ -407,6 +432,7 @@ int main(void)
     test_embedded_nul();
     test_errors();
     test_details();
+    test_hostile_names();
     test_bad_data();
     test_presets();
     test_settings();
