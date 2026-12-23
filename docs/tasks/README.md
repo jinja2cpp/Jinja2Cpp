@@ -463,7 +463,7 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0393](0393-prompt-fragment-lint.md) | Warn about a special token fragment written next to `{{ }}` in prompt mode | api | low | open |
 | [0394](0394-chat-template-prompt-safe-params.md) | Name the prompt-safe chat template params and read specials from a tokenizer config | api | low | done |
 | [0395](0395-running-token-budget.md) | Running token budget across a render | api | low | open |
-| [0396](0396-batch-token-count.md) | Batch count callback for `pack` | api | low | open |
+| [0396](0396-batch-token-count.md) | Batch count callback for `pack` | api | low | done |
 | [0397](0397-conancenter-recipe-license-at-2-0.md) | Correct the ConanCenter recipe license with the 2.0 version bump | release | medium | open |
 | [0398](0398-lean-proof-pilot-neutralize.md) | Lean 4 proof pilot: the `neutralize` edge rule | robustness | low | open |
 | [0399](0399-select-map-fetch-per-step.md) | select and map fetch one item per step | parity | low | done |
@@ -712,8 +712,9 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0651](0651-recursive-loop-inner-level-closure-loses-outer-names.md) | A macro an inner level of a recursive loop defines loses the names outside the loop once stored | parity | low | done |
 | [0652](0652-inner-string-write-path-cost.md) | Win back the write-path cost of 0647's inner-string checks (#1072) | perf | low | done |
 | [0653](0653-cycler-joiner-class-function-leftovers.md) | Leftovers of a class's method functions: `__func__`, Joiner.__call__, loop.cycle.__self__, read allocations | parity | low | open |
-| [0654](0654-recursive-loop-call-of-undefined-skips-else.md) | loop(undefined) skips the level's `else` | parity | low | open |
+| [0654](0654-recursive-loop-call-of-undefined-skips-else.md) | loop(undefined) skips the level's `else` | parity | low | done |
 | [0655](0655-loop-closure-reads-global-the-body-read.md) | A closure kept past a loop reads a global the body read; Jinja2 reads it as missing | parity | low | open |
-| [0656](0656-recursive-loop-else-holding-only-dropped-output.md) | A recursive loop's `else` holding only output the parser drops counts as empty | parity | low | open |
+| [0656](0656-recursive-loop-else-holding-only-dropped-output.md) | A recursive loop's `else` holding only output the parser drops counts as empty | parity | low | done |
 | [0657](0657-bench-readme-engine-tables-stale.md) | Refresh the engine tables in bench/README.md | perf | low | open |
-| [0658](0658-namespace-attr-store-ignores-later-local-set.md) | A namespace attribute store ignores that a later `set` makes the name local | parity | low | open |
+| [0658](0658-namespace-attr-store-ignores-later-local-set.md) | A namespace attribute store ignores that a later `set` makes the name local | parity | low | done |
+| [0659](0659-extends-parent-entry-bindings-see-child-sets.md) | A parent template's entry bindings keep names the child set at its top level | parity | low | open |
