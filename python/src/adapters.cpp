@@ -1436,8 +1436,8 @@ public:
         }
         // The stock call_binop with the stock table entry runs Python's plain operator: the engine applies its own then,
         // which keeps its caps (MaxSequenceSize) that Python's operator lacks (security review of 0412)
-        const auto stock = Steal(PyObject_CallMethod(m_environment, "_engine_applies_operator", "s#O", spelling.data(), static_cast<Py_ssize_t>(spelling.size()),
-                                                     IsUnaryOperator(op) ? Py_True : Py_False));
+        const auto name = MakeStr(spelling);
+        const auto stock = Steal(PyObject_CallMethod(m_environment, "_engine_applies_operator", "OO", name.ptr(), IsUnaryOperator(op) ? Py_True : Py_False));
         const int engineApplies = PyObject_IsTrue(stock.ptr());
         if (engineApplies < 0)
         {
