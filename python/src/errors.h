@@ -52,6 +52,9 @@ struct ErrorSource
     // A render (render, generate, make_module) raised it: Jinja2 renders through a generator, so a StopIteration
     // ends it as `RuntimeError: generator raised StopIteration` (PEP 479), with the StopIteration as its cause (0477)
     bool render = false;
+    // The load of the template itself raised it: a RecursionError of the engine's parse is marked for the fallback, as
+    // the engine's limit is not Jinja2's (jinja2cpp.fallback.is_unparsable, docs/tasks/0666)
+    bool load = false;
 };
 
 // The source of the template `name` in the loader of `environment` (a jinja2cpp.Environment)

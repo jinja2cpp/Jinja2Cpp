@@ -1,9 +1,10 @@
 ---
-status: open
+status: done
 priority: low
 area: parity
 depends: []
-touches: [src/template_parser.cpp#ParseIf, python/jinja2cpp/fallback.py, python/tests/test_fallback.py, python/tests/test_chat_templates.py]
+touches: [src/template_parser.cpp#ParseIf, python/src/errors.cpp, python/src/environment.cpp, python/jinja2cpp/environment.py, python/jinja2cpp/integrations/transformers.py, python/jinja2cpp/fallback.py, python/tests/test_fallback.py, python/tests/test_chat_templates.py]
+pr: PRLINK
 ---
 # A too-deep `if` or `elif` condition is ExpectedExpression, not RecursionLimitExceeded
 
@@ -25,3 +26,10 @@ fallback rules (docs/python.md).
 
 **Done when** both rows (`if`, `elif`) of `RecursionLimitsTest.DeepExpressionIsParseError` report
 `RecursionLimitExceeded` and the Python module's fallback tests pass.
+
+**Decision (2026-12-23, as built).** The first option. `ParseIf` and `ParseElIf` pass `RecursionLimitExceeded` through and
+keep `ExpectedExpression` for every other error. The module marks the `RecursionError` of a template's own load, and the
+fallback (and `patch()` for transformers) treats a marked one as a refusal to parse
+(`jinja2cpp.fallback.is_unparsable`). So a template nested past the engine's limit in *any* tag now goes to Jinja2, where
+only `if` and `elif` did by accident; if Jinja2 fails too, its RecursionError is raised. With `fallback="never"` or without
+Jinja2 the engine's RecursionError stands. A RecursionError of the user's loader, or of a render, never falls back.

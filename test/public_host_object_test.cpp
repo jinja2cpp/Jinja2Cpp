@@ -2835,3 +2835,167 @@ TEST(PublicHostObjectTest, HostDictKeysAndHostDictsTakeThePartOfASetInSetOperati
     EXPECT_EQ("['c']", Render("{{ ({'a': 1, 'c': 2}.keys() - k)|list }}", params));
     EXPECT_EQ("['b']", Render("{{ (k - d)|list }}", params));
 }
+
+namespace
+{
+// A view into the text `value` holds, past its first character
+std::optional<Value> TailView(const Value& value)
+{
+    if (std::string_view text; value.AsString(text) && !text.empty())
+    {
+        return Value(text.substr(1));
+    }
+    if (std::wstring_view text; value.AsWString(text) && !text.empty())
+    {
+        return Value(text.substr(1));
+    }
+    return std::nullopt;
+}
+
+// Answers every operation with a view into its argument, a temporary of the call (docs/tasks/0665): attributes "attr..."
+// at the top level, items alone, in a list ("list...") or in a map in a list ("map...")
+class ViewAnswering final : public IHostObject
+{
+public:
+    [[nodiscard]] const char* TypeName() const override { return "ViewAnswering"; }
+    [[nodiscard]] std::string Str() const override { return "V"; }
+    [[nodiscard]] std::string Repr() const override { return "V()"; }
+    [[nodiscard]] std::optional<Value> GetAttr(std::string_view name) const override
+    {
+        return name.substr(0, 4) == "attr" ? std::optional<Value>(Value(name.substr(1))) : std::nullopt;
+    }
+    [[nodiscard]] std::optional<Value> GetItem(const Value& key) const override
+    {
+        auto tail = TailView(key);
+        if (!tail)
+        {
+            return std::nullopt;
+        }
+        std::string_view text;
+        if (key.AsString(text) && text.substr(0, 4) == "attr")
+        {
+            return std::nullopt;
+        }
+        if (text.substr(0, 4) == "list")
+        {
+            return Value(ValuesList{ *tail, 1 });
+        }
+        if (text.substr(0, 3) == "map")
+        {
+            return Value(ValuesList{ ValuesMap{ { "tail", *tail } } });
+        }
+        return tail;
+    }
+    [[nodiscard]] std::optional<Value> GetSlice(const Value& start, const Value& stop, const Value& step) const override
+    {
+        auto tail = TailView(start);
+        tail = tail ? tail : TailView(stop);
+        return tail ? tail : TailView(step);
+    }
+    [[nodiscard]] std::optional<Value> Operate(HostOperator /*op*/, const Value& other, HostOperandSide /*side*/) const override { return TailView(other); }
+};
+
+// A map whose items are views into the name asked for, through the 2.0 lookup or the 1.x one
+class NameViewMap final : public IMapItemAccessor
+{
+public:
+    [[nodiscard]] size_t GetSize() const override { return m_keys.size(); }
+    [[nodiscard]] std::vector<std::string> GetKeys() const override { return m_keys; }
+    [[nodiscard]] std::optional<Value> Find(std::string_view name) const override
+    {
+        if (name.substr(0, 4) == "list")
+        {
+            return Value(ValuesList{ Value(name.substr(1)), ValuesList{ Value(name.substr(2)) } });
+        }
+        return Value(name.substr(1));
+    }
+    [[nodiscard]] bool IsEqual(const IComparable& other) const override { return this == &other; }
+
+private:
+    std::vector<std::string> m_keys{ "short", "n" + std::string(40, 'k') };
+};
+
+class OldNameViewMap final : public IMapItemAccessor
+{
+public:
+    [[nodiscard]] size_t GetSize() const override { return 1; }
+    [[nodiscard]] std::vector<std::string> GetKeys() const override { return { "n" + std::string(40, 'k') }; }
+    [[nodiscard]] bool HasValue(const std::string& /*name*/) const override { return true; }
+    [[nodiscard]] Value GetValueByName(const std::string& name) const override { return Value(std::string_view(name).substr(1)); }
+    [[nodiscard]] bool IsEqual(const IComparable& other) const override { return this == &other; }
+};
+} // namespace
+
+// The arguments are longer than any small-string buffer, so that ASan sees a read of a freed one
+TEST(PublicHostObjectTest, AViewIntoAnArgumentOutlivesTheCall)
+{
+    const std::string s(20, 'a');
+    const ValuesMap params{ { "v", MakeHostValue<ViewAnswering>() }, { "s", s } };
+    const std::string tail(39, 'a');
+    ExpectBoth(tail + "|" + tail + "|" + tail, "{{ v + (s ~ s) }}|{{ (s ~ s) + v }}|{% set r = v * (s ~ s) %}{{ r }}", params);
+    ExpectBoth(tail + "|" + std::string(39, 'k'), "{{ v[s ~ s] }}|{% set r = v['k' * 40] %}{{ r }}", params);
+    ExpectBoth("['ist" + s + s + "', 1]|ap" + s + s, "{% set r = v['list' ~ s ~ s] %}{{ r }}|{{ v['map' ~ s ~ s][0].tail }}", params);
+    ExpectBoth(tail + "|" + tail + "|" + tail, "{{ v[(s ~ s):] }}|{{ v[:(s ~ s)] }}|{% set r = v[::(s ~ s)] %}{{ r }}", params);
+    ExpectBoth("ttr" + s + s + "|ttr" + s + s, "{{ v['attr' ~ s ~ s] }}|{% set r = v|attr('attr' ~ s ~ s) %}{{ r }}", params);
+
+    // The object read from C++
+    const Value object = MakeHostValue<ViewAnswering>();
+    const auto* map = object.GetIf<GenericMap>();
+    ASSERT_NE(nullptr, map);
+    const std::string key(40, 'k');
+    EXPECT_EQ(Value(std::string(39, 'k')).AsString(), map->Find(key).value().ToString());
+}
+
+TEST(PublicHostObjectTest, AMapsViewIntoTheNameOutlivesTheRead)
+{
+    const std::string s(20, 'a');
+    for (const auto& accessor : { std::shared_ptr<const IMapItemAccessor>(std::make_shared<const NameViewMap>()), std::shared_ptr<const IMapItemAccessor>(std::make_shared<const OldNameViewMap>()) })
+    {
+        const ValuesMap params{ { "m", GenericMap(accessor) }, { "s", s } };
+        ExpectBoth(s + s + "|" + s + s, "{{ m['n' ~ s ~ s] }}|{% set r = m['n' ~ s ~ s] %}{{ r }}", params);
+        ExpectBoth(std::string(40, 'k'), "{% for k, v in m|dictsort if k|length > 9 %}{{ v }}{% endfor %}", params);
+        // The default GetItems, whose keys move
+        for (const auto& [key, value] : GenericMap(accessor).GetItems())
+        {
+            EXPECT_EQ(key.AsString().substr(1), value.ToString());
+        }
+    }
+    const ValuesMap params{ { "m", GenericMap(std::make_shared<const NameViewMap>()) }, { "s", s } };
+    ExpectBoth("ist" + s + s + "|st" + s + s, "{% set r = m['list' ~ s ~ s] %}{{ r[0] }}|{{ r[1][0] }}", params);
+
+    // The params themselves: their names move when the render takes them
+    Template tpl;
+    ASSERT_TRUE(tpl.Load("{{ short }}|{{ n" + std::string(40, 'k') + " }}").has_value());
+    EXPECT_EQ("hort|" + std::string(40, 'k'), tpl.RenderAsString(GenericMap(std::make_shared<const NameViewMap>())).value());
+}
+
+// The copy of a returned view is the engine's allocation: Settings::Limits::maxSequenceSize bounds it (docs/tasks/0661)
+TEST(PublicHostObjectTest, TheCopyOfAReturnedViewRespectsTheSequenceLimit)
+{
+    TemplateEnv env;
+    env.GetSettings().limits.maxSequenceSize = 16;
+    const ValuesMap params{ { "v", MakeHostValue<ViewAnswering>() }, { "s", std::string(40, 'a') }, { "l", "list" + std::string(40, 'a') } };
+    for (const char* source : { "{{ v + s }}", "{{ v[s] }}", "{% set r = v[l] %}" })
+    {
+        SCOPED_TRACE(source);
+        Template tpl(&env);
+        ASSERT_TRUE(tpl.Load(source).has_value());
+        const auto result = tpl.RenderAsString(params);
+        ASSERT_FALSE(result.has_value());
+        EXPECT_EQ(ErrorCode::ResourceLimitExceeded, result.error().GetCode()) << result.error().ToString();
+    }
+}
+
+// A lent macro may keep an argument past the host's call, whose buffer it viewed
+TEST(PublicHostObjectTest, ALentMacroKeepsATextTheHostLentAsAView)
+{
+    const ValuesMap params{ { "call", Probe([](const UserCallableParams& p) {
+                                  const Value macro = p["x"];
+                                  const auto* fn = macro.GetIf<UserCallable>();
+                                  const std::string text(40, 'h');
+                                  UserCallableParams args;
+                                  args.extraPosArgs = ValuesList{ Value(std::string_view(text)), ValuesList{ Value(std::string_view(text).substr(1)) } };
+                                  return fn->callable(args);
+                              }) } };
+    ExpectBoth(std::string(40, 'h') + "|" + std::string(39, 'h'), "{% set ns = namespace() %}{% macro keep(a, b) %}{% set ns.a = a %}{% set ns.b = b %}{% endmacro %}{{ call(keep) }}{{ ns.a }}|{{ ns.b[0] }}", params);
+}

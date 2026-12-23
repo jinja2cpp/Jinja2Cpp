@@ -18,6 +18,7 @@ import warnings
 
 from . import _jinja2cpp
 from .exceptions import TemplateError
+from .exceptions import TemplateSyntaxError
 from .exceptions import UnsupportedError
 
 MODES = ("auto", "warn", "never")
@@ -731,6 +732,12 @@ def _via_jinja2(env: t.Any, error: BaseException, make: t.Callable[[t.Any], t.An
         result = make(jenv)
     require(f"a {what} the engine cannot parse ({_first_line(error)})", mode)
     return result
+
+
+def is_unparsable(error: BaseException) -> bool:
+    """Whether `error` is the engine's refusal to parse the template it loaded: a syntax error, or a template nested deeper
+    than the engine's own limits, which are not Jinja2's. A RecursionError of Python's (a loader's) is not."""
+    return isinstance(error, TemplateSyntaxError) or getattr(error, "_jinja2cpp_unparsable", False) is True
 
 
 def load_fallback(env: t.Any, error: BaseException, make: t.Callable[[t.Any], t.Any], template_class: t.Optional[type] = None, source: t.Any = None) -> t.Any:

@@ -3,6 +3,7 @@
 #include "engine_errors.h"
 #include "generic_adapters.h"
 #include "host_object.h"
+#include "host_views.h"
 #include "internal_value.h"
 #include "intrusive_ptr.h"
 #include "undefined.h"
@@ -51,7 +52,9 @@ bool IHostObject::GetAttrTo(std::string_view name, HostResult& out) const
 
 bool IHostObject::GetItemTo(std::string_view key, HostResult& out) const
 {
-    auto value = GetItem(Value(std::string(key)));
+    // Lives until `out` has copied a value that is a view into it
+    const Value ownKey{ std::string(key) };
+    auto value = GetItem(ownKey);
     if (!value)
     {
         return false;
@@ -150,7 +153,7 @@ void HostResult::SetMarkup(std::string_view text)
 
 void HostResult::Set(Value value)
 {
-    *static_cast<InternalValue*>(m_target) = Value2IntValue(std::move(value));
+    *static_cast<InternalValue*>(m_target) = HostResultToInternal(std::move(value));
 }
 
 std::optional<Value> IHostObject::GetSlice(const Value& /*start*/, const Value& /*stop*/, const Value& /*step*/) const
@@ -280,6 +283,10 @@ std::vector<std::pair<Value, Value>> IMapItemAccessor::GetItems() const
     for (auto& key : GetKeys())
     {
         auto value = Find(key);
+        if (value)
+        {
+            OwnViewsInto(*value, key);
+        }
         items.emplace_back(Value(key), value ? std::move(*value) : Value());
     }
     return items;
@@ -519,7 +526,8 @@ private:
         {
             return std::nullopt;
         }
-        return Value2IntValue(std::move(*value));
+        // While the call's arguments live: the result may be a view into them (docs/tasks/0665)
+        return HostResultToInternal(std::move(*value));
     }
     static std::optional<ListAdapter> ToEngine(std::optional<GenericList> list)
     {
@@ -614,7 +622,13 @@ public:
         {
             return attr;
         }
-        return object.GetItem(Value(std::string(name)));
+        const Value key{ std::string(name) };
+        auto value = object.GetItem(key);
+        if (value)
+        {
+            OwnViewsInto(*value, key.AsString());
+        }
+        return value;
     }
     [[nodiscard]] Value GetValueByName(const std::string& name) const override
     {
@@ -635,6 +649,11 @@ public:
             {
                 Value key = *it;
                 auto value = object.GetItem(key);
+                // The key moves next
+                if (std::string_view text; value && key.AsString(text))
+                {
+                    OwnViewsInto(*value, text);
+                }
                 items.emplace_back(std::move(key), value ? std::move(*value) : Value());
             }
         }

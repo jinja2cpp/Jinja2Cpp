@@ -294,6 +294,7 @@ set(JINJA2CPP_SOURCES
     src/generic_list.cpp
     src/global_functions.cpp
     src/host_call_context.cpp
+    src/host_views.cpp
     src/host_object.cpp
     src/internal_value.cpp
     src/lexer.cpp

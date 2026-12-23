@@ -89,6 +89,25 @@ TEST_F(RecursionLimitsTest, DeepExpressionIsParseError)
         EXPECT_EQ(ErrorCode::RecursionLimitExceeded, result.error().GetCode()) << source.substr(0, 20);
     }
 
+    // Every tag with an expression reports it, `if` and `elif` too (docs/tasks/0666)
+    const std::string deep = Repeat("(", 5000) + "1" + Repeat(")", 5000);
+    for (const auto& source : { "{% if " + deep + " %}{% endif %}", "{% if x %}{% elif " + deep + " %}{% endif %}", "{% set a = " + deep + " %}",
+                                "{% for a in " + deep + " %}{% endfor %}", "{% for a in [1] if " + deep + " %}{% endfor %}" })
+    {
+        SCOPED_TRACE(source.substr(0, 20));
+        Template tpl(&m_env);
+        const auto result = tpl.Load(source);
+        ASSERT_FALSE(result.has_value());
+        EXPECT_EQ(ErrorCode::RecursionLimitExceeded, result.error().GetCode());
+    }
+    for (const auto& source : { std::wstring(L"{% if "), std::wstring(L"{% if x %}{% elif ") })
+    {
+        TemplateW wide(&m_env);
+        const auto result = wide.Load(source + std::wstring(5000, L'(') + L"1" + std::wstring(5000, L')') + L" %}{% endif %}");
+        ASSERT_FALSE(result.has_value());
+        EXPECT_EQ(ErrorCode::RecursionLimitExceeded, result.error().GetCode());
+    }
+
     TemplateW tpl(&m_env);
     auto result = tpl.Load(L"{{ " + std::wstring(5000, L'(') + L"1" + std::wstring(5000, L')') + L" }}");
     ASSERT_FALSE(result.has_value());
@@ -615,12 +634,7 @@ TEST_F(RecursionLimitsTest, TinyThreadStacks)
         const auto stackSize = std::size_t{ kib } * 1024;
         const auto deep = RenderOnStackOf(&m_env, recursive, stackSize);
         ASSERT_FALSE(deep.has_value());
-        // Under ASan a stack below 256 KiB fails at its first check, which may be the `if` condition's, reported as
-        // ExpectedExpression (docs/tasks/0666)
-        if (!AsanBuild || kib >= 256)
-        {
-            EXPECT_EQ(ErrorCode::RecursionLimitExceeded, deep.error().GetCode()) << deep.error().ToString();
-        }
+        EXPECT_EQ(ErrorCode::RecursionLimitExceeded, deep.error().GetCode()) << deep.error().ToString();
         // Renders nested through a host's callable, each a frame of host code between two checks
         ValuesMap nestedParams;
         nestedParams["nest"] = MakeCallable(

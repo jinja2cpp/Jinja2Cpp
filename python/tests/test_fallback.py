@@ -1554,3 +1554,52 @@ def test_template_class_whose_new_loads_another_template_does_not_deadlock():
     template = _with_deadline(lambda: env.get_template("a"))
     assert template.render() == UNPARSABLE_RESULT and holder["inner"].render() == "a2b"
     assert env.get_template("a") is template
+
+
+DEEP = "(" * (NOPARSE_DEPTH + 4) + "1" + ")" * (NOPARSE_DEPTH + 4)
+DEEP_TEMPLATES = [
+    ("{{ " + DEEP + " }}", "1"),
+    ("{% if " + DEEP + " %}y{% endif %}", "y"),
+    ("{% if 0 %}{% elif " + DEEP + " %}y{% endif %}", "y"),
+    ("{% set a = " + DEEP + " %}{{ a }}", "1"),
+]
+
+
+@pytest.mark.parametrize("source,expected", DEEP_TEMPLATES)
+def test_template_nested_past_the_engine_limit_falls_back(source, expected):
+    """The engine's parse limit (RecursionLimitExceeded) in any tag, as a syntax error is (docs/tasks/0666)."""
+    assert jinja2cpp.Environment().from_string(source).render() == expected
+    env = jinja2cpp.Environment(loader=jinja2cpp.DictLoader({"a": source}))
+    assert env.get_template("a").render() == expected
+    assert jinja2cpp.stats()["loads_fallback"] == 2
+    assert isinstance(env.parse(source), nodes.Template)
+
+
+@pytest.mark.parametrize("source,expected", DEEP_TEMPLATES)
+def test_template_nested_past_the_engine_limit_raises_recursion_error_with_never(source, expected):
+    env = jinja2cpp.Environment(fallback="never", loader=jinja2cpp.DictLoader({"a": source, "b": "{% include 'a' %}"}))
+    for load in (lambda: env.from_string(source), lambda: env.get_template("a"), lambda: env.get_template("b").render()):
+        with pytest.raises(RecursionError, match="maximum recursion depth exceeded") as raised:
+            load()
+        assert type(raised.value) is RecursionError
+
+
+def test_recursion_error_of_a_loader_does_not_fall_back():
+    calls = []
+
+    def load(name):
+        calls.append(name)
+        raise RecursionError("the loader's")
+
+    env = jinja2cpp.Environment(loader=jinja2cpp.FunctionLoader(load))
+    with pytest.raises(RecursionError, match="the loader's"):
+        env.get_template("a")
+    assert calls == ["a"]
+
+
+def test_recursion_error_of_a_render_does_not_fall_back():
+    # An include the engine cannot parse fails the render, which is never retried
+    env = jinja2cpp.Environment(loader=jinja2cpp.DictLoader({"a": "{{ " + DEEP + " }}", "b": "{% include 'a' %}"}))
+    with pytest.raises(RecursionError):
+        env.get_template("b").render()
+    assert jinja2cpp.stats()["renders_fallback"] == 0

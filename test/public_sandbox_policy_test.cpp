@@ -181,6 +181,29 @@ public:
     }
 };
 
+// Answers the attribute `tail` with a view into the object, a temporary of the call, and any other with a list that holds
+// a view into the name (docs/tasks/0665)
+class ViewAttributePolicy final : public ISandboxPolicy
+{
+public:
+    [[nodiscard]] std::optional<Value> NativeAttribute(const Value& obj, std::string_view name) const override
+    {
+        if (name != "tail")
+        {
+            return Value(ValuesList{ Value(name.substr(1)) });
+        }
+        if (std::string_view text; obj.AsString(text))
+        {
+            return Value(text.substr(1));
+        }
+        if (std::wstring_view text; obj.AsWString(text))
+        {
+            return Value(text.substr(1));
+        }
+        return std::nullopt;
+    }
+};
+
 class ThrowingSetPolicy final : public ISandboxPolicy
 {
 public:
@@ -609,4 +632,17 @@ TEST(PublicSandboxPolicyTest, AViewIntoAnOperandOutlivesTheCall)
     env.GetSettings().sandboxPolicy = std::make_shared<const ViewAnsweringPolicy>();
     // The operand `s ~ s`, 40 characters, is freed when the call returns
     EXPECT_EQ(std::string(39, 'a'), RenderOrError(env, "{{ (s ~ s) + 1 }}", nullptr, { { "s", std::string(20, 'a') } }));
+}
+
+TEST(PublicSandboxPolicyTest, AViewIntoTheObjectOrTheNameOutlivesTheAttributeRead)
+{
+    TemplateEnv env;
+    env.GetSettings().sandboxPolicy = std::make_shared<const ViewAttributePolicy>();
+    const ValuesMap params{ { "s", std::string(20, 'a') } };
+    const char* const source = "{{ (s ~ s).tail }}|{% set r = (s ~ s).tail %}{{ r }}|{% set r = s|attr('n' ~ s ~ s) %}{{ r[0] }}";
+    const std::string tail(39, 'a');
+    EXPECT_EQ(tail + "|" + tail + "|" + tail + "a", RenderOrError(env, source, nullptr, params));
+    TemplateW wide(&env);
+    ASSERT_TRUE(wide.Load(L"{{ (s ~ s).tail }}|{% set r = (s ~ s).tail %}{{ r }}").has_value());
+    EXPECT_EQ(std::wstring(39, L'a') + L"|" + std::wstring(39, L'a'), wide.RenderAsString(params).value());
 }

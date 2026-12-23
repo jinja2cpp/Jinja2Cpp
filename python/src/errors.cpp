@@ -262,8 +262,15 @@ void RaiseError(const jinja2::ErrorInfo& error, const ErrorSource& source) // NO
         PyErr_SetObject(PyExc_OverflowError, message.ptr());
         throw nb::python_error();
     case ErrorCode::RecursionLimitExceeded:
-        PyErr_SetString(PyExc_RecursionError, "maximum recursion depth exceeded");
-        throw nb::python_error();
+    {
+        const auto type = nb::borrow(PyExc_RecursionError);
+        const auto instance = type("maximum recursion depth exceeded");
+        if (source.load)
+        {
+            nb::setattr(instance, "_jinja2cpp_unparsable", nb::bool_(true));
+        }
+        Raise(type, instance);
+    }
     case ErrorCode::TemplateRuntimeError:
         // Python's KeyError(key), whose str() is the key's repr: the engine's message has a `KeyError: ` prefix, and
         // the key is ExtraParams[2] when the error could keep it (docs/tasks/0511)

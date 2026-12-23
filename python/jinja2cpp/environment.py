@@ -186,7 +186,9 @@ class Template(_jinja2cpp.Template):
             )
         try:
             super().__init__(source, env)
-        except TemplateSyntaxError as error:
+        except (TemplateSyntaxError, RecursionError) as error:
+            if not fallback.is_unparsable(error):
+                raise
             if type(self).__init__ is not Template.__init__ and env._fallback_mode_ != "never" and fallback._jinja2() is not None:
                 # Jinja2's own error when it rejects the source too
                 fallback.parse_fallback(env, error, lambda j: j.parse(source))
@@ -690,7 +692,9 @@ class Environment(_jinja2cpp.Environment):
             return self._from_jinja2(lambda j: j.from_string(source, globals), template_class, source)  # type: ignore[no-any-return]
         try:
             template = self._from_string(source, globals, template_class or self.template_class)
-        except TemplateSyntaxError as error:
+        except (TemplateSyntaxError, RecursionError) as error:
+            if not fallback.is_unparsable(error):
+                raise
             if isinstance(source, _jinja2cpp.Template):
                 raise
             return fallback.load_fallback(self, error, lambda j: j.from_string(source, globals), template_class, source)  # type: ignore[no-any-return]
@@ -750,7 +754,9 @@ class Environment(_jinja2cpp.Environment):
             return self._load_past_the_engine_cache(name, globals, cache, key, cached)
         try:
             template = self._load(name, globals, self.template_class, cached)
-        except TemplateSyntaxError as error:
+        except (TemplateSyntaxError, RecursionError) as error:
+            if not fallback.is_unparsable(error):
+                raise
             if not isinstance(name, str):
                 raise
             return fallback.load_fallback(self, error, lambda j: j.get_template(name, None, globals))  # type: ignore[no-any-return]
@@ -779,7 +785,9 @@ class Environment(_jinja2cpp.Environment):
         source, filename, is_up_to_date = self.loader.get_source(self, name)
         try:
             template = self._compile(source, name, filename, globals, self.template_class)
-        except TemplateSyntaxError as error:
+        except (TemplateSyntaxError, RecursionError) as error:
+            if not fallback.is_unparsable(error):
+                raise
             return fallback.load_fallback(self, error, lambda j: j.get_template(name, None, globals))  # type: ignore[no-any-return]
         if cache is not None:
             cache[key] = template
@@ -857,7 +865,9 @@ class Environment(_jinja2cpp.Environment):
                 return delegate.env.parse(source, name, filename)  # type: ignore[no-any-return]
         try:
             return ParsedTemplate(self._compile(source, name, filename, None, self.template_class))
-        except TemplateSyntaxError as error:
+        except (TemplateSyntaxError, RecursionError) as error:
+            if not fallback.is_unparsable(error):
+                raise
             # a source the engine cannot parse: Jinja2's node tree, which jinja2cpp.meta takes as well
             return fallback.parse_fallback(self, error, lambda j: j.parse(source, name, filename))  # type: ignore[no-any-return]
 
