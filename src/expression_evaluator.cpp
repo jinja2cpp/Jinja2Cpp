@@ -176,7 +176,28 @@ LookupResult ValueRefExpression::EvaluateRef(RenderContext& values)
     return FindByName(values);
 }
 
-void RenderContext::BindFromBelow(ScopeRef& scope, Span<const SlotName> names) const
+bool RenderContext::IsPassedOver(const HashedName& name) const
+{
+    bool isPassed = true;
+    VisitScopes(
+        *this,
+        [this, &name, &isPassed](const InternalValueMap* scope, size_t depth) {
+            const auto* p = FindIn(*scope, name);
+            if (p)
+            {
+                isPassed = IsPassedOverAt(depth, p->second, name.hash);
+            }
+            return p != nullptr;
+        },
+        [&name, &isPassed](const FrameView& view, size_t /*depth*/) {
+            const bool isFound = FindInView(view, name) != view.names.size();
+            isPassed = isPassed && !isFound;
+            return isFound;
+        });
+    return isPassed;
+}
+
+void RenderContext::BindFromBelow(ScopeRef& scope, Span<const SlotName> names)
 {
     for (const auto& slotName : names)
     {
@@ -187,6 +208,16 @@ void RenderContext::BindFromBelow(ScopeRef& scope, Span<const SlotName> names) c
         }
         const auto found = FindValue(name);
         InternalValue value = found ? InternalValue(*found) : MakeUndefined(*this, std::string(name.name));
+        // A copy of no value, Jinja2's `missing`, is one too: an include passes over it (docs/tasks/0668)
+        if (auto* undefined = GetIf<UndefinedValue>(&value))
+        {
+            undefined->atEntry = !found || IsPassedOver(name);
+            undefined->entryHash = static_cast<std::uint32_t>(name.hash);
+            if (undefined->atEntry)
+            {
+                SetHasEntryBindings();
+            }
+        }
         scope.ForName(name) = std::move(value);
     }
 }

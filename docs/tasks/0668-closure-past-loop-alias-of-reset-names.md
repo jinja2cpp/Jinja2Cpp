@@ -1,9 +1,10 @@
 ---
-status: open
+status: in-progress
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1136
 priority: low
 area: parity
 depends: []
-touches: [src/name_resolver.cpp#BindUndefinedStatement, src/name_resolver_resets.cpp#ResolveResets, src/statements.cpp#CaptureClosuresImpl]
+touches: [src/name_resolver.cpp, src/name_resolver_resets.cpp, src/expression_evaluator.cpp#BindFromBelow, src/statements.cpp#CaptureClosuresImpl]
 shares: [test/parity/cases/statements.py, test/parity/divergences/statements.txt]
 ---
 # A closure past its loop: copies of a reset name, a sibling macro's store, ResolveResets load time
@@ -34,3 +35,12 @@ and the others read the reset. An index of the names bound up each frame's chain
 
 **Done when.** The three divergence lines are gone, the 0655 and 0663 corpus rows stay as they are, and the nested-`with`
 load time is back near the pre-0655 figure.
+
+**Outcome.** A macro or call block that defines a macro copies the outer value of each name it may store as it is called
+(NameResolver::AddAliases, RenderContext::BindFromBelow), so 0655's rule about sibling stores is gone. A kept closure of
+a scoped block has the derived context as a captured frame of its own below the block's (CaptureClosuresImpl), and
+ResolveOuterNames walks the frames once: 240 nested `with` with 400 distinct reads each load in 61 ms, 827 ms before.
+Also fixed: a macro's default counts as a read of its body's frame, and an include in a kept closure called from a macro
+of an ended include no longer sees that include's names. An include's own closures read its includer's variables under a
+reset name (FindContextValue, FindInPart). The rest that the
+comparison with Python found is on master too: 0675, 0676 (slow loads) and 0677.

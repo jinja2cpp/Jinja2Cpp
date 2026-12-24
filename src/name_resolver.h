@@ -11,7 +11,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
-#include <string>
 #include <string_view>
 #include <type_traits>
 #include <unordered_map>
@@ -45,7 +44,10 @@ struct TargetNode;
 // name before the store sees it undefined, not the value outside. A frame's body starts with a
 // BindUndefinedStatement for those names (EntryBinding); Resolve drops the ones a frame around
 // it reads or binds, which Jinja2 aliases to the outer value. A block, and a template included
-// or imported with context, pass over those bindings at render (docs/tasks/0201).
+// or imported with context, pass over those bindings at render (docs/tasks/0201). A macro that
+// defines macros copies such an outer value instead as it is called, as Jinja2 does for every name a
+// frame stores (VAR_LOAD_ALIAS): its closures keep the copy when the frame around has reset or
+// changed its own (docs/tasks/0668). The other frames end before the one around them runs on.
 class NameResolver
 {
 public:
@@ -226,9 +228,9 @@ public:
     // binding and no macro or loop that binds slots has nothing to resolve
     void Resolve(NodeArena& nodes)
     {
-        if (!m_entryNames.empty())
+        if (!m_entryNames.empty() || !m_pendingResets.empty())
         {
-            ResolveEntryBindings(nodes);
+            ResolveOutward(nodes);
         }
         if (m_hasSlots)
         {
@@ -237,10 +239,6 @@ public:
         if (!m_bodyCalls.empty())
         {
             ResolveBodySets(nodes);
-        }
-        if (!m_pendingResets.empty())
-        {
-            ResolveResets(nodes);
         }
     }
     // The names a render looks up in the context, as jinja2.meta.find_undeclared_variables
@@ -376,16 +374,30 @@ private:
     // loop targets, the arguments of the macro whose defaults the frame evaluates
     [[nodiscard]] bool DeclaresAtEntry(FrameId frame, std::string_view name, const DeclarationIndex& index, const NodeArena& nodes) const;
     [[nodiscard]] bool IsBoundOutside(FrameId frameId, const EntryName& entry, const NodeArena& nodes) const;
-    // Gives each entry binding the names no frame around its own reads or binds
-    void ResolveEntryBindings(NodeArena& nodes);
-    // Blanks the reads NamesResetAtEnd added that a frame around reads, stores or binds (docs/tasks/0655)
-    void ResolveResets(NodeArena& nodes);
-    // The names each frame reads, stores or binds, for IsBoundOutside over many names; the names `binders` has each
-    // frame bind (BindsName). A macro's defaults are read in its frame, as in Jinja2
-    using FrameNameIndex = std::unordered_set<FrameName, FrameNameHash>;
-    void MakeFrameNameIndex(const NodeArena& nodes, FrameNameIndex& index, FrameNameIndex& binders) const;
-    // Whether a frame around `frameId`, up to a block, reads, stores or binds `name`, by `index`
-    [[nodiscard]] bool IsBoundOutsideIndexed(FrameId frameId, std::string_view name, const FrameNameIndex& index) const;
+    // Gives each entry binding the names no frame around its own reads or binds, and those one does that a macro
+    // copies (EntryName::isAlias); `isIndexed` when ResolveOuterNames has told which
+    void ResolveEntryBindings(NodeArena& nodes, bool isIndexed);
+    // MakeEntryBinding's: the stores of `frame` that may bind a name at its entry, each name once, sorted by hash
+    [[nodiscard]] SmallVector<EntryCandidate, 4> FindCandidates(FrameId frame, const NodeArena& nodes) const;
+    // Adds to m_entryNames, whose names of the frame are from `firstEntry` on, the names the macro `frame`, which has a
+    // macro inside, copies from a frame around it that holds them (EntryName::isAlias). Throws std::bad_alloc
+    void AddAliases(FrameId frame, std::size_t firstEntry, const NodeArena& nodes);
+    // The part of Resolve for the names that depend on the frames around: entry bindings and resets
+    void ResolveOutward(NodeArena& nodes);
+    // Blanks the reads NamesResetAtEnd added that a frame around reads, stores or binds (docs/tasks/0655), and with
+    // `withEntries` finds IsBoundOutside for every one of m_entryNames, in time linear in the template
+    void ResolveOuterNames(NodeArena& nodes, bool withEntries);
+    // Calls `visit(frameId, name)` with each name `frame` binds as it starts (BindsName)
+    static void VisitBinders(const Frame& frame, FrameId frameId, const NodeArena& nodes, FunctionRef<void(FrameId, std::string_view)> visit);
+    // The frame of read `idx` of m_reads: a macro's defaults are read in its frame, as in Jinja2, next after theirs
+    // (ParseMacroParams)
+    [[nodiscard]] FrameId ReadFrame(std::size_t idx) const
+    {
+        const auto frame = m_reads[idx].second;
+        const auto next = std::size_t{ frame } + 1;
+        const bool isDefault = m_frames[frame].kind == Kind::Dynamic && next < m_frames.size() && m_frames[next].isMacro && m_frames[next].parent == m_frames[frame].parent;
+        return isDefault ? static_cast<FrameId>(next) : frame;
+    }
     NodeRef<BindUndefinedStatement> MakeEntryBinding(FrameId frameId, NodeArena& nodes);
     void ResolveSlots(NodeArena& nodes);
     // The slot `ref` reads, Dynamic when it is looked up by name
@@ -422,12 +434,18 @@ private:
         FrameId frame = NoFrame;
         std::uint32_t storesBefore = 0;
     };
-    // A name a frame binds at its entry, unless a frame around it reads or binds it
+    // A name a frame binds at its entry: to undefined unless a frame around it reads or binds it (`isUndefined`), to
+    // that frame's value if one does (`isAlias`)
     struct EntryName
     {
         FrameId frame = NoFrame;
         std::size_t hash = 0;
-        std::string name;
+        // Text of the arena, as Store's
+        std::string_view name;
+        bool isUndefined = false;
+        bool isAlias = false;
+        // ResolveOuterNames: IsBoundOutside
+        bool isBoundOutside = false;
     };
     // Every name expression made in a frame, in parse order
     // Inline room for a page of expressions, then doubling: most templates read fewer names, and
@@ -444,8 +462,6 @@ private:
         ArenaSpan<SlotName> names;
         std::uint32_t firstRead = 0;
         FrameId frame = NoFrame;
-        // The first frame after the ones inside `frame`
-        FrameId end = NoFrame;
     };
     std::vector<PendingResets> m_pendingResets;
     // The last macro frame pushed: frames are numbered as they start, so a frame holds a macro if it came after it

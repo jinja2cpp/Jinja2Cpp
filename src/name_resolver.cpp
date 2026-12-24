@@ -301,24 +301,14 @@ void NameResolver::ResolveBodySets(NodeArena& nodes)
     }
 }
 
-NodeRef<BindUndefinedStatement> NameResolver::MakeEntryBinding(FrameId frameId, NodeArena& nodes)
+SmallVector<NameResolver::EntryCandidate, 4> NameResolver::FindCandidates(FrameId frameId, const NodeArena& nodes) const
 {
-    const auto& frame = m_frames[frameId];
-    // Frames are numbered as they start, so every frame after this one is inside it, and a
-    // read inside comes at or after the first of them starts. A store with no read before it
-    // from there on has nothing to bind; most frames have only such stores (docs/tasks/0205)
-    const auto innerReads = std::size_t{ frameId } + 1 < m_frames.size() ? m_frames[std::size_t{ frameId } + 1].firstRead : static_cast<std::uint32_t>(m_reads.size());
-    const auto mayBeReadInside = [frameId, innerReads](const Store& store) { return store.frame == frameId && store.kind == StoreKind::Store && (store.readsBefore > innerReads || store.readByTuple); };
-    if (std::none_of(m_stores.begin() + frame.firstStore, m_stores.end(), mayBeReadInside))
-    {
-        return {};
-    }
     // The names the frame stores, first store first: those it stores first outside a branch
     // are the candidates. A name the frame binds as it starts or stores first in a branch is
     // never one: Jinja2 resolves it outward
     SmallVector<EntryCandidate, 8> stores;
     bool hasCandidate = false;
-    for (auto idx = static_cast<std::size_t>(frame.firstStore); idx < m_stores.size(); ++idx)
+    for (auto idx = static_cast<std::size_t>(m_frames[frameId].firstStore); idx < m_stores.size(); ++idx)
     {
         const auto& store = m_stores[idx];
         if (store.frame == frameId)
@@ -352,6 +342,25 @@ NodeRef<BindUndefinedStatement> NameResolver::MakeEntryBinding(FrameId frameId, 
             candidates.push_back(*pos);
         }
     }
+    return candidates;
+}
+
+NodeRef<BindUndefinedStatement> NameResolver::MakeEntryBinding(FrameId frameId, NodeArena& nodes)
+{
+    const auto& frame = m_frames[frameId];
+    // Frames are numbered as they start, so every frame after this one is inside it, and a
+    // read inside comes at or after the first of them starts. A store with no read before it
+    // from there on has nothing to bind; most frames have only such stores (docs/tasks/0205)
+    const auto innerReads = std::size_t{ frameId } + 1 < m_frames.size() ? m_frames[std::size_t{ frameId } + 1].firstRead : static_cast<std::uint32_t>(m_reads.size());
+    const auto mayBeReadInside = [frameId, innerReads](const Store& store) { return store.frame == frameId && store.kind == StoreKind::Store && (store.readsBefore > innerReads || store.readByTuple); };
+    // A macro with a macro inside also copies the names it stores that a frame around holds (EntryName::isAlias)
+    const bool hasAliases = frame.isMacro && m_lastMacro != frameId;
+    const bool mayBindUndefined = std::any_of(m_stores.begin() + frame.firstStore, m_stores.end(), mayBeReadInside);
+    if (!hasAliases && !mayBindUndefined)
+    {
+        return {};
+    }
+    auto candidates = mayBindUndefined ? FindCandidates(frameId, nodes) : SmallVector<EntryCandidate, 4>{};
     MarkCandidateReads(frameId, candidates, nodes);
 
     const auto before = m_entryNames.size();
@@ -359,8 +368,12 @@ NodeRef<BindUndefinedStatement> NameResolver::MakeEntryBinding(FrameId frameId, 
     {
         if (!candidate.isDropped && candidate.isReadInside)
         {
-            m_entryNames.push_back(EntryName{ frameId, candidate.hash, std::string(candidate.name) });
+            m_entryNames.push_back(EntryName{ frameId, candidate.hash, candidate.name, true });
         }
+    }
+    if (hasAliases)
+    {
+        AddAliases(frameId, before, nodes);
     }
     if (m_entryNames.size() == before)
     {
@@ -369,6 +382,49 @@ NodeRef<BindUndefinedStatement> NameResolver::MakeEntryBinding(FrameId frameId, 
     const auto statement = nodes.Make<BindUndefinedStatement>();
     m_frames[frameId].entry = statement;
     return statement;
+}
+
+void NameResolver::AddAliases(FrameId frameId, std::size_t firstEntry, const NodeArena& nodes)
+{
+    // A name the body stores, outside a branch, before the first macro inside is no closure's to see before that
+    std::size_t inside = std::size_t{ frameId } + 1;
+    while (!m_frames[inside].isMacro)
+    {
+        ++inside;
+    }
+    const std::size_t firstInside = m_frames[inside].firstStore;
+    std::unordered_map<std::string_view, std::size_t> entries;
+    for (auto idx = firstEntry; idx < m_entryNames.size(); ++idx)
+    {
+        entries.emplace(m_entryNames[idx].name, idx);
+    }
+    // The macro's arguments are its own from the start
+    std::unordered_set<std::string_view> done;
+    VisitBinders(m_frames[frameId], frameId, nodes, [&done](FrameId /*frame*/, std::string_view name) { done.insert(name); });
+    for (auto idx = static_cast<std::size_t>(m_frames[frameId].firstStore); idx < m_stores.size(); ++idx)
+    {
+        const auto& store = m_stores[idx];
+        // `self` is the template's, which no frame around holds
+        if (store.frame != frameId || store.kind == StoreKind::Hidden || store.name == "self")
+        {
+            continue;
+        }
+        if (store.kind == StoreKind::Store && idx < firstInside)
+        {
+            done.insert(store.name);
+            continue;
+        }
+        if (!done.insert(store.name).second)
+        {
+            continue;
+        }
+        if (const auto entry = entries.find(store.name); entry != entries.end())
+        {
+            m_entryNames[entry->second].isAlias = true;
+            continue;
+        }
+        m_entryNames.push_back(EntryName{ frameId, HashedName::Hash(store.name), store.name, false, true });
+    }
 }
 
 // A candidate the frame reads before its store is resolved outward there (Jinja2 loads it
@@ -385,9 +441,10 @@ void NameResolver::MarkCandidateReads(FrameId frameId, Span<EntryCandidate> cand
         lastStore = std::max(lastStore, candidate.readsBefore);
     }
     const auto byHash = [](const EntryCandidate& candidate, std::size_t hash) { return candidate.hash < hash; };
-    for (auto idx = m_frames[frameId].firstRead; idx < lastStore; ++idx)
+    // A macro's defaults are read in its frame, before it starts (ReadFrame): `macro m(y=x)` reads the `x` outside first
+    for (auto idx = m_frames[m_frames[frameId].isMacro ? frameId - 1 : frameId].firstRead; idx < lastStore; ++idx)
     {
-        const auto readFrame = m_reads[idx].second;
+        const auto readFrame = ReadFrame(idx);
         const auto name = ReadName(idx, nodes);
         for (auto* pos = std::lower_bound(candidates.begin(), candidates.end(), name.hash, byHash); pos != candidates.end() && pos->hash == name.hash; ++pos)
         {
@@ -435,14 +492,16 @@ bool NameResolver::IsBoundOutside(FrameId frameId, const EntryName& entry, const
     for (auto outer = m_frames[frameId].parent; outer != NoFrame; outer = m_frames[outer].parent)
     {
         const auto& frame = m_frames[outer];
-        const auto isStore = [outer, &entry](const Store& store) { return store.frame == outer && store.name == entry.name; };
+        const auto isStore = [outer, &entry](const Store& store) { return store.frame == outer && store.kind != StoreKind::Hidden && store.name == entry.name; };
         if (std::any_of(m_stores.begin() + frame.firstStore, m_stores.end(), isStore) || BindsName(outer, entry.name, nodes))
         {
             return true;
         }
-        for (auto idx = static_cast<std::size_t>(frame.firstRead); idx < m_reads.size(); ++idx)
+        // A macro's defaults are read before its frame starts (ReadFrame)
+        const auto firstRead = frame.isMacro ? m_frames[outer - 1].firstRead : frame.firstRead;
+        for (auto idx = static_cast<std::size_t>(firstRead); idx < m_reads.size(); ++idx)
         {
-            if (m_reads[idx].second != outer)
+            if (ReadFrame(idx) != outer)
             {
                 continue;
             }
@@ -461,22 +520,27 @@ bool NameResolver::IsBoundOutside(FrameId frameId, const EntryName& entry, const
     return false;
 }
 
-void NameResolver::ResolveEntryBindings(NodeArena& nodes)
+void NameResolver::ResolveEntryBindings(NodeArena& nodes, bool isIndexed)
 {
     std::vector<SlotName> names;
+    std::vector<SlotName> aliases;
     for (auto first = m_entryNames.begin(); first != m_entryNames.end();)
     {
         const auto frameId = first->frame;
         const auto last = std::find_if(first, m_entryNames.end(), [frameId](const EntryName& entry) { return entry.frame != frameId; });
         names.clear();
+        aliases.clear();
         for (auto entry = first; entry != last; ++entry)
         {
-            if (!IsBoundOutside(frameId, *entry, nodes))
+            const bool isOutside = isIndexed ? entry->isBoundOutside : IsBoundOutside(frameId, *entry, nodes);
+            if (isOutside ? entry->isAlias : entry->isUndefined)
             {
-                names.push_back(SlotName{ nodes.MakeText(entry->name), entry->hash });
+                (isOutside ? aliases : names).push_back(SlotName{ nodes.MakeText(entry->name), entry->hash });
             }
         }
-        nodes[m_frames[frameId].entry].SetNames(nodes.MakeSpan(Span<const SlotName>(names.data(), names.size())));
+        auto& binding = nodes[m_frames[frameId].entry];
+        binding.SetNames(nodes.MakeSpan(Span<const SlotName>(names.data(), names.size())));
+        binding.SetAliases(nodes.MakeSpan(Span<const SlotName>(aliases.data(), aliases.size())));
         first = last;
     }
 }
