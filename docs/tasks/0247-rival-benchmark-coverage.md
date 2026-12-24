@@ -1,8 +1,9 @@
 ---
-status: open
+status: in-progress
 priority: high
 area: perf
 touches: [bench/cases/, bench/rust/, bench/engines_bench.cpp]
+shares: [bench/README.md]
 ---
 # Cover the rival engines' own benchmark cases, then close the gaps
 
@@ -27,3 +28,9 @@ no defined end (0164, 0117 P4).
 
 **Done when.** The inventory is in `bench/README.md` with origins, the cases run in
 `bench/run.py`, and the exit criterion holds or each exception is recorded.
+
+**Progress (batch 27 E, steps 1 and 2).** The inventory is in `bench/README.md` ("Rival benchmark suites"), with each
+case's origin and what was not added and why. Ten rival cases (`minijinja_*`, `tera_*`, `inja_medium_template`) and four
+more verbatim Hugging Face templates (`hf_qwen25`, `hf_hermes2pro`, `hf_smollm3`, `hf_mistral_nemo`) were added; every one
+renders the same text as Python Jinja2 in Jinja2C++. Step 3 is open: the new rows put two gaps on record, filed as 0673
+(`dict.items()` loop, 0.45x Python) and 0674 (`extends` + macros 0.89x Tera). Perf work is not part of this task's PR.

@@ -36,6 +36,12 @@ inline std::optional<InternalValue> OwnedTextOfView(const Value& value)
     return std::nullopt;
 }
 
+// Makes `value` own its text if it is a string view
+void OwnView(Value& value);
+
+// Calls `fn` for each item of `container`, a ValuesList or a ValuesMap, and of the lists and maps in it at any depth
+void ForEachItem(Value& container, const std::function<void(Value&)>& fn);
+
 // Makes every string view in `value`, alone or in a ValuesList or ValuesMap at any depth, own its text
 void OwnViews(Value& value);
 

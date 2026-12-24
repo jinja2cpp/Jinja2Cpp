@@ -74,6 +74,25 @@ if (tpl.Load("{{ 2 ** 100 }}"))
     std::cout << tpl.RenderAsString({}).value(); // 1267650600228229401496703205376
     });
 
+    // "Memory and threads"
+    Check("memory and threads", "ok", [] {
+        jinja2::Template tpl;
+        auto loaded = tpl.Load("{{ 'ok' }}");
+        jinja2::ValuesMap params;
+        std::cout << (loaded ? "" : "load failed");
+{
+std::string out;
+auto appended = tpl.RenderTo(out, params);   // appends to out
+
+std::vector<char> bytes;
+jinja2::ContainerSink sink(bytes);           // any container with append() or insert()
+auto streamed = tpl.RenderTo(sink, params);  // sink must outlive this call
+
+jinja2::ReleaseThreadCaches();               // e.g. before an idle pool thread parks
+        std::cout << (appended && streamed && out == "ok" && std::string(bytes.begin(), bytes.end()) == "ok" ? "ok" : "bad");
+}
+    });
+
     // clang-format on
     return failures ? 1 : 0;
 }

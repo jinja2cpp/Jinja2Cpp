@@ -72,6 +72,13 @@
 ### Changes and improvements
 - Boost.Regex is no longer a dependency, so external and Conan Boost builds need no compiled
   regex library. The `JINJA2CPP_USE_REGEX` CMake option is deprecated and ignored.
+- With `Settings::autoReload` a cached template is loaded again when its file's date differs at all, as in
+  Jinja2: also when the file was rewritten within one second, put back to an older version or deleted (then
+  the load fails with `ErrorCode::FileNotFound`; it used to serve the cached text). `RealFileSystem` and
+  `ConfinedFileSystem` report dates with the resolution of `std::chrono::system_clock`, not in whole seconds.
+- A string view an `IMapItemAccessor` or a list accessor returns may point into the accessor's own text: a template
+  that keeps the item keeps the accessor, or a copy of a short text (docs/tasks/0670). A view inside a `ValuesList`
+  or `ValuesMap` such an accessor builds is copied, and `maxSequenceSize` bounds the copy.
 
 ## Version 1.3.2
 

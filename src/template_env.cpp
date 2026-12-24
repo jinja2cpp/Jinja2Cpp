@@ -434,7 +434,10 @@ auto TemplateEnvImpl::LoadTemplate(TemplateEnv* env, std::string fileName) // NO
             if (cachedHandler && cachedTpl)
             {
                 auto lastModified = cachedHandler->GetLastModificationDate(fileName);
-                if (!lastModified || (cachedModification && lastModified.value() <= cachedModification.value()))
+                // Any other date reloads, as Jinja2's uptodate does: a newer one, an older one (the file was put back)
+                // and none where there was one (the file was deleted). A handler that keeps no dates never reloads
+                // (docs/tasks/0664)
+                if (lastModified == cachedModification)
                 {
                     const detail::ReaderLock l(guard);
                     auto p = cache.find(fileName);

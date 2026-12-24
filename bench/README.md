@@ -89,6 +89,52 @@ The chat templates spend 27-51% of their render in `tojson` and up to 23% in `tr
 (docs/tasks/0124). The wide table costs 10% more instructions and twice the bytes of the
 narrow one.
 
+## Rival benchmark suites
+
+Cases the rival engines publish in their own benchmark suites (docs/tasks/0247). Inventory taken on
+2026-12-24 from the default branches: MiniJinja f42734b (3.1.0; the bench driver pins 2.24), Tera 6c7de2d,
+inja 381a5ac, minja 143465a, Jinja 3.1.x (b09c873). Each case renders the same text as Python Jinja2 in
+Jinja2C++ (`run.py` checks it). Where a source template used an engine's own syntax or filter, the change is the
+smallest that Jinja2 accepts, and the table says which.
+
+| Case | Origin (license) | Change from the original |
+|---|---|---|
+| `minijinja_all_elements` | MiniJinja `benchmarks/inputs/all_elements.html` + `footer.html`, bench `render` (Apache-2.0) | `asset_url` filter and `current_year()` replaced by their values; autoescape on (`.html` in MiniJinja) |
+| `minijinja_macro_heavy`, `minijinja_string_heavy` | MiniJinja `inputs/macro_heavy.html`, `string_heavy.html`, data from `fuel_calibration.rs` (Apache-2.0) | `|items` filter written as `.items()` |
+| `minijinja_comparison` | MiniJinja `inputs/comparison/minijinja.html` + footer, bench `cmp_render` against Tera, Askama, Liquid, Handlebars (Apache-2.0) | none (include renamed) |
+| `minijinja_map_items` | MiniJinja bench `loop_map_items`: 10,000 entries (Apache-2.0) | `|items` written as `.items()`; integer keys are strings, as JSON has no others |
+| `minijinja_tuple_ops` | MiniJinja bench `tuple_ops` (Apache-2.0) | none |
+| `tera_big_table` | Tera `benches/templates.rs` `big-table`: 100 x 100 (MIT) | none |
+| `tera_teams` | Tera `teams` (MIT) | none |
+| `tera_realistic` | Tera `benches/realistic/` (`index.html`, `components.html`, `page.html`) (MIT) | `main.tera`, `index.tera`, `components.tera` are the originals, with template names renamed; the `.j2` files write the `<component/>` calls as imported macros; autoescape on |
+| `inja_medium_template` | inja `test/data/benchmark/medium_template.txt` + `small_data.json`, bench `SmallDataMediumTemplate` and `LargeDataMediumTemplate` (MIT) | `main.inja` is the original; `main.j2` writes `lower(name)` as `name|lower` |
+| `hf_qwen25`, `hf_hermes2pro`, `hf_smollm3`, `hf_mistral_nemo` | `test/chat_templates/templates/` copies of the Hub templates of Qwen2.5-7B-Instruct, Hermes-2-Pro-Llama-3-8B (tool_use), SmolLM3-3B and Mistral-Nemo-Instruct-2407 (all Apache-2.0), with the same `tools` conversation as the other `hf_*` cases (verbatim, `"transformers": true`) | none |
+
+What was not added, and why:
+
+- Tera `big-context` (`{% break %}` in a loop over 100 structs): Jinja2 has `break` only with the `loopcontrols`
+  extension, so Python Jinja2 and most engines cannot run it as published; only Tera and MiniJinja (with `break`) express it.
+- inja `LargeDataLargeTemplate` (`large_template.txt`, 160 KB, and a 309 KB `large_data.json`): written in inja's own
+  functions (`sort(...)`, `lower(...)`), 470 KB for the pair, and no feature that `large_static` and
+  `inja_medium_template` do not exercise. `LargeDataMediumTemplate` renders the same text as the small data (the
+  template reads only the first three lists, of 10 items each), so it is the same case.
+- Tera `escape.rs` and `value.rs`: micro-benchmarks of Rust functions (`escape_html`, `Value` conversions), not templates;
+  `html_autoescape` and `minijinja_string_heavy` cover HTML escaping.
+- MiniJinja `minijinja-py/benchmarks/bench.py`, `bench_render_metrics.rs`, `fuel_calibration.rs`: they measure the
+  Python-to-Rust bridge (`dict_rows`, `obj_attrs`, `py_filter`, ...) and MiniJinja's fuel limit. The bridge cases belong to
+  the `--python-module` column, not the engine comparison.
+- minja has no benchmark suite; its `tests/` hold chat-template renders, and the templates in
+  `test/chat_templates/templates/` come from the same source (llama.cpp's model template list).
+- Jinja's `examples/bench.py` no longer exists in the repository (only `examples/basic`); `mitsuhiko_table` is the
+  table benchmark it held.
+- Cases that only some engines render: Tera's dialect rejects their Jinja syntax (`macro`, `with`, positional filter arguments, method calls), so `minijinja_all_elements`, `_macro_heavy`, `_string_heavy` and `_tuple_ops` are skipped by it. inja skips
+  everything with filters or `autoescape`. MiniJinja escapes `/` (`&#x2f;`) under autoescape, so its autoescape rows
+  differ from Python's text and `run.py` leaves them out. minja sorts the keys of `minijinja_map_items`.
+
+Where Jinja2C++ is not ahead on these cases (median of 3 runs of 3, 2026-12-24): `Render/minijinja_map_items` 3.07 ms,
+0.45x Python Jinja2 and level with MiniJinja (task 0673); `Render/tera_realistic` 0.89x Tera and `Render/tera_teams`
+0.99x (task 0674). Everywhere else it is ahead of every engine that renders the case, 1.08x to 67x.
+
 ## Other C++ engines
 
 `engines_bench` runs the same cases on [inja](https://github.com/pantor/inja) (v3.5.0) and

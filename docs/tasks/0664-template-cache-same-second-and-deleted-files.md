@@ -1,9 +1,10 @@
 ---
-status: open
+status: done
 priority: low
 area: api
 depends: []
-touches: [src/filesystem_handler.cpp, src/template_env.cpp, test/filesystem_handler_test.cpp]
+touches: [src/filesystem_handler.cpp, src/confined_filesystem.cpp, src/template_env.cpp, include/jinja2cpp/filesystem_handler.h, test/filesystem_handler_test.cpp]
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1137
 ---
 # The template cache misses a file rewritten in the same second, and a deleted file
 
@@ -22,3 +23,12 @@ has one.
 
 **Done when.** Tests rewrite a file twice in one second, put back an older one and delete one, for both handlers,
 and `bench/count.py` shows no change on the cached load rows.
+
+**Decision (2026-12-24, as built).** The cache keeps an entry only while the handler's date equals the one it was loaded
+with, "no date" included, so a handler that keeps no dates still never reloads. Dates have the resolution of
+`system_clock` (1 ns with libstdc++, 1 us with libc++, 100 ns with MSVC). Two writes within one tick of the file system's own clock (a few
+milliseconds on Linux) still share a date; Jinja2 has the same limit. A deleted file is an error where
+`RealFsNamesTest.CachedTemplateWithRemovedFile` used to pin the cached text.
+
+Tests: `RealFsNamesTest.ACachedTemplateFollowsItsFile` (both handlers, narrow and wide, the steps checked against
+Jinja2 3.1.6) and `LastModificationDate`.

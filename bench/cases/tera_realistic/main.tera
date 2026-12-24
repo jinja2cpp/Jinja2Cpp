@@ -1,0 +1,12 @@
+{% extends "index.j2" %}
+
+{% block hero %}
+{% endblock hero %}
+
+
+{% block content %}
+{{ content }}
+{% if show_ad %}
+Propulsed by Zola
+{% endif %}
+{% endblock content %}
