@@ -1122,7 +1122,11 @@ public:
     [[nodiscard]] bool KeepsClosures() const { return m_endsBeforeRender && m_captures; }
     // The `self` the closures kept past the include read (TemplateRenderer::KeepEndedSelf),
     // until CaptureClosures at the include's end puts it in their copy. Throws std::bad_alloc
-    void KeepEndedSelf(InternalValue self) { m_captures->endedSelf = std::make_unique<InternalValue>(std::move(self)); }
+    void KeepEndedSelf(InternalValue self, std::shared_ptr<ClosureCapture> capture)
+    {
+        m_captures->endedSelf = std::make_unique<InternalValue>(std::move(self));
+        m_captures->endedSelfCapture = std::move(capture);
+    }
     // The end of the context's own scopes, of a `with` or `filter` body
     void CaptureClosuresAtSoftEnd(Span<const SlotName> resets = {})
     {
@@ -2411,6 +2415,9 @@ private:
         std::vector<Kept> kept;
         // KeepEndedSelf
         std::unique_ptr<InternalValue> endedSelf;
+        // The capture its blocks find the names by, until the closures that end take theirs: none of them shares it when
+        // they are all of another scope of an `extends` chain (docs/tasks/0659)
+        std::shared_ptr<ClosureCapture> endedSelfCapture;
         // The `self` of a scoped block's call for the closures its body's end copies the names for (CaptureBlockClosures)
         std::unique_ptr<InternalValue> blockSelf;
         // The ones whose closure or frame is gone are dropped when there are this many

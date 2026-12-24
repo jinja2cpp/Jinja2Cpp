@@ -3405,6 +3405,7 @@ void RenderContext::CaptureClosuresImpl(const FrameEnd& end) // NOLINT(readabili
     const size_t count = end.count != 0 ? end.count : m_parentDepth + 1;
     // The `self` of an included template that ends, made before its blocks went (KeepEndedSelf)
     const auto endedSelf = end.count == 0 ? std::move(m_captures->endedSelf) : nullptr;
+    auto endedSelfCapture = end.count == 0 ? std::move(m_captures->endedSelfCapture) : nullptr;
     const auto blockSelf = std::move(m_captures->blockSelf);
     auto& sites = m_captures->sites;
     // Most frames end with one capture, or a few: no allocation on the macro call path
@@ -3425,6 +3426,8 @@ void RenderContext::CaptureClosuresImpl(const FrameEnd& end) // NOLINT(readabili
         ending.push_back(std::move(capture));
     }
     sites.resize(kept);
+    // Among `ending` now, where it is no holder from outside
+    endedSelfCapture.reset();
     // Something outside the frame holds one of its closures, or a capture of a frame above
     // it: those see what the frame held. The others are dropped with the frame
     if (ending.empty() || std::none_of(ending.begin(), ending.end(), [this](const auto& capture) { return CaptureEscapes(capture); }))
@@ -4343,7 +4346,8 @@ void TemplateRenderer::KeepEndedSelf(RenderContext& values, const TemplateFrame&
     // An included template whose closures something outside holds: they read `self` once it
     // has ended, as Jinja2's macros read the template's root function's (docs/tasks/0373)
     // One with no blocks too: its closures' `self` is its own, with none (docs/tasks/0607)
-    if (!frame.blocks || frame.baseDepth != values.GetScopesCount())
+    // The scopes of the parents it extends are still open above its own (RenderAsParent)
+    if (!frame.blocks || frame.baseDepth > values.GetScopesCount())
     {
         return;
     }
@@ -4353,7 +4357,7 @@ void TemplateRenderer::KeepEndedSelf(RenderContext& values, const TemplateFrame&
         if (values.ClosuresRead(frame.baseDepth, HashedName::Hash("self")))
         {
             ClosureSite site(values, frame.baseDepth);
-            values.KeepEndedSelf(MakeTemplateSelf(*frame.blocks, site, frame.name, values.GetRendererCallback(), false));
+            values.KeepEndedSelf(MakeTemplateSelf(*frame.blocks, site, frame.name, values.GetRendererCallback(), false), nullptr);
         }
         return;
     }
@@ -4361,9 +4365,10 @@ void TemplateRenderer::KeepEndedSelf(RenderContext& values, const TemplateFrame&
     // capture weakly, so that the copy does not keep itself
     ClosureSite site(values, frame.baseDepth);
     // The capture of the top level, shared with its closures and held by the frames above it
-    // that something outside holds; dropped here when none holds it
-    [[maybe_unused]] const auto capture = site.CaptureOnEnd(values, {}, true);
-    values.KeepEndedSelf(MakeTemplateSelf(*frame.blocks, site, frame.name, values.GetRendererCallback(), false));
+    // that something outside holds; the context's end drops it when nothing outside holds a closure
+    auto capture = site.CaptureOnEnd(values, {}, true);
+    auto self = MakeTemplateSelf(*frame.blocks, site, frame.name, values.GetRendererCallback(), false);
+    values.KeepEndedSelf(std::move(self), std::move(capture));
 }
 
 template<typename Result, typename Fn>

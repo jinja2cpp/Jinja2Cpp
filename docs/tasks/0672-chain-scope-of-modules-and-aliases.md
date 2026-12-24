@@ -25,6 +25,9 @@ Also, unpinned:
   (RenderAsParent takes the child's out of the scope for the parent).
 - FindUndeclaredVariables leaves out `loop` used only as a namespace target in a loop that has no other read of it
   (`{% for i in z %}{% set loop.x = 1 %}{% endfor %}`); jinja2.meta reports it.
+- A `self` the child stores (`{% set s = self %}`) has only the blocks of the templates loaded by then: over a parent that
+  extends a third template, `s.b()` for a block of the third fails; Jinja2 renders it.
+- A macro of the middle one of three templates, kept past an include, reads the third one's names over its own.
 - A block `set` of a tuple with an attribute of a dict, `{% set a, d.v %}xy{% endset %}`, is rejected; Jinja2 renders it.
 
 **Approach.** For a module, give ImportedModule the scopes of the chain: Names() as their union, and every value of each
