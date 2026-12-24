@@ -992,12 +992,21 @@ static void test_call_limits(void)
 /* The arrays and objects that callbacks return count towards the render's memory */
 static void test_call_memory(void)
 {
-    static const char* const results[] = { "[1, 2, 3, 4, 5, 6, 7, 8]", "{\"a\": 1, \"b\": [\"\", \"\"]}" };
+    /* The last one is 4000 digits, of which 100 are over the limit */
+    static char integer[4003];
+    const char* results[3];
+    static const char* const data[] = { "{\"n\": 1000}", "{\"n\": 1000}", "{\"n\": 100}" };
     static const char source[] = "{% set l = range(n)|map('f')|list %}{{ l|length }}";
     static const char settings[] = "{\"limits\": {\"maxRenderMemory\": 100000}}";
     call_state state;
     size_t i;
     memset(&state, 0, sizeof(state));
+    memset(integer, '7', sizeof(integer) - 1);
+    integer[0] = '[';
+    integer[sizeof(integer) - 2] = ']';
+    results[0] = "[1, 2, 3, 4, 5, 6, 7, 8]";
+    results[1] = "{\"a\": 1, \"b\": [\"\", \"\"]}";
+    results[2] = integer;
     for (i = 0; i < sizeof(results) / sizeof(results[0]); ++i)
     {
         j2_env* env = new_env(J2_PRESET_DEFAULT, settings);
@@ -1011,7 +1020,7 @@ static void test_call_memory(void)
         CHECK_STR(out, "10");
         j2_string_free(out);
         out = NULL;
-        CHECK(j2_render_json(tmpl, "{\"n\": 1000}", 11, &out, NULL, &err) == J2_ERROR);
+        CHECK(j2_render_json(tmpl, data[i], strlen(data[i]), &out, NULL, &err) == J2_ERROR);
         CHECK(j2_error_code(err) == J2_CODE_RESOURCE_LIMIT_EXCEEDED);
         CHECK_STR(j2_error_detail(err, 1), "maxRenderMemory");
         j2_error_free(err);
@@ -1196,6 +1205,7 @@ typedef struct
     const char* source;
     const char* json;
     size_t used;
+    char* volatile taken;
     int code;
 } stack_job;
 
@@ -1207,10 +1217,11 @@ static void render_deep(stack_job* job, size_t used)
     size_t out_len = 0;
     if (used > 0)
     {
-        volatile char taken[1024];
-        taken[0] = 0;
+        /* Its address escapes, so that the compiler keeps all of it */
+        char taken[1024];
+        job->taken = taken;
         render_deep(job, used - 1);
-        taken[1023] = taken[0];
+        job->taken = NULL;
         return;
     }
     if (j2_template_from_string(job->env, job->source, strlen(job->source), NULL, &tmpl, &err) == J2_OK)
@@ -1239,6 +1250,7 @@ static int render_with_stack(j2_env* env, const char* source, const char* json, 
     job.source = source;
     job.json = json;
     job.used = used;
+    job.taken = NULL;
     job.code = -1;
     CHECK(pthread_attr_init(&attr) == 0);
     CHECK(pthread_attr_setstacksize(&attr, (size_t)J2_TEST_STACK_KIB * 1024) == 0);
@@ -1301,12 +1313,13 @@ static void test_small_stacks(void)
             CHECK(render_with_stack(env, "{{ answer(g)|length }}", "{}", used) != -1);
             state.json = NULL;
         }
-        CHECK(read_stopped > 0);
-#ifndef J2_TEST_SANITIZED
-        /* ASan keeps the writer's locals off the stack */
-        CHECK(write_stopped > 0);
-#else
+#ifdef J2_TEST_SANITIZED
+        /* ASan keeps the writer's locals off the stack, and TSan gives the thread a larger one */
+        (void)read_stopped;
         (void)write_stopped;
+#else
+        CHECK(read_stopped > 0);
+        CHECK(write_stopped > 0);
 #endif
         j2_env_free(env);
     }

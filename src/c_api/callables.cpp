@@ -5,6 +5,7 @@
 #include "../recursion_guard.h"
 #include "json_writer.h"
 
+#include <jinja2cpp/big_int.h>
 #include <jinja2cpp/c/jinja2cpp_c.h>
 #include <jinja2cpp/error_info.h>
 #include <jinja2cpp/exception.h>
@@ -36,8 +37,18 @@ std::uint64_t ContainerBytes(const Value& value)
     CheckStack();
     std::uint64_t bytes = 0;
     const auto addItem = [&bytes](const Value& item) {
-        const auto* text = item.GetIf<std::string>();
-        bytes += text ? text->capacity() : ContainerBytes(item);
+        if (const auto* text = item.GetIf<std::string>())
+        {
+            bytes += text->capacity();
+        }
+        else if (const auto* integer = item.GetIf<BigInt>())
+        {
+            bytes += sizeof(BigInt) + integer->ToString().size();
+        }
+        else
+        {
+            bytes += ContainerBytes(item);
+        }
     };
     if (const auto* list = value.GetIf<ValuesList>())
     {
