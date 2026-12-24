@@ -45,7 +45,8 @@ apply to both tiers.
   limits report `RecursionLimitExceeded` (12). Load and Render report errors as a `Result`;
   only `std::bad_alloc` passes through, which the contract reserves for real system memory
   exhaustion: every operation that grows a string or list checks `maxSequenceSize` before it
-  allocates ([0263](tasks/0263-per-operation-size-checks.md)).
+  allocates ([0263](tasks/0263-per-operation-size-checks.md)). The memory contract is the README's
+  "Memory and threads" section and [api-2.0.md 3.9](api-2.0.md#39-memory-and-allocation).
 - Counted render work is bounded by `maxRenderSteps`; wall-clock time by `maxRenderTime`, when
   the host sets it. Both are checked between engine steps and are cooperative: a step is not a
   bounded amount of CPU (a filter over a long string is one step), and Load runs under neither.

@@ -81,6 +81,15 @@ are what this codebase has actually got wrong.
   way (0521), so the rule holds for a value that can outlive that render too, and code
   that switches a context to a tree held by a callable (`ArenaSwitch`) uses
   `OwnedArenaSwitch` with the callable's owner, so that what it makes there owns it.
+- **Memory contract (tasks 0252, 0276; README "Memory and threads", docs/api-2.0.md 3.9).** A
+  `BasicOutputSink` or `ContainerSink` must outlive the `RenderTo` call that uses it, and a
+  `RenderTo(string&)` failure truncates the string back to its size at entry. `std::bad_alloc` is
+  never an internal signal (no catch-and-translate, no use for a spent limit): it means system
+  memory only. A spent budget throws `jinja2::Exception{ResourceLimitExceeded}`. A new container,
+  cache or per-thread buffer passes the allocation-failure tests (`jinja2cpp_alloc_tests`: a failed
+  `Load` keeps the previous template, a failed render leaves `Template`, `TemplateEnv` and the thread
+  caches usable) and is freed by `ReleaseThreadCaches` if it lives per thread. No allocator or
+  `memory_resource` parameter on a public function.
 - **Loaders.** The loader trust boundary is still being settled (task 0224). Do not
   assume a root folder confines template names, and flag a change that makes name
   handling more permissive or adds file access outside the FileSystem handlers. Once

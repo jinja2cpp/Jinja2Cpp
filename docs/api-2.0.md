@@ -544,7 +544,8 @@ section 2.1 (0250).
   last environment's converted globals and buffers. `bool ReleaseThreadCaches() noexcept`
   ([0275](tasks/0275-release-thread-caches.md)) frees them on the calling thread and returns
   `false`, freeing nothing, while a render runs there. No caller-passed workspace.
-- **User-facing text:** README "Memory and threads" and Doxygen notes
+- **User-facing text:** the README's "Memory and threads" section, the Doxygen notes on `RenderTo`,
+  `BasicOutputSink`, `ContainerSink` and `ReleaseThreadCaches`, and the review checks in REVIEW.md
   ([0276](tasks/0276-memory-contract-docs.md)).
 
 ### 3.10 Embedding lifecycle
