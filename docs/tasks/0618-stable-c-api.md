@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 priority: medium
 area: api
 touches: [include/jinja2cpp/c/, src/c_api/, test/c_api/, cmake/c_api.cmake, bindings/go/, fuzz/c_api_target.cpp, scripts/abi_report.sh]
@@ -43,7 +43,7 @@ public header change, so the G1 freeze of the C++ headers does not wait for it.
   call's arguments (`src/c_api/json_writer.cpp`). The handles own the callbacks' data (`CallbackData`), as a thread
   keeps the globals of its last render, functions included, until its next one.
 - Phase 5: `j2_render_json_to`.
-- Phase 6: the fuzz target `c_api` (`fuzz/c_api_target.cpp`), which also checks the header's promises; an
+- Phase 6 (with 7 and 8: #1126): the fuzz target `c_api` (`fuzz/c_api_target.cpp`), which also checks the header's promises; an
   allocation-failure sweep (`test/c_api/alloc_failure_test.cpp`); a test with many threads on one environment, which
   the TSan row runs; CodeQL analyses `src/c_api/`.
 - Phase 7: `bindings/go/`, tested against the installed package in the two Linux package rows and a macOS row, which
