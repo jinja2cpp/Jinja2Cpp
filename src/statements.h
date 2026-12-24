@@ -651,8 +651,10 @@ private:
     // goes on the stack
     struct ParentRender
     {
-        // A `self` the child set at the top level the parent shares
+        // A `self` the child set at its top level
         const InternalValue* childSelf = nullptr;
+        // TemplateFrame::childScopes
+        std::uint32_t childScopes = 0;
     };
     // `stack` is null for a template that defines no blocks and extends nothing
     // `name` is the one `self` prints (TemplateFrame::name)

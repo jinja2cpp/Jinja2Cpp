@@ -128,9 +128,28 @@ CASES = [
     # task 0658: Jinja2 checks a namespace the same tuple stores first in the template's own frames, never from the context
     ("namespace_attr_store_same_statement_rebind_over_param", "{% set n, n.v = namespace(), 7 %}{{ n.v }}", {"ctx": {"n": 1}}),
     ("namespace_attr_store_same_statement_rebind_over_includer", "{% set n = namespace() %}{% include 'i' %}", {"templates": {"i": "{% set n, n.v = namespace(), 7 %}{{ n.v }}"}}),
-    # task 0659: a parent template's entry bindings do not hide what the child set at its top level
+    # task 0659: a parent's top level is a scope of its own above the child's
     ("extends_parent_entry_binding_hides_child_set", "{% extends 'base' %}{% set a = namespace(v=2) %}", {"templates": {"base": "{% with %}[{{ a.v }}]{% endwith %}{% set a = 1 %}"}}),
     ("extends_parent_tuple_namespace_hides_child_set", "{% extends 'base' %}{% set a = namespace(v=2) %}", {"templates": {"base": "{% set a, a.v = namespace(), 7 %}[{{ a.v }}]"}}),
+    ("extends_parent_entry_binding_blocks_see_child_set", "{% extends 'base' %}{% set a = 1 %}", {"templates": {"base": "{% block b %}[{{ a }}]{% endblock %}{% include 'i' %}{% with %}<{{ a }}>{% endwith %}{% set a = 2 %}{{ self.b() }}{% include 'i' %}", "i": "({{ a }})"}}),
+    ("extends_grandparent_entry_binding_hides_set", "{% extends 'base' %}{% set a = 1 %}", {"templates": {"base": "{% extends 'root' %}{% set a = 2 %}", "root": "{% with %}[{{ a }}]{% include 'i' %}{% endwith %}{% set a = 3 %}{{ a }}", "i": "({{ a }})"}}),
+    ("extends_child_macro_keeps_child_set", "{% extends 'base' %}{% set a = 1 %}{% macro m() %}{{ a }}{% endmacro %}", {"templates": {"base": "{% set a = 2 %}{{ m() }}{{ a }}"}}),
+    ("extends_child_macro_calls_child_macro", "{% extends 'base' %}{% macro a() %}C{% endmacro %}{% macro c() %}{{ a() }}{% endmacro %}", {"templates": {"base": "{% macro a() %}P{% endmacro %}{{ c() }}{{ a() }}"}}),
+    ("extends_child_macro_reads_parent_set", "{% extends 'base' %}{% set a = 1 %}{% macro m() %}{{ a }}{{ b }}{{ x }}{% endmacro %}", {"templates": {"base": "{{ m() }},{% set a, b, x = 2, 5, 7 %}{{ m() }}"}}),
+    ("extends_child_macro_includes_with_parent_set", "{% extends 'base' %}{% set a = 1 %}{% macro m() %}{% include 'i' %}{% import 'j' as j with context %}{{ j.f() }}{% endmacro %}", {"templates": {"base": "{{ m() }},{% set a, b, x = 2, 5, 7 %}{{ m() }}", "i": "[{{ a }}{{ b }}{{ x }}]", "j": "{% macro f() %}({{ a }}{{ b }}{{ x }}){% endmacro %}"}}),
+    ("extends_middle_macro_reads_chain", "{% extends 'base' %}{% set a, b = 1, 1 %}", {"templates": {"base": "{% extends 'root' %}{% set a = 2 %}{% macro m() %}{{ a }}{{ b }}{{ c }}{% endmacro %}", "root": "{{ m() }},{% set a, b, c = 3, 3, 3 %}{{ m() }}"}}),
+    ("extends_child_macro_self_block_sees_parent_set", "{% extends 'base' %}{% set a = 1 %}{% set s = self %}{% macro m() %}{{ self.b() }}{% endmacro %}", {"templates": {"base": "{% block b %}[{{ a }}{{ c }}]{% endblock %}{% set a, c = 2, 5 %}{{ m() }}{{ s.b() }}"}}),
+    ("extends_child_macro_caller", "{% extends 'base' %}{% set a = 1 %}{% macro m() %}{{ caller() }}{{ a }}{% endmacro %}", {"templates": {"base": "{% call m() %}{{ a }}{% endcall %}{% set a = 2 %}{% call m() %}{{ a }}{% endcall %}"}}),
+    ("include_extending_keeps_parent_macro", "{% set ns = namespace() %}{% include 't' %}{{ ns.p() }}{{ ns.s.b() }}", {"templates": {"t": "{% extends 'base' %}{% set a = 1 %}{% set ns.s = self %}", "base": "{% macro p() %}{{ a }}{{ c }}{% endmacro %}{% set ns.p = p %}{% block b %}<{{ a }}{{ c }}>{% endblock %}{% set c = 8 %}"}}),
+    # task 0672
+    ("import_extending_child_macro_reads_child_set", "{% import 't' as t %}{{ t.a }}{{ t.m() }}", {"templates": {"t": "{% extends 'base' %}{% set a = 1 %}{% macro m() %}{{ a }}{% endmacro %}", "base": "{% set a = 2 %}"}}),
+    ("include_extending_kept_child_macro_reads_child_set", "{% set ns = namespace() %}{% include 't' %}{{ ns.m() }}", {"templates": {"t": "{% extends 'base' %}{% set a = 1 %}{% macro m() %}{{ a }}{% endmacro %}{% set ns.m = m %}", "base": "{% set a = 2 %}"}}),
+    ("extends_child_macro_name_child_read_first", "{% extends 'base' %}{% macro m() %}<{{ b }}>{% endmacro %}{% set c = b %}", {"templates": {"base": "{% set b = 2 %}{{ m() }}"}}),
+    # task 0659: a block set into an attribute stores into a dict too, and any name may follow the dot
+    ("block_set_dict_attribute", "{% set m = {'v': 1} %}{% set k = m %}{% set m.v %}x{% endset %}{% set m.w | upper %}y{% endset %}{{ k }}"),
+    ("block_set_context_dict_attribute", "{% set d.b %}x{% endset %}{{ d }}"),
+    ("block_set_list_attribute", "{% set m = [1] %}{% set m.v %}x{% endset %}"),
+    ("namespace_attr_keyword_names", "{% set n = namespace() %}{% set n.true, n.none = 1, 2 %}{% set n.if %}x{% endset %}{{ n.true }}{{ n['none'] }}{{ n.if }}"),
     ("namespace_attr_store_same_statement_attr_first", "{% set n = namespace() %}{% set n.v, n = 7, 1 %}{{ n }}"),
     ("namespace_contains_itself_through_key", "{% set ns = namespace() %}{% set d = {(ns, 1): 1} %}{% set ns.d = d %}{{ d|length }}"),
     ("dict_contains_itself_through_setdefault_key", "{% set ns = namespace() %}{% set d = {} %}{% set ns.d = d %}{{ d.setdefault((ns, 1), 2) }}|{{ d|length }}"),

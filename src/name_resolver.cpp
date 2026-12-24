@@ -334,15 +334,20 @@ NodeRef<BindUndefinedStatement> NameResolver::MakeEntryBinding(FrameId frameId, 
     }
     std::sort(stores.begin(), stores.end(), [](const EntryCandidate& lhs, const EntryCandidate& rhs) { return std::tie(lhs.hash, lhs.order) < std::tie(rhs.hash, rhs.order); });
     SmallVector<EntryCandidate, 4> candidates;
-    for (auto* pos = stores.begin(); pos != stores.end(); ++pos)
+    // The names of one hash met so far, each once: one, but for a collision (docs/tasks/0659)
+    SmallVector<std::string_view, 2> met;
+    for (const auto* pos = stores.begin(); pos != stores.end(); ++pos)
     {
-        auto* run = pos;
-        while (run != stores.begin() && std::prev(run)->hash == pos->hash)
+        if (pos != stores.begin() && std::prev(pos)->hash != pos->hash)
         {
-            --run;
+            met.clear();
         }
-        const auto isFirst = std::none_of(run, pos, [pos](const EntryCandidate& earlier) { return earlier.name == pos->name; });
-        if (isFirst && !pos->isDropped && !BindsName(frameId, pos->name, nodes))
+        if (std::find(met.begin(), met.end(), pos->name) != met.end())
+        {
+            continue;
+        }
+        met.push_back(pos->name);
+        if (!pos->isDropped && !BindsName(frameId, pos->name, nodes))
         {
             candidates.push_back(*pos);
         }
@@ -726,11 +731,6 @@ bool NameResolver::DeclaresAtEntry(FrameId frameId, std::string_view name, const
 
 bool NameResolver::IsDeclared(FrameId frameId, std::string_view name, std::size_t storeEnd, const DeclarationIndex& index, const NodeArena& nodes) const
 {
-    // The template's body and every block have `self`
-    if (name == "self")
-    {
-        return true;
-    }
     for (auto id = frameId;;)
     {
         const auto& frame = m_frames[id];
@@ -749,13 +749,14 @@ bool NameResolver::IsDeclared(FrameId frameId, std::string_view name, std::size_
             return true;
         }
         // A block sees the names around it through the context only
+        // The template's body and every block have `self`, and a block `super`, when a name expression in them reads it
         if (frame.isBlock)
         {
-            return name == "super";
+            return (name == "super" || name == "self") && index.specialReads.count({ id, name }) != 0;
         }
         if (frame.parent == NoFrame)
         {
-            return false;
+            return name == "self" && index.specialReads.count({ id, name }) != 0;
         }
         id = frame.parent;
     }
@@ -777,13 +778,18 @@ NameResolver::DeclarationIndex NameResolver::MakeDeclarationIndex(const NodeAren
             index.firstStores.emplace(FrameName{ store.frame, store.name }, idx);
         }
     }
-    // The frames that read `caller`, `varargs` or `kwargs`, themselves or in a frame inside
-    // them; Jinja2 looks into the macros, loops and call blocks inside a body, not its blocks
+    // The frames that read `caller`, `varargs`, `kwargs`, `self` or `super`, themselves or in a frame inside
+    // them; Jinja2 looks into the macros, loops and call blocks inside a body, not its blocks. The namespace of a
+    // `set caller.x` target is no such read (docs/tasks/0659)
     for (std::size_t idx = 0; idx < m_reads.size(); ++idx)
     {
+        if (!m_reads[idx].first)
+        {
+            continue;
+        }
         const auto frame = m_reads[idx].second;
         const auto name = ReadName(idx, nodes).name;
-        if (name != "caller" && name != "varargs" && name != "kwargs")
+        if (name != "caller" && name != "varargs" && name != "kwargs" && name != "self" && name != "super")
         {
             continue;
         }
