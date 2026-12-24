@@ -876,7 +876,7 @@ CASES = [
     ('macro_of_with_in_block_called_from_macro_of_ended_include_reads', "{% set ns = namespace() %}{% include 'l' %}{% set x = 'S' %}{% block b %}{% with %}{% macro m() %}{% include 'i' %}{% endmacro %}{% set ns.f = m %}{{ x }}{% endwith %}{% endblock %}{{ ns.g() }}", {'templates': {'i': '[{{ x }}]', 'l': '{% macro n() %}{{ ns.f() }}{% endmacro %}{% set ns.g = n %}'}}),
     # several names copied by one macro
     ('macro_of_macro_stores_many_names', "{% set a, b, c, d, e = 1, 2, 3, 4, 5 %}{% macro m(e=9) %}{% macro n() %}{{ a }}{{ b }}{{ c }}{{ d }}{{ e }}{% endmacro %}{{ n() }}{% set b = 6 %}{% set a = 7 %}{% set d = 8 %}{% set c = 9 %}{% set e = 0 %}{{ n() }}{% endmacro %}{{ m() }}"),
-    # left over: a block in a macro of a scoped block, kept past it, and a closure called as its frame runs again (0673)
+    # left over: a block in a macro of a scoped block, kept past it, and a closure called as its frame runs again (0675)
     ('block_in_macro_of_scoped_block_kept_past_include', "{% set ns = namespace() %}{% include 'l' %}{{ ns.f() }}", {'templates': {'l': '{% block a scoped %}{% macro m() %}<{% block b scoped %}B{% endblock %}>{% endmacro %}{% set ns.f = m %}{% endblock %}'}}),
     ('block_in_macro_of_scoped_block_in_loop_includes', "{% set ns = namespace() %}{% for z in [1, 2] %}{% block a scoped %}{% macro m() %}{% block b %}{% include 'i' %}{% endblock %}{% endmacro %}{% set ns.f = m %}{% endblock %}{% endfor %}{{ ns.f() }}", {'templates': {'i': '[{{ z }}]'}}),
     ('macro_of_with_called_in_next_pass', "{% set ns = namespace() %}{% for i in [1, 2] %}{% with %}{% set y = i %}{% if ns.f %}{{ ns.f() }}{% endif %}{% macro m() %}<{{ y }}>{% endmacro %}{% set ns.f = m %}{% endwith %}{% endfor %}"),
