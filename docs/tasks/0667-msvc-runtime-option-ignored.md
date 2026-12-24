@@ -1,10 +1,11 @@
 ---
-status: open
+status: in-progress
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1133
 priority: medium
 area: build
 depends: []
-touches: [CMakeLists.txt]
-shares: [.github/workflows/windows-build.yml]
+touches: [CMakeLists.txt, cmake/public/jinja2cpp-config.cmake.in, test/package/check_package.cmake]
+shares: [.github/workflows/windows-build.yml, test/package/check_package.cmake]
 ---
 # `JINJA2CPP_MSVC_RUNTIME_TYPE=/MT` does not give a static-CRT library
 

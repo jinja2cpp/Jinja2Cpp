@@ -154,6 +154,15 @@ endif ()
 
 # A component without its dependency: REQUIRED fails and names what is missing, OPTIONAL
 # still gives the core target, and an unknown component fails (docs/tasks/0311)
+# A library built with /MT refuses a consumer of the DLL runtime at configure time (docs/tasks/0667), so
+# the consumer takes the runtime the build asked for; /MD is the default of both
+file(STRINGS "${BUILD_DIR}/CMakeCache.txt" _crt REGEX "^JINJA2CPP_MSVC_RUNTIME_TYPE:")
+string(REGEX REPLACE ".*=" "" _crt "${_crt}")
+set(_crt_args)
+if (_crt STREQUAL "/MT" AND CMAKE_HOST_WIN32)
+    set(_crt_args "-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded$<$<CONFIG:Debug>:Debug>")
+endif ()
+
 file(WRITE "${PREFIX}-probe/src/CMakeLists.txt" [=[
 cmake_minimum_required(VERSION 3.23)
 project(jinja2cpp_component_probe CXX)
@@ -173,7 +182,7 @@ foreach (_probe "nlohmann_json;FAIL;needs nlohmann_json::nlohmann_json" "optiona
     file(REMOVE_RECURSE "${PREFIX}-probe/build")
     execute_process(COMMAND ${CMAKE_COMMAND} -S "${PREFIX}-probe/src" -B "${PREFIX}-probe/build" -G Ninja
         "-DCMAKE_PREFIX_PATH=${PREFIX}" -DCMAKE_BUILD_TYPE=${CONFIG} -DPROBE=${_what}
-        -DCMAKE_DISABLE_FIND_PACKAGE_nlohmann_json=ON ${CONSUMER_ARGS}
+        -DCMAKE_DISABLE_FIND_PACKAGE_nlohmann_json=ON ${_crt_args} ${CONSUMER_ARGS}
         RESULT_VARIABLE _rc OUTPUT_VARIABLE _out ERROR_VARIABLE _out)
     if (_rc EQUAL 0)
         set(_got OK)
@@ -235,7 +244,7 @@ run(${CMAKE_COMMAND} -S "${_src}" -B "${PREFIX}-consumer" -G Ninja
     -DJINJA2CPP_EXPECT_VERSION=${_ver} -DJINJA2CPP_EXPECT_SHARED=${EXPECT_SHARED}
     -DJINJA2CPP_EXPECT_BIGINT=${_bigint} "-DJINJA2CPP_EXPECT_COMPONENTS=${_expect_components}"
     -DJINJA2CPP_CHECK_PKGCONFIG=ON -DJINJA2CPP_EXPECT_C_API=${_c_api}
-    ${CONSUMER_ARGS})
+    ${_crt_args} ${CONSUMER_ARGS})
 run(${CMAKE_COMMAND} --build "${PREFIX}-consumer" --config ${CONFIG})
 run(${CMAKE_CTEST_COMMAND} --test-dir "${PREFIX}-consumer" -C ${CONFIG} --output-on-failure)
 
