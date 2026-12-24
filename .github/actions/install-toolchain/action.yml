@@ -25,10 +25,11 @@ runs:
         # 2026-12-23 (docs/tasks/0671): every retry went to the same mirror. After the first failed
         # attempt the sources move to archive.ubuntu.com. Only the host name changes; the suites,
         # components and signing keys stay as they are, so apt still verifies every index.
-        # MIRROR_FROM can be set to another host to try this in a run.
+        # The runner image lists its mirror in /etc/apt/apt-mirrors.txt (sources.list says mirror+file:); the
+        # sed below rewrites it in place. MIRROR_FROM can be set to another host to try this in a run.
         switch_mirror() {
           local from="${MIRROR_FROM:-azure.archive.ubuntu.com}" files
-          files="$(sudo grep -lsr -e "$from" /etc/apt/sources.list /etc/apt/sources.list.d || true)"
+          files="$(sudo grep -lsr -e "$from" /etc/apt/sources.list /etc/apt/sources.list.d /etc/apt/apt-mirrors.txt || true)"
           if [ -n "$files" ]; then
             echo "::warning::switching the apt sources from $from to archive.ubuntu.com"
             echo "$files" | xargs sudo sed -i "s#//$from/#//archive.ubuntu.com/#g"
