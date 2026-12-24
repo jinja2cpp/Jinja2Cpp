@@ -277,7 +277,7 @@ installed the module hands those to it instead of refusing. The policy is `fallb
 |---|---|
 | `"auto"` (default) | use Jinja2 silently when the engine cannot |
 | `"warn"` | the same, and a `jinja2cpp.FallbackWarning` the first time for each reason |
-| `"never"` | raise `jinja2cpp.UnsupportedError` with the reason; for a template the engine cannot parse the engine's own `TemplateSyntaxError` stands |
+| `"never"` | raise `jinja2cpp.UnsupportedError` with the reason; for a template the engine cannot parse the engine's own `TemplateSyntaxError` (`RecursionError` for one nested too deep) stands |
 
 The default of environments that do not pass `fallback=` is a module setting:
 `jinja2cpp.set_fallback("never")` (returns the previous mode; `jinja2cpp.get_fallback()` reads
@@ -301,12 +301,14 @@ It is decided in two places, never in the middle of an output:
    Python's own errors from a delegated render (`ZeroDivisionError`) stay Python's, where the
    engine raises `TemplateRuntimeError`. `env.parse` gives Jinja2's node tree, which
    `jinja2cpp.meta` takes too.
-2. **When a template is loaded** and the engine cannot parse it. Jinja2 parses it with an
+2. **When a template is loaded** and the engine cannot parse it: a syntax error, or expressions or blocks nested
+   deeper than the engine's limits, which are not Jinja2's
+   ([0666](tasks/0666-if-condition-too-deep-error-code.md)). Jinja2 parses it with an
    environment of the same configuration: if it succeeds, the template is a Jinja2 one (as
    above); if it fails too, Jinja2's error is raised, as the jinja2cpp class, with Jinja2's
    message, line, name and source. Without Jinja2, or with `never`, the engine's own error stands.
 A native template that includes, imports or extends a template the engine cannot parse is **not**
-retried with Jinja2: the render raises the engine's `TemplateSyntaxError`, as `fallback="never"` does
+retried with Jinja2: the render raises the engine's `TemplateSyntaxError` (or `RecursionError`), as `fallback="never"` does
 (a render cannot be proven free of Python side effects after it started, so there is no safe point to
 switch). Use an option that makes Jinja2 the environment (Tier B), or avoid the syntax the engine lacks in
 included templates; task 0430 would route static include names at load time.
@@ -330,10 +332,11 @@ only the first wrapper published is kept and counted in `loads_fallback`, and on
 are chains over the live dicts of your environment: a change after a template was made is seen by it.
 
 **Untrusted template text and the sandbox.** Which engine renders a template can depend on the template text:
-syntax the engine lacks (an extension tag, or one of the tuple-of-slices folds of docs/tasks/0527) sends the template to Jinja2's
+syntax the engine lacks (an extension tag, or one of the tuple-of-slices folds of docs/tasks/0527), or nesting
+past the engine's depth limits (docs/tasks/0666), sends the template to Jinja2's
 sandbox, where the engine's caps (`MaxSequenceSize`, the `str.format` cap, `MAX_RANGE` as `Limits::maxRange`)
 do not apply, only Jinja2's own checks. A sandbox that renders text you do not trust, and relies on
-the engine's caps, should be constructed with `fallback="never"`: a template using such syntax then raises
+the engine's caps, should be constructed with `fallback="never"`: such a template then raises
 the engine's error instead of reaching Jinja2.
 
 What the fallback does not carry over:

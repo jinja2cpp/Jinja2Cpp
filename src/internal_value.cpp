@@ -9,6 +9,7 @@
 #include "generic_adapters.h"
 #include "host_call_context.h"
 #include "host_object.h"
+#include "host_views.h"
 #include "out_stream.h"
 #include "public_host_object.h"
 #include "intrusive_ptr.h"
@@ -392,7 +393,10 @@ std::optional<Value> IMapItemAccessor::Find(std::string_view name) const
     {
         return std::nullopt;
     }
-    return GetValueByName(key);
+    auto value = GetValueByName(key);
+    // `key` dies here, and the implementation may have returned a view into it
+    OwnViewsInto(value, key);
+    return value;
 }
 
 bool IMapItemAccessor::Contains(std::string_view name) const
@@ -5209,6 +5213,8 @@ private:
         {
             return InternalValue();
         }
+        // The name is a temporary of the read (`m["n" ~ i]`), and the host may have returned a view into it (docs/tasks/0665)
+        OwnViewsInto(*val, name);
         if (val->IsNone())
         {
             const auto* accessor = m_values.Get().GetAccessor();
@@ -6366,11 +6372,23 @@ struct LentCallable
         {
             ThrowExpired();
         }
-        // Converted by value: the callable may keep an argument past the call (a namespace); what
-        // the host's call was handed comes back as itself
+        // Converted by value: the callable may keep an argument past the call (a namespace), so a view of the host's own
+        // buffer is copied; what the host's call was handed comes back as itself
         const auto& scope = *lease->scope;
         const auto& lentContext = *lease->context;
-        const auto own = [&](const Value& value) { return scope.ToInternal(value, lentContext); };
+        const auto own = [&scope, &lentContext](const Value& value) {
+            if (auto text = OwnedTextOfView(value))
+            {
+                return std::move(*text);
+            }
+            if (value.GetIf<ValuesList>() || value.GetIf<ValuesMap>())
+            {
+                Value copy(value);
+                OwnViews(copy);
+                return scope.ToInternal(std::move(copy), lentContext);
+            }
+            return scope.ToInternal(value, lentContext);
+        };
         CallParams callParams;
         for (const auto& [name, value] : params.args)
         {
@@ -6983,67 +7001,6 @@ struct PythonGlobalCall
 
 // The function of a callable converted from a jinja2::UserCallable, which Callable::IsSame
 // reads the identity of
-// A string view a host's call returns, alone or in a list or a map it built, owns its text: it may point into one of
-// the call's own arguments, which are freed when the call returns (docs/tasks/0661). Reflected data (GenericList,
-// GenericMap) is the host's own and stays borrowed. True for a list or a map, whose items are owned next
-bool OwnReturnedView(Value& value)
-{
-    // The copy is the engine's allocation, which the sequence cap bounds (several items may view one argument)
-    if (const auto* view = value.GetIf<std::string_view>())
-    {
-        CheckSequenceSize(view->size(), "a string a host's call returned");
-        value = std::string(*view);
-        return false;
-    }
-    if (const auto* wideView = value.GetIf<std::wstring_view>())
-    {
-        CheckSequenceSize(wideView->size(), "a string a host's call returned");
-        value = std::wstring(*wideView);
-        return false;
-    }
-    return value.GetIf<ValuesList>() != nullptr || value.GetIf<ValuesMap>() != nullptr;
-}
-
-// The items of `container`, a list or a map; those that are lists or maps themselves go to `pending`
-void OwnReturnedItems(Value& container, std::vector<Value*>& pending)
-{
-    const auto own = [&pending](Value& item) {
-        if (OwnReturnedView(item))
-        {
-            pending.push_back(&item);
-        }
-    };
-    if (auto* list = container.GetIf<ValuesList>())
-    {
-        std::for_each(list->begin(), list->end(), own);
-    }
-    else if (auto* map = container.GetIf<ValuesMap>())
-    {
-        for (auto& entry : *map)
-        {
-            own(entry.second);
-        }
-    }
-}
-
-// Iterative: the nesting of what the host built is unbounded. A result without a list or a map inside a list or a map
-// allocates nothing
-void OwnReturnedViews(Value& value)
-{
-    if (!OwnReturnedView(value))
-    {
-        return;
-    }
-    std::vector<Value*> pending;
-    OwnReturnedItems(value, pending);
-    while (!pending.empty())
-    {
-        auto* container = pending.back();
-        pending.pop_back();
-        OwnReturnedItems(*container, pending);
-    }
-}
-
 struct UserCallableBody
 {
     UserCallable val;
@@ -7067,19 +7024,13 @@ struct UserCallableBody
         auto returned = CallHost(ucParams);
         InternalValue result;
         // A string view is copied once, into the engine's text: it may point into the call's arguments
-        if (const auto* view = returned.GetIf<std::string_view>())
+        if (auto text = OwnedTextOfView(returned))
         {
-            CheckSequenceSize(view->size(), "a string a host's call returned");
-            result = InternalValue::FromText(*view);
-        }
-        else if (const auto* wideView = returned.GetIf<std::wstring_view>())
-        {
-            CheckSequenceSize(wideView->size(), "a string a host's call returned");
-            result = InternalValue::FromText(*wideView);
+            result = std::move(*text);
         }
         else
         {
-            OwnReturnedViews(returned);
+            OwnViews(returned);
             result = scope.ToInternal(std::move(returned), context);
         }
         AfterHostCall();

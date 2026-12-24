@@ -328,12 +328,27 @@ class RenderContext;
 class ClosureSite;
 struct ClosureCapture;
 struct ClosureHome;
+// What the copy of an ended frame stands for (ClosureCapture::kind, RenderContext::EnterCapturedScope)
+enum class CapturedFrame : uint8_t
+{
+    // The names of frames a closure saw: a macro's, a branch's
+    Locals,
+    // The names a loop, `with`, `filter`, `autoescape` or block `set` body reset as it ended (FrameEnd::Soft):
+    // undefined to the closure, which an include or import with context passes over (docs/tasks/0663)
+    Reset,
+    // Every name from the first scope up at an included or imported template's top level: what its context held
+    Context,
+    // Every name from the first scope up in a scoped block call: its derived context, and its body's names
+    Derived,
+};
 // What a call of a closure sees of the frames it was defined in, which have ended
 // (ClosureCapture, ClosureSite::Kept): their copies, the innermost frame's first, each over
 // the ones after it
 struct ClosureKept
 {
     SmallVector<std::shared_ptr<const InternalValueMap>, 2> frames;
+    // The capture of each of `frames`, which the call's capture holds while it enters them (EnterCapturedScope)
+    SmallVector<const ClosureCapture*, 2> captures;
 };
 // How a frame that may hold closures ends (RenderContext::CaptureClosures)
 struct FrameEnd
@@ -1135,7 +1150,7 @@ public:
             [&](InternalValueMap* scope, size_t depth) {
                 auto valP = scope->find(name);
                 // A block passes over a name bound at entry (PassOverEntryBindings)
-                if (valP == scope->end() || (depth < m_entryPassDepth && IsEntryBinding(valP->second, hashed.hash)))
+                if (valP == scope->end() || (depth < m_entryPassDepth && IsPassedOverAt(depth, valP->second, hashed.hash)))
                 {
                     return false;
                 }
@@ -1201,11 +1216,12 @@ public:
     {
         VisitScopes(
             *this,
-            [&names](const InternalValueMap* scope, size_t /*depth*/) {
+            [this, &names](const InternalValueMap* scope, size_t depth) {
                 for (const auto& [name, value] : *scope)
                 {
-                    // Jinja2 hands an import a name bound at entry only once stored (docs/tasks/0201)
-                    if (name != "loop" && !IsEntryBinding(value, HashedName::Hash(name)))
+                    // Jinja2 hands an import a name bound at entry only once stored (docs/tasks/0201), and leaves out
+                    // a name a frame around a kept closure reset (docs/tasks/0663)
+                    if (name != "loop" && !IsPassedOverAt(depth, value, HashedName::Hash(name)))
                     {
                         names.emplace(name, value);
                     }
@@ -1674,6 +1690,14 @@ private:
     // (HomeCall::EnterCaptured); `capture` is the closure's (CaptureOfScope finds it for the
     // scope). Defined in statements.cpp. Throws std::bad_alloc
     void EnterCapturedScope(const ClosureKept& kept, size_t link, const std::shared_ptr<ClosureCapture>& capture);
+    // What Jinja2's context holds for `name` here: the template's top level, a scoped block's derived context, the
+    // render's params and globals (FindTopLevelName, FindParentName); null when none has it. Defined in statements.cpp
+    // A closure whose body links below `link` (EnterCapturedScope) and is called in a call of a kept closure has that
+    // one's context
+    [[nodiscard]] const InternalValue* FindContextValue(const std::string& name, std::size_t hash, size_t link) const;
+    // What an include in a call of a closure that kept `kept` finds for `name`, a name one of its frames reset: what
+    // Jinja2's context holds (EnterCapturedScope)
+    [[nodiscard]] InternalValue ResetContextValue(const ClosureKept& kept, const std::string& name, std::size_t hash, size_t link) const;
     // Forgets the scopes of what kept closures saw (EnterCapturedScope) from `depth` up, which
     // a call leaves
     void DropKeptAbove(size_t depth) noexcept
@@ -2068,11 +2092,18 @@ private:
     // over a name bound at entry in a scope below `entryPassDepth` (PassOverEntryBindings)
     [[nodiscard]] LookupResult FindInScopesWithViews(size_t count, const HashedName& val, size_t& link, size_t entryPassDepth) const
     {
+        // A context that holds no kept closure has no reset to pass over (IsOwnReset): its loop stays as short
+        // as one that checks the entry bindings only
+        return m_captures ? FindInScopesWithViews<true>(count, val, link, entryPassDepth) : FindInScopesWithViews<false>(count, val, link, entryPassDepth);
+    }
+    template<bool hasKept>
+    [[nodiscard]] LookupResult FindInScopesWithViews(size_t count, const HashedName& val, size_t& link, size_t entryPassDepth) const
+    {
         // The views of the scopes a child does not see are passed over
         size_t views = m_views.size();
         for (size_t idx = count; idx != 0; --idx)
         {
-            if (const auto* p = FindIn(m_scopes[idx - 1], val); p && (m_parentDepth + idx > entryPassDepth || !IsEntryBinding(p->second, val.hash)))
+            if (const auto* p = FindIn(m_scopes[idx - 1], val); p && (m_parentDepth + idx > entryPassDepth || !IsPassedOverHere<hasKept>(m_parentDepth + idx, p->second, val.hash)))
             {
                 return LookupResult(p->second);
             }
@@ -2099,12 +2130,61 @@ private:
         }
         return {};
     }
+    // Whether a context passing over entry bindings (PassOverEntryBindings) passes over `value`, found under the
+    // name with hash `hash` in the scope at `index` of the stack this context sees: the undefined a frame bound
+    // there at its entry, or one a frame around a kept closure reset (EnterCapturedScope, docs/tasks/0663)
+    [[nodiscard]] bool IsPassedOverAt(size_t index, const InternalValue& value, std::size_t hash) const
+    {
+        const auto* undefined = GetIf<UndefinedValue>(&value);
+        return undefined != nullptr && (IsEntryBinding(*undefined, hash) || IsResetAt(index, hash));
+    }
+    // IsPassedOverAt for the scope `depth - 1`, which this context owns; `hasKept` when it has kept-closure scopes
+    template<bool hasKept>
+    [[nodiscard]] bool IsPassedOverHere(size_t depth, const InternalValue& value, std::size_t hash) const
+    {
+        if constexpr (hasKept)
+        {
+            const auto* undefined = GetIf<UndefinedValue>(&value);
+            return undefined != nullptr && (IsEntryBinding(*undefined, hash) || (m_captures && IsOwnReset(depth, hash)));
+        }
+        else
+        {
+            static_cast<void>(depth);
+            return IsEntryBinding(value, hash);
+        }
+    }
+    // Whether the undefined value under `hash` in the scope at `index` of the stack this context sees is one the frames
+    // a kept closure was defined in reset (EnterCapturedScope). Out of line: only a render that keeps closures past a
+    // loop finds one
+    [[nodiscard]] JINJA2CPP_NOINLINE_INLINE bool IsResetAt(size_t index, std::size_t hash) const
+    {
+        for (const auto* ctx = this; ctx; ctx = ctx->m_parent)
+        {
+            if (index >= ctx->m_parentDepth)
+            {
+                return ctx->m_captures && ctx->IsOwnReset(index + 1, hash);
+            }
+        }
+        return false;
+    }
+    // IsResetAt for the scope `depth - 1` of this context, which has kept-closure scopes
+    [[nodiscard]] JINJA2CPP_NOINLINE_INLINE bool IsOwnReset(size_t depth, std::size_t hash) const
+    {
+        const auto& kept = m_captures->kept;
+        return std::any_of(kept.begin(), kept.end(), [depth, hash, this](const ClosureCaptures::Kept& k) {
+            return k.depth == depth && HasScopeBelow(k.depth, k.serial) && std::binary_search(k.resets.begin(), k.resets.end(), hash);
+        });
+    }
     // Whether `value`, found under the name with hash `hash`, is the undefined a frame bound
     // to that name at its entry
     static bool IsEntryBinding(const InternalValue& value, std::size_t hash)
     {
         const auto* undefined = GetIf<UndefinedValue>(&value);
-        return undefined != nullptr && undefined->atEntry && undefined->entryHash == static_cast<std::uint32_t>(hash);
+        return undefined != nullptr && IsEntryBinding(*undefined, hash);
+    }
+    static bool IsEntryBinding(const UndefinedValue& undefined, std::size_t hash)
+    {
+        return undefined.atEntry && undefined.entryHash == static_cast<std::uint32_t>(hash);
     }
     // The scopes a child sees of its parent are still there (see the constructor): the
     // parent pushes and pops only above them
@@ -2214,6 +2294,9 @@ private:
             uint32_t depth;
             uint32_t serial;
             std::weak_ptr<ClosureCapture> capture;
+            // The hashes of the names its scope holds the undefined values of the frames that reset them, sorted
+            // (CapturedFrame::Reset): an include or import with context passes over them
+            SmallVector<std::size_t, 4> resets;
         };
         std::vector<Kept> kept;
         // KeepEndedSelf
@@ -2224,6 +2307,9 @@ private:
         size_t pruneAt = 16;
     };
     std::unique_ptr<ClosureCaptures> m_captures;
+    // The innermost scope of this context a call of a kept closure entered its copies in, below `link`; null when none.
+    // Defined in statements.cpp
+    [[nodiscard]] const ClosureCaptures::Kept* KeptScopeBelow(size_t link) const;
     // The `self` of the block call this context runs, when it sees more than its template's
     // top level (FindSelf); not copied
     std::unique_ptr<InternalValue> m_blockSelf;
@@ -2501,6 +2587,11 @@ struct ClosureCapture
     // The closures that see the scope read every name there (an include with context, `self`):
     // the copy keeps them all, else only `reads`
     bool readsAll = false;
+    // What its copy stands for (EnterCapturedScope)
+    CapturedFrame kind = CapturedFrame::Locals;
+    // For CapturedFrame::Derived, the hashes of the names the copy took from the block's own scopes, which are no names
+    // of its derived context, sorted, unique
+    SmallVector<std::size_t, 4> bodyNames;
     // The hashes of the names the closures that see the scope read, sorted, unique: the closures
     // of the scope, and those of the frames above it that ended (docs/tasks/0375)
     // Inline: most closures read a few names, and a capture that never escapes allocates nothing more

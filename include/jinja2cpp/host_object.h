@@ -72,7 +72,7 @@ public:
     void SetString(std::string_view text);
     //! A `Markup` (printed unescaped under autoescape), UTF-8; the text is copied
     void SetMarkup(std::string_view text);
-    //! Any value, as \ref IHostObject::GetAttr would return it
+    //! Any value, as \ref IHostObject::GetAttr would return it; the text of a string view in it is copied
     void Set(Value value);
     //! A pointer is not a `bool`: use \ref SetString for text
     void Set(const char*) = delete;
@@ -179,6 +179,12 @@ enum class HostOperandSide : unsigned char
  * Values the engine passes in (a key, an operand, call arguments) hold the template's own values: another host object
  * arrives as itself (\ref GenericMap::AsHostObject), an undefined value as \ref MakeUndefined describes it (\ref
  * UndefinedOf), a template callable as a callable lent for the duration of the call.
+ *
+ * A value an operation returns may point into its arguments, which the engine frees when the call returns: a
+ * `std::string_view` or `std::wstring_view`, alone or in a \ref ValuesList or \ref ValuesMap the object built, is copied
+ * into an owned string when the call returns (docs/tasks/0665). A \ref GenericList or \ref GenericMap is the object's
+ * own data and stays borrowed, so it must not refer to the arguments; the string views its items give follow the rule
+ * of \ref IListItemAccessor's and \ref IMapItemAccessor's lookups.
  *
  * No operation writes: template syntax assigns attributes of `namespace()` only, and a write the template asks for
  * reaches the object through its own method (`{% do d.update(...) %}`, which is \ref GetAttr and \ref Call).
