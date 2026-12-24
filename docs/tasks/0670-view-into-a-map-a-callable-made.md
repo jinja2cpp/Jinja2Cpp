@@ -1,9 +1,10 @@
 ---
-status: in-progress
+status: done
 priority: medium
 area: robustness
 depends: [0665]
 touches: [src/internal_value.cpp#LendGenericItem, src/host_views.h, src/host_views.cpp, include/jinja2cpp/value.h, docs/api-2.0.md]
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1137
 ---
 # A string view read from a map a callable made can outlive the map
 

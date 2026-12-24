@@ -1,9 +1,10 @@
 ---
-status: in-progress
+status: done
 priority: low
 area: api
 depends: []
 touches: [src/filesystem_handler.cpp, src/confined_filesystem.cpp, src/template_env.cpp, include/jinja2cpp/filesystem_handler.h, test/filesystem_handler_test.cpp]
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1137
 ---
 # The template cache misses a file rewritten in the same second, and a deleted file
 
