@@ -15,7 +15,7 @@ name: fuzz
 # renders templates from the grammar of fuzz/generate_templates.py, which Python always parses.
 # The targets with default settings report timeouts and out-of-memory inputs without failing:
 # a template may ask for unbounded work (range(10**9)). The limits-on targets (untrusted, host,
-# loader, alloc_failure; docs/tasks/0267) run under FuzzLimits() (fuzz_common.h), which bounds
+# loader, alloc_failure, c_api; docs/tasks/0267) run under FuzzLimits() (fuzz_common.h), which bounds
 # both, so there a timeout or out-of-memory input fails the job like a crash.
 # A red scheduled run opens a `nightly-red` issue (scheduled-health.yml, docs/tasks/0612).
 
@@ -29,6 +29,7 @@ on:
       - 'include/**'
       - 'fuzz/**'
       - 'CMakeLists.txt'
+      - 'cmake/c_api.cmake'
       - 'thirdparty/**'
       - '.github/workflows/fuzz.yml'
   schedule:
@@ -70,8 +71,9 @@ jobs:
         # metadata reads {% meta %} JSON (docs/tasks/0230, step D6); prompt_escape checks that prompt
         # autoescape lets no special token of the data through (docs/tasks/0358)
         # untrusted, host, loader and alloc_failure run under limits and read a few bytes before the
-        # template (settings, handler, allocation to fail; docs/tasks/0267)
-        target: [parse, render, render_wide, metadata, prompt_escape, untrusted, host, loader, alloc_failure]
+        # template (settings, handler, allocation to fail; docs/tasks/0267); c_api drives the C API's shared
+        # library, with the data, callback answers and settings in the input too (docs/tasks/0618)
+        target: [parse, render, render_wide, metadata, prompt_escape, untrusted, host, loader, alloc_failure, c_api]
 
     env:
       FUZZ_MODE: ${{ github.event_name == 'pull_request' && 'replay' || 'generate' }}
@@ -79,9 +81,9 @@ jobs:
       # Keep the corpus only from runs on master, so pull requests never feed it
       SAVE_CORPUS: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/master' }}
       # Under limits a timeout or out-of-memory input is a finding (docs/tasks/0267)
-      STRICT: ${{ contains(fromJSON('["untrusted", "host", "loader", "alloc_failure"]'), matrix.target) }}
+      STRICT: ${{ contains(fromJSON('["untrusted", "host", "loader", "alloc_failure", "c_api"]'), matrix.target) }}
       # make_corpus.py --prefix for the targets that read bytes before the template
-      SEED_PREFIX: ${{ contains(fromJSON('["untrusted", "host", "loader", "alloc_failure"]'), matrix.target) && format('--prefix {0}', matrix.target) || '' }}
+      SEED_PREFIX: ${{ contains(fromJSON('["untrusted", "host", "loader", "alloc_failure", "c_api"]'), matrix.target) && format('--prefix {0}', matrix.target) || '' }}
       MERGE_MINUTES: ${{ inputs.merge_minutes }}
       # bytes turns the structure-aware mutator off (fuzz/template_mutator.h)
       JINJA2CPP_FUZZ_MUTATOR: ${{ inputs.mutator || 'structure' }}
@@ -111,6 +113,7 @@ jobs:
           -DJINJA2CPP_WITH_SANITIZERS=address+undefined \
           -DJINJA2CPP_WITH_BIGINT=${{ matrix.target == 'render' && 'boost' || 'none' }} \
           -DJINJA2CPP_BUILD_FUZZERS=ON \
+          -DJINJA2CPP_BUILD_C_API=${{ matrix.target == 'c_api' && 'ON' || 'OFF' }} \
           -DJINJA2CPP_CHECK_SLOTS=ON \
           -DJINJA2CPP_BUILD_TESTS=OFF \
           -DJINJA2CPP_STRICT_WARNINGS=OFF

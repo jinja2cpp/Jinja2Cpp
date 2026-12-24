@@ -231,6 +231,13 @@ default internal dependencies mode). The un-namespaced `jinja2cpp` target of
 `lib/static`) and `jinja2cpp.pc` in `lib/pkgconfig` (was `share/pkgconfig`). Without CMake, use `pkg-config --cflags --libs jinja2cpp`
 (`--static` for a static build).
 
+### From C and other languages
+`-DJINJA2CPP_BUILD_C_API=ON` also builds and installs a C API: the header `jinja2cpp/c/jinja2cpp_c.h` (C89, opaque
+handles, JSON for data and for the arguments of callbacks) and the shared library `jinja2cpp_c`, which carries its own copy
+of the engine and exports nothing else, so its ABI has a version of its own. Link the component `jinja2cpp::c`
+(`find_package(jinja2cpp REQUIRED COMPONENTS c)`) or take the flags from `pkg-config jinja2cpp-c`.
+[bindings/go](bindings/go/README.md) is a sample binding for Go.
+
 ### Compatibility and versioning
 
 - **Names.** The 1.x names that 2.0 could keep still compile, marked `[[deprecated]]`;
@@ -295,6 +302,7 @@ nlohmann/json first).
 You can define (via -D command-line CMake option) the following build flags:
 
 -  **JINJA2CPP_BUILD_TESTS** (default TRUE) - to build or not to Jinja2C++ tests.
+-  **JINJA2CPP_BUILD_C_API** (default FALSE) - build and install the C API, the shared library `jinja2cpp_c` with `jinja2cpp/c/jinja2cpp_c.h`.
 -  **JINJA2CPP_STRICT_WARNINGS** (default TRUE) - Enable strict mode compile-warnings(-Wall -Werror, etc).
 -  **JINJA2CPP_HARDENING** (default TRUE) - build the library with `-fstack-protector-strong`, `-fstack-clash-protection`, `-fcf-protection` (x86) and `-D_FORTIFY_SOURCE=3` (optimised configurations; 2 where the toolchain lacks 3), each only where the compiler knows it; MSVC gets `/GS` and `/guard:cf`. The flags apply to the library target only, not to the code that links it, and the CMake configure step prints the ones it applied. They trap on memory corruption only; none of them is the aborting `_GLIBCXX_ASSERTIONS` or `_LIBCPP_HARDENING_MODE`.
 -  **JINJA2CPP_CONTRACT_CHECKS** (default empty) - the engine's own precondition and invariant checks (`src/contracts.h`): `OFF`, `ON` (preconditions) or `FULL` (invariants too). A violation fails the render or load with an error result, it does not abort. Empty means `FULL` in Debug, sanitizer and fuzz builds and `ON` otherwise.

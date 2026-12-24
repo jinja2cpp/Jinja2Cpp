@@ -30,6 +30,7 @@ constexpr InputLayout PlainTemplate{ 0, -1 };
 constexpr InputLayout SettingsPrefix{ 1, 0 };
 constexpr InputLayout LoaderPrefix{ 2, 0 };
 constexpr InputLayout AllocFailurePrefix{ 3, 2 };
+constexpr InputLayout CApiPrefix{ 2, 0 };
 
 // LLVMFuzzerMutate's signature: mutates data[0, size) in place within maxSize bytes, returns the new size
 using ByteMutator = std::size_t (*)(std::uint8_t* data, std::size_t size, std::size_t maxSize);

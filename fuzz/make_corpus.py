@@ -11,7 +11,7 @@ names its own, so re-running the script into a grown corpus only adds what is mi
 fixed seed so that every run writes the same ones: they give the structure-aware mutator deep,
 well-formed templates to start from.
 
-The untrusted, host, loader and alloc_failure targets read a few bytes before the template
+The untrusted, host, loader, alloc_failure and c_api targets read a few bytes before the template
 (fuzz_common.h, docs/tasks/0267); --prefix TARGET writes each seed with the default bytes and
 once more with bytes picked from its hash, its delimiters rewritten to the ones they select.
 """
@@ -69,12 +69,27 @@ DELIMITERS = [
 DELIMITER_SHIFT = 4  # fuzz_common.h settings_byte
 WIDE = 0x80
 # The bytes before the template, and whether the target reads the wide bit
-PREFIXES = {"untrusted": (1, True), "host": (1, True), "loader": (2, False), "alloc_failure": (3, False)}
+PREFIXES = {"untrusted": (1, True), "host": (1, True), "loader": (2, False), "alloc_failure": (3, False), "c_api": (2, False)}
 # fuzz_common.h gettext_bits: oldstyle, two bits of install style, i18nTrimmed and non-default filter policies. The loader target reads them above its
 # `confined` bit, the allocation-failure target reads its spare wide bit as oldstyle with a FollowLoad install
 GETTEXT_OLDSTYLE = 0x01
 GETTEXT_MASK = 0x1F
 I18N_MARKERS = (b"trans", b"gettext", b"_(")
+
+
+# c_api_target.cpp: the data, callback answer and settings that may follow the template, and templates that call back
+C_API_DATA = [b"", b'{"x": 1.5e3, "s": "\\ud83d\\ude00", "l": [[], {"a": [null, true]}], "d": {"": -0}, "users": []}', b'{"x": [1, 2', b"[]"]
+C_API_ANSWERS = [b"", b"[1, 2, {\"a\": null}]", b"<b>text</b>", b"123456789012345678901234567890", b"{"]
+C_API_SETTINGS = [b"", b'{"trimBlocks": true, "undefinedPolicy": "chainable", "extensions": {"i18nNewstyle": true}}',
+                  b'{"autoescapeSelector": {"enabledExtensions": ["html"]}, "cacheSize": 0}', b'{"limits": {"maxRange": -1}}', b'{"nosuch": 1}']
+C_API_TEMPLATES = [
+    b"{{ identity(1, l, k=d) }}{{ kw(a=users, b='\\x00\"<').kwargs.a }}",
+    b"{{ make(3).title }}{{ add(1, x)['items'][1] }}{% if x is positive %}{{ s|twice }}{% endif %}",
+    b"{% for i in range(3) %}{{ lookup(i) }}{{ concat(loop.index, ints) }}{% endfor %}",
+    b"{% include 'dir/header' %}{% include ['what', 'nothing', 'fail'] ignore missing %}{% import 'dir/macros' as m %}{{ m.m(identity) }}",
+    b"{{ l|map('twice')|list }}{{ users|selectattr('age', 'positive')|list }}{{ fail(1) }}",
+    b"{% set ns = namespace(a=l) %}{% set ns.a = [ns.a, identity(ns.a)] %}{{ identity(ns.a) }}{{ kw(**d) }}",
+]
 
 
 def with_delimiters(data, index):
@@ -101,6 +116,9 @@ def prefixed(data, target):
         yield bytes([digest[1], 0, settings | (digest[2] & WIDE)]) + body
         if i18n:
             yield bytes([digest[1], 0, WIDE]) + data
+    elif target == "c_api":
+        parts = [body] + [choices[digest[2 + n] % len(choices)] for n, choices in enumerate((C_API_DATA, C_API_ANSWERS, C_API_SETTINGS))]
+        yield bytes([settings, digest[1] & 0x7F]) + b"\0".join(parts)
     else:
         yield bytes([settings]) + body
 
@@ -125,6 +143,8 @@ def main():
     args.out.mkdir(parents=True, exist_ok=True)
 
     sources = [parity_templates()]
+    if args.prefix == "c_api":
+        sources.append(C_API_TEMPLATES)
     if not args.parity_only:
         sources += [unit_test_templates(), file_templates(ROOT / "test/test_data"), file_templates(ROOT / "fuzz/regressions")]
         # Not filtered through Python Jinja2, so the seeds do not depend on it being installed

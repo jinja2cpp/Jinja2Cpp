@@ -1,8 +1,8 @@
 ---
-status: in-progress
+status: done
 priority: medium
 area: api
-touches: [include/jinja2cpp/c/, src/c_api/, test/c_api/, cmake/c_api.cmake]
+touches: [include/jinja2cpp/c/, src/c_api/, test/c_api/, cmake/c_api.cmake, bindings/go/, fuzz/c_api_target.cpp, scripts/abi_report.sh]
 shares: [CMakeLists.txt, docs/api-2.0.md]
 ---
 # A stable C API for bindings and C++-ABI-averse hosts
@@ -43,6 +43,11 @@ public header change, so the G1 freeze of the C++ headers does not wait for it.
   call's arguments (`src/c_api/json_writer.cpp`). The handles own the callbacks' data (`CallbackData`), as a thread
   keeps the globals of its last render, functions included, until its next one.
 - Phase 5: `j2_render_json_to`.
-- Next: phases 6-8, a second thread's. For phase 6: CodeQL does not build `jinja2cpp_c`; no TSan row runs the C
-  test yet. For phase 7: the macOS rows do not set `JINJA2CPP_BUILD_C_API`, and `test/package/check_package.cmake` takes
-  every directory of `bindings/` for a CMake component, so `bindings/go/` needs an exception there.
+- Phase 6 (with 7 and 8: #1126): the fuzz target `c_api` (`fuzz/c_api_target.cpp`), which also checks the header's promises; an
+  allocation-failure sweep (`test/c_api/alloc_failure_test.cpp`); a test with many threads on one environment, which
+  the TSan row runs; CodeQL analyses `src/c_api/`.
+- Phase 7: `bindings/go/`, tested against the installed package in the two Linux package rows and a macOS row, which
+  is the first with `JINJA2CPP_BUILD_C_API`.
+- Phase 8: `scripts/abi_report.sh c` compares the library's ABI in the C++23 `abi` row, a report until 0285 commits the
+  baseline; the header's constants are pinned in `test/c_api/c_api_test.c`. Checked by hand against a local
+  baseline: an added function passes, a changed parameter type fails, a changed handle layout is not seen.

@@ -17,7 +17,8 @@ Python Jinja2.
 | `fuzz_host.cpp` | `jinja2cpp_fuzz_host`: the same with host data: reflected structs (nested by `shared_ptr`, lists of them), reflected vectors, a generated list, callables with typed, `*args`, `**kwargs` and `*context` parameters, one returning a fresh host object, one throwing, host filters and tests |
 | `fuzz_loader.cpp` | `jinja2cpp_fuzz_loader`: templates on disk. The second byte picks `RealFileSystem` over a plain root or `ConfinedFileSystem` over one with links out of it (bit 0) and the gettext style (bits 1-3, `fuzz_common.h` `gettext_bits`); canary files outside the roots get new text for each input, and that text in the output aborts |
 | `alloc_failure_target.cpp`, `fuzz_alloc_failure.cpp` | `jinja2cpp_fuzz_alloc_failure`: the first two bytes (little-endian) pick an allocation to fail during Load and Render, the third the settings, whose wide bit turns oldstyle gettext on with null translations installed. Each call must return or throw `std::bad_alloc`; when the failure fired and no `bad_alloc` came out the outcome must not change, and the template and environment must render as before afterwards. It replaces the global `operator new`, so its replay is `jinja2cpp_fuzz_alloc_replay` |
-| `template_mutator.h`, `template_mutator.cpp` | The structure-aware mutator and crossover of the template targets (`parse`, `render`, `render_wide`, `untrusted`, `host`, `loader`, `alloc_failure`; docs/tasks/0095), below |
+| `c_api_target.cpp`, `fuzz_c_api.cpp` | `jinja2cpp_fuzz_c_api`, built with `JINJA2CPP_BUILD_C_API=ON`: the C API as a binding uses it, through its shared library, under `FuzzLimits()` (docs/tasks/0618). The first byte picks settings, the second how the template is loaded, rendered and answered; then the template, the data's JSON, a callback's answer and settings JSON, with a NUL between them, each but the template optional. It aborts when the library breaks a promise of the header, such as arguments that are not JSON it reads itself or a `destroy` that does not run once |
+| `template_mutator.h`, `template_mutator.cpp` | The structure-aware mutator and crossover of the template targets (`parse`, `render`, `render_wide`, `untrusted`, `host`, `loader`, `alloc_failure`, `c_api`; docs/tasks/0095), below |
 | `generate_templates.py` | Writes well-formed templates from a grammar over the context of `differential.py`, all parsed by Python Jinja2 first: inputs for the differential check and seeds for the mutator |
 | `replay_corpus.py` | Runs a libFuzzer target once over a corpus, carrying on past timeouts and crashes (the pull-request mode) |
 | `replay_main.cpp` | `jinja2cpp_fuzz_replay`: runs all targets over files without libFuzzer (any compiler); `--json` prints render outcomes; `--mutate N` runs the mutator N times over each file and its mutants through the parse, untrusted and host targets (ctest `jinja2cpp_fuzz_mutator_smoke`) |
@@ -71,7 +72,7 @@ which libFuzzer otherwise turns off when a custom mutator is defined.
 Timeouts and out-of-memory reports (`timeout-*`, `oom-*`) are findings too. With default
 settings a template can legitimately ask for a lot of work (`range(10**9)`, `'x' * 10**9`), so
 CI reports them without failing for those targets. The limits-on targets (`untrusted`, `host`,
-`loader`, `alloc_failure`) run under `FuzzLimits()`, which bounds both, so there a timeout or
+`loader`, `alloc_failure`, `c_api`) run under `FuzzLimits()`, which bounds both, so there a timeout or
 out-of-memory fails the job (`replay_corpus.py --strict`, and no `-ignore_timeouts` when
 generating). Every run of the untrusted job also checks that this holds: with
 `JINJA2CPP_FUZZ_INJECT_SLOW=1` the target hangs on an input that starts with
@@ -79,7 +80,7 @@ generating). Every run of the untrusted job also checks that this holds: with
 
 The limits-on targets read bytes before the template; seed them with
 `python3 fuzz/make_corpus.py --prefix untrusted corpus/untrusted` (or `host`, `loader`,
-`alloc_failure`). A regression input for them keeps its prefix bytes.
+`alloc_failure`, `c_api`). A regression input for them keeps its prefix bytes.
 
 ## Differential check
 

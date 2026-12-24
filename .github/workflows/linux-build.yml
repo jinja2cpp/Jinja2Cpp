@@ -68,7 +68,7 @@ jobs:
   # One row builds without the chat-template preset (`chat: 'OFF'`, JINJA2CPP_WITH_CHAT_TEMPLATES,
   # docs/tasks/0360): no chat_template.h, no test/chat_templates suite, the core the same.
   # Three rows build the C API too (`capi`, JINJA2CPP_BUILD_C_API, docs/tasks/0618): next to a static
-  # and a shared C++ library, with each installed package; so do the sanitizers and the MSVC jobs.
+  # and a shared C++ library, with each installed package, which the Go binding (bindings/go) is tested against; so do the sanitizers and the MSVC jobs.
   # JSON bindings are package components (docs/tasks/0311): these jobs test the nlohmann_json
   # binding and the JsonTraits contract on toy traits (JINJA2CPP_TEST_BINDINGS default);
   # bindings.yml tests every binding on PRs that touch them, and nightly.
@@ -189,6 +189,11 @@ jobs:
         abidw --headers-dir include --drop-private-types --no-show-locs \
           --suppressions abi/suppressions.ini \
           --out-file .abi/libjinja2cpp.so.2.cxx${{ matrix.std }}.abi .build/libjinja2cpp.so
+        # The C API's library has one ABI for every C++ standard, so one row checks it (docs/tasks/0618)
+        if [ "${{ matrix.capi }}" = true ]; then
+          abidw --headers-dir include/jinja2cpp/c --drop-private-types --exported-interfaces-only --no-show-locs \
+            --out-file .abi/libjinja2cpp_c.so.1.abi .build/libjinja2cpp_c.so
+        fi
 
     - name: Previous ABI dump
       if: matrix.abi && github.event_name == 'pull_request'
@@ -200,7 +205,11 @@ jobs:
 
     - name: ABI report
       if: matrix.abi
-      run: scripts/abi_report.sh ${{ matrix.std }}
+      run: |
+        status=0
+        scripts/abi_report.sh ${{ matrix.std }} || status=1
+        if [ "${{ matrix.capi }}" = true ]; then scripts/abi_report.sh c || status=1; fi
+        exit $status
 
     - name: Save ABI dump
       if: matrix.abi && github.event_name == 'push'
@@ -223,7 +232,7 @@ jobs:
       if: matrix.package
       run: |
         cmake -DBUILD_DIR=.build -DPREFIX="$RUNNER_TEMP/jinja2cpp" -DCONFIG=${{ matrix.config }} \
-          -DCONSUMER_STD=${{ matrix.package }} -DEXPECT_SHARED=${{ matrix.shared }} \
+          -DCONSUMER_STD=${{ matrix.package }} -DEXPECT_SHARED=${{ matrix.shared }} -DCHECK_GO=${{ matrix.capi && 'ON' || 'OFF' }} \
           -P test/package/check_package.cmake
 
   # The external dependency modes take Boost (and, for external, fmt, expected-lite,

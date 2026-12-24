@@ -27,5 +27,8 @@ library exports (`boost::system` among them), so a Boost pin bump may read as a 
 unless those are suppressed or hidden. `scripts/**` is in linux-build's `paths-ignore`, so
 a PR that touches only `abi_report.sh` runs no abi row: check such a change by hand.
 
+The C API's library (0618) has one more baseline, `abi/libjinja2cpp_c.so.1.abi`, from the `abi-cxx23`
+artifact of the same run: 22 KB, no suppression needed. `scripts/abi_report.sh c` gates it once it is there.
+
 **Done when.** The baselines are on master, a deliberate test change to an exported
 layout makes the abi rows red, and docs/release-2.0.md lists the step in its RC procedure.

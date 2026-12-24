@@ -2,6 +2,7 @@
 #   cmake -DBUILD_DIR=<build> -DPREFIX=<scratch prefix> [-DCONFIG=Release] [-DCONSUMER_STD=17]
 #         [-DEXPECT_SHARED=ON] [-DDEPS_PREFIX=<prefix of external deps>] [-DCONSUMER_ARGS=...]
 #         [-DCOMPONENTS=<components the consumer links; default nlohmann_json when the build has tests>]
+#         [-DCHECK_GO=ON: test bindings/go against the package, whose build has the C API]
 #         -P test/package/check_package.cmake
 foreach (_var BUILD_DIR PREFIX)
     if (NOT DEFINED ${_var})
@@ -39,6 +40,8 @@ string(REGEX REPLACE ".*=" "" _tests "${_tests}")
 # The package components are the directories of bindings/ (docs/tasks/0311)
 file(GLOB _components LIST_DIRECTORIES true RELATIVE "${_src}/../../bindings" "${_src}/../../bindings/*")
 list(FILTER _components EXCLUDE REGEX "\\.")
+# A Go module, not a component (docs/tasks/0618)
+list(REMOVE_ITEM _components go)
 
 run(${CMAKE_COMMAND} --install "${BUILD_DIR}" --prefix "${PREFIX}" --config ${CONFIG})
 file(TOUCH "${PREFIX}/.jinja2cpp-check-package")
@@ -235,3 +238,23 @@ run(${CMAKE_COMMAND} -S "${_src}" -B "${PREFIX}-consumer" -G Ninja
     ${CONSUMER_ARGS})
 run(${CMAKE_COMMAND} --build "${PREFIX}-consumer" --config ${CONFIG})
 run(${CMAKE_CTEST_COMMAND} --test-dir "${PREFIX}-consumer" -C ${CONFIG} --output-on-failure)
+
+# The Go binding against the installed C API, which pkg-config finds (docs/tasks/0618). -count=1: Go would answer from its
+# cache, which does not see that the library changed
+if (CHECK_GO)
+    if (NOT _c_api)
+        message(FATAL_ERROR "CHECK_GO needs a build with JINJA2CPP_BUILD_C_API")
+    endif ()
+    find_program(_go go REQUIRED)
+    file(GLOB _c_libs "${PREFIX}/lib*/libjinja2cpp_c.*" "${PREFIX}/lib/*/libjinja2cpp_c.*")
+    list(GET _c_libs 0 _c_lib)
+    get_filename_component(_c_libdir "${_c_lib}" DIRECTORY)
+    set(ENV{CGO_LDFLAGS} "-Wl,-rpath,${_c_libdir}")
+    foreach (_command "vet" "test;-race;-count=1")
+        message(STATUS "> go ${_command}")
+        execute_process(COMMAND "${_go}" ${_command} ./... WORKING_DIRECTORY "${_src}/../../bindings/go" RESULT_VARIABLE _rc)
+        if (NOT _rc EQUAL 0)
+            message(FATAL_ERROR "failed (${_rc}): go ${_command}")
+        endif ()
+    endforeach ()
+endif ()

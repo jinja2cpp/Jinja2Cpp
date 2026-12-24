@@ -110,17 +110,25 @@ jobs:
     - name: Build
       env:
         WITH_TESTS: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'ON' || 'OFF' }}
+        # The tests link the C API's library, and so its second engine: the runs without them analyse the C API
+        WITH_C_API: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'OFF' || 'ON' }}
       run: |
         cmake -S . -B .build -G Ninja \
           -DCMAKE_BUILD_TYPE=Release \
           -DJINJA2CPP_DEPS_MODE=internal \
           -DJINJA2CPP_BUILD_SHARED=ON \
+          -DJINJA2CPP_BUILD_C_API=$WITH_C_API \
           -DJINJA2CPP_CXX_STANDARD=17 \
           -DJINJA2CPP_BUILD_TESTS=$WITH_TESTS
         if [ "$WITH_TESTS" = ON ]; then
           cmake --build .build --parallel --target jinja2cpp jinja2cpp_tests
         else
           cmake --build .build --parallel --target jinja2cpp
+          # The C API's sources alone (docs/tasks/0618): its library links a second, static build of the engine next to
+          # a shared one, which would put every engine source in the database twice
+          c_api=$(ninja -C .build -t targets all | sed -n 's/^\(CMakeFiles\/jinja2cpp_c\.dir\/[^:]*\.o\):.*/\1/p')
+          test -n "$c_api"
+          ninja -C .build $c_api
         fi
 
     # An empty category keeps the default one, so existing alerts stay attached.
