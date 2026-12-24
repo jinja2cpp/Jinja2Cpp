@@ -194,6 +194,14 @@ public:
             m_uses.emplace_back(ref, m_current);
         }
     }
+    // `self` read in the current frame, by no name expression (SelfRefExpression): for UndeclaredNames only
+    void NoteSelfRead()
+    {
+        if (m_current != NoFrame && (m_selfReads.empty() || m_selfReads.back() != m_current))
+        {
+            m_selfReads.push_back(m_current);
+        }
+    }
     // Called when the body of `frame` (a template, block, macro, call block, loop or `with`)
     // ends: the statement that binds the names the frame holds from its entry, to put first in
     // the body, or none
@@ -428,6 +436,8 @@ private:
     // by their place in m_reads (AddStores, docs/tasks/0658)
     SmallVector<std::pair<NodeRef<ValueRefExpression>, FrameId>, 64, SmallVectorDoubling> m_reads;
     SmallVector<std::pair<std::uint32_t, HashedName>, 16, SmallVectorDoubling> m_targetReads;
+    // The frames NoteSelfRead was called in, one repeated in turn once
+    SmallVector<FrameId, 4> m_selfReads;
     // The resets NamesResetAtEnd made with reads, from entry `firstRead` on, that Resolve finishes
     struct PendingResets
     {

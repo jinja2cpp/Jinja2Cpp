@@ -704,9 +704,17 @@ std::pair<SlotIndex, UnitId> NameResolver::Find(const NodeArena& nodes, NodeRef<
 bool NameResolver::DeclaresAtEntry(FrameId frameId, std::string_view name, const DeclarationIndex& index, const NodeArena& nodes) const
 {
     const auto& frame = m_frames[frameId];
-    if (frame.kind == Kind::For || frame.isMacro)
+    if (frame.kind == Kind::For)
     {
         return BindsName(frameId, name, nodes);
+    }
+    const bool isMacroSpecial = name == "caller" || name == "varargs" || name == "kwargs";
+    if (frame.isMacro)
+    {
+        const auto params = nodes[nodes.Get<MacroStatement>(frame.node).GetParams()];
+        // The special names only when a name expression of the body reads them, as Jinja2 declares them then
+        return isMacroSpecial ? index.specialReads.count({ frameId, name }) != 0 || std::any_of(params.begin(), params.end(), [name, &nodes](const MacroParam& param) { return nodes.Text(param.name) == name; })
+                              : BindsName(frameId, name, nodes);
     }
     // A loop's filter binds the loop's targets, not `loop`
     if (frame.kind == Kind::Filter)
@@ -722,7 +730,7 @@ bool NameResolver::DeclaresAtEntry(FrameId frameId, std::string_view name, const
         return false;
     }
     const auto macro = static_cast<FrameId>(next);
-    if (name == "caller" || name == "varargs" || name == "kwargs")
+    if (isMacroSpecial)
     {
         return index.specialReads.count({ macro, name }) != 0;
     }
@@ -781,24 +789,29 @@ NameResolver::DeclarationIndex NameResolver::MakeDeclarationIndex(const NodeAren
     // The frames that read `caller`, `varargs`, `kwargs`, `self` or `super`, themselves or in a frame inside
     // them; Jinja2 looks into the macros, loops and call blocks inside a body, not its blocks. The namespace of a
     // `set caller.x` target is no such read (docs/tasks/0659)
-    for (std::size_t idx = 0; idx < m_reads.size(); ++idx)
-    {
-        if (!m_reads[idx].first)
-        {
-            continue;
-        }
-        const auto frame = m_reads[idx].second;
-        const auto name = ReadName(idx, nodes).name;
-        if (name != "caller" && name != "varargs" && name != "kwargs" && name != "self" && name != "super")
-        {
-            continue;
-        }
+    const auto addRead = [this, &index](FrameId frame, std::string_view name) {
         for (auto id = frame; id != NoFrame; id = m_frames[id].parent)
         {
             if (!index.specialReads.insert({ id, name }).second || m_frames[id].isBlock)
             {
                 break;
             }
+        }
+    };
+    for (const auto frame : m_selfReads)
+    {
+        addRead(frame, "self");
+    }
+    for (std::size_t idx = 0; idx < m_reads.size(); ++idx)
+    {
+        if (!m_reads[idx].first)
+        {
+            continue;
+        }
+        const auto name = ReadName(idx, nodes).name;
+        if (name == "caller" || name == "varargs" || name == "kwargs" || name == "super")
+        {
+            addRead(m_reads[idx].second, name);
         }
     }
     return index;
