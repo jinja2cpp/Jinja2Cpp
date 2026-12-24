@@ -226,6 +226,14 @@ its caller's loop variable or a `{% set %}` from the calling template takes it a
 A `{% call %}` body reads the names around the `{% call %}`, not the macro's locals; pass
 values to it with `caller(value)`.
 
+### Out of memory is `std::bad_alloc`
+
+*Tasks 0252, 0276.* A failed allocation inside `Render` used to be reported as
+`ErrorCode::UnexpectedException`; 2.0 lets `std::bad_alloc` propagate out of the call, and reports a spent budget (the
+library's `Settings::Limits`, or `jinja2::Exception{ErrorCode::ResourceLimitExceeded}` thrown by your callable or sink)
+as a `Result` error. Code that matched `UnexpectedException` for memory exhaustion catches `std::bad_alloc` instead. The
+contract is in the README's "Memory and threads" section.
+
 ### Other 1.3.2 behaviour that changed
 
 *Found by the worked upgrade (task 0222); 2.0 renders what Jinja2 renders.*
@@ -234,6 +242,23 @@ values to it with `caller(value)`.
 |---|---|---|
 | `{% set l = [] %}{% do l.append(1) %}{{ l \| join(',') }}` | (empty: the list did not change) | `1` |
 | a `{% block %}` of a template that `{% extends %}` another, reading a render parameter | empty for the reflected values, the lists and the booleans the trial passed (a string parameter and the globals were visible) | the parameter |
+
+### Lazy filter results are no longer sequences
+
+*Tasks 0383, 0388.* Python Jinja2's `map`, `select`, `reject`, `selectattr`, `rejectattr`, `batch`, `slice`, `unique`
+and `items` return generators, and `reverse` returns an iterator. 1.x let a template treat them as lists; 2.0 gives
+Python's answers. `|last`, `|length`, `|count`, `|random` and a slice of such a result raise Python's `TypeError`
+(`'generator' object is not reversible`, `object of type 'generator' has no len()`, `'generator' object is not
+subscriptable`, and `'list_reverseiterator' object is not reversible` for `|last` or a slice of `reverse`'s result). An
+index such as `(x|select)[0]` is undefined, and `is sequence` is false. Iterating (`{% for %}`, `|join`, `|sum`,
+`|list`) is unchanged. Put `|list` after the filter; it works in Python Jinja2 and in every Jinja2C++ version:
+
+```jinja
+{{ x | select('even') | last }}                 {# 1.x: last item; 2.0: error #}
+{{ x | select('even') | list | last }}          {# both #}
+{{ (names | map('string'))[0:2] }}              {# 1.x: first two; 2.0: error #}
+{{ (names | map('string') | list)[0:2] }}       {# both #}
+```
 
 ### Unknown filters and tests fail at load
 
