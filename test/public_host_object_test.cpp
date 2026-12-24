@@ -3049,6 +3049,34 @@ TEST(PublicHostObjectTest, ATextReadFromAContainerACallableMadeOutlivesIt)
     ExpectBoth("['" + n + "', '" + w + "', '" + n + "']", "{% set l = [make()]|map(attribute='list')|first %}{{ [l[0], l[1].n, l[2].n] }}", params);
 }
 
+namespace
+{
+// A node that makes the next one at each read, alone or in a list
+class ChainNode final : public IMapItemAccessor
+{
+public:
+    [[nodiscard]] size_t GetSize() const override { return 2; }
+    [[nodiscard]] std::vector<std::string> GetKeys() const override { return { "next", "children" }; }
+    [[nodiscard]] std::optional<Value> Find(std::string_view name) const override
+    {
+        Value next(GenericMap(std::make_shared<const ChainNode>()));
+        return name == "next" ? next : Value(ValuesList{ next });
+    }
+    [[nodiscard]] bool IsEqual(const IComparable& other) const override { return this == &other; }
+};
+} // namespace
+
+// Each node keeps the one it was read from, so letting go of the last frees them all: not a level of the stack each
+TEST(PublicHostObjectTest, ALongWalkOfNestedHostDataIsFreedWithoutDeepRecursion)
+{
+    const ValuesMap params{ { "head", GenericMap(std::make_shared<const ChainNode>()) } };
+    for (const char* step : { "ns.n.next", "ns.n.children[0]" })
+    {
+        const std::string source = std::string("{% set ns = namespace(n=head) %}{% for i in range(100000) %}{% set ns.n = ") + step + " %}{% endfor %}done";
+        EXPECT_EQ("done", Render(source, params)) << step;
+    }
+}
+
 // A long text of the host's own data is lent, not copied, so the sequence limit does not see it (docs/tasks/0670)
 TEST(PublicHostObjectTest, ALongTextOfNestedHostDataStaysBorrowed)
 {

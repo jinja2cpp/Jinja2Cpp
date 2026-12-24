@@ -1627,6 +1627,59 @@ std::shared_ptr<const void> GenericOwner([[maybe_unused]] const Holder<T>& holde
     }
 }
 
+namespace detail
+{
+namespace
+{
+// What a lent item kept, waiting to be let go of. The nested accessor goes first: it may read the owner
+struct PendingRelease
+{
+    std::shared_ptr<const void> owner;
+    std::shared_ptr<const void> nested;
+    PendingRelease* next;
+};
+// Trivially destructible, as PendingDestroy
+struct PendingReleases
+{
+    unsigned depth;
+    PendingRelease* first;
+};
+thread_local PendingReleases t_pendingReleases{};
+} // namespace
+
+// Lets go of what a lent item kept. A template can walk a host's containers a level per loop step, and each level's
+// owner is the one above it: past MaxNestedDestroy levels the rest wait on the thread's list, as DestroyValueObject's
+// do, so that a long chain does not overflow the stack (docs/tasks/0670)
+void ReleaseLentItem(std::shared_ptr<const void> owner, std::shared_ptr<const void> nested) noexcept
+{
+    auto& pending = t_pendingReleases;
+    if (pending.depth >= MaxNestedDestroy)
+    {
+        // NOLINTNEXTLINE(cppcoreguidelines-owning-memory): the list has no destructor, see PendingReleases
+        if (auto* item = new (std::nothrow) PendingRelease{ nullptr, nullptr, pending.first })
+        {
+            item->owner = std::move(owner);
+            item->nested = std::move(nested);
+            pending.first = item;
+            return;
+        }
+    }
+    ++pending.depth;
+    nested.reset();
+    owner.reset();
+    if (pending.depth == 1)
+    {
+        // Each of these may defer more of its own
+        while (auto* item = pending.first)
+        {
+            pending.first = item->next;
+            delete item; // NOLINT(cppcoreguidelines-owning-memory): made above
+        }
+    }
+    --pending.depth;
+}
+} // namespace detail
+
 // The holder is the deleter of a shared pointer that owns nothing: one allocation holds the owner and the
 // nested container whose accessor it lends, as make_shared would, and std::get_deleter finds the holder from
 // the item's aliasing accessor, so that a module's cell of the item asks the nested container whether the
@@ -1641,8 +1694,9 @@ struct LentItemHolder
 
     void operator()(const void* /*nothing*/) noexcept
     {
+        std::shared_ptr<const void> accessor = detail::GenericAccessorAccess::Get(nested);
         nested = Container();
-        owner.reset();
+        detail::ReleaseLentItem(std::move(owner), std::move(accessor));
     }
 };
 
@@ -1716,6 +1770,24 @@ void KeepNestedItem(const std::shared_ptr<const void>& owner, Value& item)
     }
 }
 
+// An item that is no number, string or generic container, out of line: it is rare
+JINJA2CPP_NOINLINE InternalValue LendOtherItem(const std::shared_ptr<const void>& owner, Value&& item)
+{
+    if (const auto* view = std::get_if<std::string_view>(&item.GetData()))
+    {
+        return LendText(owner, *view);
+    }
+    if (const auto* wideView = std::get_if<std::wstring_view>(&item.GetData()))
+    {
+        return LendText(owner, *wideView);
+    }
+    if (item.GetIf<ValuesList>() || item.GetIf<ValuesMap>())
+    {
+        ForEachItem(item, [&owner](Value& nested) { KeepNestedItem(owner, nested); });
+    }
+    return Value2IntValue(std::move(item));
+}
+
 InternalValue LendGenericItem(const std::shared_ptr<const void>& owner, Value&& item)
 {
     // A number is no container: no owner to lend, and no visit to find that out
@@ -1734,17 +1806,9 @@ InternalValue LendGenericItem(const std::shared_ptr<const void>& owner, Value&& 
         {
             return Value2IntValue(Value(WithOwner(owner, std::move(*map))));
         }
-        if (const auto* view = std::get_if<std::string_view>(&item.GetData()))
+        if (!std::holds_alternative<std::string>(item.GetData()))
         {
-            return LendText(owner, *view);
-        }
-        if (const auto* wideView = std::get_if<std::wstring_view>(&item.GetData()))
-        {
-            return LendText(owner, *wideView);
-        }
-        if (item.GetIf<ValuesList>() || item.GetIf<ValuesMap>())
-        {
-            ForEachItem(item, [&owner](Value& nested) { KeepNestedItem(owner, nested); });
+            return LendOtherItem(owner, std::move(item));
         }
     }
     return Value2IntValue(std::move(item));

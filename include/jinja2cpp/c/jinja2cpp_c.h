@@ -191,7 +191,7 @@ J2_API j2_status j2_env_add_template(j2_env* env, const char* name, const char* 
 
 /* Adds a directory, whose path is UTF-8. No name leads out of it, not through ".." and not through a symbolic
    link; `root` itself is trusted and need not exist yet, but it is not "". A file whose modification time
-   changed, in seconds, is loaded again, unless autoReload is off */
+   changed, or that is gone, is loaded again, unless autoReload is off */
 J2_API j2_status j2_env_add_directory(j2_env* env, const char* prefix, const char* root);
 
 /* What a j2_load_fn returns. Any other value is J2_LOAD_ERROR */

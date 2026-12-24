@@ -238,10 +238,14 @@ public:
     [[nodiscard]] std::optional<TimePoint> GetLastModificationDate(const std::string& name) const override
     {
         auto found = m_entries.find(name);
-        if (found == m_entries.end() || !found->second.uptodate || found->second.uptodate.Get() == Py_None)
+        if (found == m_entries.end())
         {
-            // No uptodate: Jinja2 never reloads it
             return std::nullopt;
+        }
+        if (!found->second.uptodate || found->second.uptodate.Get() == Py_None)
+        {
+            // No uptodate: Jinja2 never reloads it. The version the source was cached with, as another answer reloads
+            return m_versions.Current(name, false);
         }
         if (found->second.fresh)
         {

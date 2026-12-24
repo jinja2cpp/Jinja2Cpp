@@ -151,6 +151,12 @@ public:
 #else
         const auto& modified = st.st_mtim;
 #endif
+        // As std::filesystem: no date for one system_clock cannot hold (past the year 2262 in nanoseconds)
+        constexpr auto maxSeconds = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::nanoseconds::max()).count() - 1;
+        if (modified.tv_sec > maxSeconds || modified.tv_sec < -maxSeconds)
+        {
+            return {};
+        }
         return SystemTime(std::chrono::seconds(modified.tv_sec) + std::chrono::nanoseconds(modified.tv_nsec));
 #endif
     }

@@ -135,6 +135,21 @@ def test_auto_reload_off_never_asks(module):
     assert state["asked"] == 0
 
 
+@pytest.mark.parametrize("module", [jinja2cpp, jinja2], ids=["jinja2cpp", "jinja2"])
+def test_uptodate_that_goes_away_stops_the_reloads(module):
+    state = {"loads": 0, "fresh": True, "dated": True}
+
+    def load(name):
+        state["loads"] += 1
+        return str(state["loads"]), None, (lambda: state["fresh"]) if state["dated"] else None
+
+    env = module.Environment(loader=module.FunctionLoader(load))
+    assert env.get_template("t").render() == "1"
+    state.update(fresh=False, dated=False)
+    assert [env.get_template("t").render() for _ in range(3)] == ["2", "2", "2"]
+    assert state["loads"] == 2
+
+
 def test_base_loader_load():
     class Mine(jinja2cpp.BaseLoader):
         def get_source(self, environment, template):
