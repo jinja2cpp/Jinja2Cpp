@@ -3059,7 +3059,7 @@ public:
     [[nodiscard]] std::vector<std::string> GetKeys() const override { return { "next", "children" }; }
     [[nodiscard]] std::optional<Value> Find(std::string_view name) const override
     {
-        Value next(GenericMap(std::make_shared<const ChainNode>()));
+        const Value next = GenericMap(std::make_shared<const ChainNode>());
         return name == "next" ? next : Value(ValuesList{ next });
     }
     [[nodiscard]] bool IsEqual(const IComparable& other) const override { return this == &other; }
