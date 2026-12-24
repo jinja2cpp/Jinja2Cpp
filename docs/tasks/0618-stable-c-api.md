@@ -32,9 +32,17 @@ opaque handles, the core JSON reader, a Go cgo sample, about 8 PRs in phases 2-8
 public header change, so the G1 freeze of the C++ headers does not wait for it.
 
 **Progress.**
-- Phase 2 (the PR of branch claude/project-thread-clee38): the target `jinja2cpp_c` in `cmake/c_api.cmake`, the
+- Phase 2 (#1119): the target `jinja2cpp_c` in `cmake/c_api.cmake`, the
   version script and macOS exports list, the header, `src/c_api/` (version, env, settings, template from a
   string, `j2_render_json`, errors), `test/c_api/` (a C89 program, the exported-symbol check) and the
   installed-package check. CI builds it in three Linux rows, the sanitizers and two MSVC rows.
-- Next: phase 3, loaders and the exact-integer reader; then 4 (callables) and 5 (render to a callback). Phases
-  6-8 are a second thread's.
+- Phase 3 (with 4 and 5: #1124): `j2_env_add_template`, `j2_env_add_directory`, `j2_env_add_loader`, `j2_env_load_template`, exact
+  integers in JSON data, and the `ParityCApi` run of the whole corpus through the C API. "File not found" errors
+  now name the file, in C++ too.
+- Phase 4: `j2_env_add_function`, `_filter`, `_test`, `_global_json`, `j2_result_set_*` and the writer of a
+  call's arguments (`src/c_api/json_writer.cpp`). The handles own the callbacks' data (`CallbackData`), as a thread
+  keeps the globals of its last render, functions included, until its next one.
+- Phase 5: `j2_render_json_to`.
+- Next: phases 6-8, a second thread's. For phase 6: CodeQL does not build `jinja2cpp_c`; no TSan row runs the C
+  test yet. For phase 7: the macOS rows do not set `JINJA2CPP_BUILD_C_API`, and `test/package/check_package.cmake` takes
+  every directory of `bindings/` for a CMake component, so `bindings/go/` needs an exception there.

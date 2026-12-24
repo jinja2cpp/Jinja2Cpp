@@ -18,11 +18,12 @@
  *   An error's text may quote the template and its data: escape it before showing it in HTML.
  *
  * Threads
- *   Configure an environment first (j2_env_configure_json), on one thread. After that any number
+ *   Configure an environment first (its settings, directories and loaders), on one thread. After that any number
  *   of threads may load templates from it and render, the same template included. Freeing a handle
  *   must not run at the same time as another call that is given that handle.
- *   A thread that loads or renders needs a stack of 256 KiB or more, for the check that stops deep
- *   recursion to work.
+ *   A thread that loads or renders needs a stack of 128 KiB or more, and of 256 KiB or more when the library was built
+ *   without optimisation or with a sanitizer. A larger one allows deeper recursion and data: what does not fit fails
+ *   with an error.
  */
 #ifndef JINJA2CPP_C_JINJA2CPP_C_H
 #define JINJA2CPP_C_JINJA2CPP_C_H
@@ -131,6 +132,8 @@ enum
 typedef struct j2_env j2_env;
 typedef struct j2_template j2_template;
 typedef struct j2_error j2_error;
+typedef struct j2_source j2_source;
+typedef struct j2_result j2_result;
 
 /* The J2_ABI_VERSION the library was built with */
 J2_API unsigned int j2_abi_version(void);
@@ -174,11 +177,91 @@ J2_API void j2_env_free(j2_env* env);
  */
 J2_API j2_status j2_env_configure_json(j2_env* env, const char* json, size_t len, j2_error** err);
 
+/* ---- Loaders: where j2_env_load_template, include, extends and import find a template ----
+ *
+ * The templates of j2_env_add_template come first, then each directory and callback in the order it was
+ * added; the first that has the name wins. A `prefix` limits a loader to the names that start with it, which it
+ * gets without the prefix: "mail/" makes "mail/a.j2" the file a.j2 of its directory. NULL or "" is every name.
+ * Add directories and callbacks while configuring the environment, as j2_env_configure_json.
+ */
+
+/* Adds a template kept in memory, or replaces its text: the next load sees it, unless the setting autoReload
+   is off or a template of that name from another loader is in the cache. Any thread may call it at any time */
+J2_API j2_status j2_env_add_template(j2_env* env, const char* name, const char* source, size_t len);
+
+/* Adds a directory, whose path is UTF-8. No name leads out of it, not through ".." and not through a symbolic
+   link; `root` itself is trusted and need not exist yet, but it is not "". A file whose modification time
+   changed, in seconds, is loaded again, unless autoReload is off */
+J2_API j2_status j2_env_add_directory(j2_env* env, const char* prefix, const char* root);
+
+/* What a j2_load_fn returns. Any other value is J2_LOAD_ERROR */
+enum
+{
+    /* After j2_source_set */
+    J2_FOUND = 0,
+    /* The next loader is asked */
+    J2_NOT_FOUND = 1,
+    /* The load fails with J2_CODE_USER_CALLABLE_EXCEPTION and the message of j2_source_set_error */
+    J2_LOAD_ERROR = 2
+};
+
+/* Looks up the template `name`, which is NUL-terminated and also has its length. A template names what it
+   includes, so the name may be untrusted text such as "../../etc/passwd": the callback decides what it may reach.
+   `name` and `out` live until the callback returns. It may run on several threads at once, and it may use
+   the environment as any other code may */
+typedef int (*j2_load_fn)(void* ud, const char* name, size_t name_len, j2_source* out);
+/* Both copy the text */
+J2_API void j2_source_set(j2_source* out, const char* text, size_t len);
+J2_API void j2_source_set_error(j2_source* out, const char* message);
+
+/* Adds a callback. The template it finds is kept until the cache drops it, so for one that may change set
+   cacheSize to 0. `destroy`, which may be NULL, is called with `ud` once: when the environment and
+   every template made with it are freed, by the call that frees the last or, when a callback makes that call, by the
+   render it runs in. When this function fails it calls `destroy` before it returns */
+J2_API j2_status j2_env_add_loader(j2_env* env, const char* prefix, j2_load_fn load, void* ud, void (*destroy)(void*));
+
+/* ---- Functions, filters, tests and global variables ----
+ *
+ * Add filters and tests before loading the templates that use them: a loaded template keeps those it names itself,
+ * though not those it names to map() or select(). Globals are looked up at each render. Any thread may add
+ * them at any time.
+ */
+
+/* Answers one call. `args_json` is {"args": [...], "kwargs": {...}} with a NUL after its `len` bytes; a filter or a
+   test has the value it is applied to as its first argument. An undefined value is null, a string marked safe is a
+   plain string, a tuple or another sequence is an array, and an integer may have any number of digits. A call with
+   an argument that JSON has no form for (infinity, a macro, a list inside itself), or whose document is longer than
+   the limit maxSequenceSize, fails without calling back.
+   Returns J2_OK after one j2_result_set_json or j2_result_set_string, or after none for None. Any other value fails the
+   render with J2_CODE_USER_CALLABLE_EXCEPTION and the message of j2_result_set_error.
+   The arguments are text a template chose, so treat them as untrusted. `args_json` and `out` live until
+   the callback returns. It may run on several threads at once, and it may load and render templates */
+typedef int (*j2_function_fn)(void* ud, const char* args_json, size_t len, j2_result* out);
+/* All copy the text. The last result set is the one used. A document that cannot be read fails the call, and so does a
+   result longer than the limit maxSequenceSize of the template. The arrays and objects of a document count towards
+   its maxRenderMemory until the render ends, even when the template keeps none of them. The text
+   of j2_result_set_string must be UTF-8; it is escaped as any string where autoescape is on, but not when
+   `is_safe` is not 0, so pass that only for markup whose untrusted parts the callback has escaped */
+J2_API void j2_result_set_json(j2_result* out, const char* json, size_t len);
+J2_API void j2_result_set_string(j2_result* out, const char* text, size_t len, int is_safe);
+J2_API void j2_result_set_error(j2_result* out, const char* message);
+
+/* Add a global function, a filter or a test, or replace the one of that name, a built-in one included. `destroy` is
+   called as for j2_env_add_loader, for one that was replaced too */
+J2_API j2_status j2_env_add_function(j2_env* env, const char* name, j2_function_fn function, void* ud, void (*destroy)(void*));
+J2_API j2_status j2_env_add_filter(j2_env* env, const char* name, j2_function_fn function, void* ud, void (*destroy)(void*));
+J2_API j2_status j2_env_add_test(j2_env* env, const char* name, j2_function_fn function, void* ud, void (*destroy)(void*));
+
+/* Adds a global variable, any JSON value, or replaces it. It is read as the data of j2_render_json */
+J2_API j2_status j2_env_add_global_json(j2_env* env, const char* name, const char* json, size_t len, j2_error** err);
+
 /* ---- Templates ---- */
 
 /* Parses a template. `name` is the one its errors report and autoescapeSelector reads; NULL or "" is a
    template without a name, whose errors say "noname.j2tpl" */
 J2_API j2_status j2_template_from_string(j2_env* env, const char* source, size_t len, const char* name, j2_template** out, j2_error** err);
+/* Loads a template by its name. A name no loader has is J2_ERROR with J2_CODE_FILE_NOT_FOUND */
+J2_API j2_status j2_env_load_template(j2_env* env, const char* name, j2_template** out, j2_error** err);
 /* NULL is ignored */
 J2_API void j2_template_free(j2_template* tmpl);
 
@@ -187,10 +270,21 @@ J2_API void j2_template_free(j2_template* tmpl);
  * `len` 0 is no variables. The document is untrusted input: at most 128 arrays and objects inside each
  * other, and no array, object, string or number longer than the limit maxSequenceSize. A document that cannot
  * be read is J2_ERROR with J2_CODE_DATA_READ_ERROR.
+ * An integer keeps its value, up to 4300 digits. One outside int64 can be printed and compared; to calculate with it the
+ * library must be built with JINJA2CPP_WITH_BIGINT=boost, else it is J2_CODE_INTEGER_OUT_OF_RANGE.
  * *out is the output, which the caller frees with j2_string_free, with a NUL after its *out_len bytes;
  * `out_len` may be NULL.
  */
 J2_API j2_status j2_render_json(const j2_template* tmpl, const char* json, size_t len, char** out, size_t* out_len, j2_error** err);
+
+/* Takes a piece of the output, not NUL-terminated and valid until the callback returns. A piece may end inside a UTF-8
+   character. Returns J2_OK to go on; any other value ends the render, which then fails with
+   J2_CODE_USER_CALLABLE_EXCEPTION. It is called on the thread that renders */
+typedef int (*j2_write_fn)(void* ud, const char* chunk, size_t len);
+/* As j2_render_json, but passes the output to `write` piece by piece as it is made; what a filter or call block
+   captures is one piece. What was written before
+   a failure stays written: a caller that shows the output must be able to take it back or mark it incomplete */
+J2_API j2_status j2_render_json_to(const j2_template* tmpl, const char* json, size_t len, j2_write_fn write, void* ud, j2_error** err);
 
 /* Frees a string this library returned for the caller to free, which free() must not. NULL is ignored */
 J2_API void j2_string_free(char* str);

@@ -370,6 +370,10 @@ void RenderErrorInfo(std::basic_string<CharT>& result, const BasicErrorInfo<Char
         break;
     case ErrorCode::FileNotFound:
         fmt::format_to(std::back_inserter(out), UNIVERSAL_STR("File not found").GetValue<CharT>());
+        if (!errInfo.GetExtraParams().empty())
+        {
+            fmt::format_to(std::back_inserter(out), UNIVERSAL_STR(": {}").GetValue<CharT>(), ConvertString<std::basic_string<CharT>>(NameText(errInfo.GetExtraParams()[0])));
+        }
         break;
     case ErrorCode::ExpectedStringLiteral:
         fmt::format_to(std::back_inserter(out), UNIVERSAL_STR("String expected").GetValue<CharT>());

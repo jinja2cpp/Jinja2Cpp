@@ -17,6 +17,9 @@ std::string DetailText(const Value& value);
 // The names of a TemplateNotFound, separated by commas. A template chooses them, so the text is cut with "..."
 // after a few thousand bytes, and a name that is itself a list, which may nest without a bound, is "..."
 std::string JoinNames(const GenericList& names);
+
+// The name of a file that was not found, cut as JoinNames cuts
+std::string NameText(const Value& name);
 } // namespace v2
 } // namespace jinja2
 
