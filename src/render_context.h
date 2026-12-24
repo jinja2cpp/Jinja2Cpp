@@ -71,24 +71,30 @@ namespace detail
 struct GenerationTracker;
 }
 
+// A render of a template as the parent of the one that extends it (TemplateRenderer::RenderAsParent)
+struct ParentRender
+{
+    // The `self` the child set at its top level, which a parent with no `self` of its own reads
+    const InternalValue* childSelf = nullptr;
+    // How many scopes below the parent's own top scope hold the names the templates that extend it set at their top
+    // levels (docs/tasks/0659)
+    std::uint32_t childScopes = 0;
+};
+
 // One template's code running, in an inheritance chain: Jinja2's root render function
 struct TemplateFrame
 {
     const BlocksStack* blocks = nullptr;
     // The same stack where `extends` may add the parent's blocks to it; null for a template that extends nothing
     BlocksStack* extendable = nullptr;
-    // A parent's: the `self` its child set at their shared top level, which a parent with no
-    // `self` of its own reads (RenderAsParent)
-    const InternalValue* childSelf = nullptr;
+    // A parent's: what its children left it, which outlives the frame; else null
+    const ParentRender* asParent = nullptr;
     // Set by `extends`; from then on this template's top-level output is dropped
     TemplateNode<TemplateRenderer> parent;
     // The top level has no `self` of its own: it reads the name as any other (NodeArena::SelfUse).
     // In the padding after `parent`: a field that grows the zeroed part of the frame turns its
     // initialisation in TemplateRenderer::RenderBody into a `rep stos`, a dozen instructions
     bool selfFromContext = false;
-    // A parent's: how many scopes below its own top scope hold the names the templates that extend it set at their top
-    // levels (TemplateRenderer::RenderAsParent, docs/tasks/0659). In the padding too
-    std::uint32_t childScopes = 0;
     // Scopes visible to the template's top level, and so to unscoped blocks
     size_t baseDepth = 0;
     // The template's `self`, made when a name first asks for it (docs/tasks/0139)
@@ -100,6 +106,8 @@ struct TemplateFrame
     // inheritance chain's for its parents; empty for a template loaded from a string. In the
     // tree of that template, which the render keeps
     std::string_view name;
+    [[nodiscard]] const InternalValue* ChildSelf() const { return asParent ? asParent->childSelf : nullptr; }
+    [[nodiscard]] std::uint32_t ChildScopes() const { return asParent ? asParent->childScopes : 0; }
     // The frame this one was entered from (an importer, for a macro it imported); only
     // compared, so that `self` finds the template it came from
     TemplateFrame* outer = nullptr;
@@ -1810,15 +1818,15 @@ private:
         return base == 0 ? 0 : base - 1;
     }
     // The depth of the first scope the templates of the running one's chain bind their top-level names in: TopLevelDepth,
-    // or below it in a parent whose child set names (TemplateFrame::childScopes)
-    [[nodiscard]] size_t ChainDepth() const { return TopLevelDepth() - (m_templateFrame ? m_templateFrame->childScopes : 0); }
+    // or below it in a parent whose child set names (ParentRender::childScopes)
+    [[nodiscard]] size_t ChainDepth() const { return TopLevelDepth() - (m_templateFrame ? m_templateFrame->ChildScopes() : 0); }
     // Whether a closure body's link, on below scope `link` of this context, hides top-level scopes of the running parent
     // templates: the closure is of a template that extends them. Jinja2's templates of a chain share one context, where
     // the closure's names that its own template does not bind are looked up, so a walk that takes the link goes on in
     // the scopes VisitChainOfLink visits (docs/tasks/0659)
     [[nodiscard]] bool HidesParentScopes(size_t link) const
     {
-        if (!m_templateFrame || m_templateFrame->childScopes == 0)
+        if (!m_templateFrame || m_templateFrame->ChildScopes() == 0)
         {
             return false;
         }

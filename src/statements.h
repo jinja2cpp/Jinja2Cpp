@@ -647,15 +647,6 @@ public:
     void PushBlocks(IRendererCallback& callback, const ArenaView& nodes, BlocksStack& stack) const;
 
 private:
-    // A render as a parent (RenderAsParent), in one argument of RenderBody: its seventh, which
-    // goes on the stack
-    struct ParentRender
-    {
-        // A `self` the child set at its top level
-        const InternalValue* childSelf = nullptr;
-        // TemplateFrame::childScopes
-        std::uint32_t childScopes = 0;
-    };
     // `stack` is null for a template that defines no blocks and extends nothing
     // `name` is the one `self` prints (TemplateFrame::name)
     void RenderBody(OutStream& os, RenderContext& values, BlocksStack* stack, std::string_view name, const ParentRender* asParent = nullptr);

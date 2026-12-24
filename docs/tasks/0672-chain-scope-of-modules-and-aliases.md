@@ -9,7 +9,7 @@ shares: [test/parity/cases/statements.py, test/parity/divergences/statements.txt
 # Inheritance chains in a module, in closures kept past an include, and names a child's top level only reads
 
 **Problem.** Left over from 0659, which gives a parent template's top level a scope of its own above the child's
-(TemplateRenderer::RenderAsParent, TemplateFrame::childScopes). Still different, each as before 0659:
+(TemplateRenderer::RenderAsParent, ParentRender::childScopes). Still different, each as before 0659:
 - An imported template that extends another keeps one scope for the chain: ImportedModule::Names, the walk that frees a
   module nothing reaches and its exports all read that scope. So a macro of the child reads what the parent set later
   (`{% set a = 1 %}{% macro m() %}{{ a }}{% endmacro %}` over `{% set a = 2 %}`: `t.m()` prints 2, Jinja2 1), and the

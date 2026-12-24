@@ -4487,6 +4487,36 @@ void StoreItem(const InternalValue& container, const InternalValue& key, Interna
     }
 }
 
+bool StoreIntoDict(InternalValue& slot, std::string_view key, InternalValue& value)
+{
+    if (slot.Kind() != ValueKind::Map || Apply<visitors::PythonTypeNameGetter>(slot) != std::string_view("dict"))
+    {
+        return false;
+    }
+    if (!IsMutable(slot))
+    {
+        slot = MakeMutable(slot);
+    }
+    const auto map = AsMap(slot);
+    auto* items = map ? map->GetMutableItems() : nullptr;
+    if (!items)
+    {
+        return false;
+    }
+    const InternalValue keyValue{ std::string(key) };
+    // The store may close a reference cycle, and what it replaces may be one an earlier call of a module made
+    NoteContainerStore(slot, value);
+    if (CycleCollector::InModuleCall())
+    {
+        if (const auto old = items->Find(keyValue); old != items->end())
+        {
+            CycleCollector::NoteDropped(old->second);
+        }
+    }
+    items->Set(keyValue, std::move(value));
+    return true;
+}
+
 bool IsContainer(const InternalValue& value)
 {
     return value.Kind() == ValueKind::List || value.Kind() == ValueKind::Map;

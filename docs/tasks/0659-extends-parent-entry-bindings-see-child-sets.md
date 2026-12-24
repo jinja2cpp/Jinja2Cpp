@@ -40,3 +40,5 @@ So a parent's entry bindings hide what the child set, blocks and includes pass o
 no longer reads what the parent stores under a name of the child's. A name the child does not store its macros read from
 the chain's context, as in Jinja2 (RenderContext::VisitChainOfLink). The three extras are fixed too. What is left, a
 chain inside an imported module above all, is 0672.
+The +0.3% target is missed on a few rows by at most +0.67% (Module/keep; Render/int_arith +0.58%): GCC stops inlining a
+std::string constructor into AssignTo and lays the name lookup out differently. The CI gate (3%) passes.
