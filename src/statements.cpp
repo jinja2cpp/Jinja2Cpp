@@ -2920,11 +2920,11 @@ namespace
 const InternalValueMap* SelfBlocksOfValue(const InternalValue& value);
 } // namespace
 
-void EnterEndedTemplateFrame(RenderContext& context, const ClosureCapture* capture, HomeCallSaved& saved, size_t link)
+void EnterEndedTemplateFrame(RenderContext& context, std::shared_ptr<ClosureCapture> capture, HomeCallSaved& saved, size_t link)
 {
     while (capture && IsEmpty(capture->endedSelf))
     {
-        capture = capture->outer.get();
+        capture = std::shared_ptr<ClosureCapture>(capture->outer);
     }
     if (!capture)
     {
@@ -2963,6 +2963,9 @@ void EnterEndedTemplateFrame(RenderContext& context, const ClosureCapture* captu
         kept.frames.push_back(std::move(topLevel));
         CopyCaptured(scope, kept);
     }
+    // A block of the template called in the body has that scope below it: its closures kept past the call go on to the
+    // template's capture, as those of the scope of a kept closure's frames do (docs/tasks/0668)
+    context.NoteKeptScope(capture, {});
     if (link < context.GetScopesCount() - 1)
     {
         context.PushFrameView({}, link);
@@ -3830,18 +3833,31 @@ const InternalValue* ContextValueInChain(const ClosureCapture* first, const std:
     return nullptr;
 }
 
-// The names of the frames a closure kept whose innermost copy is a reset (CapturedFrame::Reset)
+// Whether `value`, copied from a macro's frame under `name`, is one the frame bound at its entry, Jinja2's `missing`:
+// a name it stores later, or an alias of one that a frame around had reset (BindUndefinedStatement)
+bool IsMissingCopy(const std::string& name, const InternalValue& value)
+{
+    const auto* undefined = GetIf<UndefinedValue>(&value);
+    return undefined != nullptr && undefined->atEntry && undefined->entryHash == static_cast<std::uint32_t>(HashedName::Hash(name));
+}
+
+// The names of the frames a closure kept whose innermost copy is a reset (CapturedFrame::Reset) or IsMissingCopy
 SmallVector<const std::string*, 4> CapturedResetNames(const ClosureKept& kept)
 {
     SmallVector<const std::string*, 4> names;
     for (size_t idx = 0; idx != kept.frames.size(); ++idx)
     {
-        if (kept.captures[idx]->kind != CapturedFrame::Reset)
+        const auto kind = kept.captures[idx]->kind;
+        if (IsContextCopy(*kept.captures[idx]))
         {
             continue;
         }
         for (const auto& entry : *kept.frames[idx])
         {
+            if (kind != CapturedFrame::Reset && !IsMissingCopy(entry.first, entry.second))
+            {
+                continue;
+            }
             // A frame inside that bound the name hides this reset
             const auto* const end = kept.frames.begin() + static_cast<std::ptrdiff_t>(idx);
             if (std::none_of(kept.frames.begin(), end, [&entry](const auto& inner) { return inner->find(entry.first) != inner->end(); }))
@@ -3896,6 +3912,15 @@ private:
 
 const InternalValue* RenderContext::FindContextValue(const std::string& name, std::size_t hash, size_t link)
 {
+    // The template running may be one whose top level the closure does not see, an ended include's whose macro makes the
+    // call (EnterEndedTemplateFrame): the closure's own is the first one below its link (docs/tasks/0668)
+    const FrameRestorer restorer(*this);
+    while (m_templateFrame && m_templateFrame->baseDepth > link && m_templateFrame->outer)
+    {
+        m_templateFrame = m_templateFrame->outer;
+    }
+    // A call below the template's top level is its includer's, whose variables the template's context holds
+    const size_t topLevel = m_templateFrame ? m_templateFrame->baseDepth : 0;
     // A closure called in a call of a kept closure has that one's context: what the outer call found for its own reset,
     // in the scope below its copies, or what its copies hold for the context; when its copies end at the live frame of
     // a call of another kept closure, that one's (EnterCapturedScope)
@@ -3904,7 +3929,7 @@ const InternalValue* RenderContext::FindContextValue(const std::string& name, st
         for (size_t below = link;;)
         {
             const auto* outer = ctx->KeptScopeBelow(below);
-            if (!outer)
+            if (!outer || outer->depth < topLevel)
             {
                 break;
             }
@@ -3927,13 +3952,6 @@ const InternalValue* RenderContext::FindContextValue(const std::string& name, st
             below = outer->depth - 1;
         }
     }
-    // The template running may be one whose top level the closure does not see, an ended include's whose macro makes the
-    // call (EnterEndedTemplateFrame): the closure's own is the first one below its link (docs/tasks/0668)
-    const FrameRestorer restorer(*this);
-    while (m_templateFrame && m_templateFrame->baseDepth > link && m_templateFrame->outer)
-    {
-        m_templateFrame = m_templateFrame->outer;
-    }
     if (const auto* value = FindTopLevelName(name))
     {
         return value;
@@ -3955,6 +3973,17 @@ InternalValue RenderContext::ResetContextValue(const ClosureKept& kept, const st
     const auto* live = isContext ? FindInOuterLevels(name) : FindContextValue(name, hash, link);
     // A value of a copy holds its closures weakly
     return live ? MacroStatement::StrengthenCapture(*live) : MakeUndefined(*this, name);
+}
+
+void RenderContext::NoteKeptScope(const std::shared_ptr<ClosureCapture>& capture, SmallVector<std::size_t, 4> resets)
+{
+    const auto depth = static_cast<uint32_t>(GetScopesCount());
+    const uint32_t serial = SerialBelow(depth);
+    if (!m_captures)
+    {
+        m_captures = std::make_unique<ClosureCaptures>();
+    }
+    m_captures->kept.push_back({ depth, serial, capture, std::move(resets) });
 }
 
 void RenderContext::EnterCapturedScope(const ClosureKept& kept, size_t link, const std::shared_ptr<ClosureCapture>& capture)
@@ -3999,13 +4028,7 @@ void RenderContext::EnterCapturedScope(const ClosureKept& kept, size_t link, con
     // A frame of the call that ends sees the closure's frames below it (CaptureOfScope)
     if (capture)
     {
-        const auto depth = static_cast<uint32_t>(GetScopesCount());
-        const uint32_t serial = SerialBelow(depth);
-        if (!m_captures)
-        {
-            m_captures = std::make_unique<ClosureCaptures>();
-        }
-        m_captures->kept.push_back({ depth, serial, capture, std::move(hashes) });
+        NoteKeptScope(capture, std::move(hashes));
     }
     if (resets.empty() && link < GetScopesCount() - 1)
     {

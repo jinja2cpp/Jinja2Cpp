@@ -223,10 +223,10 @@ void BlankHeldNames(Span<SlotName> reads, const OuterNames& outer, const NodeAre
 void NameResolver::ResolveOutward(NodeArena& nodes)
 {
     // Few names are looked for in the frames around one by one, which allocates nothing; the root has none around it
-    // Many reads are searched for each name
+    // Many reads and stores are searched for each name
     constexpr std::size_t indexedNames = 16;
-    constexpr std::size_t searchedReads = 16384;
-    const bool isMany = m_entryNames.size() > indexedNames || m_entryNames.size() * m_reads.size() > searchedReads;
+    constexpr std::size_t searchedNames = 16384;
+    const bool isMany = m_entryNames.size() > indexedNames || m_entryNames.size() * (m_reads.size() + m_stores.size()) > searchedNames;
     const bool indexEntries = isMany && std::any_of(m_entryNames.begin(), m_entryNames.end(), [this](const EntryName& entry) { return m_frames[entry.frame].parent != NoFrame; });
     if (indexEntries || !m_pendingResets.empty())
     {

@@ -1665,6 +1665,10 @@ public:
         return m_autoescapeModes == other.m_autoescapeModes;
     }
 
+    // Records that the innermost scope holds what a kept closure of `capture` saw, `resets` being the hashes of the
+    // names its frames reset, sorted (ClosureCaptures::Kept). Throws std::bad_alloc
+    void NoteKeptScope(const std::shared_ptr<ClosureCapture>& capture, SmallVector<std::size_t, 4> resets);
+
 private:
     // A closure records where it was defined, and its calls run there
     friend class ClosureSite;
@@ -1938,7 +1942,7 @@ private:
                     return false;
                 }
                 const auto* p = FindIn(*scope, hashed);
-                if (!p || IsEntryBinding(p->second, hashed.hash) || (isLoop && !loopInParent && (!topLevel || depth != top)))
+                if (!p || IsPassedOverAt(depth, p->second, hashed.hash) || (isLoop && !loopInParent && (!topLevel || depth != top)))
                 {
                     return false;
                 }
@@ -2975,7 +2979,7 @@ struct HomeCallSaved
 // as in its template (docs/tasks/0552). Its top level is a scope of its own, of the copy of the template's top-level
 // names only, linked below `link`: an unscoped block sees those, not the names of the frames around the closure
 // (docs/tasks/0560). Defined in statements.cpp. Throws std::bad_alloc
-void EnterEndedTemplateFrame(RenderContext& context, const ClosureCapture* capture, HomeCallSaved& saved, size_t link);
+void EnterEndedTemplateFrame(RenderContext& context, std::shared_ptr<ClosureCapture> capture, HomeCallSaved& saved, size_t link);
 
 // Runs a closure's body on its home context (ClosureSite::Resolve) for the duration of one
 // call: switches the lookup cache epoch, the loop control, the template frame and the
@@ -3310,7 +3314,7 @@ private:
         if (!kept.frames.empty())
         {
             const auto capture = m_site.Capture();
-            EnterEndedTemplateFrame(context, capture.get(), saved, home.link);
+            EnterEndedTemplateFrame(context, capture, saved, home.link);
             context.EnterCapturedScope(kept, home.link, capture);
             m_link = context.GetScopesCount();
         }

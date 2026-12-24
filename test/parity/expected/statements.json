@@ -31746,6 +31746,178 @@
    "output": "S[S]"
   },
   {
+   "id": "statements.macro_of_block_of_ended_include_includes_after_call",
+   "template": "{% set ns = namespace(a='A') %}{% macro m9() %}{% include 't1' %}{% endmacro %}{{ m9() }}{{ ns.g3() }}{{ ns.g5() }}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "t1": "{% macro m3() %}{% block b4 %}{% with %}{% macro m5() %}{% include 't2' %}{% endmacro %}{% set ns.g5 = m5 %}{% endwith %}{% endblock %}{% endmacro %}{% set ns.g3 = m3 %}",
+    "t2": "{{ ns.a }}"
+   },
+   "output": "A"
+  },
+  {
+   "id": "statements.macro_of_macro_copies_reset_name_of_ended_include_includes",
+   "template": "{% set x = 'm0' %}{% set ns = namespace() %}{% include 't1' %}{{ ns.g3() }}{{ ns.g4() }}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "t1": "{% with %}{% macro m3() %}{% macro m4() %}{% include 't3' %}{% endmacro %}{% set ns.g4 = m4 %}{% if false %}{% set x = 1 %}{% endif %}{% endmacro %}{% set ns.g3 = m3 %}{% set x = 2 %}{% endwith %}{% if ns %}{% endif %}",
+    "t3": "{{ x }}"
+   },
+   "output": "m0"
+  },
+  {
+   "id": "statements.macro_of_loop_in_include_of_kept_macro_reads_its_variable",
+   "template": "{% set ns = namespace() %}{% with w = 'V' %}{{ z }}{% macro m() %}{% set z = 'mlwm0' %}{% include 't1' %}{% endmacro %}{% set ns.g = m %}{% endwith %}{{ ns.g() }}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "t2": "{{ z }}",
+    "t1": "{% macro m7() %}{% macro m8() %}{% for z in ['t1mmL', 't1mmM'] %}{% macro m10() %}{% include 't2' %}{% endmacro %}{% set ns.g10 = m10 %}{% endfor %}{{ ns.g10() }}{% endmacro %}{{ m8() }}{% endmacro %}{{ m7() }}"
+   },
+   "output": "mlwm0"
+  },
+  {
+   "id": "statements.macro_of_loop_in_include_of_kept_macro_of_loop_includes",
+   "template": "{% set ns = namespace() %}{% set z = 'T' %}{% for z in ['L'] %}{% macro m() %}{% include 't1' %}{% endmacro %}{% set ns.g = m %}{% endfor %}{{ ns.g() }}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "t1": "{% for z in ['A'] %}{% macro n() %}{% include 't2' %}{% endmacro %}{% set ns.h = n %}{% endfor %}{{ ns.h() }}",
+    "t2": "[{{ z }}]"
+   },
+   "output": "[T]"
+  },
+  {
    "id": "statements.macro_of_macro_stores_many_names",
    "template": "{% set a, b, c, d, e = 1, 2, 3, 4, 5 %}{% macro m(e=9) %}{% macro n() %}{{ a }}{{ b }}{{ c }}{{ d }}{{ e }}{% endmacro %}{{ n() }}{% set b = 6 %}{% set a = 7 %}{% set d = 8 %}{% set c = 9 %}{% set e = 0 %}{{ n() }}{% endmacro %}{{ m() }}",
    "context": {

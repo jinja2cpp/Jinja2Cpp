@@ -355,11 +355,12 @@ NodeRef<BindUndefinedStatement> NameResolver::MakeEntryBinding(FrameId frameId, 
     const auto mayBeReadInside = [frameId, innerReads](const Store& store) { return store.frame == frameId && store.kind == StoreKind::Store && (store.readsBefore > innerReads || store.readByTuple); };
     // A macro with a macro inside also copies the names it stores that a frame around holds (EntryName::isAlias)
     const bool hasAliases = frame.isMacro && m_lastMacro != frameId;
-    if (!hasAliases && std::none_of(m_stores.begin() + frame.firstStore, m_stores.end(), mayBeReadInside))
+    const bool mayBindUndefined = std::any_of(m_stores.begin() + frame.firstStore, m_stores.end(), mayBeReadInside);
+    if (!hasAliases && !mayBindUndefined)
     {
         return {};
     }
-    auto candidates = FindCandidates(frameId, nodes);
+    auto candidates = mayBindUndefined ? FindCandidates(frameId, nodes) : SmallVector<EntryCandidate, 4>{};
     MarkCandidateReads(frameId, candidates, nodes);
 
     const auto before = m_entryNames.size();
