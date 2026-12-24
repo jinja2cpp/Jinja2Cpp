@@ -1,5 +1,6 @@
 ---
 status: done
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1126
 priority: medium
 area: api
 touches: [include/jinja2cpp/c/, src/c_api/, test/c_api/, cmake/c_api.cmake, bindings/go/, fuzz/c_api_target.cpp, scripts/abi_report.sh]

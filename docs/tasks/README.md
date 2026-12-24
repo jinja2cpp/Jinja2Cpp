@@ -676,7 +676,7 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0615](0615-footprint-and-portability-report.md) | Measure footprint and portability against the rivals | build | medium | open |
 | [0616](0616-count-based-linearity-tests.md) | Check linearity by counting work instead of timing it | ci | medium | done |
 | [0617](0617-public-roadmap.md) | Publish a public roadmap | docs | medium | done |
-| [0618](0618-stable-c-api.md) | A stable C API for bindings and C++-ABI-averse hosts | api | medium | in-progress |
+| [0618](0618-stable-c-api.md) | A stable C API for bindings and C++-ABI-averse hosts | api | medium | done |
 | [0619](0619-cli-render-and-check.md) | A command-line tool: `jinja2cpp render` and `jinja2cpp check` | build | medium | open |
 | [0620](0620-llm-runtime-integration-kit.md) | An integration kit for LLM runtimes | docs | medium | open |
 | [0621](0621-supply-chain-trust-signals.md) | Supply-chain trust signals: Scorecard, signed provenance, SBOM on the release | release | medium | in-progress |
