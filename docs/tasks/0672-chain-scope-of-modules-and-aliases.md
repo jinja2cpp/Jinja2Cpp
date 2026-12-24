@@ -31,6 +31,9 @@ Also, unpinned:
 - In the Python module a block `set` into an attribute of a dict of the context is rejected: the dict is a host object,
   and IHostObject has no item store. Pinned in python/tests/module-divergences.txt. Jinja2 changes the host's dict.
 - A block `set` of a tuple with an attribute of a dict, `{% set a, d.v %}xy{% endset %}`, is rejected; Jinja2 renders it.
+- Performance: 0659 left five `bench/count.py` rows 0.44% to 0.67% higher (Module/keep +0.67%, Render/int_arith +0.58%),
+  accepted by the merge steward with the win-back due here. GCC stopped inlining a std::string constructor into AssignTo
+  and lays the name lookup out differently; compare 92ee5da with b157ada.
 
 **Approach.** For a module, give ImportedModule the scopes of the chain: Names() as their union, and every value of each
 scope in ForEachHeldValue, so that no closure of a child is missed when a module is freed (a miss is a use-after-free).

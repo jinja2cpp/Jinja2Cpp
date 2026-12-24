@@ -349,7 +349,7 @@ enum class CapturedFrame : uint8_t
     Reset,
     // Every name from the first scope up at an included or imported template's top level: what its context held
     Context,
-    // Every name from the first scope up in a scoped block call: its derived context, and its body's names
+    // Every name from the first scope up in a scoped block call but its body's: its derived context
     Derived,
 };
 // What a call of a closure sees of the frames it was defined in, which have ended
@@ -929,7 +929,10 @@ public:
     // Binds in `scope` each of `names` it does not have, to the value the scopes below it give the name, or to undefined
     // (docs/tasks/0551). Defined in expression_evaluator.cpp, out of the translation unit of the statements: the inline
     // lookup there shifts how the compiler inlines a macro call (Render/macros +0.5%). Throws std::bad_alloc
-    void BindFromBelow(ScopeRef& scope, Span<const SlotName> names) const;
+    void BindFromBelow(ScopeRef& scope, Span<const SlotName> names);
+    // Whether the innermost scope that has `name` holds an undefined value there that stands for Jinja2's `missing`
+    // (IsPassedOverAt), or none has it. Defined in expression_evaluator.cpp
+    [[nodiscard]] bool IsPassedOver(const HashedName& name) const;
     // The value of the name `val` (a std::string or a HashedName) in the innermost scope that
     // has it; none when no scope does
     template<typename Key>
@@ -1690,8 +1693,8 @@ private:
     // closures that keep one of them go in weakened (MacroStatement::WeakenCapture): holding
     // them as they are, the copy would keep them alive, and they the copy, until the render
     // ends. Defined in statements.cpp
-    // Only the names `keeps` reads (ClosureCapture::Reads) when it is not null
-    void CollectNamesDownTo(InternalValueMap& collected, size_t lowest, Span<const std::shared_ptr<ClosureCapture>> captures, const ClosureCapture* keeps) const;
+    // Only the names `keeps` reads (ClosureCapture::Reads) when it is not null, and of the scopes below `end`
+    void CollectNamesDownTo(InternalValueMap& collected, size_t lowest, Span<const std::shared_ptr<ClosureCapture>> captures, const ClosureCapture* keeps, size_t end = ~size_t{ 0 }) const;
     // Adds to `hidden` the names the scopes from the innermost down to scope `lowest` hold, frame views
     // included, each as an undefined value: what the closures of a loop or `with` body that ended read
     // there (FrameEnd::Soft). Only the names `keeps` reads when it is not null. Defined in statements.cpp
@@ -2424,7 +2427,8 @@ private:
         size_t pruneAt = 16;
     };
     std::unique_ptr<ClosureCaptures> m_captures;
-    // The innermost scope of this context a call of a kept closure entered its copies in, below `link`; null when none.
+    // The innermost of the first `link` scopes, of this context's own, that a call of a kept closure entered its copies in; null when
+    // none.
     // Defined in statements.cpp
     [[nodiscard]] const ClosureCaptures::Kept* KeptScopeBelow(size_t link) const;
     // The `self` of the block call this context runs, when it sees more than its template's
@@ -2706,9 +2710,6 @@ struct ClosureCapture
     bool readsAll = false;
     // What its copy stands for (EnterCapturedScope)
     CapturedFrame kind = CapturedFrame::Locals;
-    // For CapturedFrame::Derived, the hashes of the names the copy took from the block's own scopes, which are no names
-    // of its derived context, sorted, unique
-    SmallVector<std::size_t, 4> bodyNames;
     // The hashes of the names the closures that see the scope read, sorted, unique: the closures
     // of the scope, and those of the frames above it that ended (docs/tasks/0375)
     // Inline: most closures read a few names, and a capture that never escapes allocates nothing more
