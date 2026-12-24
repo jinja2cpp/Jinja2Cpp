@@ -27,10 +27,10 @@
 #include <algorithm>
 #include <chrono>
 #include <cstddef>
-#include <ctime>
 #include <istream>
 #include <iterator>
 #include <optional>
+#include <ratio>
 #include <streambuf>
 #include <string>
 #include <string_view>
@@ -136,8 +136,8 @@ public:
         {
             return {};
         }
-        const auto seconds = (ticks.QuadPart - unixEpochTicks) / 10000000ULL;
-        return std::chrono::system_clock::from_time_t(static_cast<std::time_t>(seconds));
+        using Ticks = std::chrono::duration<long long, std::ratio<1, 10000000>>;
+        return SystemTime(Ticks(static_cast<long long>(ticks.QuadPart - unixEpochTicks)));
 #else
         struct stat st
         {
@@ -146,11 +146,24 @@ public:
         {
             return {};
         }
-        return std::chrono::system_clock::from_time_t(st.st_mtime);
+#ifdef __APPLE__
+        const auto& modified = st.st_mtimespec;
+#else
+        const auto& modified = st.st_mtim;
+#endif
+        return SystemTime(std::chrono::seconds(modified.tv_sec) + std::chrono::nanoseconds(modified.tv_nsec));
 #endif
     }
 
 private:
+    // As RealFileSystem's date: the resolution of system_clock (docs/tasks/0664)
+    template<typename Rep, typename Period>
+    static std::chrono::system_clock::time_point SystemTime(std::chrono::duration<Rep, Period> sinceUnixEpoch)
+    {
+        using std::chrono::system_clock;
+        return system_clock::time_point(std::chrono::floor<system_clock::duration>(sinceUnixEpoch));
+    }
+
     void Close()
     {
         if (!Valid())

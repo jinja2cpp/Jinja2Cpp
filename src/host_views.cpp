@@ -6,6 +6,7 @@
 #include <jinja2cpp/value.h>
 
 #include <algorithm>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -26,20 +27,7 @@ bool HasItems(const Value& value)
 // Every view, of either character type
 struct AnyView
 {
-    void operator()(Value& value) const
-    {
-        // Several items may view one argument: the sequence cap bounds each copy
-        if (const auto* view = value.GetIf<std::string_view>())
-        {
-            CheckSequenceSize(view->size(), "a string a host's call returned");
-            value = std::string(*view);
-        }
-        else if (const auto* wideView = value.GetIf<std::wstring_view>())
-        {
-            CheckSequenceSize(wideView->size(), "a string a host's call returned");
-            value = std::wstring(*wideView);
-        }
-    }
+    void operator()(Value& value) const { OwnView(value); }
 };
 
 struct ViewInto
@@ -94,6 +82,26 @@ void OwnAllItems(Value& container, const Own& own)
     }
 }
 } // namespace
+
+void OwnView(Value& value)
+{
+    // Several items may view one argument: the sequence cap bounds each copy
+    if (const auto* view = value.GetIf<std::string_view>())
+    {
+        CheckSequenceSize(view->size(), "a string a host's call returned");
+        value = std::string(*view);
+    }
+    else if (const auto* wideView = value.GetIf<std::wstring_view>())
+    {
+        CheckSequenceSize(wideView->size(), "a string a host's call returned");
+        value = std::wstring(*wideView);
+    }
+}
+
+void ForEachItem(Value& container, const std::function<void(Value&)>& fn)
+{
+    OwnAllItems(container, fn);
+}
 
 void OwnViews(Value& value)
 {

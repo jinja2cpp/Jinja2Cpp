@@ -1,4 +1,5 @@
 #include <jinja2cpp/filesystem_handler.h>
+#include <jinja2cpp/string_helpers.h>
 #include <jinja2cpp/template_env.h>
 #include <jinja2cpp/value.h>
 
@@ -742,7 +743,7 @@ TEST_F(RealFsNamesTest, FullFilePath)
 }
 
 // std::filesystem's file clock has a different epoch in each standard library: the date is the
-// file's modification time in whole seconds, the same as ConfinedFileSystem's fstat/GetFileTime
+// file's modification time, the same as ConfinedFileSystem's fstat/GetFileTime
 TEST_F(RealFsNamesTest, LastModificationDate)
 {
     namespace fs = std::filesystem;
@@ -760,10 +761,19 @@ TEST_F(RealFsNamesTest, LastModificationDate)
     auto date = modified.value_or(system_clock::time_point());
     EXPECT_LT(date, now + minutes(1));
     EXPECT_GT(date, now - minutes(10));
-    EXPECT_EQ(system_clock::duration::zero(), date.time_since_epoch() % std::chrono::seconds(1));
+
+    // The part of a second is kept (docs/tasks/0664)
+    std::error_code ec;
+    const auto written = fs::last_write_time(m_base / "root" / "a.j2", ec);
+    ASSERT_FALSE(ec) << ec.message();
+    fs::last_write_time(m_base / "root" / "a.j2", written + std::chrono::milliseconds(20), ec);
+    ASSERT_FALSE(ec) << ec.message();
+    modified = real.GetLastModificationDate("a.j2");
+    ASSERT_TRUE(modified.has_value());
+    EXPECT_EQ(confined.GetLastModificationDate("a.j2"), modified);
+    EXPECT_EQ(std::chrono::milliseconds(20), modified.value_or(system_clock::time_point()) - date);
 
     // Ten years back: before the epoch of no supported file clock, but far from the file's own time
-    std::error_code ec;
     fs::last_write_time(m_base / "root" / "sub" / "b.j2", fs::file_time_type::clock::now() - hours(24 * 3653), ec);
     ASSERT_FALSE(ec) << ec.message();
     modified = real.GetLastModificationDate("sub/b.j2");
@@ -772,6 +782,52 @@ TEST_F(RealFsNamesTest, LastModificationDate)
     date = modified.value_or(system_clock::time_point());
     EXPECT_LT(date, now - hours(24 * 3652));
     EXPECT_GT(date, now - hours(24 * 3654));
+}
+
+// Jinja2's FileSystemLoader.uptodate compares the file's date with ==, and is false for a file that is gone. The oracle
+// (jinja2 3.1.6, the same steps with os.utime) renders the same texts and raises TemplateNotFound at the end (0664)
+TEST_F(RealFsNamesTest, ACachedTemplateFollowsItsFile)
+{
+    namespace fs = std::filesystem;
+    const auto path = m_base / "root" / "sub" / "b.j2";
+    // A whole second in the past, so that the dates below differ only in their part of a second
+    const auto second = std::chrono::floor<std::chrono::seconds>(fs::file_time_type::clock::now() - std::chrono::hours(1));
+    const auto write = [&path, second](const char* text, std::chrono::milliseconds date) {
+        std::ofstream(path, std::ios_base::binary) << text;
+        std::error_code ec;
+        fs::last_write_time(path, second + date, ec);
+        ASSERT_FALSE(ec) << ec.message();
+    };
+    for (const auto& handler : { jinja2::FilesystemHandlerPtr(std::make_shared<jinja2::RealFileSystem>(m_root)), jinja2::FilesystemHandlerPtr(std::make_shared<jinja2::ConfinedFileSystem>(m_root)) })
+    {
+        jinja2::TemplateEnv env;
+        env.AddFilesystemHandler(std::string(), handler);
+        const auto render = [&env] {
+            const auto narrow = env.LoadTemplate("sub/b.j2");
+            const auto wide = env.LoadTemplateW("sub/b.j2");
+            EXPECT_EQ(narrow.has_value(), wide.has_value());
+            return narrow ? narrow.value().RenderAsString({}).value() + "|" + jinja2::ConvertString<std::string>(wide.value().RenderAsString({}).value()) : narrow.error().ToString();
+        };
+        write("one", std::chrono::milliseconds(200));
+        EXPECT_EQ("one|one", render());
+        write("two", std::chrono::milliseconds(400));
+        EXPECT_EQ("two|two", render());
+        write("old", std::chrono::milliseconds(100));
+        EXPECT_EQ("old|old", render());
+        // The same date: the cached template
+        write("new", std::chrono::milliseconds(100));
+        EXPECT_EQ("old|old", render());
+
+        std::error_code ec;
+        ASSERT_TRUE(fs::remove(path, ec)) << ec.message();
+        const auto gone = env.LoadTemplate("sub/b.j2");
+        ASSERT_FALSE(gone.has_value());
+        EXPECT_EQ(jinja2::ErrorCode::FileNotFound, gone.error().GetCode());
+        EXPECT_FALSE(env.LoadTemplateW("sub/b.j2").has_value());
+        // Written again
+        write("back", std::chrono::milliseconds(500));
+        EXPECT_EQ("back|back", render());
+    }
 }
 
 TEST_F(RealFsNamesTest, SymlinksAreFollowed)
@@ -814,7 +870,13 @@ TEST_F(RealFsNamesTest, CachedTemplateWithRemovedFile)
     EXPECT_EQ("a", env.LoadTemplate("a.j2").value().RenderAsString({}).value());
 
     std::filesystem::remove(m_base / "root" / "a.j2");
-    // The modification date is unknown now: the cached template is kept, nothing throws
+    // The file has no date any more, so the template is loaded again: an error, nothing throws (0664)
+    const auto gone = env.LoadTemplate("a.j2");
+    ASSERT_FALSE(gone.has_value());
+    EXPECT_EQ(jinja2::ErrorCode::FileNotFound, gone.error().GetCode());
+
+    // Without autoReload the cache is not checked, as in Jinja2
+    env.GetSettings().autoReload = false;
     EXPECT_EQ("a", env.LoadTemplate("a.j2").value().RenderAsString({}).value());
 }
 

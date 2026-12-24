@@ -236,6 +236,11 @@ bool NeedsParent(const detail::ValueStorage& imm, const ValueObject* inner)
     {
         return inner != str->object;
     }
+    // A view that has an object of its own is kept by it (ViewOwner, docs/tasks/0670)
+    if (std::holds_alternative<detail::StringView<char>>(imm) || std::holds_alternative<detail::StringView<wchar_t>>(imm))
+    {
+        return inner == nullptr;
+    }
     return true;
 }
 } // namespace
@@ -1644,7 +1649,7 @@ struct LentItemHolder
 // An item of a generic list or map: a nested container of reflected data reads its parent
 // through raw pointers (Reflect of a field or an element), so once the item escapes the
 // container (a loop target stored in a namespace, a sorted copy) its accessor must keep the
-// owned root alive (docs/tasks/0125). Strings are copied by the convertor either way
+// owned root alive (docs/tasks/0125), as must a string view (docs/tasks/0670)
 template<typename Container, typename Accessor>
 Container WithOwnerImpl(std::shared_ptr<const void> owner, Container nested)
 {
@@ -1661,6 +1666,54 @@ GenericList WithOwner(std::shared_ptr<const void> owner, GenericList&& nested)
 GenericMap WithOwner(std::shared_ptr<const void> owner, GenericMap&& nested)
 {
     return WithOwnerImpl<GenericMap, IMapItemAccessor>(std::move(owner), std::move(nested));
+}
+
+// The object of a string view that keeps alive the list or map the text was read from
+class ViewOwner final : public ValueObject
+{
+public:
+    explicit ViewOwner(std::shared_ptr<const void> owner) noexcept
+        : m_owner(std::move(owner))
+    {
+    }
+
+private:
+    std::shared_ptr<const void> m_owner;
+};
+
+// A text the accessor of a generic list or map lent, which may go with the accessor: a short one is copied into the
+// value itself, a longer one stays a view and keeps `owner`, so that a large text is never copied (docs/tasks/0670)
+template<typename CharT>
+InternalValue LendText(const std::shared_ptr<const void>& owner, std::basic_string_view<CharT> text)
+{
+    if (text.size() <= detail::SmallString<CharT>::Capacity)
+    {
+        return InternalValue::FromText(text);
+    }
+    InternalValue result(text);
+    if (IsStringView(result))
+    {
+        detail::InternalValueAccess::ObjectPtr(result) = MakeRef<ViewOwner>(owner);
+    }
+    return result;
+}
+
+// Makes an item in a ValuesList or ValuesMap the accessor built outlive the accessor: a Value cannot keep the owner of
+// a view, so the text is copied
+void KeepNestedItem(const std::shared_ptr<const void>& owner, Value& item)
+{
+    if (auto* list = std::get_if<GenericList>(&item.GetData()); list && list->IsValid())
+    {
+        item = Value(WithOwner(owner, std::move(*list)));
+    }
+    else if (auto* map = std::get_if<GenericMap>(&item.GetData()); map && map->GetAccessor() && !IsSelfOwningHostMap(*map->GetAccessor()))
+    {
+        item = Value(WithOwner(owner, std::move(*map)));
+    }
+    else
+    {
+        OwnView(item);
+    }
 }
 
 InternalValue LendGenericItem(const std::shared_ptr<const void>& owner, Value&& item)
@@ -1680,6 +1733,18 @@ InternalValue LendGenericItem(const std::shared_ptr<const void>& owner, Value&& 
         if (auto* map = std::get_if<GenericMap>(&item.GetData()); map && map->GetAccessor() && !IsSelfOwningHostMap(*map->GetAccessor()))
         {
             return Value2IntValue(Value(WithOwner(owner, std::move(*map))));
+        }
+        if (const auto* view = std::get_if<std::string_view>(&item.GetData()))
+        {
+            return LendText(owner, *view);
+        }
+        if (const auto* wideView = std::get_if<std::wstring_view>(&item.GetData()))
+        {
+            return LendText(owner, *wideView);
+        }
+        if (item.GetIf<ValuesList>() || item.GetIf<ValuesMap>())
+        {
+            ForEachItem(item, [&owner](Value& nested) { KeepNestedItem(owner, nested); });
         }
     }
     return Value2IntValue(std::move(item));

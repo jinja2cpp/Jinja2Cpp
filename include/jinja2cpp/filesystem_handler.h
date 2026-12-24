@@ -68,7 +68,7 @@ public:
      *
      * If the underlaying filesystem supports retrival of the last modification date of the file this method should return this date when called. In other
      * case it should return the empty optional object. Main purpose of this method is to help templates loader to determine the necessity of cached template
-     * reload
+     * reload: a cached template is loaded again when the date differs from the one it was loaded with, also when it is older or there is none any more
      *
      * @param name Name of the file to get the last modification date
      * @return Last modification date (if applicable) or empty optional object otherwise
