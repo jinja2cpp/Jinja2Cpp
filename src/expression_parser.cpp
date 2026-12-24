@@ -958,6 +958,7 @@ ExpressionParser::ParseResult<NodeRef<Expression>> ExpressionParser::ParseOperan
 NodeRef<Expression> ExpressionParser::MakeSelfRef()
 {
     m_nodes.NoteSelfUse(NodeArena::SelfUse::Read);
+    m_names.NoteSelfRead();
     // A closure that reads it keeps it, a `self` a frame set or a scoped block's (docs/tasks/0607)
     if (m_names.ReadsOpen())
     {

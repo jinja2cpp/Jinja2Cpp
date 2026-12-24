@@ -749,8 +749,9 @@ private:
         item.hash = HashedName::Hash(name);
         if (withNamespace && m_lexer.EatIfEqual('.'))
         {
+            // Any of Jinja2's names, `true` and `none` among them
             auto attrTok = m_lexer.NextToken();
-            if (attrTok != Token::Identifier)
+            if (attrTok != Token::Identifier && attrTok != Token::True && attrTok != Token::False && attrTok != Token::None)
             {
                 return MakeParseError(ErrorCode::ExpectedIdentifier, attrTok);
             }

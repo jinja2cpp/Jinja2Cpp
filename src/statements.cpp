@@ -130,12 +130,24 @@ bool IsPairOfNames(TargetNodes target)
     return target[0].isTuple && target[0].count == 2 && target[1].IsPlainName() && target[2].IsPlainName();
 }
 
+// Binds `slot`, the value of a name in a scope, to `value`. An undefined value a frame bound to a name at its entry is
+// one the frame did not store yet, which a block or an include passes over (UndefinedValue::atEntry); a copy of it that
+// came back under its own name, through a namespace say, is a stored one (docs/tasks/0669)
+JINJA2CPP_ALWAYS_INLINE void StoreName(InternalValue& slot, InternalValue&& value)
+{
+    slot = std::move(value);
+    if (auto* undefined = GetIf<UndefinedValue>(&slot))
+    {
+        undefined->atEntry = false;
+    }
+}
+
 // Where an assignment puts the names it binds: a scope, by name
 struct ScopeSink
 {
     ScopeRef scope;
 
-    void Set(const TargetNode& target, InternalValue value, RenderContext& values) { scope.ForName(NameOf(target, values.Nodes())) = std::move(value); }
+    void Set(const TargetNode& target, InternalValue value, RenderContext& values) { StoreName(scope.ForName(NameOf(target, values.Nodes())), std::move(value)); }
 };
 
 // The slots of the names a loop binds, by each target name's place among them; `shift`
@@ -290,7 +302,7 @@ void AssignTo(TargetNodes target, InternalValue value, ScopeRef scope, RenderCon
 {
     if (target[0].IsPlainName())
     {
-        scope.ForName(NameOf(target[0], values.Nodes())) = std::move(value);
+        StoreName(scope.ForName(NameOf(target[0], values.Nodes())), std::move(value));
         return;
     }
     if (target[0].checksNamespaces)
@@ -2522,6 +2534,25 @@ void SetLineStatement::Render(OutStream&, RenderContext& values)
     }
 }
 
+namespace
+{
+// Assigns the result of a block `set`. Jinja2 compiles `{% set d.v %}...{% endset %}` to `d['v'] = ...` with no test for
+// a namespace, so it stores into a dict too, as `d.update(v=...)` does (docs/tasks/0659)
+JINJA2CPP_NOINLINE void AssignBlockTo(TargetNodes target, InternalValue value, RenderContext& values)
+{
+    const auto& root = target[0];
+    if (!root.attr.empty())
+    {
+        const auto slot = values.FindForWrite(std::string(values.Nodes().Text(root.name)));
+        if (slot && methods::StoreIntoDict(*slot, values.Nodes().Text(root.attr), value))
+        {
+            return;
+        }
+    }
+    AssignTo(target, std::move(value), values.GetCurrentScope(), values);
+}
+} // namespace
+
 InternalValue SetBlockStatement::RenderBody(RenderContext& values)
 {
     auto innerValues = values.Clone(true);
@@ -2541,7 +2572,7 @@ void SetRawBlockStatement::Render(OutStream&, RenderContext& values)
         return;
     }
     body.SetMarkup(values.IsAutoescape());
-    AssignTo(values.Nodes()[GetTarget()], std::move(body), values.GetCurrentScope(), values);
+    AssignBlockTo(values.Nodes()[GetTarget()], std::move(body), values);
     if (Reexports() && values.HasModuleImports())
     {
         Reexport(values);
@@ -2567,7 +2598,7 @@ void SetFilteredBlockStatement::Render(OutStream&, RenderContext& values)
     {
         result = MakeMarkup(result, values.GetRendererCallback());
     }
-    AssignTo(values.Nodes()[GetTarget()], std::move(result), values.GetCurrentScope(), values);
+    AssignBlockTo(values.Nodes()[GetTarget()], std::move(result), values);
     if (Reexports() && values.HasModuleImports())
     {
         Reexport(values);
@@ -2731,7 +2762,11 @@ struct SelfBlockCall
         auto* curFrame = context.GetTemplateFrame();
         const auto home = site.Resolve(context);
         TemplateFrame* frame = LiveFrame(curFrame, home);
-        RenderContext blockContext(*home.context, home.link);
+        // A `self` the child of a running parent stored: Jinja2's blocks read the context the templates share, with what
+        // the parent set too (docs/tasks/0659)
+        const bool isOfChild = frame != nullptr && frame->ChildScopes() != 0 && home.kept == ClosureHome::Kept::None && home.link < frame->baseDepth
+                               && home.link >= frame->baseDepth - frame->ChildScopes() && home.context->GetScopesCount() >= frame->baseDepth;
+        RenderContext blockContext(*home.context, isOfChild ? frame->baseDepth : home.link);
         // The `self` of a scoped block call that still runs (TopLevelBlockSelf, DerivedBlockSelf): Jinja2 calls the block
         // with that call's derived context, so the block's end copies the top level for its closures, as an unscoped
         // block in the scoped one's body does (docs/tasks/0644)
@@ -2995,11 +3030,11 @@ LookupResult RenderContext::FindSelf(const std::string& name)
     // the context, where a parent finds what its child set
     if (m_selfDepth > frame->baseDepth ? m_selfFromContext : frame->selfFromContext)
     {
-        if (auto value = FindValue(name); value || !frame->childSelf)
+        if (auto value = FindValue(name); value || !frame->ChildSelf())
         {
             return value;
         }
-        return LookupResult(*frame->childSelf);
+        return LookupResult(*frame->ChildSelf());
     }
     // The template's base scope is its own: a `set self` at its top level wins, except in a
     // block, which sets `self` from its own scope up
@@ -3370,6 +3405,7 @@ void RenderContext::CaptureClosuresImpl(const FrameEnd& end) // NOLINT(readabili
     const size_t count = end.count != 0 ? end.count : m_parentDepth + 1;
     // The `self` of an included template that ends, made before its blocks went (KeepEndedSelf)
     const auto endedSelf = end.count == 0 ? std::move(m_captures->endedSelf) : nullptr;
+    auto endedSelfCapture = end.count == 0 ? std::move(m_captures->endedSelfCapture) : nullptr;
     const auto blockSelf = std::move(m_captures->blockSelf);
     auto& sites = m_captures->sites;
     // Most frames end with one capture, or a few: no allocation on the macro call path
@@ -3390,6 +3426,8 @@ void RenderContext::CaptureClosuresImpl(const FrameEnd& end) // NOLINT(readabili
         ending.push_back(std::move(capture));
     }
     sites.resize(kept);
+    // Among `ending` now, where it is no holder from outside
+    endedSelfCapture.reset();
     // Something outside the frame holds one of its closures, or a capture of a frame above
     // it: those see what the frame held. The others are dropped with the frame
     if (ending.empty() || std::none_of(ending.begin(), ending.end(), [this](const auto& capture) { return CaptureEscapes(capture); }))
@@ -4171,7 +4209,7 @@ void TemplateRenderer::RenderWithBlocks(OutStream& os, RenderContext& values, st
 
 void TemplateRenderer::RenderAsParent(OutStream& os, RenderContext& values, BlocksStack& stack, std::string_view childName)
 {
-    // The parent shares the child's top-level scope, but a `self` the child set there is not
+    // A `self` the child set at its top level is not
     // the parent's: in Jinja2 `self` is a local of each template's root function. It is still
     // in the context, for a parent with no `self` of its own, and the module's export when the
     // parent sets none
@@ -4185,8 +4223,23 @@ void TemplateRenderer::RenderAsParent(OutStream& os, RenderContext& values, Bloc
     // Its blocks are on the stack already: `extends` pushed them (ExtendsStatement::Render).
     // A grandparent sees the `self` the first template of the chain set
     const auto* frame = values.GetTemplateFrame();
-    const ParentRender asParent{ childSelf ? &*childSelf : (frame ? frame->childSelf : nullptr) };
+    // The parent's top level has a scope of its own above the child's, as Jinja2's root functions have locals of their
+    // own: what it stores is not what the child's macros read, and a name it stores later is undefined in a frame inside
+    // it until then, whatever the child set. What it does not store it reads from the child's scope, as Jinja2 reads the
+    // context they share. A child that set nothing leaves its scope to the parent. So does one in a module, whose names
+    // are those of one scope (ImportedModule::Names; docs/tasks/0672)
+    const bool ownScope = frame != nullptr && !scope.Map().empty() && !values.IsModuleContext();
+    if (ownScope)
+    {
+        values.EnterScope();
+    }
+    const ParentRender asParent{ childSelf ? &*childSelf : (frame ? frame->ChildSelf() : nullptr), (frame ? frame->ChildScopes() : 0) + (ownScope ? 1U : 0U) };
     RenderBody(os, values, &stack, childName, &asParent);
+    // Closures kept past the context's end keep the names of both scopes, which end with it (CaptureClosures)
+    if (ownScope && !values.KeepsClosures())
+    {
+        values.ExitScope();
+    }
     if (childSelf && scope.Map().find("self") == scope.Map().end())
     {
         scope["self"] = std::move(*childSelf);
@@ -4217,7 +4270,7 @@ void TemplateRenderer::RenderBody(OutStream& os, RenderContext& values, BlocksSt
     frame.baseDepth = values.GetScopesCount();
     frame.name = name;
     frame.selfFromContext = m_selfFromContext;
-    frame.childSelf = asParent ? asParent->childSelf : nullptr;
+    frame.asParent = asParent;
     TemplateFrameGuard frameGuard(values, &frame);
 
     // A template renders through a generator in Jinja2: a StopIteration out of an included, imported or extended
@@ -4293,7 +4346,8 @@ void TemplateRenderer::KeepEndedSelf(RenderContext& values, const TemplateFrame&
     // An included template whose closures something outside holds: they read `self` once it
     // has ended, as Jinja2's macros read the template's root function's (docs/tasks/0373)
     // One with no blocks too: its closures' `self` is its own, with none (docs/tasks/0607)
-    if (!frame.blocks || frame.baseDepth != values.GetScopesCount())
+    // The scopes of the parents it extends are still open above its own (RenderAsParent)
+    if (!frame.blocks || frame.baseDepth > values.GetScopesCount())
     {
         return;
     }
@@ -4303,7 +4357,7 @@ void TemplateRenderer::KeepEndedSelf(RenderContext& values, const TemplateFrame&
         if (values.ClosuresRead(frame.baseDepth, HashedName::Hash("self")))
         {
             ClosureSite site(values, frame.baseDepth);
-            values.KeepEndedSelf(MakeTemplateSelf(*frame.blocks, site, frame.name, values.GetRendererCallback(), false));
+            values.KeepEndedSelf(MakeTemplateSelf(*frame.blocks, site, frame.name, values.GetRendererCallback(), false), nullptr);
         }
         return;
     }
@@ -4311,9 +4365,10 @@ void TemplateRenderer::KeepEndedSelf(RenderContext& values, const TemplateFrame&
     // capture weakly, so that the copy does not keep itself
     ClosureSite site(values, frame.baseDepth);
     // The capture of the top level, shared with its closures and held by the frames above it
-    // that something outside holds; dropped here when none holds it
-    [[maybe_unused]] const auto capture = site.CaptureOnEnd(values, {}, true);
-    values.KeepEndedSelf(MakeTemplateSelf(*frame.blocks, site, frame.name, values.GetRendererCallback(), false));
+    // that something outside holds; the context's end drops it when nothing outside holds a closure
+    auto capture = site.CaptureOnEnd(values, {}, true);
+    auto self = MakeTemplateSelf(*frame.blocks, site, frame.name, values.GetRendererCallback(), false);
+    values.KeepEndedSelf(std::move(self), std::move(capture));
 }
 
 template<typename Result, typename Fn>
@@ -6120,7 +6175,7 @@ void WithStatement::Render(OutStream& os, RenderContext& values)
     const auto& nodes = values.Nodes();
     for (const auto& var : nodes[m_scopeVars])
     {
-        scope.ForName({ nodes.Text(var.name), var.hash }) = nodes[var.value].Evaluate(values);
+        StoreName(scope.ForName({ nodes.Text(var.name), var.hash }), nodes[var.value].Evaluate(values));
     }
 
     RenderSoftBody(innerValues, [&] { values.Nodes()[m_mainBody].Render(os, innerValues); });

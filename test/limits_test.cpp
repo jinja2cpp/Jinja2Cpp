@@ -83,6 +83,12 @@ std::vector<LimitCase> Cases()
         { "RepeatOver", "{{ 'x' * 2000 }}", [](auto& l) { l.maxSequenceSize = 1000; }, "maxSequenceSize" },
         { "RepeatAt", "{{ ('x' * 1000)|length }}", [](auto& l) { l.maxSequenceSize = 1000; }, "" },
         { "ListOver", "{{ range(2000)|list|length }}", [](auto& l) { l.maxSequenceSize = 1000; }, "maxSequenceSize" },
+        { "DictBlockSetOver", "{% set d = {'a': 1} %}{% set d.b %}x{% endset %}", [](auto& l) { l.maxSequenceSize = 1; }, "maxSequenceSize" },
+        { "DictBlockSetReplaces", "{% set d = {'a': 1} %}{% set d.a %}x{% endset %}", [](auto& l) { l.maxSequenceSize = 1; }, "" },
+        { "DictSetdefaultOver", "{% set d = {'a': 1} %}{{ d.setdefault('b', 1) }}", [](auto& l) { l.maxSequenceSize = 1; }, "maxSequenceSize" },
+        { "DictSetdefaultFinds", "{% set d = {'a': 1} %}{{ d.setdefault('a', 1) }}", [](auto& l) { l.maxSequenceSize = 1; }, "" },
+        { "DictUpdateOver", "{% set d = {'a': 1} %}{% if d.update(b=1) %}{% endif %}", [](auto& l) { l.maxSequenceSize = 1; }, "maxSequenceSize" },
+        { "DictUpdateReplaces", "{% set d = {'a': 1} %}{% if d.update(a=2) %}{% endif %}", [](auto& l) { l.maxSequenceSize = 1; }, "" },
         // `loop` iterated or collected: a generator with no size, held to the limit as it grows
         { "LoopListOver", "{% for x in range(2000) %}{% set rest = loop|list %}{% endfor %}", [](auto& l) { l.maxSequenceSize = 1000; }, "maxSequenceSize" },
         { "LoopListAt", "{% for x in range(1001) %}{{ loop|list|length }}{% endfor %}", [](auto& l) { l.maxSequenceSize = 1000; }, "" },

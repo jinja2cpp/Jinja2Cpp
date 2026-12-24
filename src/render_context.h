@@ -71,15 +71,24 @@ namespace detail
 struct GenerationTracker;
 }
 
+// A render of a template as the parent of the one that extends it (TemplateRenderer::RenderAsParent)
+struct ParentRender
+{
+    // The `self` the child set at its top level, which a parent with no `self` of its own reads
+    const InternalValue* childSelf = nullptr;
+    // How many scopes below the parent's own top scope hold the names the templates that extend it set at their top
+    // levels (docs/tasks/0659)
+    std::uint32_t childScopes = 0;
+};
+
 // One template's code running, in an inheritance chain: Jinja2's root render function
 struct TemplateFrame
 {
     const BlocksStack* blocks = nullptr;
     // The same stack where `extends` may add the parent's blocks to it; null for a template that extends nothing
     BlocksStack* extendable = nullptr;
-    // A parent's: the `self` its child set at their shared top level, which a parent with no
-    // `self` of its own reads (RenderAsParent)
-    const InternalValue* childSelf = nullptr;
+    // A parent's: what its children left it, which outlives the frame; else null
+    const ParentRender* asParent = nullptr;
     // Set by `extends`; from then on this template's top-level output is dropped
     TemplateNode<TemplateRenderer> parent;
     // The top level has no `self` of its own: it reads the name as any other (NodeArena::SelfUse).
@@ -97,6 +106,8 @@ struct TemplateFrame
     // inheritance chain's for its parents; empty for a template loaded from a string. In the
     // tree of that template, which the render keeps
     std::string_view name;
+    [[nodiscard]] const InternalValue* ChildSelf() const { return asParent ? asParent->childSelf : nullptr; }
+    [[nodiscard]] std::uint32_t ChildScopes() const { return asParent ? asParent->childScopes : 0; }
     // The frame this one was entered from (an importer, for a macro it imported); only
     // compared, so that `self` finds the template it came from
     TemplateFrame* outer = nullptr;
@@ -1069,6 +1080,8 @@ public:
     // The context of a module, whose top level records the names it imports in `imports`,
     // which the module owns with the context (ImportedModule)
     void SetModuleImports(ModuleImports* imports) { m_moduleImports = imports; }
+    // Whether it is such a context: a module's own, which outlives the module's top level
+    [[nodiscard]] bool IsModuleContext() const { return m_moduleImports != nullptr; }
     // That record while the module's top level runs; null elsewhere
     // Whether a module's top level imported a name it has not bound again: one test for the rest
     [[nodiscard]] bool HasModuleImports() const { return m_moduleImports != nullptr && !m_moduleImports->empty(); }
@@ -1109,7 +1122,11 @@ public:
     [[nodiscard]] bool KeepsClosures() const { return m_endsBeforeRender && m_captures; }
     // The `self` the closures kept past the include read (TemplateRenderer::KeepEndedSelf),
     // until CaptureClosures at the include's end puts it in their copy. Throws std::bad_alloc
-    void KeepEndedSelf(InternalValue self) { m_captures->endedSelf = std::make_unique<InternalValue>(std::move(self)); }
+    void KeepEndedSelf(InternalValue self, std::shared_ptr<ClosureCapture> capture)
+    {
+        m_captures->endedSelf = std::make_unique<InternalValue>(std::move(self));
+        m_captures->endedSelfCapture = std::move(capture);
+    }
     // The end of the context's own scopes, of a `with` or `filter` body
     void CaptureClosuresAtSoftEnd(Span<const SlotName> resets = {})
     {
@@ -1804,14 +1821,86 @@ private:
         const size_t base = m_templateFrame ? m_templateFrame->baseDepth : 0;
         return base == 0 ? 0 : base - 1;
     }
+    // The depth of the first scope the templates of the running one's chain bind their top-level names in: TopLevelDepth,
+    // or below it in a parent whose child set names (ParentRender::childScopes)
+    [[nodiscard]] size_t ChainDepth() const { return TopLevelDepth() - (m_templateFrame ? m_templateFrame->ChildScopes() : 0); }
+    // Whether a closure body's link, on below scope `link` of this context, hides top-level scopes of the running parent
+    // templates: the closure is of a template that extends them. Jinja2's templates of a chain share one context, where
+    // the closure's names that its own template does not bind are looked up, so a walk that takes the link goes on in
+    // the scopes VisitChainOfLink visits (docs/tasks/0659)
+    [[nodiscard]] bool HidesParentScopes(size_t link) const
+    {
+        if (!m_templateFrame || m_templateFrame->ChildScopes() == 0)
+        {
+            return false;
+        }
+        const size_t first = ChainDepth();
+        return link > first && link <= TopLevelDepth() && first >= m_parentDepth && TopLevelDepth() < m_parentDepth + m_scopes.size();
+    }
+    // The top-level scopes of the chain for such a closure: its own template's, whose names are its locals, then as the
+    // context binds them the running parents', innermost first, and those of its template's children. Calls
+    // `visit(scope, depth)` with each until one returns true; returns whether one did
+    template<typename Context, typename Visit>
+    static bool VisitChainOfLink(Context& ctx, size_t link, const Visit& visit)
+    {
+        const auto visitAt = [&ctx, &visit](size_t depth) { return visit(&ctx.m_scopes[depth - ctx.m_parentDepth], depth); };
+        if (visitAt(link - 1))
+        {
+            return true;
+        }
+        for (size_t depth = ctx.TopLevelDepth(); depth >= link; --depth)
+        {
+            if (visitAt(depth))
+            {
+                return true;
+            }
+        }
+        for (size_t depth = link - 1; depth > ctx.ChainDepth(); --depth)
+        {
+            if (visitAt(depth - 1))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+    // `val` in those scopes. A name a running parent only bound at its entry is in no context yet
+    [[nodiscard]] JINJA2CPP_NOINLINE_INLINE LookupResult FindInChainOfLink(size_t link, const HashedName& val, size_t entryPassDepth) const
+    {
+        LookupResult result;
+        VisitChainOfLink(*this, link, [&](const InternalValueMap* scope, size_t depth) {
+            const auto* p = FindIn(*scope, val);
+            if (!p || (depth >= link ? IsEntryBinding(p->second, val.hash) : depth < entryPassDepth && IsPassedOverAt(depth, p->second, val.hash)))
+            {
+                return false;
+            }
+            result = LookupResult(p->second);
+            return true;
+        });
+        return result;
+    }
+    // The scope at `depth` below the running template's top level, in the context that owns it
+    [[nodiscard]] const InternalValueMap& ScopeAt(size_t depth) const
+    {
+        const auto* owner = this;
+        while (owner->m_parentDepth > depth)
+        {
+            owner = owner->m_parent;
+        }
+        return owner->m_scopes[depth - owner->m_parentDepth];
+    }
     // Whether the scope at `depth` is in the part of Python's Context FindTopLevelName (`topLevel`) or FindParentName reads,
-    // `limit` being the depth of the top level (PartLimit)
-    [[nodiscard]] static bool InPart(size_t depth, size_t limit, bool topLevel) { return topLevel ? depth == limit : depth < limit; }
+    // `limit` being where it ends (PartLimit)
+    [[nodiscard]] bool InPart(size_t depth, size_t limit, bool topLevel) const { return topLevel ? depth <= limit && depth >= ChainDepth() : depth < limit; }
     // The depth the part ends at: the top level's, or in a scoped block, where the context is the derived one, every
     // scope below the block's (MarkDerived)
     [[nodiscard]] size_t PartLimit(bool topLevel) const
     {
-        return !topLevel && InDerivedBlock() ? m_derivedDepth : TopLevelDepth();
+        if (topLevel)
+        {
+            return TopLevelDepth();
+        }
+        return InDerivedBlock() ? m_derivedDepth : ChainDepth();
     }
     // The innermost value of `name` among the scopes of a part of Python's Context (FindTopLevelName)
     [[nodiscard]] const InternalValue* FindInPart(const std::string& name, bool topLevel) const
@@ -1827,6 +1916,15 @@ private:
         const InternalValue* result = nullptr;
         const auto hashed = ToHashedName(name);
         const size_t top = TopLevelDepth();
+        // The names of a chain's templates, whichever of them the code running is of: a closure of a child does not see
+        // its parents' scopes (docs/tasks/0659)
+        for (size_t depth = top; topLevel && depth > ChainDepth(); --depth)
+        {
+            if (const auto* p = FindIn(ScopeAt(depth), hashed); p && !IsEntryBinding(p->second, hashed.hash))
+            {
+                return &p->second;
+            }
+        }
         const size_t limit = PartLimit(topLevel);
         const bool loopInParent = !topLevel && InDerivedBlock();
         VisitScopes(
@@ -1989,9 +2087,9 @@ private:
     // each scope right after its map, until one returns true; returns whether one did. Both
     // also get the scope's index among the scopes `ctx` sees
     // A closure body's link (ScopeView::linkBelow) passes over the scopes between its own and
-    // the place the closure was defined
+    // the place the closure was defined, but for those HidesParentScopes tells, visited out of order
     template<typename Context, typename OnMap, typename OnView>
-    static bool VisitScopes(Context& ctx, const OnMap& onMap, const OnView& onView)
+    static bool VisitScopes(Context& ctx, const OnMap& onMap, const OnView& onView) // NOLINT(readability-function-cognitive-complexity): score 34, kept whole (task 0659)
     {
         ctx.CheckPrefix();
         size_t limit = ctx.GetScopesCount();
@@ -2024,6 +2122,14 @@ private:
                 if (link != ScopeView::NoLink)
                 {
                     JINJA2CPP_ASSERT(link <= depth);
+                    if (cur->HidesParentScopes(link))
+                    {
+                        if (VisitChainOfLink(*cur, link, onMap))
+                        {
+                            return true;
+                        }
+                        link = cur->ChainDepth();
+                    }
                     if (link > cur->m_parentDepth)
                     {
                         // On at scope `link - 1` of this context, after the decrement
@@ -2070,6 +2176,14 @@ private:
             // A closure body's link: on below scope `link`, in this context or a parent
             if (link != ScopeView::NoLink)
             {
+                if (ctx->HidesParentScopes(link))
+                {
+                    if (const auto result = ctx->FindInChainOfLink(link, val, m_entryPassDepth))
+                    {
+                        return result;
+                    }
+                    link = ctx->ChainDepth();
+                }
                 if (link > ctx->m_parentDepth)
                 {
                     count = link - ctx->m_parentDepth;
@@ -2301,6 +2415,9 @@ private:
         std::vector<Kept> kept;
         // KeepEndedSelf
         std::unique_ptr<InternalValue> endedSelf;
+        // The capture its blocks find the names by, until the closures that end take theirs: none of them shares it when
+        // they are all of another scope of an `extends` chain (docs/tasks/0659)
+        std::shared_ptr<ClosureCapture> endedSelfCapture;
         // The `self` of a scoped block's call for the closures its body's end copies the names for (CaptureBlockClosures)
         std::unique_ptr<InternalValue> blockSelf;
         // The ones whose closure or frame is gone are dropped when there are this many
