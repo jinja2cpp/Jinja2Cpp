@@ -11,6 +11,7 @@
 #include <jinja2cpp/template_env.h>
 #include <jinja2cpp/user_callable.h>
 #include <jinja2cpp/value.h>
+#include <jinja2cpp/value_ptr.h>
 
 #include <algorithm>
 #include <atomic>

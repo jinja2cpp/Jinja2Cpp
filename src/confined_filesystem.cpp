@@ -15,6 +15,7 @@
 #include <windows.h>
 
 #include <limits>
+#include <ratio>
 #else
 #include <fcntl.h>
 #include <sys/stat.h>
@@ -30,7 +31,6 @@
 #include <istream>
 #include <iterator>
 #include <optional>
-#include <ratio>
 #include <streambuf>
 #include <string>
 #include <string_view>
