@@ -28,6 +28,8 @@ Also, unpinned:
 - A `self` the child stores (`{% set s = self %}`) has only the blocks of the templates loaded by then: over a parent that
   extends a third template, `s.b()` for a block of the third fails; Jinja2 renders it.
 - A macro of the middle one of three templates, kept past an include, reads the third one's names over its own.
+- In the Python module a block `set` into an attribute of a dict of the context is rejected: the dict is a host object,
+  and IHostObject has no item store. Pinned in python/tests/module-divergences.txt. Jinja2 changes the host's dict.
 - A block `set` of a tuple with an attribute of a dict, `{% set a, d.v %}xy{% endset %}`, is rejected; Jinja2 renders it.
 
 **Approach.** For a module, give ImportedModule the scopes of the chain: Names() as their union, and every value of each

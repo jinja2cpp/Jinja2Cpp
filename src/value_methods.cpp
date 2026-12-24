@@ -3146,6 +3146,7 @@ InternalValue DictSetdefault(const InternalValue& self, const CallParams& params
     {
         return p->second;
     }
+    CheckSequenceSize(uint64_t{ items.size() } + 1, "a dict");
     InternalValue value = params.posParams.size() > 1 ? params.posParams[1] : InternalValue(NoneValue());
     // A key that is not a string is kept too, and a tuple key can hold a container
     NoteContainerStore(self, key);
@@ -3228,6 +3229,10 @@ InternalValue DictUpdate(const InternalValue& self, const CallParams& params, Re
     }
     for (auto& [key, value] : updates)
     {
+        if (items.Find(key) == items.end())
+        {
+            CheckSequenceSize(uint64_t{ items.size() } + 1, "a dict");
+        }
         items.Set(key, std::move(value));
     }
     return InternalValue(NoneValue());
@@ -4504,14 +4509,16 @@ bool StoreIntoDict(InternalValue& slot, std::string_view key, InternalValue& val
         return false;
     }
     const InternalValue keyValue{ std::string(key) };
+    const auto old = items->Find(keyValue);
+    if (old == items->end())
+    {
+        CheckSequenceSize(uint64_t{ items->size() } + 1, "a dict");
+    }
     // The store may close a reference cycle, and what it replaces may be one an earlier call of a module made
     NoteContainerStore(slot, value);
-    if (CycleCollector::InModuleCall())
+    if (old != items->end() && CycleCollector::InModuleCall())
     {
-        if (const auto old = items->Find(keyValue); old != items->end())
-        {
-            CycleCollector::NoteDropped(old->second);
-        }
+        CycleCollector::NoteDropped(old->second);
     }
     items->Set(keyValue, std::move(value));
     return true;
