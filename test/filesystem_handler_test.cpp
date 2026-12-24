@@ -9,6 +9,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstddef>
+#include <ctime>
 #include <filesystem>
 #include <fstream>
 #include <ios>
@@ -971,7 +972,6 @@ TEST_F(ConfinedFsTest, FilesAndNewlines)
 #ifndef _WIN32
 
 #include <fcntl.h>
-#include <time.h>
 #include <sys/stat.h>
 
 TEST_F(ConfinedFsTest, NameRules)

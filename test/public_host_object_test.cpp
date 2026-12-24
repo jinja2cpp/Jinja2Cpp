@@ -3071,11 +3071,10 @@ TEST(PublicHostObjectTest, ALongWalkOfNestedHostDataIsFreedWithoutDeepRecursion)
 {
     const ValuesMap params{ { "head", GenericMap(std::make_shared<const ChainNode>()) } };
     // The first is long enough for a Release build's small frames
-    const std::vector<std::pair<std::string, std::string>> walks{ { "ns.n.next", "200000" }, { "ns.n.children[0]", "20000" } };
-    for (const auto& [step, count] : walks)
+    for (const char* source : { "{% set ns = namespace(n=head) %}{% for i in range(200000) %}{% set ns.n = ns.n.next %}{% endfor %}done",
+                                "{% set ns = namespace(n=head) %}{% for i in range(20000) %}{% set ns.n = ns.n.children[0] %}{% endfor %}done" })
     {
-        const std::string source = "{% set ns = namespace(n=head) %}{% for i in range(" + count + ") %}{% set ns.n = " + step + " %}{% endfor %}done";
-        EXPECT_EQ("done", Render(source, params)) << step;
+        EXPECT_EQ("done", Render(source, params)) << source;
     }
 }
 
