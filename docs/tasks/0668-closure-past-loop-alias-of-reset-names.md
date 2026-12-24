@@ -42,5 +42,5 @@ a scoped block has the derived context as a captured frame of its own below the 
 ResolveOuterNames walks the frames once: 240 nested `with` with 400 distinct reads each load in 61 ms, 827 ms before.
 Also fixed: a macro's default counts as a read of its body's frame, and an include in a kept closure called from a macro
 of an ended include no longer sees that include's names. An include's own closures read its includer's variables under a
-reset name (FindContextValue, FindInPart). What the comparison
-with Python found besides is 0675, the slow loads master has too 0676.
+reset name (FindContextValue, FindInPart). The rest that the
+comparison with Python found is on master too: 0675, 0676 (slow loads) and 0677.
