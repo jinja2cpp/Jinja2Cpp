@@ -265,8 +265,10 @@ of the engine and exports nothing else, so its ABI has a version of its own. Lin
 
 ### Memory and threads
 
-- **Allocation.** Jinja2C++ allocates with the global `operator new` and `malloc` only and takes no allocator or
-  memory resource in 2.0. To route or cap all of it, replace the global `operator new`.
+- **Allocation.** Jinja2C++ allocates with the global `operator new` and takes no allocator or memory resource in
+  2.0. Replacing `operator new` routes or caps those allocations. One exception: destroying a deeply nested value keeps
+  its pending work in a small buffer grown with `std::realloc`, which a replaced `operator new` does not see (it exists
+  so that a destructor never throws).
 - **What is kept where.** `Template::Load` copies the source, builds the parse tree and frees the parser's transient
   memory before it returns; a template keeps its source and tree (1.4 to 30 times its source, see
   [bench/README.md](bench/README.md)), and a failed `Load` keeps the template loaded before. `TemplateEnv` keeps up to
