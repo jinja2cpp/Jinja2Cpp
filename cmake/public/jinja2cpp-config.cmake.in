@@ -8,6 +8,36 @@ set(jinja2cpp_SHARED @JINJA2CPP_BUILD_SHARED_BOOL@)
 set(jinja2cpp_DEPS_MODE "@JINJA2CPP_DEPS_MODE@")
 # The built-in big-integer backend: none or boost (GetBuiltinBigIntBackend(), docs/tasks/0272)
 set(jinja2cpp_BIGINT "@JINJA2CPP_WITH_BIGINT@")
+# The MSVC C runtime the library was built for: static (/MT), dll (/MD) or empty (docs/tasks/0667)
+set(jinja2cpp_MSVC_RUNTIME "@JINJA2CPP_PACKAGE_MSVC_RUNTIME@")
+if (MSVC AND jinja2cpp_MSVC_RUNTIME)
+    # A consumer with CMP0091 NEW gets /MD unless CMAKE_MSVC_RUNTIME_LIBRARY says otherwise. Mixing the
+    # two kinds links with unresolved __imp_ CRT symbols, so say so while configuring instead.
+    cmake_policy(GET CMP0091 _jinja2cpp_cmp0091)
+    if (_jinja2cpp_cmp0091 STREQUAL "NEW")
+        if (DEFINED CMAKE_MSVC_RUNTIME_LIBRARY)
+            set(_jinja2cpp_consumer_crt "${CMAKE_MSVC_RUNTIME_LIBRARY}")
+        else ()
+            set(_jinja2cpp_consumer_crt "MultiThreadedDLL")
+        endif ()
+        if (_jinja2cpp_consumer_crt MATCHES "DLL$")
+            set(_jinja2cpp_consumer_kind "dll")
+        elseif (_jinja2cpp_consumer_crt MATCHES "^MultiThreaded")
+            set(_jinja2cpp_consumer_kind "static")
+        else ()
+            set(_jinja2cpp_consumer_kind "")
+        endif ()
+        if (_jinja2cpp_consumer_kind AND NOT _jinja2cpp_consumer_kind STREQUAL jinja2cpp_MSVC_RUNTIME)
+            message(FATAL_ERROR "jinja2cpp was built for the ${jinja2cpp_MSVC_RUNTIME} MSVC runtime "
+                    "(JINJA2CPP_MSVC_RUNTIME_TYPE), this project uses the ${_jinja2cpp_consumer_kind} one "
+                    "(CMAKE_MSVC_RUNTIME_LIBRARY='${_jinja2cpp_consumer_crt}'). Set CMAKE_MSVC_RUNTIME_LIBRARY "
+                    "to match, or rebuild jinja2cpp.")
+        endif ()
+        unset(_jinja2cpp_consumer_crt)
+        unset(_jinja2cpp_consumer_kind)
+    endif ()
+    unset(_jinja2cpp_cmp0091)
+endif ()
 
 # Public: <nonstd/expected.hpp> is included by the public headers
 find_dependency(expected-lite CONFIG HINTS "${PACKAGE_PREFIX_DIR}")
