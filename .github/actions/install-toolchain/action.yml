@@ -21,6 +21,21 @@ runs:
         set -euo pipefail
         family="${COMPILER%-*}"
         version="${COMPILER##*-}"
+        # The runner image's apt source is azure.archive.ubuntu.com, whose downloads stalled on
+        # 2026-12-23 (docs/tasks/0671): every retry went to the same mirror. After the first failed
+        # attempt the sources move to archive.ubuntu.com. Only the host name changes; the suites,
+        # components and signing keys stay as they are, so apt still verifies every index.
+        # MIRROR_FROM can be set to another host to try this in a run.
+        switch_mirror() {
+          local from="${MIRROR_FROM:-azure.archive.ubuntu.com}" files
+          files="$(sudo grep -lsr -e "$from" /etc/apt/sources.list /etc/apt/sources.list.d || true)"
+          if [ -n "$files" ]; then
+            echo "::warning::switching the apt sources from $from to archive.ubuntu.com"
+            echo "$files" | xargs sudo sed -i "s#//$from/#//archive.ubuntu.com/#g"
+            SWITCHED_MIRROR=1
+          fi
+        }
+        SWITCHED_MIRROR=0
         # Up to three attempts of at most 5 minutes each; a hung download is killed and retried.
         apt_get() {
           local attempt
@@ -30,6 +45,13 @@ runs:
             fi
             echo "::warning::apt-get $1 failed or timed out (attempt $attempt)"
             sudo dpkg --configure -a || true
+            if [ "$SWITCHED_MIRROR" = 0 ]; then
+              switch_mirror
+              # install needs lists from the host it now fetches from
+              if [ "$SWITCHED_MIRROR" = 1 ] && [ "$1" != update ]; then
+                sudo timeout --kill-after=30 300 apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=60 update -qq || true
+              fi
+            fi
             sleep 10
           done
           return 1

@@ -227,6 +227,15 @@ if (NOT _c_api)
     set(_c_api OFF)
 endif ()
 
+# A library built with /MT refuses a consumer of the DLL runtime at configure time (docs/tasks/0667), so
+# the consumer takes the runtime the build asked for; /MD is the default of both
+file(STRINGS "${BUILD_DIR}/CMakeCache.txt" _crt REGEX "^JINJA2CPP_MSVC_RUNTIME_TYPE:")
+string(REGEX REPLACE ".*=" "" _crt "${_crt}")
+set(_crt_args)
+if (_crt STREQUAL "/MT" AND CMAKE_HOST_WIN32)
+    set(_crt_args "-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded$<$<CONFIG:Debug>:Debug>")
+endif ()
+
 # commas: run() would split a ';' list into separate arguments
 string(REPLACE ";" "," _expect_components "${_expect_components}")
 run(${CMAKE_COMMAND} -S "${_src}" -B "${PREFIX}-consumer" -G Ninja
@@ -235,7 +244,7 @@ run(${CMAKE_COMMAND} -S "${_src}" -B "${PREFIX}-consumer" -G Ninja
     -DJINJA2CPP_EXPECT_VERSION=${_ver} -DJINJA2CPP_EXPECT_SHARED=${EXPECT_SHARED}
     -DJINJA2CPP_EXPECT_BIGINT=${_bigint} "-DJINJA2CPP_EXPECT_COMPONENTS=${_expect_components}"
     -DJINJA2CPP_CHECK_PKGCONFIG=ON -DJINJA2CPP_EXPECT_C_API=${_c_api}
-    ${CONSUMER_ARGS})
+    ${_crt_args} ${CONSUMER_ARGS})
 run(${CMAKE_COMMAND} --build "${PREFIX}-consumer" --config ${CONFIG})
 run(${CMAKE_CTEST_COMMAND} --test-dir "${PREFIX}-consumer" -C ${CONFIG} --output-on-failure)
 

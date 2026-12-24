@@ -92,6 +92,11 @@ endif ()
 
 if (JINJA2CPP_BUILD_SHARED)
     set(JINJA2CPP_PIC ON)
+    # A DLL is built against the DLL runtime whatever was asked for (docs/tasks/0079)
+    if (MSVC AND "${JINJA2CPP_MSVC_RUNTIME_TYPE}" MATCHES "^/MTd?$")
+        message(WARNING "JINJA2CPP_MSVC_RUNTIME_TYPE=${JINJA2CPP_MSVC_RUNTIME_TYPE} is ignored: a shared build "
+                        "(JINJA2CPP_BUILD_SHARED or BUILD_SHARED_LIBS) uses the DLL runtime /MD")
+    endif ()
     set(JINJA2CPP_MSVC_RUNTIME_TYPE "/MD")
 endif ()
 
@@ -245,10 +250,38 @@ else ()
     add_definitions(-DBOOST_ALL_NO_LIB)
     set(MSVC_CXX_FLAGS ${MSVC_CXX_FLAGS} /wd4503 /bigobj /Zc:__cplusplus)
 
+    # CMP0091 (on since cmake_minimum_required 3.23) makes CMake add the runtime flag from
+    # CMAKE_MSVC_RUNTIME_LIBRARY, /MD by default, so a /MT appended to the flags loses and the
+    # objects keep importing the DLL runtime (docs/tasks/0667). Map the option onto the variable,
+    # for this library and for the dependencies built below it, unless the caller (a Conan
+    # toolchain, a parent project) has chosen one. The variable's Debug part is a generator
+    # expression, so one value serves every configuration.
+    set(JINJA2CPP_MSVC_RUNTIME_LIBRARY "")
+    if (CMAKE_CXX_COMPILER_ID MATCHES "MSVC" AND JINJA2CPP_MSVC_RUNTIME_TYPE MATCHES "^/M[TD]$")
+        if (DEFINED CMAKE_MSVC_RUNTIME_LIBRARY)
+            set(JINJA2CPP_MSVC_RUNTIME_LIBRARY "${CMAKE_MSVC_RUNTIME_LIBRARY}")
+        else ()
+            if (JINJA2CPP_MSVC_RUNTIME_TYPE STREQUAL "/MT")
+                set(JINJA2CPP_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+            else ()
+                set(JINJA2CPP_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
+            endif ()
+            set(CMAKE_MSVC_RUNTIME_LIBRARY "${JINJA2CPP_MSVC_RUNTIME_LIBRARY}")
+        endif ()
+    endif ()
     if (CMAKE_BUILD_TYPE MATCHES "Debug" AND JINJA2CPP_MSVC_RUNTIME_TYPE)
         set(JINJA2CPP_MSVC_RUNTIME_TYPE "${JINJA2CPP_MSVC_RUNTIME_TYPE}d")
     endif ()
-    if (CMAKE_CXX_COMPILER_ID MATCHES "MSVC")
+    if (JINJA2CPP_MSVC_RUNTIME_LIBRARY)
+        # what the flag branches below also set
+        set(CMAKE_EXE_LINKER_FLAGS_RELWITHDEBINFO "/PROFILE")
+        if (CMAKE_BUILD_TYPE MATCHES "Debug" AND NOT JINJA2CPP_DEPS_MODE MATCHES "conan-build")
+            set(Boost_USE_DEBUG_RUNTIME ON)
+        else ()
+            set(Boost_USE_DEBUG_RUNTIME OFF)
+        endif ()
+        message(STATUS "Selected MSVC runtime for Jinja2C++ library: CMAKE_MSVC_RUNTIME_LIBRARY='${CMAKE_MSVC_RUNTIME_LIBRARY}'")
+    elseif (CMAKE_CXX_COMPILER_ID MATCHES "MSVC")
         if (JINJA2CPP_DEPS_MODE MATCHES "conan-build" OR CMAKE_BUILD_TYPE STREQUAL "")
             if (NOT JINJA2CPP_MSVC_RUNTIME_TYPE STREQUAL "")
                 set(MSVC_RUNTIME_DEBUG ${JINJA2CPP_MSVC_RUNTIME_TYPE})
@@ -893,6 +926,17 @@ if(JINJA2CPP_INSTALL)
         set(JINJA2CPP_EXPORT_PRIVATE_DEPS TRUE)
     else ()
         set(JINJA2CPP_EXPORT_PRIVATE_DEPS FALSE)
+    endif ()
+    # The CRT kind the library was built for: static (/MT), dll (/MD) or empty (not MSVC, or not
+    # chosen through JINJA2CPP_MSVC_RUNTIME_TYPE); the package file refuses a consumer of the
+    # other kind at configure time (docs/tasks/0667)
+    set(JINJA2CPP_PACKAGE_MSVC_RUNTIME "")
+    if (JINJA2CPP_MSVC_RUNTIME_LIBRARY MATCHES "^MultiThreaded")
+        if (JINJA2CPP_MSVC_RUNTIME_LIBRARY MATCHES "DLL$")
+            set(JINJA2CPP_PACKAGE_MSVC_RUNTIME "dll")
+        else ()
+            set(JINJA2CPP_PACKAGE_MSVC_RUNTIME "static")
+        endif ()
     endif ()
     configure_package_config_file(
         cmake/public/jinja2cpp-config.cmake.in

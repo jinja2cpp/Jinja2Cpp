@@ -1,5 +1,5 @@
 ---
-status: open
+status: in-progress
 priority: low
 area: build
 touches: [CMakeLists.txt]
