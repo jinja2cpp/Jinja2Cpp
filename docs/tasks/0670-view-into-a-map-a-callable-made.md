@@ -38,5 +38,10 @@ In a `ValuesList` or `ValuesMap` that an accessor builds, the engine cannot atta
 text there (bounded by `maxSequenceSize`), and gives the owner to a nested `GenericList` or `GenericMap`, which had the
 same fault. `value.h` now asks only that a view point into data that lives as long as the accessor.
 
+Each nested container keeps the one it was read from, so a template that walks host data level by level makes a chain;
+freeing it recursed, and overflowed the stack at some 100,000 levels (before this change too, for a map returned
+directly). `LentItemHolder` now defers past a fixed depth, as `DestroyValueObject` does
+(`ALongWalkOfNestedHostDataIsFreedWithoutDeepRecursion`).
+
 Tests: `PublicHostObjectTest.ATextReadFromAContainerACallableMadeOutlivesIt` (narrow and wide; a heap-use-after-free
 under ASan before the fix) and `ALongTextOfNestedHostDataStaysBorrowed`.
