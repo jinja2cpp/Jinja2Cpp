@@ -229,16 +229,9 @@ public:
     // binding and no macro or loop that binds slots has nothing to resolve
     void Resolve(NodeArena& nodes)
     {
-        // Few names are looked for in the frames around one by one, which allocates nothing
-        constexpr std::size_t indexedNames = 16;
-        const bool indexEntries = m_entryNames.size() > indexedNames && std::any_of(m_entryNames.begin(), m_entryNames.end(), [this](const EntryName& entry) { return m_frames[entry.frame].parent != NoFrame; });
-        if (indexEntries || !m_pendingResets.empty())
+        if (!m_entryNames.empty() || !m_pendingResets.empty())
         {
-            ResolveOuterNames(nodes, indexEntries);
-        }
-        if (!m_entryNames.empty())
-        {
-            ResolveEntryBindings(nodes, indexEntries);
+            ResolveOutward(nodes);
         }
         if (m_hasSlots)
         {
@@ -385,12 +378,19 @@ private:
     // Gives each entry binding the names no frame around its own reads or binds, and those one does that a macro
     // copies (EntryName::isAlias); `isIndexed` when ResolveOuterNames has told which
     void ResolveEntryBindings(NodeArena& nodes, bool isIndexed);
+    // MakeEntryBinding's: the stores of `frame` that may bind a name at its entry, each name once, sorted by hash
+    [[nodiscard]] SmallVector<EntryCandidate, 4> FindCandidates(FrameId frame, const NodeArena& nodes) const;
     // Adds to m_entryNames, whose names of the frame are from `firstEntry` on, the names the macro `frame`, which has a
     // macro inside, copies from a frame around it that holds them (EntryName::isAlias). Throws std::bad_alloc
     void AddAliases(FrameId frame, std::size_t firstEntry, const NodeArena& nodes);
+    // The part of Resolve for the names that depend on the frames around: entry bindings and resets
+    void ResolveOutward(NodeArena& nodes);
     // Blanks the reads NamesResetAtEnd added that a frame around reads, stores or binds (docs/tasks/0655), and with
     // `withEntries` finds IsBoundOutside for every one of m_entryNames, in time linear in the template
     void ResolveOuterNames(NodeArena& nodes, bool withEntries);
+    // Calls `visit(frameId, name)` with each name `frame` binds as it starts (BindsName)
+    template<typename Visit>
+    static void VisitBinders(const Frame& frame, FrameId frameId, const NodeArena& nodes, const Visit& visit);
     // The frame of read `idx` of m_reads: a macro's defaults are read in its frame, as in Jinja2, next after theirs
     // (ParseMacroParams)
     [[nodiscard]] FrameId ReadFrame(std::size_t idx) const

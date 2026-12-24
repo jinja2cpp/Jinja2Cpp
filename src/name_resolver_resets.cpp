@@ -11,7 +11,6 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <optional>
 #include <string_view>
 #include <unordered_map>
 #include <utility>
@@ -125,9 +124,9 @@ public:
     // Frame `frame`, the next one, starts: the ones ended before it leave the way
     void Enter(FrameId frame, FrameId parent, bool isBlock)
     {
-        if (m_current)
+        if (m_current.frame != NameResolver::NoFrame)
         {
-            Push(*m_current);
+            Push(m_current);
         }
         while (!m_way.empty() && m_way.back().frame != parent)
         {
@@ -150,9 +149,9 @@ public:
         return found != m_ids.end() ? found->second : NoName;
     }
     // Whether the frame entered last binds `name` as it starts (a loop's target, a macro's argument)
-    [[nodiscard]] bool IsBinder(NameId name) const { return name != NoName && m_binders[name] == m_current->frame; }
+    [[nodiscard]] bool IsBinder(NameId name) const { return name != NoName && m_binders[name] == m_current.frame; }
     // Whether a frame around the one entered last, up to a block, holds `name`; a block sees no frame around it
-    [[nodiscard]] bool IsHeldOutside(NameId name) const { return name != NoName && !m_holders[name].empty() && m_holders[name].back() >= m_blocks[m_current->frame]; }
+    [[nodiscard]] bool IsHeldOutside(NameId name) const { return name != NoName && !m_holders[name].empty() && m_holders[name].back() >= m_blocks[m_current.frame]; }
 
 private:
     struct Held
@@ -203,10 +202,65 @@ private:
     // By frame: the innermost block it is in, itself included, else the outermost frame
     std::vector<FrameId> m_blocks;
     std::vector<Step> m_way;
-    std::optional<Step> m_current;
+    Step m_current;
     std::size_t m_next = 0;
 };
+
+// Blanks the reads of a frame's resets that the frame binds or a frame around it holds
+void BlankHeldNames(Span<SlotName> reads, const OuterNames& outer, const NodeArena& nodes)
+{
+    for (auto& read : reads)
+    {
+        const auto name = outer.Find(nodes.Text(read.name));
+        if (outer.IsBinder(name) || outer.IsHeldOutside(name))
+        {
+            read = SlotName{ ArenaText(), read.hash };
+        }
+    }
+}
 } // namespace
+
+void NameResolver::ResolveOutward(NodeArena& nodes)
+{
+    // Few names are looked for in the frames around one by one, which allocates nothing; the root has none around it
+    constexpr std::size_t indexedNames = 16;
+    const bool indexEntries = m_entryNames.size() > indexedNames && std::any_of(m_entryNames.begin(), m_entryNames.end(), [this](const EntryName& entry) { return m_frames[entry.frame].parent != NoFrame; });
+    if (indexEntries || !m_pendingResets.empty())
+    {
+        ResolveOuterNames(nodes, indexEntries);
+    }
+    if (!m_entryNames.empty())
+    {
+        ResolveEntryBindings(nodes, indexEntries);
+    }
+}
+
+template<typename Visit>
+void NameResolver::VisitBinders(const Frame& frame, FrameId frameId, const NodeArena& nodes, const Visit& visit)
+{
+    if (frame.kind == Kind::For)
+    {
+        visit(frameId, "loop");
+        for (const auto& node : nodes[nodes.Get<ForStatement>(frame.node).GetTarget()])
+        {
+            if (node.IsPlainName())
+            {
+                visit(frameId, nodes.Text(node.name));
+            }
+        }
+    }
+    else if (frame.isMacro)
+    {
+        for (const std::string_view special : { "caller", "varargs", "kwargs" })
+        {
+            visit(frameId, special);
+        }
+        for (const auto& param : nodes[nodes.Get<MacroStatement>(frame.node).GetParams()])
+        {
+            visit(frameId, nodes.Text(param.name));
+        }
+    }
+}
 
 void NameResolver::ResolveOuterNames(NodeArena& nodes, bool withEntries)
 {
@@ -223,31 +277,10 @@ void NameResolver::ResolveOuterNames(NodeArena& nodes, bool withEntries)
     {
         outer.Hold(ReadFrame(idx), ReadName(idx, nodes).name, false);
     }
+    const auto holdBinder = [&outer](FrameId frame, std::string_view name) { outer.Hold(frame, name, true); };
     for (FrameId frameId = 0; frameId < m_frames.size(); ++frameId)
     {
-        const auto& frame = m_frames[frameId];
-        if (frame.kind == Kind::For)
-        {
-            outer.Hold(frameId, "loop", true);
-            for (const auto& node : nodes[nodes.Get<ForStatement>(frame.node).GetTarget()])
-            {
-                if (node.IsPlainName())
-                {
-                    outer.Hold(frameId, nodes.Text(node.name), true);
-                }
-            }
-        }
-        else if (frame.isMacro)
-        {
-            for (const std::string_view special : { "caller", "varargs", "kwargs" })
-            {
-                outer.Hold(frameId, special, true);
-            }
-            for (const auto& param : nodes[nodes.Get<MacroStatement>(frame.node).GetParams()])
-            {
-                outer.Hold(frameId, nodes.Text(param.name), true);
-            }
-        }
+        VisitBinders(m_frames[frameId], frameId, nodes, holdBinder);
     }
     // Made as the frames end: in the order they start
     std::stable_sort(m_pendingResets.begin(), m_pendingResets.end(), [](const PendingResets& lhs, const PendingResets& rhs) { return lhs.frame < rhs.frame; });
@@ -263,16 +296,7 @@ void NameResolver::ResolveOuterNames(NodeArena& nodes, bool withEntries)
         outer.Enter(frameId, m_frames[frameId].parent, m_frames[frameId].isBlock);
         for (; pending != m_pendingResets.end() && pending->frame == frameId; ++pending)
         {
-            auto names = nodes.Edit(pending->names);
-            for (auto idx = static_cast<std::size_t>(pending->firstRead); idx < names.size(); ++idx)
-            {
-                const auto name = outer.Find(nodes.Text(names[idx].name));
-                // The frame binds the name, or a frame around it holds it
-                if (outer.IsBinder(name) || outer.IsHeldOutside(name))
-                {
-                    names[idx] = SlotName{ ArenaText(), names[idx].hash };
-                }
-            }
+            BlankHeldNames(nodes.Edit(pending->names).subspan(pending->firstRead), outer, nodes);
         }
         for (; withEntries && entry != m_entryNames.end() && entry->frame == frameId; ++entry)
         {

@@ -301,26 +301,14 @@ void NameResolver::ResolveBodySets(NodeArena& nodes)
     }
 }
 
-NodeRef<BindUndefinedStatement> NameResolver::MakeEntryBinding(FrameId frameId, NodeArena& nodes)
+SmallVector<NameResolver::EntryCandidate, 4> NameResolver::FindCandidates(FrameId frameId, const NodeArena& nodes) const
 {
-    const auto& frame = m_frames[frameId];
-    // Frames are numbered as they start, so every frame after this one is inside it, and a
-    // read inside comes at or after the first of them starts. A store with no read before it
-    // from there on has nothing to bind; most frames have only such stores (docs/tasks/0205)
-    const auto innerReads = std::size_t{ frameId } + 1 < m_frames.size() ? m_frames[std::size_t{ frameId } + 1].firstRead : static_cast<std::uint32_t>(m_reads.size());
-    const auto mayBeReadInside = [frameId, innerReads](const Store& store) { return store.frame == frameId && store.kind == StoreKind::Store && (store.readsBefore > innerReads || store.readByTuple); };
-    // A macro with a macro inside also copies the names it stores that a frame around holds (EntryName::isAlias)
-    const bool hasAliases = frame.isMacro && m_lastMacro != frameId;
-    if (!hasAliases && std::none_of(m_stores.begin() + frame.firstStore, m_stores.end(), mayBeReadInside))
-    {
-        return {};
-    }
     // The names the frame stores, first store first: those it stores first outside a branch
     // are the candidates. A name the frame binds as it starts or stores first in a branch is
     // never one: Jinja2 resolves it outward
     SmallVector<EntryCandidate, 8> stores;
     bool hasCandidate = false;
-    for (auto idx = static_cast<std::size_t>(frame.firstStore); idx < m_stores.size(); ++idx)
+    for (auto idx = static_cast<std::size_t>(m_frames[frameId].firstStore); idx < m_stores.size(); ++idx)
     {
         const auto& store = m_stores[idx];
         if (store.frame == frameId)
@@ -330,7 +318,7 @@ NodeRef<BindUndefinedStatement> NameResolver::MakeEntryBinding(FrameId frameId, 
             hasCandidate = hasCandidate || isCandidate;
         }
     }
-    if (!hasCandidate && !hasAliases)
+    if (!hasCandidate)
     {
         return {};
     }
@@ -354,6 +342,24 @@ NodeRef<BindUndefinedStatement> NameResolver::MakeEntryBinding(FrameId frameId, 
             candidates.push_back(*pos);
         }
     }
+    return candidates;
+}
+
+NodeRef<BindUndefinedStatement> NameResolver::MakeEntryBinding(FrameId frameId, NodeArena& nodes)
+{
+    const auto& frame = m_frames[frameId];
+    // Frames are numbered as they start, so every frame after this one is inside it, and a
+    // read inside comes at or after the first of them starts. A store with no read before it
+    // from there on has nothing to bind; most frames have only such stores (docs/tasks/0205)
+    const auto innerReads = std::size_t{ frameId } + 1 < m_frames.size() ? m_frames[std::size_t{ frameId } + 1].firstRead : static_cast<std::uint32_t>(m_reads.size());
+    const auto mayBeReadInside = [frameId, innerReads](const Store& store) { return store.frame == frameId && store.kind == StoreKind::Store && (store.readsBefore > innerReads || store.readByTuple); };
+    // A macro with a macro inside also copies the names it stores that a frame around holds (EntryName::isAlias)
+    const bool hasAliases = frame.isMacro && m_lastMacro != frameId;
+    if (!hasAliases && std::none_of(m_stores.begin() + frame.firstStore, m_stores.end(), mayBeReadInside))
+    {
+        return {};
+    }
+    auto candidates = FindCandidates(frameId, nodes);
     MarkCandidateReads(frameId, candidates, nodes);
 
     const auto before = m_entryNames.size();
