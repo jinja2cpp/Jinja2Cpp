@@ -152,7 +152,7 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0076](0076-abi-namespace-and-headers.md) | 2.0: inline ABI namespace, header layout, version | release | high | done |
 | [0077](0077-migration-script.md) | 2.0 migration script and notes | release | high | done |
 | [0078](0078-nix-toolchains.md) | Pinned toolchains from Nix for the tool and bleeding-edge rows | ci | low | open |
-| [0079](0079-msvc-runtime-shared-override.md) | Warn when `JINJA2CPP_MSVC_RUNTIME_TYPE` is overridden by a shared build | build | low | open |
+| [0079](0079-msvc-runtime-shared-override.md) | Warn when `JINJA2CPP_MSVC_RUNTIME_TYPE` is overridden by a shared build | build | low | done |
 | [0080](0080-nodiscard-result-void.md) | `[[nodiscard]]` on `Load` and `Render`, whose only output is an error | api | low | done |
 | [0081](0081-tidy-leftovers.md) | clang-tidy hits left after the batches | style | low | done |
 | [0082](0082-msvc-warning-flags.md) | MSVC never gets the strict warning flags | build | low | done |
@@ -725,11 +725,11 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0664](0664-template-cache-same-second-and-deleted-files.md) | The template cache misses a file rewritten in the same second, and a deleted file | api | low | done |
 | [0665](0665-host-results-views-into-call-temporaries.md) | Other host results can still be string views into the call's temporaries | robustness | medium | done |
 | [0666](0666-if-condition-too-deep-error-code.md) | A too-deep `if` or `elif` condition is ExpectedExpression, not RecursionLimitExceeded | parity | low | done |
-| [0667](0667-msvc-runtime-option-ignored.md) | `JINJA2CPP_MSVC_RUNTIME_TYPE=/MT` does not give a static-CRT library | build | medium | open |
+| [0667](0667-msvc-runtime-option-ignored.md) | `JINJA2CPP_MSVC_RUNTIME_TYPE=/MT` does not give a static-CRT library | build | medium | done |
 | [0668](0668-closure-past-loop-alias-of-reset-names.md) | A closure past its loop: copies of a reset name, a sibling macro's store, ResolveResets load time | parity | low | done |
 | [0669](0669-entry-binding-stored-back-from-namespace.md) | A top-level entry binding stored back from a namespace stays an entry binding | parity | low | done |
 | [0670](0670-view-into-a-map-a-callable-made.md) | A string view read from a map a callable made can outlive the map | robustness | medium | done |
-| [0671](0671-ci-toolchain-install-slow-ubuntu-mirror.md) | CI jobs die in the toolchain install when the Azure Ubuntu mirror is slow | ci | low | open |
+| [0671](0671-ci-toolchain-install-slow-ubuntu-mirror.md) | CI jobs die in the toolchain install when the Azure Ubuntu mirror is slow | ci | low | done |
 | [0672](0672-chain-scope-of-modules-and-aliases.md) | Inheritance chains in a module, in closures kept past an include, and names a child's top level only reads | parity | low | open |
 | [0673](0673-dict-items-loop-cost.md) | `for k, v in dict.items()` over a large dict costs 3,300 instructions and 4 allocations an item | perf | medium | open |
 | [0674](0674-extends-macro-render-vs-tera.md) | Small `extends` + macro pages render 1-13% behind Tera | perf | low | open |
