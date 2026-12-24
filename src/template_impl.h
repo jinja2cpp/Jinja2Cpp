@@ -9,6 +9,7 @@
 #include "expression_evaluator.h"
 #include "expression_parser.h"
 #include "generation_tracker.h"
+#include "host_views.h"
 #include "internal_value.h"
 #include "json_reader.h"
 #include "load_settings.h"
@@ -880,6 +881,7 @@ public:
                 for (auto& name : keys)
                 {
                     auto value = params.GetValueByName(name);
+                    OwnViewsInto(value, name); // the name moves next
                     auto& entry = genericValues.emplace_back(std::move(name), std::move(value));
                     intParams.Add(entry.first, convertParam(entry.second), true);
                 }

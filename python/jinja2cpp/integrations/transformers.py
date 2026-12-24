@@ -30,6 +30,7 @@ import threading
 import typing as t
 
 from .. import exceptions
+from .. import fallback
 from ..sandbox import ImmutableSandboxedEnvironment
 
 _lock = threading.Lock()
@@ -118,8 +119,11 @@ def _shared_environment() -> ImmutableSandboxedEnvironment:
 def _compile(chat_template: str, original: t.Callable[[str], t.Any]) -> t.Any:
     try:
         template = _shared_environment().from_string(chat_template)
-    except (exceptions.TemplateSyntaxError, exceptions.UnsupportedError):
-        # A syntax or feature jinja2cpp lacks: transformers compiles it, and raises if Jinja2 fails too
+    except (exceptions.TemplateSyntaxError, exceptions.UnsupportedError, RecursionError) as error:
+        if not isinstance(error, exceptions.UnsupportedError) and not fallback.is_unparsable(error):
+            raise
+        # A syntax or feature jinja2cpp lacks, or nesting past its limits: transformers compiles it, and raises if Jinja2
+        # fails too
         return original(chat_template)
     return ChatTemplate(chat_template, template, original)
 

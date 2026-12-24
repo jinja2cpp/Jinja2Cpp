@@ -1184,6 +1184,7 @@ PyEnvironment::Loaded PyEnvironment::Load(nb::handle source, const std::string& 
         {
             where.name = MakeStr(name);
         }
+        where.load = true;
         RaiseError(result.error(), where);
     }
     return Loaded{ std::move(result).value(), std::move(engine.bound) };
@@ -1235,6 +1236,7 @@ nb::object PyEnvironment::LoadTemplate(nb::handle name, nb::handle globals, nb::
         }
         auto where = SourceOf(text);
         where.environment = nb::find(this);
+        where.load = true;
         RaiseError(error, where);
     }
     if (cached.is_valid() && nb::isinstance<PyTemplate>(cached) && nb::inst_ready(cached) && nb::inst_ptr<PyTemplate>(cached)->Engine() == result.value())

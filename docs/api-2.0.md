@@ -629,7 +629,13 @@ render is running (the C++ rule for a member call). Both are undefined behaviour
    ([0318](tasks/0318-kept-globals-keep-their-snapshot.md)). `context` is valid during the call
    only.
 3. A value a callable returns is taken over by the library; borrowed host data inside it
-   follows item 1.
+   follows item 1. A string view in it, alone or in a `ValuesList` or `ValuesMap`, is copied when
+   the call returns, as it may point into the call's arguments
+   ([0661](tasks/0661-host-callable-string-view-into-own-params.md)). The same holds for what an
+   `IHostObject` and an `ISandboxPolicy` return, and for what the host passes to a lent callable
+   ([0665](tasks/0665-host-results-views-into-call-temporaries.md)). What an `IMapItemAccessor`
+   or a list returns is read without a copy: a view there points into data that lives as long as
+   the container's own, never into the name asked for (a template's read copies such a view).
 4. A thrown exception becomes the error of 2.1; the environment, the template and the thread
    caches stay usable (3.9).
 5. `MetadataInfo::metadata` stays valid while the template is alive and not reloaded;

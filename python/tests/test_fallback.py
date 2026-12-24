@@ -62,7 +62,7 @@ class OurHelloExtension(jinja2cpp.ext.Extension):
 
 def test_candidate_is_unparsable():
     # Fails the engine's parse only at the lowered bracket depth
-    with pytest.raises(jinja2cpp.TemplateSyntaxError):
+    with pytest.raises(RecursionError):
         jinja2cpp.Environment(fallback="never").from_string(UNPARSABLE)
     assert jinja2.Environment().from_string(UNPARSABLE).render() == UNPARSABLE_RESULT
 
@@ -364,16 +364,15 @@ def test_include_of_an_unparsable_template_raises_the_engines_error():
     # (Routing the static names at load time is task 0430.)
     for main in ("{% include 'inc' %}", "{% import 'inc' as m %}", "{% from 'inc' import x %}", "{% extends 'inc' %}"):
         template = make_includer(main).get_template("main")
-        with pytest.raises(jinja2cpp.TemplateSyntaxError) as info:
+        with pytest.raises(RecursionError):  # the engine's own error, as fallback="never" gives
             template.render()
-        assert "Expected expression" in info.value.message  # the engine's own error, as fallback="never" gives
-    with pytest.raises(jinja2cpp.TemplateSyntaxError):
+    with pytest.raises(RecursionError):
         make_includer("{% include 'inc' %}", fallback="never").get_template("main").render()
     stats = jinja2cpp.stats()
     assert stats["renders_fallback"] == 0 and stats["loads_fallback"] == 0 and stats["renders_native"] == 5
     # generate and stream raise it too, and a runtime error is the engine's as before
     template = make_includer("{% include 'inc' %}").get_template("main")
-    with pytest.raises(jinja2cpp.TemplateSyntaxError):
+    with pytest.raises(RecursionError):
         list(template.generate())
     with pytest.raises(jinja2cpp.TemplateRuntimeError):
         make_includer("{{ 1 // 0 }}{% include 'inc' %}").get_template("main").render()
@@ -384,7 +383,7 @@ def test_include_of_an_unparsable_template_raises_the_engines_error():
 def test_include_of_an_unparsable_template_is_silent_in_warn_mode():
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        with pytest.raises(jinja2cpp.TemplateSyntaxError):
+        with pytest.raises(RecursionError):
             make_includer("{% include 'inc' %}", fallback="warn").get_template("main").render()
 
 
@@ -398,12 +397,12 @@ def test_never_raises_unsupported_for_every_tier_b_use():
         assert "fallback='never'" in str(info.value)
         assert isinstance(info.value, NotImplementedError)
     env = jinja2cpp.Environment(fallback="never")
-    with pytest.raises(jinja2cpp.TemplateSyntaxError):
+    with pytest.raises(RecursionError):
         env.from_string(UNPARSABLE)
     with pytest.raises(jinja2cpp.UnsupportedError):
         env.compile_expression("x")
     included = make_includer("{% include 'inc' %}", fallback="never")
-    with pytest.raises(jinja2cpp.TemplateSyntaxError):
+    with pytest.raises(RecursionError):
         included.get_template("main").render()
     with pytest.raises(jinja2cpp.UnsupportedError):
         jinja2cpp.Template("x", enable_async=True, fallback="never")
@@ -415,7 +414,7 @@ def test_module_default_forces_never():
     assert jinja2cpp.set_fallback("never") == "auto"
     with pytest.raises(jinja2cpp.UnsupportedError):
         jinja2cpp.Environment(enable_async=True)
-    with pytest.raises(jinja2cpp.TemplateSyntaxError):
+    with pytest.raises(RecursionError):
         jinja2cpp.Environment().from_string(UNPARSABLE)
     # the environment's own setting wins
     assert jinja2cpp.Environment(fallback="auto").from_string(UNPARSABLE).render() == UNPARSABLE_RESULT
@@ -623,14 +622,14 @@ def test_without_jinja2_the_engine_error_stands():
         env = jinja2cpp.Environment()
         try:
             env.from_string(UNPARSABLE)
-        except jinja2cpp.TemplateSyntaxError:
+        except RecursionError:
             pass
         else:
             raise SystemExit("no error")
         env = jinja2cpp.Environment(loader=jinja2cpp.DictLoader({"main": "{% include 'inc' %}", "inc": UNPARSABLE}))
         try:
             env.get_template("main").render()
-        except jinja2cpp.TemplateSyntaxError:
+        except RecursionError:
             pass
         else:
             raise SystemExit("no error")
@@ -900,7 +899,7 @@ def test_parse_and_meta_for_a_source_the_engine_cannot_parse():
     assert str(module).strip() == "1" and module.v == 5
     with pytest.raises(jinja2cpp.TemplateSyntaxError):
         env.parse("{% if %}")
-    with pytest.raises(jinja2cpp.TemplateSyntaxError):
+    with pytest.raises(RecursionError):
         jinja2cpp.Environment(fallback="never").parse(UNPARSABLE)
 
 
@@ -1031,7 +1030,7 @@ def test_template_source_keyword_is_the_source():
     assert jinja2cpp.Template(source="{{ 1 }}").render() == "1"
     assert jinja2cpp.Template(source=UNPARSABLE).render() == UNPARSABLE_RESULT
     assert jinja2cpp.Template(source="{{ x }}", autoescape=True).render(x="<") == "&lt;"
-    with pytest.raises(jinja2cpp.TemplateSyntaxError):
+    with pytest.raises(RecursionError):
         jinja2cpp.Template(source=UNPARSABLE, fallback="never")
 
 
@@ -1171,12 +1170,12 @@ def test_enable_async_sandbox_honours_a_call_override_set_after_load():
 def test_include_of_an_unparsable_template_explains_itself():
     for main in ("{% include 'inc' %}", "{% import 'inc' as m %}", "{% extends 'inc' %}"):
         with pytest.raises(jinja2cpp.TemplateSyntaxError) as info:
-            make_includer(main).get_template("main").render()
+            make_includer(main, inc="{% if %}").get_template("main").render()
         notes = "\n".join(getattr(info.value, "__notes__", []))
         assert "includes, imports or extends" in notes and "0430" in notes and "enable_async=True" in notes
     # a syntax error of the template itself (load time) has no such note
     with pytest.raises(jinja2cpp.TemplateSyntaxError) as info:
-        jinja2cpp.Environment(fallback="never").from_string(UNPARSABLE)
+        jinja2cpp.Environment(fallback="never").from_string("{% if %}")
     assert not getattr(info.value, "__notes__", [])
 
 
@@ -1190,7 +1189,7 @@ def test_template_subclass_with_its_own_init_names_itself_when_it_cannot_fall_ba
         Mine(UNPARSABLE)
     with pytest.raises(jinja2cpp.UnsupportedError, match="Mine"):
         Mine("{{ 1 }}", extensions=[Ext])
-    with pytest.raises(jinja2cpp.TemplateSyntaxError):  # never: the engine's error stands
+    with pytest.raises(RecursionError):  # never: the engine's error stands
         Mine(UNPARSABLE, fallback="never")
     with pytest.raises(jinja2cpp.TemplateSyntaxError):  # Jinja2 rejects it too
         Mine("{% if %}")
@@ -1363,7 +1362,7 @@ def test_loads_in_two_environments_do_not_wait_for_each_other():
 
 
 def test_make_module_and_module_of_an_includer_carry_the_note():
-    template = make_includer("{% include 'inc' %}").get_template("main")
+    template = make_includer("{% include 'inc' %}", inc="{% if %}").get_template("main")
     for call in (lambda: template.make_module(), lambda: template.module):
         with pytest.raises(jinja2cpp.TemplateSyntaxError) as info:
             call()
@@ -1554,3 +1553,55 @@ def test_template_class_whose_new_loads_another_template_does_not_deadlock():
     template = _with_deadline(lambda: env.get_template("a"))
     assert template.render() == UNPARSABLE_RESULT and holder["inner"].render() == "a2b"
     assert env.get_template("a") is template
+
+
+DEEP = "(" * (NOPARSE_DEPTH + 4) + "1" + ")" * (NOPARSE_DEPTH + 4)
+DEEP_TEMPLATES = [
+    ("{{ " + DEEP + " }}", "1"),
+    ("{% if " + DEEP + " %}y{% endif %}", "y"),
+    ("{% if 0 %}{% elif " + DEEP + " %}y{% endif %}", "y"),
+    ("{% set a = " + DEEP + " %}{{ a }}", "1"),
+]
+
+
+@pytest.mark.parametrize("source,expected", DEEP_TEMPLATES)
+def test_template_nested_past_the_engine_limit_falls_back(source, expected):
+    """The engine's parse limit (RecursionLimitExceeded) in any tag, as a syntax error is (docs/tasks/0666)."""
+    assert jinja2cpp.Environment().from_string(source).render() == expected
+    env = jinja2cpp.Environment(loader=jinja2cpp.DictLoader({"a": source}))
+    assert env.get_template("a").render() == expected
+    assert jinja2cpp.stats()["loads_fallback"] == 2
+    assert isinstance(env.parse(source), nodes.Template)
+
+
+@pytest.mark.parametrize("source,expected", DEEP_TEMPLATES)
+def test_template_nested_past_the_engine_limit_raises_recursion_error_with_never(source, expected):
+    env = jinja2cpp.Environment(fallback="never", loader=jinja2cpp.DictLoader({"a": source, "b": "{% include 'a' %}"}))
+    for load in (lambda: env.from_string(source), lambda: env.get_template("a"), lambda: env.get_template("b").render()):
+        with pytest.raises(RecursionError, match="maximum recursion depth exceeded") as raised:
+            load()
+        assert type(raised.value) is RecursionError
+
+
+def test_recursion_error_of_a_loader_does_not_fall_back():
+    calls = []
+
+    def load(name):
+        calls.append(name)
+        raise RecursionError("the loader's")
+
+    counts = []
+    for mode in ("never", "auto"):
+        calls.clear()
+        with pytest.raises(RecursionError, match="the loader's"):
+            jinja2cpp.Environment(loader=jinja2cpp.FunctionLoader(load), fallback=mode).get_template("a")
+        counts.append(len(calls))
+    assert counts[0] == counts[1]  # Jinja2 did not ask the loader again
+
+
+def test_recursion_error_of_a_render_does_not_fall_back():
+    # An include the engine cannot parse fails the render, which is never retried
+    env = jinja2cpp.Environment(loader=jinja2cpp.DictLoader({"a": "{{ " + DEEP + " }}", "b": "{% include 'a' %}"}))
+    with pytest.raises(RecursionError):
+        env.get_template("b").render()
+    assert jinja2cpp.stats()["renders_fallback"] == 0

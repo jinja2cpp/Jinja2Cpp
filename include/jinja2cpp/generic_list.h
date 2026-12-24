@@ -83,7 +83,7 @@ struct JINJA2CPP_EXPORT IIndexBasedAccessor : virtual IComparable
      *
      * @param idx Index of item to get
      *
-     * @return requested item
+     * @return requested item; a string view must point into data that lives, unchanged, as long as the list's own
      */
     [[nodiscard]] virtual Value GetItemByIndex(int64_t idx) const = 0;
 };
@@ -123,7 +123,9 @@ struct JINJA2CPP_EXPORT IListEnumerator : virtual IComparable
     /*!
      * \brief Method is called to get the current item value. Can be called multiply times
      *
-     * @return Value of the item if the current item is valid item and empty value otherwise
+     * @return Value of the item if the current item is valid item and empty value otherwise. A string view must point into
+     * data that lives, unchanged, as long as the list's own: a template may keep the item past the next \ref MoveNext and
+     * past the enumerator, so an item built in the enumerator's buffer is returned as a `std::string`
      */
     [[nodiscard]] virtual Value GetCurrent() const = 0;
 
