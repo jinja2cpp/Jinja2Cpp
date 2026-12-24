@@ -2077,7 +2077,7 @@ private:
     // A closure body's link (ScopeView::linkBelow) passes over the scopes between its own and
     // the place the closure was defined, but for those HidesParentScopes tells, visited out of order
     template<typename Context, typename OnMap, typename OnView>
-    static bool VisitScopes(Context& ctx, const OnMap& onMap, const OnView& onView)
+    static bool VisitScopes(Context& ctx, const OnMap& onMap, const OnView& onView) // NOLINT(readability-function-cognitive-complexity): score 34, kept whole (task 0659)
     {
         ctx.CheckPrefix();
         size_t limit = ctx.GetScopesCount();

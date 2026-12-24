@@ -2767,7 +2767,7 @@ struct SelfBlockCall
         TemplateFrame* frame = LiveFrame(curFrame, home);
         // A `self` the child of a running parent stored: Jinja2's blocks read the context the templates share, with what
         // the parent set too (docs/tasks/0659)
-        const bool isOfChild = frame && frame->childScopes != 0 && home.kept == ClosureHome::Kept::None && home.link < frame->baseDepth
+        const bool isOfChild = frame != nullptr && frame->childScopes != 0 && home.kept == ClosureHome::Kept::None && home.link < frame->baseDepth
                                && home.link >= frame->baseDepth - frame->childScopes && home.context->GetScopesCount() >= frame->baseDepth;
         RenderContext blockContext(*home.context, isOfChild ? frame->baseDepth : home.link);
         // The `self` of a scoped block call that still runs (TopLevelBlockSelf, DerivedBlockSelf): Jinja2 calls the block
@@ -4228,7 +4228,7 @@ void TemplateRenderer::RenderAsParent(OutStream& os, RenderContext& values, Bloc
     // it until then, whatever the child set. What it does not store it reads from the child's scope, as Jinja2 reads the
     // context they share. A child that set nothing leaves its scope to the parent. So does one in a module, whose names
     // are those of one scope (ImportedModule::Names; docs/tasks/0672)
-    const bool ownScope = frame && !scope.Map().empty() && !values.IsModuleContext();
+    const bool ownScope = frame != nullptr && !scope.Map().empty() && !values.IsModuleContext();
     if (ownScope)
     {
         values.EnterScope();
