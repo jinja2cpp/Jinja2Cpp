@@ -1,9 +1,10 @@
 ---
-status: in-progress
+status: done
 priority: low
 area: release
 depends: [0077, 0383]
 touches: [MIGRATION.md]
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1134
 ---
 # MIGRATION.md: lazy filter results are no longer sequences
 
