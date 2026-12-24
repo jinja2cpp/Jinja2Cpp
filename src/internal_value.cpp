@@ -1638,7 +1638,8 @@ struct PendingRelease
     std::shared_ptr<const void> nested;
     PendingRelease* next;
 };
-// Trivially destructible, as PendingDestroy
+// Trivially destructible, as PendingDestroy. Empty at depth 0, and so at every Write of a suspendable render
+// (SuspensionMarks)
 struct PendingReleases
 {
     unsigned depth;
@@ -7423,6 +7424,7 @@ SuspensionMarks ValueSuspensionMarks() noexcept
     SuspensionMarks marks;
     marks.destroyDepth = t_pendingDestroy.depth;
     marks.pendingDestroy = t_pendingDestroy.size;
+    marks.releaseDepth = t_pendingReleases.depth;
     marks.bridgingAccessor = g_bridgingAccessor;
     marks.lendFrame = t_lendFrame;
     marks.keepUndefinedExport = t_keepUndefinedExport;

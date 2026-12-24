@@ -5,6 +5,7 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cstddef>
@@ -969,6 +970,8 @@ TEST_F(ConfinedFsTest, FilesAndNewlines)
 
 #ifndef _WIN32
 
+#include <fcntl.h>
+#include <time.h>
 #include <sys/stat.h>
 
 TEST_F(ConfinedFsTest, NameRules)
@@ -1010,6 +1013,36 @@ TEST_F(ConfinedFsTest, NameRules)
             EXPECT_EQ(*expected, ReadFile(narrow));
             EXPECT_EQ(*expected, ReadFile(bytes));
             EXPECT_EQ(std::wstring(expected->begin(), expected->end()), ReadFile(wide));
+        }
+    }
+}
+
+// A date past what the clock holds is no date, as RealFileSystem answers, not a wrapped one (docs/tasks/0664)
+TEST_F(ConfinedFsTest, FarFutureDates)
+{
+    const auto path = m_base / "root" / "a.j2";
+    const jinja2::ConfinedFileSystem confined(m_root);
+    const jinja2::RealFileSystem real(m_root);
+    for (const long long seconds : { 4102444800LL, 9223372035LL, 9223372036LL, 10413792000LL })
+    {
+        SCOPED_TRACE(seconds);
+        std::array<timespec, 2> times{};
+        times[0].tv_sec = static_cast<time_t>(seconds);
+        times[1].tv_sec = static_cast<time_t>(seconds);
+        struct stat kept = {};
+        if (utimensat(AT_FDCWD, path.c_str(), times.data(), 0) != 0 || stat(path.c_str(), &kept) != 0 || kept.st_mtime != times[1].tv_sec)
+        {
+            GTEST_SKIP() << "the file system does not keep this date";
+        }
+        const auto date = confined.GetLastModificationDate("a.j2");
+        if (std::is_same_v<std::chrono::system_clock::duration, std::chrono::nanoseconds>)
+        {
+            EXPECT_EQ(real.GetLastModificationDate("a.j2"), date);
+            EXPECT_EQ(seconds <= 9223372035LL, date.has_value());
+        }
+        if (date)
+        {
+            EXPECT_EQ(seconds, std::chrono::duration_cast<std::chrono::seconds>(date->time_since_epoch()).count());
         }
     }
 }

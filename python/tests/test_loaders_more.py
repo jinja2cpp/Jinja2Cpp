@@ -150,6 +150,21 @@ def test_uptodate_that_goes_away_stops_the_reloads(module):
     assert state["loads"] == 2
 
 
+@pytest.mark.parametrize("cache_size", [400, 1])
+@pytest.mark.parametrize("module", [jinja2cpp, jinja2], ids=["jinja2cpp", "jinja2"])
+def test_a_source_that_is_never_up_to_date_reloads_every_time(module, cache_size):
+    loads = {"t": 0, "other": 0}
+
+    def load(name):
+        loads[name] += 1
+        return str(loads[name]), None, lambda: False
+
+    env = module.Environment(loader=module.FunctionLoader(load), cache_size=cache_size)
+    assert [env.get_template("t").render() for _ in range(4)] == ["1", "2", "3", "4"]
+    env.get_template("other")  # evicts t where the cache holds one
+    assert [env.get_template("t").render() for _ in range(3)] == ["5", "6", "7"]
+
+
 def test_base_loader_load():
     class Mine(jinja2cpp.BaseLoader):
         def get_source(self, environment, template):
