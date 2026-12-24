@@ -389,8 +389,7 @@ private:
     // `withEntries` finds IsBoundOutside for every one of m_entryNames, in time linear in the template
     void ResolveOuterNames(NodeArena& nodes, bool withEntries);
     // Calls `visit(frameId, name)` with each name `frame` binds as it starts (BindsName)
-    template<typename Visit>
-    static void VisitBinders(const Frame& frame, FrameId frameId, const NodeArena& nodes, const Visit& visit);
+    static void VisitBinders(const Frame& frame, FrameId frameId, const NodeArena& nodes, FunctionRef<void(FrameId, std::string_view)> visit);
     // The frame of read `idx` of m_reads: a macro's defaults are read in its frame, as in Jinja2, next after theirs
     // (ParseMacroParams)
     [[nodiscard]] FrameId ReadFrame(std::size_t idx) const
@@ -442,7 +441,8 @@ private:
     {
         FrameId frame = NoFrame;
         std::size_t hash = 0;
-        std::string name;
+        // Text of the arena, as Store's
+        std::string_view name;
         bool isUndefined = false;
         bool isAlias = false;
         // ResolveOuterNames: IsBoundOutside

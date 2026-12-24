@@ -3871,7 +3871,30 @@ const RenderContext::ClosureCaptures::Kept* RenderContext::KeptScopeBelow(size_t
     return found;
 }
 
-const InternalValue* RenderContext::FindContextValue(const std::string& name, std::size_t hash, size_t link) const
+namespace
+{
+// Gives `context` back the template frame it has now
+class FrameRestorer
+{
+public:
+    explicit FrameRestorer(RenderContext& context)
+        : m_context(context)
+        , m_frame(context.GetTemplateFrame())
+    {
+    }
+    ~FrameRestorer() { m_context.SetTemplateFrame(m_frame); }
+    FrameRestorer(const FrameRestorer&) = delete;
+    FrameRestorer(FrameRestorer&&) = delete;
+    FrameRestorer& operator=(const FrameRestorer&) = delete;
+    FrameRestorer& operator=(FrameRestorer&&) = delete;
+
+private:
+    RenderContext& m_context;
+    TemplateFrame* m_frame;
+};
+} // namespace
+
+const InternalValue* RenderContext::FindContextValue(const std::string& name, std::size_t hash, size_t link)
 {
     // A closure called in a call of a kept closure has that one's context: what the outer call found for its own reset,
     // in the scope below its copies, or what its copies hold for the context; when its copies end at the live frame of
@@ -3904,6 +3927,13 @@ const InternalValue* RenderContext::FindContextValue(const std::string& name, st
             below = outer->depth - 1;
         }
     }
+    // The template running may be one whose top level the closure does not see, an ended include's whose macro makes the
+    // call (EnterEndedTemplateFrame): the closure's own is the first one below its link (docs/tasks/0668)
+    const FrameRestorer restorer(*this);
+    while (m_templateFrame && m_templateFrame->baseDepth > link && m_templateFrame->outer)
+    {
+        m_templateFrame = m_templateFrame->outer;
+    }
     if (const auto* value = FindTopLevelName(name))
     {
         return value;
@@ -3911,7 +3941,7 @@ const InternalValue* RenderContext::FindContextValue(const std::string& name, st
     return FindParentName(name);
 }
 
-InternalValue RenderContext::ResetContextValue(const ClosureKept& kept, const std::string& name, std::size_t hash, size_t link) const
+InternalValue RenderContext::ResetContextValue(const ClosureKept& kept, const std::string& name, std::size_t hash, size_t link)
 {
     bool isContext = false;
     for (size_t idx = 0; idx != kept.frames.size(); ++idx)
@@ -3941,6 +3971,12 @@ void RenderContext::EnterCapturedScope(const ClosureKept& kept, size_t link, con
     SmallVector<std::size_t, 4> hashes;
     if (!resets.empty())
     {
+        // Linked before the lookups, which see what the closure does, not what a link of the caller's scopes hides
+        auto lower = EnterScope();
+        if (link < GetScopesCount() - 1)
+        {
+            PushFrameView({}, link);
+        }
         SmallVector<InternalValue, 4> values;
         for (const auto* name : resets)
         {
@@ -3948,16 +3984,9 @@ void RenderContext::EnterCapturedScope(const ClosureKept& kept, size_t link, con
             values.push_back(ResetContextValue(kept, *name, hash, link));
             hashes.push_back(hash);
         }
+        for (size_t idx = 0; idx != resets.size(); ++idx)
         {
-            auto lower = EnterScope();
-            for (size_t idx = 0; idx != resets.size(); ++idx)
-            {
-                lower[*resets[idx]] = std::move(values[idx]);
-            }
-        }
-        if (link < GetScopesCount() - 1)
-        {
-            PushFrameView({}, link);
+            lower[*resets[idx]] = std::move(values[idx]);
         }
         std::sort(hashes.begin(), hashes.end());
         hashes.erase(std::unique(hashes.begin(), hashes.end()), hashes.end());

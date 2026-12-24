@@ -60,7 +60,7 @@ ArenaSpan<SlotName> NameResolver::NamesResetAtEnd(FrameId frameId, NodeArena& no
         }
         std::sort(read.begin(), read.end());
         read.erase(std::unique(read.begin(), read.end()), read.end());
-        // The ones the frame binds ResolveResets blanks, by an index rather than a scan of its targets for each
+        // The ones the frame binds ResolveOuterNames blanks, by an index rather than a scan of its targets for each
         read.erase(std::remove_if(read.begin(), read.end(), [&stored](const std::pair<std::size_t, std::string_view>& name) { return std::binary_search(stored.begin(), stored.end(), name); }), read.end());
     }
     SmallVector<SlotName, 8> names;
@@ -223,8 +223,11 @@ void BlankHeldNames(Span<SlotName> reads, const OuterNames& outer, const NodeAre
 void NameResolver::ResolveOutward(NodeArena& nodes)
 {
     // Few names are looked for in the frames around one by one, which allocates nothing; the root has none around it
+    // Many reads are searched for each name
     constexpr std::size_t indexedNames = 16;
-    const bool indexEntries = m_entryNames.size() > indexedNames && std::any_of(m_entryNames.begin(), m_entryNames.end(), [this](const EntryName& entry) { return m_frames[entry.frame].parent != NoFrame; });
+    constexpr std::size_t searchedReads = 16384;
+    const bool isMany = m_entryNames.size() > indexedNames || m_entryNames.size() * m_reads.size() > searchedReads;
+    const bool indexEntries = isMany && std::any_of(m_entryNames.begin(), m_entryNames.end(), [this](const EntryName& entry) { return m_frames[entry.frame].parent != NoFrame; });
     if (indexEntries || !m_pendingResets.empty())
     {
         ResolveOuterNames(nodes, indexEntries);
@@ -235,8 +238,7 @@ void NameResolver::ResolveOutward(NodeArena& nodes)
     }
 }
 
-template<typename Visit>
-void NameResolver::VisitBinders(const Frame& frame, FrameId frameId, const NodeArena& nodes, const Visit& visit)
+void NameResolver::VisitBinders(const Frame& frame, FrameId frameId, const NodeArena& nodes, FunctionRef<void(FrameId, std::string_view)> visit)
 {
     if (frame.kind == Kind::For)
     {

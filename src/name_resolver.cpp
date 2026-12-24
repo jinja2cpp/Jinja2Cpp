@@ -367,7 +367,7 @@ NodeRef<BindUndefinedStatement> NameResolver::MakeEntryBinding(FrameId frameId, 
     {
         if (!candidate.isDropped && candidate.isReadInside)
         {
-            m_entryNames.push_back(EntryName{ frameId, candidate.hash, std::string(candidate.name), true });
+            m_entryNames.push_back(EntryName{ frameId, candidate.hash, candidate.name, true });
         }
     }
     if (hasAliases)
@@ -397,7 +397,9 @@ void NameResolver::AddAliases(FrameId frameId, std::size_t firstEntry, const Nod
     {
         entries.emplace(m_entryNames[idx].name, idx);
     }
+    // The macro's arguments are its own from the start
     std::unordered_set<std::string_view> done;
+    VisitBinders(m_frames[frameId], frameId, nodes, [&done](FrameId /*frame*/, std::string_view name) { done.insert(name); });
     for (auto idx = static_cast<std::size_t>(m_frames[frameId].firstStore); idx < m_stores.size(); ++idx)
     {
         const auto& store = m_stores[idx];
@@ -408,11 +410,10 @@ void NameResolver::AddAliases(FrameId frameId, std::size_t firstEntry, const Nod
         }
         if (store.kind == StoreKind::Store && idx < firstInside)
         {
-            // Stored in a branch before: the alias is of no use, and harmless
             done.insert(store.name);
             continue;
         }
-        if (!done.insert(store.name).second || BindsName(frameId, store.name, nodes))
+        if (!done.insert(store.name).second)
         {
             continue;
         }
@@ -421,7 +422,7 @@ void NameResolver::AddAliases(FrameId frameId, std::size_t firstEntry, const Nod
             m_entryNames[entry->second].isAlias = true;
             continue;
         }
-        m_entryNames.push_back(EntryName{ frameId, HashedName::Hash(store.name), std::string(store.name), false, true });
+        m_entryNames.push_back(EntryName{ frameId, HashedName::Hash(store.name), store.name, false, true });
     }
 }
 

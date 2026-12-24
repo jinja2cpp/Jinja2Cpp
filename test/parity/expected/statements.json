@@ -31493,7 +31493,7 @@
    "output": "|[X7]<X7>"
   },
   {
-   "id": "statements.macro_of_loop_in_scoped_block_default_copy_includes",
+   "id": "statements.macro_of_loop_default_copy_includes",
    "template": "{% set ns = namespace() %}{% for k in [1] %}{{ x }}{% macro m() %}{% set x = x|default(x) %}{% include 'i' %}{% endmacro %}{% set ns.f = m %}{% endfor %}|{{ ns.f() }}",
    "context": {
     "l": [
@@ -31658,6 +31658,132 @@
     "i": "[{{ z }}]"
    },
    "output": "[]"
+  },
+  {
+   "id": "statements.macro_of_with_in_block_called_from_macro_of_ended_include_includes",
+   "template": "{% set ns = namespace() %}{% include 'l' %}{% set x = 'S' %}{% block b %}{% with %}{% macro m() %}{% include 'i' %}{% set x = x %}{% endmacro %}{% set ns.f = m %}{{ x }}{% endwith %}{% endblock %}{{ ns.g() }}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "i": "[{{ x }}]",
+    "l": "{% macro n() %}{{ ns.f() }}{% endmacro %}{% set ns.g = n %}"
+   },
+   "output": "S[S]"
+  },
+  {
+   "id": "statements.macro_of_with_in_block_called_from_macro_of_ended_include_reads",
+   "template": "{% set ns = namespace() %}{% include 'l' %}{% set x = 'S' %}{% block b %}{% with %}{% macro m() %}{% include 'i' %}{% endmacro %}{% set ns.f = m %}{{ x }}{% endwith %}{% endblock %}{{ ns.g() }}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "i": "[{{ x }}]",
+    "l": "{% macro n() %}{{ ns.f() }}{% endmacro %}{% set ns.g = n %}"
+   },
+   "output": "S[S]"
+  },
+  {
+   "id": "statements.macro_of_macro_stores_many_names",
+   "template": "{% set a, b, c, d, e = 1, 2, 3, 4, 5 %}{% macro m(e=9) %}{% macro n() %}{{ a }}{{ b }}{{ c }}{{ d }}{{ e }}{% endmacro %}{{ n() }}{% set b = 6 %}{% set a = 7 %}{% set d = 8 %}{% set c = 9 %}{% set e = 0 %}{{ n() }}{% endmacro %}{{ m() }}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {},
+   "output": "1234976980"
   },
   {
    "id": "statements.block_in_macro_of_scoped_block_kept_past_include",

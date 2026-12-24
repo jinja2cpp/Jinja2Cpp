@@ -342,7 +342,7 @@ struct ClosureHome;
 // What the copy of an ended frame stands for (ClosureCapture::kind, RenderContext::EnterCapturedScope)
 enum class CapturedFrame : uint8_t
 {
-    // The names of frames a closure saw: a macro's, a branch's
+    // The names of frames a closure saw: a macro's, a branch's, those a scoped block's body set
     Locals,
     // The names a loop, `with`, `filter`, `autoescape` or block `set` body reset as it ended (FrameEnd::Soft):
     // undefined to the closure, which an include or import with context passes over (docs/tasks/0663)
@@ -1714,10 +1714,10 @@ private:
     // render's params and globals (FindTopLevelName, FindParentName); null when none has it. Defined in statements.cpp
     // A closure whose body links below `link` (EnterCapturedScope) and is called in a call of a kept closure has that
     // one's context
-    [[nodiscard]] const InternalValue* FindContextValue(const std::string& name, std::size_t hash, size_t link) const;
+    [[nodiscard]] const InternalValue* FindContextValue(const std::string& name, std::size_t hash, size_t link);
     // What an include in a call of a closure that kept `kept` finds for `name`, a name one of its frames reset: what
     // Jinja2's context holds (EnterCapturedScope)
-    [[nodiscard]] InternalValue ResetContextValue(const ClosureKept& kept, const std::string& name, std::size_t hash, size_t link) const;
+    [[nodiscard]] InternalValue ResetContextValue(const ClosureKept& kept, const std::string& name, std::size_t hash, size_t link);
     // Forgets the scopes of what kept closures saw (EnterCapturedScope) from `depth` up, which
     // a call leaves
     void DropKeptAbove(size_t depth) noexcept
@@ -2427,9 +2427,8 @@ private:
         size_t pruneAt = 16;
     };
     std::unique_ptr<ClosureCaptures> m_captures;
-    // The innermost of the first `link` scopes, of this context's own, that a call of a kept closure entered its copies in; null when
-    // none.
-    // Defined in statements.cpp
+    // The innermost of this context's own among the first `link` scopes that a call of a kept closure entered its
+    // copies in; null when none. Defined in statements.cpp
     [[nodiscard]] const ClosureCaptures::Kept* KeptScopeBelow(size_t link) const;
     // The `self` of the block call this context runs, when it sees more than its template's
     // top level (FindSelf); not copied
