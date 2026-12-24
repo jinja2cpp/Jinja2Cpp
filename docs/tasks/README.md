@@ -293,12 +293,12 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0219](0219-loop-iteration.md) | Iterating `loop` takes the rest of the loop | parity | low | done |
 | [0220](0220-call-argument-unpacking.md) | `f(*args, **kwargs)` in calls | parity | medium | done |
 | [0221](0221-release-acceptance-and-rc-signoff.md) | Define 2.0 release gates and release-candidate signoff | release | high | in-progress |
-| [0222](0222-downstream-1x-migration-trial.md) | Prove a downstream upgrade from 1.3.2 to 2.0 | release | high | open |
+| [0222](0222-downstream-1x-migration-trial.md) | Prove a downstream upgrade from 1.3.2 to 2.0 | release | high | done |
 | [0223](0223-embedding-lifecycle-integration-tests.md) | Test embedding behavior across lifetime, cache and callback boundaries | robustness | high | done |
 | [0224](0224-template-trust-and-loader-boundary.md) | Define the template trust model and filesystem-loader boundary | robustness | high | done |
 | [0225](0225-release-artifact-consumer-gate.md) | Validate the release source artifact from a clean downstream consumer | release | high | done |
 | [0226](0226-license-metadata-and-distribution.md) | Reconcile package license metadata and ship required notices | release | high | done |
-| [0227](0227-supported-docs-and-example-surface.md) | Choose and verify the documentation and examples supported for 2.0 | release | high | open |
+| [0227](0227-supported-docs-and-example-surface.md) | Choose and verify the documentation and examples supported for 2.0 | release | high | done |
 | [0228](0228-task-number-uniqueness.md) | Two task files can share a number | agents | medium | done |
 | [0229](0229-unused-boost-components.md) | Drop the Boost libraries and includes nothing uses | build | low | done |
 | [0230](0230-boost-free-core.md) | A Boost-free core | build | medium | done |
@@ -675,11 +675,11 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0614](0614-hub-chat-template-sweep.md) | Sweep the chat templates of the most-used Hugging Face models | parity | high | done |
 | [0615](0615-footprint-and-portability-report.md) | Measure footprint and portability against the rivals | build | medium | open |
 | [0616](0616-count-based-linearity-tests.md) | Check linearity by counting work instead of timing it | ci | medium | done |
-| [0617](0617-public-roadmap.md) | Publish a public roadmap | docs | medium | open |
+| [0617](0617-public-roadmap.md) | Publish a public roadmap | docs | medium | done |
 | [0618](0618-stable-c-api.md) | A stable C API for bindings and C++-ABI-averse hosts | api | medium | in-progress |
 | [0619](0619-cli-render-and-check.md) | A command-line tool: `jinja2cpp render` and `jinja2cpp check` | build | medium | open |
 | [0620](0620-llm-runtime-integration-kit.md) | An integration kit for LLM runtimes | docs | medium | open |
-| [0621](0621-supply-chain-trust-signals.md) | Supply-chain trust signals: Scorecard, signed provenance, SBOM on the release | release | medium | open |
+| [0621](0621-supply-chain-trust-signals.md) | Supply-chain trust signals: Scorecard, signed provenance, SBOM on the release | release | medium | in-progress |
 | [0622](0622-more-package-managers.md) | Recipes for more package managers | release | low | open |
 | [0623](0623-release-launch-plan.md) | A launch plan for 2.0 | release | medium | open |
 | [0624](0624-nightly-differential-resource-caps.md) | Make the nightly differential check survive memory-hungry seeds | robustness | high | done |
@@ -713,10 +713,15 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0652](0652-inner-string-write-path-cost.md) | Win back the write-path cost of 0647's inner-string checks (#1072) | perf | low | done |
 | [0653](0653-cycler-joiner-class-function-leftovers.md) | Leftovers of a class's method functions: `__func__`, Joiner.__call__, loop.cycle.__self__, read allocations | parity | low | done |
 | [0654](0654-recursive-loop-call-of-undefined-skips-else.md) | loop(undefined) skips the level's `else` | parity | low | done |
-| [0655](0655-loop-closure-reads-global-the-body-read.md) | A closure kept past a loop reads a global the body read; Jinja2 reads it as missing | parity | low | open |
+| [0655](0655-loop-closure-reads-global-the-body-read.md) | A closure kept past a loop reads a global the body read; Jinja2 reads it as missing | parity | low | done |
 | [0656](0656-recursive-loop-else-holding-only-dropped-output.md) | A recursive loop's `else` holding only output the parser drops counts as empty | parity | low | done |
 | [0657](0657-bench-readme-engine-tables-stale.md) | Refresh the engine tables in bench/README.md | perf | low | open |
 | [0658](0658-namespace-attr-store-ignores-later-local-set.md) | A namespace attribute store ignores that a later `set` makes the name local | parity | low | done |
 | [0659](0659-extends-parent-entry-bindings-see-child-sets.md) | A parent template's entry bindings keep names the child set at its top level | parity | low | open |
-| [0660](0660-filter-argument-evaluated-per-item.md) | A filter's argument expression runs once per item, or never, instead of once | parity | low | open |
-| [0661](0661-host-callable-string-view-into-own-params.md) | A host callable that returns a string_view into its own arguments is a use after free | robustness | medium | open |
+| [0660](0660-filter-argument-evaluated-per-item.md) | A filter's argument expression runs once per item, or never, instead of once | parity | low | done |
+| [0661](0661-host-callable-string-view-into-own-params.md) | A host callable that returns a string_view into its own arguments is a use after free | robustness | medium | done |
+| [0662](0662-recursion-guard-on-small-stacks.md) | Template recursion overflows a thread stack of 128 KiB or less | robustness | medium | done |
+| [0663](0663-closure-past-loop-include-with-context-reset-names.md) | A closure past its loop that includes with context: the names the loop reset | parity | low | open |
+| [0665](0665-host-results-views-into-call-temporaries.md) | Other host results can still be string views into the call's temporaries | robustness | medium | open |
+| [0666](0666-if-condition-too-deep-error-code.md) | A too-deep `if` or `elif` condition is ExpectedExpression, not RecursionLimitExceeded | parity | low | open |
+| [0667](0667-msvc-runtime-option-ignored.md) | `JINJA2CPP_MSVC_RUNTIME_TYPE=/MT` does not give a static-CRT library | build | medium | open |
