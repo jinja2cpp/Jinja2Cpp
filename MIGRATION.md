@@ -228,8 +228,8 @@ values to it with `caller(value)`.
 
 ### Out of memory is `std::bad_alloc`
 
-*Tasks 0252, 0276.* A failed allocation inside `Render` used to be reported as
-`ErrorCode::UnexpectedException`; 2.0 lets `std::bad_alloc` propagate out of the call, and reports a spent budget (the
+*Tasks 0252, 0276.* 1.3.2's `Render` caught every `std::exception` (`src/template_impl.h`) and reported a failed allocation as
+`ErrorCode::UnexpectedException` with the `what()` text; 2.0 lets `std::bad_alloc` propagate out of the call, and reports a spent budget (the
 library's `Settings::Limits`, or `jinja2::Exception{ErrorCode::ResourceLimitExceeded}` thrown by your callable or sink)
 as a `Result` error. Code that matched `UnexpectedException` for memory exhaustion catches `std::bad_alloc` instead. The
 contract is in the README's "Memory and threads" section.
