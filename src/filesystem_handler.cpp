@@ -178,16 +178,17 @@ std::optional<std::string> FindTemplateFile(const std::string& root, const std::
 // C++17 has no conversion from file_time_type, and its clock's epoch differs between standard
 // libraries (1970 in libc++, 2174 in libstdc++, 1601 in MSVC). The offset between the epochs is a
 // whole number of seconds, so the difference of the two clocks' current times, rounded to seconds,
-// is exact. The result has whole seconds, as Boost's time_t and ConfinedFileSystem give.
+// is exact. The date keeps the resolution of system_clock, so that a file written twice in one second
+// has two dates (docs/tasks/0664).
 std::chrono::system_clock::time_point ToSystemTime(std::filesystem::file_time_type fileTime)
 {
     using std::chrono::seconds;
+    using std::chrono::system_clock;
     using FileClock = std::filesystem::file_time_type::clock;
     const auto fileNow = FileClock::now().time_since_epoch();
-    const auto systemNow = std::chrono::system_clock::now().time_since_epoch();
+    const auto systemNow = system_clock::now().time_since_epoch();
     const auto epochOffset = std::chrono::round<seconds>(fileNow - systemNow);
-    const auto sinceUnixEpoch = std::chrono::floor<seconds>(fileTime.time_since_epoch()) - epochOffset;
-    return std::chrono::system_clock::time_point(std::chrono::duration_cast<std::chrono::system_clock::duration>(sinceUnixEpoch));
+    return system_clock::time_point(std::chrono::floor<system_clock::duration>(fileTime.time_since_epoch() - epochOffset));
 }
 } // namespace
 

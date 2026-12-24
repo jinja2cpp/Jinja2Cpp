@@ -11,6 +11,7 @@
 #include <jinja2cpp/template_env.h>
 #include <jinja2cpp/user_callable.h>
 #include <jinja2cpp/value.h>
+#include <jinja2cpp/value_ptr.h>
 
 #include <algorithm>
 #include <atomic>
@@ -2925,6 +2926,170 @@ public:
     [[nodiscard]] bool IsEqual(const IComparable& other) const override { return this == &other; }
 };
 } // namespace
+
+namespace
+{
+// Host data that owns its texts and lends views into them, as a callable makes it anew at each call: only what the
+// template keeps of it keeps the texts (docs/tasks/0670)
+struct OwnTexts
+{
+    std::string name = std::string(40, 'n');
+    std::wstring wide = std::wstring(40, L'w');
+    std::string brief = "brief";
+
+    [[nodiscard]] Value Get(std::string_view key) const;
+};
+
+class NestedTexts final : public IMapItemAccessor
+{
+public:
+    // Reads its parent, as a reflected field does
+    explicit NestedTexts(const OwnTexts* texts)
+        : m_texts(texts)
+    {
+    }
+    [[nodiscard]] size_t GetSize() const override { return 1; }
+    [[nodiscard]] std::vector<std::string> GetKeys() const override { return { "n" }; }
+    [[nodiscard]] std::optional<Value> Find(std::string_view /*name*/) const override { return Value(std::string_view(m_texts->name)); }
+    [[nodiscard]] bool IsEqual(const IComparable& other) const override { return this == &other; }
+
+private:
+    const OwnTexts* m_texts;
+};
+
+Value OwnTexts::Get(std::string_view key) const
+{
+    if (key == "w")
+    {
+        return Value(std::wstring_view(wide));
+    }
+    if (key == "short")
+    {
+        return Value(std::string_view(brief));
+    }
+    if (key == "map")
+    {
+        return Value(GenericMap(std::make_shared<const NestedTexts>(this)));
+    }
+    if (key == "list")
+    {
+        return Value(ValuesList{ Value(std::string_view(name)), ValuesMap{ { "n", Value(std::wstring_view(wide)) } }, Value(GenericMap(std::make_shared<const NestedTexts>(this))) });
+    }
+    return Value(std::string_view(name));
+}
+
+class OwnTextMap final : public IMapItemAccessor
+{
+public:
+    [[nodiscard]] size_t GetSize() const override { return GetKeys().size(); }
+    [[nodiscard]] std::vector<std::string> GetKeys() const override { return { "n", "short", "w" }; }
+    [[nodiscard]] std::optional<Value> Find(std::string_view name) const override { return m_texts.Get(name); }
+    [[nodiscard]] bool IsEqual(const IComparable& other) const override { return this == &other; }
+
+private:
+    OwnTexts m_texts;
+};
+
+class OwnTextList final : public IListItemAccessor
+    , public IIndexBasedAccessor
+{
+public:
+    [[nodiscard]] std::optional<size_t> GetSize() const override { return 2U; }
+    [[nodiscard]] const IIndexBasedAccessor* GetIndexer() const override { return this; }
+    [[nodiscard]] std::optional<ListEnumeratorPtr> CreateEnumerator() const override
+    {
+        class Enumerator final : public IListEnumerator
+        {
+        public:
+            explicit Enumerator(const OwnTextList* list)
+                : m_list(list)
+            {
+            }
+            void Reset() override { m_next = 0; }
+            bool MoveNext() override { return ++m_next <= 2; }
+            [[nodiscard]] Value GetCurrent() const override { return m_list->GetItemByIndex(m_next - 1); }
+            [[nodiscard]] ListEnumeratorPtr Clone() const override { return ListEnumeratorPtr(types::in_place_type_t<Enumerator>{}, *this); }
+            ListEnumeratorPtr Move() override { return Clone(); }
+            [[nodiscard]] bool IsEqual(const IComparable& other) const override { return this == &other; }
+
+        private:
+            const OwnTextList* m_list;
+            int64_t m_next = 0;
+        };
+        return ListEnumeratorPtr(types::in_place_type_t<Enumerator>{}, this);
+    }
+    [[nodiscard]] Value GetItemByIndex(int64_t idx) const override { return m_texts.Get(idx == 0 ? "n" : "w"); }
+    [[nodiscard]] bool IsEqual(const IComparable& other) const override { return this == &other; }
+
+private:
+    OwnTexts m_texts;
+};
+} // namespace
+
+TEST(PublicHostObjectTest, ATextReadFromAContainerACallableMadeOutlivesIt)
+{
+    const ValuesMap params{ { "make", UserCallable([](const UserCallableParams&) { return Value(GenericMap(std::make_shared<const OwnTextMap>())); }, {}) },
+                            { "items", UserCallable([](const UserCallableParams&) { return Value(GenericList(std::make_shared<const OwnTextList>())); }, {}) } };
+    const std::string n(40, 'n');
+    const std::string w(40, 'w');
+    ExpectBoth("['" + n + "']", "{{ [make()]|map(attribute='n')|list }}", params);
+    ExpectBoth("['" + w + "']", "{{ [make()]|map(attribute='w')|list }}", params);
+    ExpectBoth("['brief']", "{{ [make()]|map(attribute='short')|list }}", params);
+    ExpectBoth("['" + n + "']", "{{ [make()]|map(attribute='map.n')|list }}", params);
+    ExpectBoth("['" + n + "', '" + w + "']", "{{ [items()]|map('list')|sum(start=[]) }}", params);
+    ExpectBoth("['" + n + "']", "{{ [items()]|map(attribute=0)|list }}", params);
+    ExpectBoth(n + "|" + w, "{{ items()|first }}|{{ items()|last }}", params);
+    // Kept by a set, a namespace and a loop variable; `+` and the string filters read it as any text
+    ExpectBoth(n + "|" + n + "!|" + std::string(40, 'N'), "{% set v = make().n %}{% set ns = namespace(v=v) %}{{ ns.v }}|{{ v + '!' }}|{{ v|upper }}", params);
+    ExpectBoth(n + "|" + w + "|", "{% set ns = namespace(v=[]) %}{% for t in items() %}{% set ns.v = ns.v + [t] %}{% endfor %}{% for t in ns.v %}{{ t }}|{% endfor %}", params);
+    // A copy of the container that the template changes, and the entries of a map
+    ExpectBoth(n + "|" + w, "{% set l = items() %}{% set _ = l.append(1) %}{{ l[0] }}|{{ l[1] }}", params);
+    ExpectBoth(n + ",brief," + w, "{{ make()|dictsort|map(attribute=1)|join(',') }}", params);
+    // In a list the accessor builds: views and nested data
+    ExpectBoth("['" + n + "', '" + w + "', '" + n + "']", "{% set l = [make()]|map(attribute='list')|first %}{{ [l[0], l[1].n, l[2].n] }}", params);
+}
+
+namespace
+{
+// A node that makes the next one at each read, alone or in a list
+class ChainNode final : public IMapItemAccessor
+{
+public:
+    [[nodiscard]] size_t GetSize() const override { return 2; }
+    [[nodiscard]] std::vector<std::string> GetKeys() const override { return { "next", "children" }; }
+    [[nodiscard]] std::optional<Value> Find(std::string_view name) const override
+    {
+        const Value next = GenericMap(std::make_shared<const ChainNode>());
+        return name == "next" ? next : Value(ValuesList{ next });
+    }
+    [[nodiscard]] bool IsEqual(const IComparable& other) const override { return this == &other; }
+};
+} // namespace
+
+// Each node keeps the one it was read from, so letting go of the last frees them all: not a level of the stack each
+TEST(PublicHostObjectTest, ALongWalkOfNestedHostDataIsFreedWithoutDeepRecursion)
+{
+    const ValuesMap params{ { "head", GenericMap(std::make_shared<const ChainNode>()) } };
+    // The first is long enough for a Release build's small frames
+    for (const char* source : { "{% set ns = namespace(n=head) %}{% for i in range(200000) %}{% set ns.n = ns.n.next %}{% endfor %}done",
+                                "{% set ns = namespace(n=head) %}{% for i in range(20000) %}{% set ns.n = ns.n.children[0] %}{% endfor %}done" })
+    {
+        EXPECT_EQ("done", Render(source, params)) << source;
+    }
+}
+
+// A long text of the host's own data is lent, not copied, so the sequence limit does not see it (docs/tasks/0670)
+TEST(PublicHostObjectTest, ALongTextOfNestedHostDataStaysBorrowed)
+{
+    TemplateEnv env;
+    env.GetSettings().limits.maxSequenceSize = 16;
+    const ValuesMap params{ { "l", ValuesList{ Value(GenericMap(std::make_shared<const OwnTextMap>())) } } };
+    Template tpl(&env);
+    ASSERT_TRUE(tpl.Load("{{ l[0].n }}{% for t in l|map(attribute='n') %}{{ t }}{% endfor %}{{ l[0].map.n }}").has_value());
+    const auto result = tpl.RenderAsString(params);
+    ASSERT_TRUE(result.has_value()) << result.error().ToString();
+    EXPECT_EQ(std::string(120, 'n'), result.value());
+}
 
 // The arguments are longer than any small-string buffer, so that ASan sees a read of a freed one
 TEST(PublicHostObjectTest, AViewIntoAnArgumentOutlivesTheCall)
