@@ -105,7 +105,8 @@ jobs:
       run: |
         conan install . --output-folder=.conan --build=missing \
           -s build_type=${{ matrix.build-config }} -s compiler.cppstd=17 \
-          -o "boost/*:header_only=${{ matrix.boost-header-only }}"
+          -o "boost/*:header_only=${{ matrix.boost-header-only }}" \
+          -g PkgConfigDeps
 
     - name: Configure
       run: |
@@ -125,12 +126,13 @@ jobs:
     - name: Test
       run: ctest --test-dir .build --output-on-failure
 
+    # The shared package's pkg-config files need the dependencies' own .pc files (PkgConfigDeps)
     # The installed package finds fmt through the consumer's own Conan toolchain
     # (docs/tasks/0068)
     - name: Installed package
       run: |
         cmake -DBUILD_DIR=.build -DPREFIX="$RUNNER_TEMP/jinja2cpp" -DCONFIG=${{ matrix.build-config }} \
           -DCONSUMER_STD=17 -DEXPECT_SHARED=${{ matrix.shared }} \
-          "-DCOMPONENTS=${{ matrix.components }}" \
+          "-DCOMPONENTS=${{ matrix.components }}" "-DDEPS_PKG_CONFIG_PATH=$PWD/.conan" \
           "-DCONSUMER_ARGS=-DCMAKE_TOOLCHAIN_FILE=$PWD/.conan/conan_toolchain.cmake" \
           -P test/package/check_package.cmake
