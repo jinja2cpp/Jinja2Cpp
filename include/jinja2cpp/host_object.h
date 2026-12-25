@@ -141,6 +141,19 @@ enum class HostOperandSide : unsigned char
 };
 
 /*!
+ * \brief Which built-in container's `repr` an object prints with, for \ref IHostObject::ReprKind
+ *
+ * Append-only: a value is never reused or renumbered (docs/tasks/0453)
+ */
+enum class HostReprKind : unsigned char
+{
+    Own,   //!< A `repr` of its own, or no container: the object prints as \ref IHostObject::Repr
+    List,  //!< `type(x).__repr__ is list.__repr__`
+    Tuple, //!< `type(x).__repr__ is tuple.__repr__`
+    Dict   //!< `type(x).__repr__ is dict.__repr__`
+};
+
+/*!
  * \brief An object of a host language that templates read as that language reads it
  *
  * A host object is an opaque value: a Python object, a scripting-language object or a C++ object that keeps its own
@@ -151,6 +164,7 @@ enum class HostOperandSide : unsigned char
  *
  * The template asks the object where Python asks the object:
  * - printing: \ref Str, and \ref Repr inside a container; \ref Html under autoescape when \ref IsMarkupLike
+ * - `pprint`: \ref Repr, or the items laid out as Python lays out the container \ref ReprKind names
  * - `x.name`: \ref GetAttrTo, then \ref GetItemTo with the name (Jinja2's `Environment.getattr`)
  * - `x[key]`: \ref GetItemTo for a string key, else \ref GetItem; then \ref GetAttrTo for a string key (Jinja2's
  *   `Environment.getitem`)
@@ -186,11 +200,12 @@ enum class HostOperandSide : unsigned char
  * own data and stays borrowed, so it must not refer to the arguments; the string views its items give follow the rule
  * of \ref IListItemAccessor's and \ref IMapItemAccessor's lookups.
  *
- * No operation writes: template syntax assigns attributes of `namespace()` only, and a write the template asks for
- * reaches the object through its own method (`{% do d.update(...) %}`, which is \ref GetAttr and \ref Call).
+ * One operation writes, and only for an object that implements it: \ref SetItem, for a block set into an attribute
+ * (`{% set d.v %}...{% endset %}`). Any other write a template asks for reaches the object through its own method
+ * (`{% do d.update(...) %}`, which is \ref GetAttr and \ref Call).
  *
  * An implementation reports an error by throwing; the render reports it as any other exception. The engine treats the
- * object as immutable and may call it from any render that holds it, on that render's thread.
+ * object as immutable, \ref SetItem aside, and may call it from any render that holds it, on that render's thread.
  *
  * Growth: this interface is frozen at the 2.0 API freeze. Operations added in 2.x go to a derived `IHostObject2`,
  * which the engine looks for once, when the object enters a render (docs/api-2.0.md, section 7 item 10).
@@ -353,6 +368,35 @@ public:
      * not asked: `+ * < <= > >=` read it as the list it iterates (the bullet list above).
      */
     [[nodiscard]] virtual std::optional<Value> Operate(HostOperator op, const Value& other, HostOperandSide side) const;
+    /*!
+     * \brief Which container's `repr` the object prints with, for `pprint`
+     *
+     * Python's `pprint` lays out a list, tuple or dict itself (one item a line past 80 columns, dict keys sorted) when
+     * the type kept the `repr` of `list`, `tuple` or `dict`, and prints any other object as its `repr`. The default,
+     * \ref HostReprKind::Own, prints \ref Repr: an object that hides its items there must answer it. The other answers
+     * make `pprint` read the items (\ref Iterate, and \ref GetItem of each key of a dict) and never \ref Repr. One that
+     * the object contradicts counts as Own: List needs \ref IsSequence without \ref IsTuple, Tuple needs both, Dict
+     * needs \ref IsMapping and \ref IsDict.
+     */
+    [[nodiscard]] virtual HostReprKind ReprKind() const;
+    /*!
+     * \brief `x[key] = value`: the write of a block set into an attribute, `{% set x.key %}...{% endset %}`
+     *
+     * Jinja2 compiles that statement to an item assignment, so it changes the caller's object, past the render that
+     * ran it (docs/tasks/0672). The default refuses: a host object is read-only to templates unless it implements this.
+     * `{% set x.key = value %}` never comes here: it assigns attributes of `namespace()` only. Under
+     * \ref Settings::immutableContainers the engine refuses the write with ErrorCode::SecurityError and does not ask.
+     *
+     * The method is const as every other: the engine holds the object through a pointer to const. An object that renders
+     * on several threads share must do its own locking. `value` is what a call argument is (see above): an owned
+     * string for a plain block, anything for one with a filter. An object that keeps it copies it.
+     *
+     * @param key    The attribute's name, a `std::string`
+     * @param value  The rendered block
+     * @return false when the object takes no item: the engine reports Python's `TypeError` ("object does not support
+     * item assignment"). An object that refuses this key or value throws
+     */
+    [[nodiscard]] virtual bool SetItem(const Value& key, const Value& value) const;
 };
 
 /*!

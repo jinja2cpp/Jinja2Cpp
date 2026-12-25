@@ -73,7 +73,7 @@ enum class ErrorCode
     UnexpectedMetaBegin = 1021,    //!< Unexpected meta block begin {% meta %}
     UnexpectedMetaEnd = 1022,      //!< Unexpected meta block end {% endmeta %}
     TemplateSyntaxError = 1023,    //!< A construct Jinja2 rejects with a message of its own (Jinja2's TemplateSyntaxError). ExtraParams[0] contains Jinja2's message
-    TemplateAssertionError = 1024, //!< Like \ref TemplateSyntaxError, for Jinja2's TemplateAssertionError, the compile-time checks. ExtraParams[0] contains Jinja2's message
+    TemplateAssertionError = 1024, //!< Like \ref TemplateSyntaxError, for Jinja2's TemplateAssertionError, the compile-time checks, and for the check of Settings::promptFragments. ExtraParams[0] contains the message
 };
 
 //! The `std::error_category` of \ref ErrorCode: `std::error_code ec = ErrorCode::TemplateNotFound;` compares equal to

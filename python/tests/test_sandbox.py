@@ -1815,3 +1815,16 @@ def test_a_hook_patched_onto_the_class_is_called_not_taken_for_the_stock_one(mon
     for source in ("{{ 1 + 2 }}", "{{ -x }}"):
         with pytest.raises(TemplateRuntimeError, match="refused"):
             env.from_string(source).render(x=1)
+
+
+# A block set into a host dict changes it in Jinja2, in the immutable sandbox too, whose list of refused operations has no
+# item assignment. The engine's immutable sandbox refuses it, a deliberate difference (docs/tasks/0672)
+def test_block_set_into_a_host_dict():
+    source = "{% set d.v %}x{% endset %}"
+    context = {"d": {}}
+    SandboxedEnvironment().from_string(source).render(context)
+    assert context == {"d": {"v": "x"}}
+    context = {"d": {}}
+    with pytest.raises(SecurityError, match="assignment to item 'v' of 'dict' object is unsafe"):
+        ImmutableSandboxedEnvironment().from_string(source).render(context)
+    assert context == {"d": {}}

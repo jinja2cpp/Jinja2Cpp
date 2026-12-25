@@ -57,6 +57,14 @@ bool IsHostMappingProxy(const MapRef& map)
     const auto* host = map.GetHostObject();
     return host != nullptr && std::strcmp(host->TypeName(), "mappingproxy") == 0;
 }
+
+// Whether pprint prints a map of a host as the host's repr, whole: any but a dict that kept dict.__repr__ and a
+// mappingproxy (docs/tasks/0453)
+bool PrintsAsHostRepr(const MapRef& map)
+{
+    const auto* host = map.GetHostObject();
+    return host != nullptr && !host::HasDictRepr(*host) && !IsHostMappingProxy(map);
+}
 } // namespace
 
 
@@ -134,7 +142,7 @@ struct PrettyPrinter : visitors::BaseVisitor<std::string>
     [[nodiscard]] std::string Print(const InternalValue& val, bool fresh = false) const
     {
         // One Apply call: a second one here moved the inlining of this file's tojson writer (+1% on chat renders)
-        const auto hostList = host::ExactListOrTupleValue(val);
+        const auto hostList = host::PlainListOrTupleValue(val);
         auto text = Apply<PrettyPrinter>(hostList ? *hostList : val, m_context, &Stack(), fresh);
         return val.IsMarkup() && IsStringValue(val) ? "Markup(" + text + ")" : text;
     }
@@ -234,7 +242,7 @@ struct PrettyPrinter : visitors::BaseVisitor<std::string>
             }
             return std::any_of(list->begin(), list->end(), [&seen](const InternalValue& item) { return HasSinglePassList(item, seen); });
         }
-        if (auto map = AsMap(val); map && !map->GetObjectClass() && !map->GetProxiedMapping())
+        if (auto map = AsMap(val); map && !map->GetObjectClass() && !map->GetProxiedMapping() && !PrintsAsHostRepr(*map))
         {
             const auto* identity = map->GetIdentity();
             if (!FirstVisit(identity, seen))
@@ -270,7 +278,7 @@ struct PrettyPrinter : visitors::BaseVisitor<std::string>
             }
             return InternalValue(std::move(copy));
         }
-        if (auto map = AsMap(val); map && !map->GetObjectClass() && !map->GetProxiedMapping())
+        if (auto map = AsMap(val); map && !map->GetObjectClass() && !map->GetProxiedMapping() && !PrintsAsHostRepr(*map))
         {
             TemplateDict copy;
             for (const auto& entry : map->GetEntries())
@@ -303,8 +311,8 @@ struct PrettyPrinter : visitors::BaseVisitor<std::string>
 
     // _format: indent is the column the value starts at, allowance the columns the text
     // after it on its last line takes, level its nesting (1 for the value pformat prints)
-    // A host's exact list or tuple, which pprint prints and breaks as a list of the engine, as pformat does
-    static std::optional<ListAdapter> HostSequence(const InternalValue& val) { return host::ExactListOrTuple(val); }
+    // A host's list or tuple with the built-in repr, which pprint prints and breaks as a list of the engine, as pformat does
+    static std::optional<ListAdapter> HostSequence(const InternalValue& val) { return host::PlainListOrTuple(val); }
 
     // The list val is, or the one HostSequence gives, which `hostItems` holds
     static std::optional<ListRef> ListOf(const InternalValue& val, std::optional<ListAdapter>& hostItems)
@@ -416,7 +424,7 @@ struct PrettyPrinter : visitors::BaseVisitor<std::string>
     // A dict, a mappingproxy or an object of `val` too wide for a line
     void FormatMapTo(std::string& out, const InternalValue& val, const MapRef& map, int64_t indent, int64_t allowance, int level) const
     {
-        if (map.GetObjectClass())
+        if (map.GetObjectClass() || PrintsAsHostRepr(map))
         {
             Write(out, Print(val));
             return;
@@ -472,7 +480,7 @@ struct PrettyPrinter : visitors::BaseVisitor<std::string>
             return ItemsWidthAtMost(*list, limit);
         }
         // A mappingproxy is measured by its repr, as pprint's _safe_repr takes it (docs/tasks/0538)
-        if (auto map = AsMap(val); map && !map->GetObjectClass() && !map->GetProxiedMapping() && !IsHostMappingProxy(*map))
+        if (auto map = AsMap(val); map && !map->GetObjectClass() && !map->GetProxiedMapping() && !IsHostMappingProxy(*map) && !PrintsAsHostRepr(*map))
         {
             const StackEntry stackEntry(Stack(), identity);
             return EntriesWidthAtMost(map->GetEntries(), limit);
@@ -787,7 +795,7 @@ struct PrettyPrinter : visitors::BaseVisitor<std::string>
         }
         // mappingproxy({...}) (docs/tasks/0523): pprint's _safe_repr takes its repr, in the dict's order, and a
         // reference cycle through it prints {...} (docs/tasks/0538)
-        if (map.GetProxiedMapping() || IsHostMappingProxy(map))
+        if (map.GetProxiedMapping() || IsHostMappingProxy(map) || PrintsAsHostRepr(map))
         {
             visitors::ValueRenderer<char>(str, true)(map);
             return str;

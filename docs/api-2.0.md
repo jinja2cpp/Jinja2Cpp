@@ -429,7 +429,11 @@ value, shown within count.py's noise or moved out. Considered: a second "prompt-
 Markup (a new bit in every value, and Markup crossing between modes), a pluggable escaper callback
 (a call and an allocation per `{{ }}`, and the composition rule left to the host), a zero-width
 separator (deleted by BERT-style normalizers, which re-forms the token) and a 1-token-per-byte
-estimate (a bound for byte-level BPE, about 4x too high for English). Steps and
+estimate (a bound for byte-level BPE, about 4x too high for English).
+`Settings::promptFragments` (`enum class PromptFragmentCheck : unsigned char { Off, Error }`,
+append-only; task 0393, decided by Ruslan 2026-12-25) makes a Load in prompt mode reject a template that
+writes parts of a pattern around a value. Off by default: it reports what is written side by side,
+not every way to build a token, and a trusted value is reported too. Steps and
 test rows: docs/tasks/0358; follow-ups 0392-0396.
 
 ### 3.4 Errors (`error_info.h`, `error_handler.h`)
@@ -1105,6 +1109,16 @@ Recommend A now, C only if someone asks.
      operand (`__add__`) or the right one (`__radd__`; a comparison keeps its operator and the
      object maps it to the swapped method). The enums are append-only. It adds one vtable slot
      before the freeze; after it a new operator needs `IHostObject2`.
+   - **The repr and the item store of a host object (tasks 0453 and 0672, before the freeze; decided
+     by Ruslan 2026-12-25).** `IHostObject::ReprKind()` returns `HostReprKind` (`Own`, the default,
+     `List`, `Tuple` or `Dict`, append-only): whose `repr` the type kept, which is what Python's
+     `pprint` dispatches on. `pprint` lays out the items of a container that kept the built-in
+     `repr` and prints any other object as its `Repr()`, a mapping too, whose items it printed before.
+     `IHostObject::SetItem(const Value& key, const Value& value)` is the write of a block set into
+     an attribute (`{% set d.v %}...{% endset %}`, which Jinja2 compiles to `d['v'] = ...`). The
+     default returns false, Python's `TypeError`, so a host object stays read-only unless it opts
+     in; the Python module does. `Settings::immutableContainers` refuses the write without asking,
+     where Jinja2's immutable sandbox lets it through. Two vtable slots before the freeze.
    - **Attributes of a module macro (task 0434, before the freeze; decided by Ruslan 2026-11-12).**
      `jinja2::MacroAttributes(const UserCallable&)` returns the attributes Jinja2's `Macro` has for
      a macro a module exports: `name`, `arguments` (a `ValuesList`), `catch_kwargs`,

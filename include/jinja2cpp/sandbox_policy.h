@@ -48,7 +48,8 @@ constexpr SandboxOperatorSet SandboxOperatorBit(SandboxOperator op) noexcept
  *
  * The policy is asked:
  * - for every attribute or method a template reads from a value of the engine by name (`s.upper`, `l.append`,
- *   `x|attr('n')`, `loop.index`), found or not, before the engine's own answer is used;
+ *   `x|attr('n')`, `loop.index`), found or not, before the engine's own answer is used. A key that a dict holds, read
+ *   by name (`d.key`), is data and not asked about;
  * - for `str.format` and `str.format_map`, which it may perform itself (\ref Format);
  * - for the operators it intercepts (\ref InterceptedOperators), which it may perform itself (\ref CallOperator).
  *
@@ -56,6 +57,10 @@ constexpr SandboxOperatorSet SandboxOperatorBit(SandboxOperator op) noexcept
  * \ref UndefinedDescription it is what the Python module's `SandboxedEnvironment` and
  * `ImmutableSandboxedEnvironment` are built on (docs/python.md). A template keeps the policy it was loaded with,
  * as it keeps its other settings. Called from any thread that renders, so it must be thread-safe.
+ *
+ * Growth: this interface is frozen at the 2.0 API freeze. Operations added in 2.x go to a derived `ISandboxPolicy2`,
+ * and \ref SandboxOperator is append-only. A 2.x release may ask \ref NativeAttribute about names it does not ask about
+ * today, so return `std::nullopt` for a name the policy does not judge.
  */
 class JINJA2CPP_EXPORT ISandboxPolicy
 {

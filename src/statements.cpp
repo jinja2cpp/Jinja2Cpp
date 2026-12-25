@@ -2543,7 +2543,23 @@ JINJA2CPP_NOINLINE void AssignBlockTo(TargetNodes target, InternalValue value, R
     const auto& root = target[0];
     if (!root.attr.empty())
     {
-        const auto slot = values.FindForWrite(std::string(values.Nodes().Text(root.name)));
+        const auto& nodes = values.Nodes();
+        // A host object takes the write itself, or refuses it (IHostObject::SetItem, docs/tasks/0672)
+        const auto found = values.FindValueCached(nodes.KeyOf(root.name), root.cacheSlot, [&root, &nodes] { return NameOf(root, nodes); });
+        if (found && GetHostObject(*found))
+        {
+            // A copy keeps the object while its own code runs
+            const InternalValue object = *found;
+            const auto* host = GetHostObject(object);
+            const auto attr = nodes.Text(root.attr);
+            if (methods::IsReadOnlyContainers(values))
+            {
+                throw UndefinedError("assignment to item '" + std::string(attr) + "' of '" + host->TypeName() + "' object is unsafe.", true);
+            }
+            host::SetItem(*host, InternalValue(std::string(attr)), value);
+            return;
+        }
+        const auto slot = values.FindForWrite(std::string(nodes.Text(root.name)));
         if (slot && methods::StoreIntoDict(*slot, values.Nodes().Text(root.attr), value))
         {
             return;

@@ -299,7 +299,7 @@ std::uint32_t LeadingOperands(const NodeArena& nodes, NodeRef<Expression> node, 
 }
 } // namespace
 
-ExpressionParser::ParseResult<NodeRef<IRendererBase>> ExpressionParser::Parse(LexScanner& lexer, bool isVolatile)
+ExpressionParser::ParseResult<NodeRef<IRendererBase>> ExpressionParser::Parse(LexScanner& lexer, bool isVolatile, NodeRef<Expression>* root)
 {
     m_volatile = isVolatile;
     // The tokens outlive the parse: no copy
@@ -338,6 +338,10 @@ ExpressionParser::ParseResult<NodeRef<IRendererBase>> ExpressionParser::Parse(Le
         return MakeParseError(ErrorCode::ExpectedToken, tok, { tok1 });
     }
 
+    if (root)
+    {
+        *root = *evaluator;
+    }
     // An expression that reads a name folds only by the side a conditional or `and`/`or` picks (m_foldChoice):
     // most `{{ }}` then skip the walk (PrepareFold), which costs a Load of expression-heavy templates about 3%
     return MakeExpressionRenderer(m_nodes, *evaluator, m_finalize, m_volatile, !m_readsName || m_foldChoice);

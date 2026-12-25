@@ -13,6 +13,8 @@
 #include "load_settings.h"
 #include "make_unexpected.h"
 #include "node_arena.h"
+#include "prompt_escape.h"
+#include "prompt_fragments.h"
 #include "recursion_guard.h"
 #include "render_context.h"
 #include "render_failure.h"
@@ -24,6 +26,7 @@
 
 #include <jinja2cpp/config.h>
 #include <jinja2cpp/error_info.h>
+#include <jinja2cpp/prompt.h>
 #include <jinja2cpp/string_helpers.h>
 #include <jinja2cpp/template.h>
 #include <jinja2cpp/template_env.h>
@@ -686,6 +689,10 @@ public:
         , m_unknown(setts.settings.userCallablesAsFilters)
         , m_autoescape(setts.settings.autoescape)
     {
+        if (setts.settings.promptFragments != PromptFragmentCheck::Off && setts.promptEscaper && !setts.promptEscaper->Empty())
+        {
+            m_fragments = std::make_unique<detail::PromptFragmentFinder<CharT>>(setts.promptEscaper->Options());
+        }
     }
     // Whether the template escapes its output, when Settings::autoescapeSelector decides it
     void SetAutoescape(bool autoescape) { m_autoescape = autoescape; }
@@ -1739,10 +1746,73 @@ private:
             break;
         case TextBlockType::Statement:
         case TextBlockType::LineStatement:
+            if (m_fragments)
+            {
+                ReportFragment(m_fragments->Finish(), errors);
+            }
             m_fineParseStopped = !FineParseStatement(block, statementsStack, errors);
             break;
         default:
             break;
+        }
+    }
+
+    using PromptFragment = typename detail::PromptFragmentFinder<CharT>::Fragment;
+
+    // The error of a value that can complete a special token or a tag (Settings::promptFragments, docs/tasks/0393)
+    JINJA2CPP_NOINLINE_INLINE void ReportFragment(const std::optional<PromptFragment>& fragment, std::vector<ParseError>& errors) const
+    {
+        if (fragment)
+        {
+            const auto offset = fragment->valueOffset;
+            errors.push_back(MakeParseErrorMsg(ErrorCode::TemplateAssertionError,
+                                               MakeToken(Token::Unknown, { offset, offset + 1 }),
+                                               std::string("the value can complete the ") + (fragment->isTag ? "tag '" : "special token '") + fragment->pattern + "' with the text around it")
+                                 .error());
+        }
+    }
+
+    // What `{{ expression }}` writes, for the check of Settings::promptFragments: the literals of a `~` or `+` chain are
+    // text, and anything else a value. A value passes through Settings::finalize, a literal too: then all is a value
+    JINJA2CPP_NOINLINE_INLINE void CheckFragments(NodeRef<Expression> expression, size_t offset, std::vector<ParseError>& errors)
+    {
+        // The next operand last. `+` nests to the left, as deep as the limit on chained operators
+        std::vector<NodeRef<Expression>> pending{ expression };
+        while (!pending.empty())
+        {
+            const auto node = pending.back();
+            pending.pop_back();
+            if (!m_settings.finalize.callable)
+            {
+                if (const auto full = m_nodes.As<FullExpressionEvaluator>(node); full && m_nodes[full].GetUnguarded())
+                {
+                    pending.push_back(m_nodes[full].GetUnguarded());
+                    continue;
+                }
+                if (const auto concat = m_nodes.As<ConcatExpression>(node))
+                {
+                    const auto operands = m_nodes[m_nodes[concat].GetOperands()];
+                    pending.insert(pending.end(), std::make_reverse_iterator(operands.end()), std::make_reverse_iterator(operands.begin()));
+                    continue;
+                }
+                if (const auto binary = m_nodes.As<BinaryExpression>(node); binary && m_nodes[binary].IsPlus())
+                {
+                    pending.push_back(m_nodes[binary].GetRightExpr());
+                    pending.push_back(m_nodes[binary].GetLeftExpr());
+                    continue;
+                }
+                const auto* constant = m_nodes[node].GetConstant(m_nodes);
+                if (const auto text = constant ? AsStringView<CharT>(*constant) : std::nullopt)
+                {
+                    m_fragments->AddText(*text);
+                    continue;
+                }
+            }
+            if (const auto fragment = m_fragments->AddValue(offset))
+            {
+                ReportFragment(fragment, errors);
+                return;
+            }
         }
     }
 
@@ -1760,6 +1830,10 @@ private:
 
     nonstd::expected<void, std::vector<ParseError>> FinishFineParsing(NodeRef<TemplateRenderer> templateRef, StatementInfoList& statementsStack)
     {
+        if (m_fragments)
+        {
+            ReportFragment(m_fragments->Finish(), m_fineErrors);
+        }
         auto errors = std::move(m_fineErrors);
         if (m_fineParseStopped)
         {
@@ -1832,6 +1906,10 @@ private:
                 return;
             }
         }
+        if (m_fragments)
+        {
+            m_fragments->AddText(ApplyNewlineSequence(m_template->data() + range.startOffset, range.size()));
+        }
         // One call: a second makes the compiler outline the function
         NodeRef<IRendererBase> text = m_settings.finalize.callable && IsInVolatileCode(statementsStack) ? MakeFinalizedTextRenderer(range) : NodeRef<IRendererBase>(MakeRawTextRenderer(range));
         if (check == OutputCheck::Guard)
@@ -1876,13 +1954,18 @@ private:
         }
         m_names.SetCurrent(statementsStack.back().frame);
         const auto unknownMark = m_unknown.Mark();
-        auto parseResult = InvokeParser<NodeRef<IRendererBase>, ExpressionParser>(block, IsInVolatileCode(statementsStack));
+        NodeRef<Expression> root;
+        auto parseResult = InvokeParser<NodeRef<IRendererBase>, ExpressionParser>(block, IsInVolatileCode(statementsStack), m_fragments ? &root : nullptr);
         if (m_unknown.Mark() != unknownMark)
         {
             PlaceUnknownCallables(statementsStack, statementsStack.size(), unknownMark, true);
         }
         if (parseResult)
         {
+            if (m_fragments)
+            {
+                CheckFragments(root, block.tagStart, errors);
+            }
             // Parsed all the same: Jinja2 reports what does not parse after `extends` too
             const auto check = m_root.hasExtends ? OutputCheckAfterExtends(m_root, statementsStack) : OutputCheck::None;
             if (check == OutputCheck::None)
@@ -2594,6 +2677,8 @@ private:
     TemplateRootInfo m_root;
     bool m_autoescape;
     std::unique_ptr<ConvertedTexts> m_convertedTexts;
+    // Set where Settings::promptFragments asks for the check
+    std::unique_ptr<detail::PromptFragmentFinder<CharT>> m_fragments;
     // The last name GetAsConvertedView converted
     std::string m_convertedName;
 };

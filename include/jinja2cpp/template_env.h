@@ -175,6 +175,11 @@ struct Settings
     //! means prompt-safe, `escape` neutralizes, and the template's string literals are prompt-safe. One mode for every
     //! template of the environment (docs/cpp-only-filters.md, "Prompt escaping mode")
     AutoescapeMode autoescapeMode = AutoescapeMode::Html;
+    //! Whether a Load in \ref AutoescapeMode::Prompt rejects a template that writes parts of a special token or tag of
+    //! \ref promptEscaper around a value, as `<|{{ role }}|>` does: the value alone looks harmless, so escaping cannot
+    //! break the token it completes. The check reads `{{ }}` and the text next to it up to the next statement tag, so it
+    //! finds the common mistakes and proves nothing (docs/cpp-only-filters.md, "Prompt escaping mode"). Off by default
+    PromptFragmentCheck promptFragments = PromptFragmentCheck::Off;
     //! The special tokens and tags of the prompts the `neutralize` and `fence` filters protect (docs/cpp-only-filters.md,
     //! "Prompt filters"). None by default, so the filters change nothing until the host registers its model's tokens
     PromptEscaper promptEscaper;

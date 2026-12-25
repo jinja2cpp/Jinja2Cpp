@@ -283,7 +283,8 @@ public:
     ExpressionParser(const Settings& settings, TemplateEnv* env, NodeArena& nodes, NameResolver& names, UnknownCallables& unknown);
     // `{{ ... }}`; isVolatile: in volatile code (RenderContext::IsVolatileAutoescape), where
     // Jinja2 folds no filter or test and escapes a folded value by the static setting
-    ParseResult<NodeRef<IRendererBase>> Parse(LexScanner& lexer, bool isVolatile = false);
+    // `root`, when not null, gets the parsed expression, for a check of what it writes (PromptFragmentFinder)
+    ParseResult<NodeRef<IRendererBase>> Parse(LexScanner& lexer, bool isVolatile = false, NodeRef<Expression>* root = nullptr);
     // Before each of several top-level expressions of one statement (with bindings, macro
     // defaults): their operators do not add up
     void NextTopLevelExpression() { m_operators = 0; }

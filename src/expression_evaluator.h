@@ -909,6 +909,7 @@ public:
     InternalValue Evaluate(RenderContext&) override;
     [[nodiscard]] bool IsLogical() const { return m_oper == LogicalAnd || m_oper == LogicalOr; }
     [[nodiscard]] bool IsOr() const { return m_oper == LogicalOr; }
+    [[nodiscard]] bool IsPlus() const { return m_oper == Plus; }
     InternalValue EvaluateWithLeft(const InternalValue& leftVal, RenderContext& context);
     // For the Load's fold check (FoldCheckPasses), on a node whose PrepareFold ran: the left operand, whether it
     // folds at all, and whether each operand folds in this render (IsFoldableAt)

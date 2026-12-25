@@ -58,6 +58,8 @@ public:
     [[nodiscard]] std::optional<jinja2::GenericList> Iterate() const override;
     [[nodiscard]] std::optional<jinja2::GenericList> Reversed() const override;
     [[nodiscard]] std::optional<bool> Contains(const jinja2::Value& item) const override;
+    [[nodiscard]] jinja2::HostReprKind ReprKind() const override;
+    [[nodiscard]] bool SetItem(const jinja2::Value& key, const jinja2::Value& value) const override;
     [[nodiscard]] std::optional<size_t> Len() const override;
     [[nodiscard]] bool Truth() const override;
     [[nodiscard]] std::optional<bool> Equals(const jinja2::Value& other) const override;

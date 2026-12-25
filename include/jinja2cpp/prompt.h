@@ -36,6 +36,19 @@ enum class AutoescapeMode : unsigned char
 };
 
 /*!
+ * \brief What \ref Settings::promptFragments does with template text that a value can complete to a special token
+ *
+ * Append-only: a value is never reused or renumbered
+ */
+enum class PromptFragmentCheck : unsigned char
+{
+    //! Nothing is checked
+    Off,
+    //! Such a template fails to load, with ErrorCode::TemplateAssertionError at the expression
+    Error
+};
+
+/*!
  * \brief The strings \ref PromptEscaper breaks (docs/cpp-only-filters.md, "Prompt filters")
  *
  * Templates that build prompts for a language model put untrusted text into the channel that carries the

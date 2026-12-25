@@ -11,7 +11,6 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <cstring>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -355,32 +354,48 @@ std::optional<InternalValue> OperateUnary(HostOperator op, const IEngineHostObje
     return object.Operate(op, InternalValue(NoneValue()), HostOperandSide::Left);
 }
 
-std::optional<ListAdapter> ExactListOrTuple(const InternalValue& value)
+std::optional<ListAdapter> PlainListOrTuple(const InternalValue& value)
 {
     const auto* host = GetHostObject(value);
     if (!host)
     {
         return std::nullopt;
     }
-    if (!host->IsSequence() || std::strcmp(host->TypeName(), host->IsTuple() ? "tuple" : "list") != 0)
+    const auto kind = host->ReprKind();
+    const bool isTuple = kind == HostReprKind::Tuple;
+    if ((!isTuple && kind != HostReprKind::List) || !host->IsSequence() || host->IsTuple() != isTuple)
     {
         return std::nullopt;
     }
     auto items = host->Iterate();
-    if (items && host->IsTuple())
+    if (items && isTuple)
     {
         items->MarkAsTuple();
     }
     return items;
 }
-std::optional<InternalValue> ExactListOrTupleValue(const InternalValue& value)
+
+std::optional<InternalValue> PlainListOrTupleValue(const InternalValue& value)
 {
-    auto items = ExactListOrTuple(value);
+    auto items = PlainListOrTuple(value);
     if (!items)
     {
         return std::nullopt;
     }
     return InternalValue(std::move(*items));
+}
+
+bool HasDictRepr(const IEngineHostObject& host)
+{
+    return host.ReprKind() == HostReprKind::Dict && host.IsMapping() && host.IsDict();
+}
+
+void SetItem(const IEngineHostObject& host, const InternalValue& key, const InternalValue& value)
+{
+    if (!host.SetItem(key, value))
+    {
+        throw TemplateRuntimeError(TemplateRuntimeError::PythonClass::TypeError, "'" + std::string(host.TypeName()) + "' object does not support item assignment");
+    }
 }
 } // namespace host
 

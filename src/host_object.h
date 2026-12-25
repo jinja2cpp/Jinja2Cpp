@@ -44,8 +44,8 @@ class RenderContext;
 // - `is sameas`: Identity()
 // - `is number`: IsNumber(); the int filter: ToInt(), then ToFloat(); the float filter: ToFloat()
 //
-// No operation writes an item: template syntax cannot assign one (`set x.attr` takes
-// namespace() only, as in Jinja2), and a write the template asks for reaches the host through
+// One operation writes an item: SetItem, for a block set (`{% set x.attr %}...{% endset %}`; `set x.attr = ...` takes
+// namespace() only, as in Jinja2). Any other write the template asks for reaches the host through
 // the object's own method, `{% do d.update(...) %}`, which is GetAttr and Call.
 //
 // The implementation reports a host error by throwing; the render reports it as any other
@@ -137,6 +137,10 @@ public:
     [[nodiscard]] virtual bool IsNumber() const { return false; }
     [[nodiscard]] virtual std::optional<InternalValue> ToInt() const { return std::nullopt; }
     [[nodiscard]] virtual std::optional<InternalValue> ToFloat() const { return std::nullopt; }
+    // Which container's repr the object kept, for pprint (docs/tasks/0453)
+    [[nodiscard]] virtual HostReprKind ReprKind() const { return HostReprKind::Own; }
+    // x[key] = value; false for an object that takes no item (docs/tasks/0672)
+    [[nodiscard]] virtual bool SetItem(const InternalValue& /*key*/, const InternalValue& /*value*/) const { return false; }
 };
 
 // The map accessor that carries a host object into the engine's values. Reading it as a map
@@ -184,11 +188,15 @@ inline bool IsMarkupLike(const InternalValue& value)
     const auto* object = GetHostObject(value);
     return object != nullptr && object->IsMarkupLike();
 }
-// An exact host `list` or `tuple` as the engine's list of what iterating it gives (a tuple marked so), for pprint;
-// nullopt for any other value, a subclass among them, whose own __repr__ the engine cannot see (docs/tasks/0453)
-std::optional<ListAdapter> ExactListOrTuple(const InternalValue& value);
+// A host list or tuple with the repr of `list` or `tuple` (IHostObject::ReprKind) as the engine's list of what iterating
+// it gives (a tuple marked so), for pprint; nullopt for any other value (docs/tasks/0453)
+std::optional<ListAdapter> PlainListOrTuple(const InternalValue& value);
 // The same as a value
-std::optional<InternalValue> ExactListOrTupleValue(const InternalValue& value);
+std::optional<InternalValue> PlainListOrTupleValue(const InternalValue& value);
+// Whether pprint prints the host mapping's entries: a dict with the repr of `dict`. Any other prints as its Repr
+bool HasDictRepr(const IEngineHostObject& host);
+// x[key] = value of a block set; throws Python's TypeError when the object takes no item
+void SetItem(const IEngineHostObject& host, const InternalValue& key, const InternalValue& value);
 // x(...) of a host object as a callable value of the engine, which keeps the object alive;
 // throws Python's TypeError for an object that is not callable
 Callable MakeCall(const InternalValue& object, const IEngineHostObject& host);

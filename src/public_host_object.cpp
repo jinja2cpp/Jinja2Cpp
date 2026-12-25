@@ -212,6 +212,16 @@ std::optional<Value> IHostObject::Operate(HostOperator /*op*/, const Value& /*ot
     return std::nullopt;
 }
 
+HostReprKind IHostObject::ReprKind() const
+{
+    return HostReprKind::Own;
+}
+
+bool IHostObject::SetItem(const Value& /*key*/, const Value& /*value*/) const
+{
+    return false;
+}
+
 std::optional<size_t> IHostObject::Hash() const
 {
     return std::hash<const void*>()(Identity());
@@ -510,6 +520,8 @@ public:
     [[nodiscard]] bool IsNumber() const override { return m_object->IsNumber(); }
     [[nodiscard]] std::optional<InternalValue> ToInt() const override { return ToEngine(m_object->ToInt()); }
     [[nodiscard]] std::optional<InternalValue> ToFloat() const override { return ToEngine(m_object->ToFloat()); }
+    [[nodiscard]] HostReprKind ReprKind() const override { return m_object->ReprKind(); }
+    [[nodiscard]] bool SetItem(const InternalValue& key, const InternalValue& value) const override { return m_object->SetItem(ToHostValue(key), ToHostValue(value)); }
 
 private:
     [[nodiscard]] ListAdapter ByIndex() const
