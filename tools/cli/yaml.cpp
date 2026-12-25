@@ -44,7 +44,7 @@ int DigitValue(char c)
 }
 
 // True when every character of text[from..] satisfies the predicate and there is at least one
-template <typename Pred>
+template<typename Pred>
 bool AllOf(std::string_view text, std::size_t from, Pred pred, bool needOne = true)
 {
     if (needOne && from >= text.size())

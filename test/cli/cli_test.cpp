@@ -337,10 +337,30 @@ list: [1, [2, 3, {a: b}], {x: 1}]
     const auto json = Write("d.json", R"({"s": "hello", "i": 42, "list": [1, [2, 3, {"a": "b"}], {"x": 1}]})");
 
     const char* const expected[][2] = {
-        { "s", "\"hello\"" },  { "i", "42" },       { "neg", "-7" },        { "oct", "493" },          { "hexa", "255" },  { "bina", "10" },    { "under", "1000" },
-        { "sexa", "90" },      { "f", "1.5" },      { "f2", "0.5" },        { "fnoexp", "\"1e3\"" },   { "inf", "Infinity" }, { "t", "true" },  { "y", "true" },
-        { "n", "false" },      { "off", "false" },  { "yn", "\"y\"" },      { "nul", "null" },         { "empty", "null" }, { "q", "\"42\"" },  { "str", "\"42\"" },
-        { "ver", "\"1.2.3\"" }, { "badoct", "\"09\"" }, { "list", "[1, [2, 3, {\"a\": \"b\"}], {\"x\": 1}]" },
+        { "s", "\"hello\"" },
+        { "i", "42" },
+        { "neg", "-7" },
+        { "oct", "493" },
+        { "hexa", "255" },
+        { "bina", "10" },
+        { "under", "1000" },
+        { "sexa", "90" },
+        { "f", "1.5" },
+        { "f2", "0.5" },
+        { "fnoexp", "\"1e3\"" },
+        { "inf", "Infinity" },
+        { "t", "true" },
+        { "y", "true" },
+        { "n", "false" },
+        { "off", "false" },
+        { "yn", "\"y\"" },
+        { "nul", "null" },
+        { "empty", "null" },
+        { "q", "\"42\"" },
+        { "str", "\"42\"" },
+        { "ver", "\"1.2.3\"" },
+        { "badoct", "\"09\"" },
+        { "list", "[1, [2, 3, {\"a\": \"b\"}], {\"x\": 1}]" },
     };
     for (const auto& row : expected)
     {

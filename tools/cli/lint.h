@@ -19,7 +19,7 @@ struct NameUse
 {
     bool isTest = false; //!< `is name` (a test); otherwise `|name` (a filter)
     std::string name;
-    unsigned line = 1;   //!< Where the name starts, counted from 1
+    unsigned line = 1; //!< Where the name starts, counted from 1
     unsigned column = 1;
 };
 
