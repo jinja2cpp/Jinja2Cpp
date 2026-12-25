@@ -41,6 +41,339 @@
    "output": "('a', 1);('b', 7);"
   },
   {
+   "id": "statements.for_host_dict_items_pair_value_changed",
+   "template": "{% for k, v in hd.items() %}{% do hd.update({'b': 7}) %}{{ k }}={{ v }};{% endfor %}",
+   "context": {
+    "hd": {
+     "a": 1,
+     "b": 2
+    }
+   },
+   "env": {
+    "extensions": [
+     "do"
+    ]
+   },
+   "templates": {},
+   "output": "a=1;b=7;"
+  },
+  {
+   "id": "statements.for_host_dict_items_keys_replaced",
+   "template": "{% for k, v in hd.items() %}{% if k == 'a' %}{% do hd.pop('b') %}{% do hd.update({'z': 9}) %}{% endif %}{{ k }}={{ v }};{% endfor %}",
+   "context": {
+    "hd": {
+     "a": 1,
+     "b": 2,
+     "c": 3
+    }
+   },
+   "env": {
+    "extensions": [
+     "do"
+    ]
+   },
+   "templates": {},
+   "output": "a=1;c=3;z=9;"
+  },
+  {
+   "id": "statements.for_host_dict_items_current_replaced",
+   "template": "{% for k, v in hd.items() %}{% if k == 'a' %}{% do hd.pop('a') %}{% do hd.update({'z': 9}) %}{% endif %}{{ k }}={{ v }};{% endfor %}",
+   "context": {
+    "hd": {
+     "a": 1,
+     "b": 2,
+     "c": 3
+    }
+   },
+   "env": {
+    "extensions": [
+     "do"
+    ]
+   },
+   "templates": {},
+   "error": {
+    "phase": "render",
+    "type": "RuntimeError",
+    "message": "dictionary keys changed during iteration"
+   }
+  },
+  {
+   "id": "statements.for_host_dict_keys_view_grows",
+   "template": "{% for k in hd.keys() %}{% do hd.update({k ~ k: 1}) %}{{ k }};{% endfor %}",
+   "context": {
+    "hd": {
+     "a": 1
+    }
+   },
+   "env": {
+    "extensions": [
+     "do"
+    ]
+   },
+   "templates": {},
+   "error": {
+    "phase": "render",
+    "type": "RuntimeError",
+    "message": "dictionary changed size during iteration"
+   }
+  },
+  {
+   "id": "statements.for_items_pair_same_name",
+   "template": "{% for k, k in {'a': 1, 'b': 2}.items() %}{{ k }}{% endfor %}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {},
+   "output": "12"
+  },
+  {
+   "id": "statements.for_items_pair_names_reset",
+   "template": "{% for k, v in {'a': 1}.items() %}{% set k = 5 %}{{ k }}{{ v }}{% endfor %}[{{ k }}]",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {},
+   "output": "51[]"
+  },
+  {
+   "id": "statements.for_items_pair_size_changed",
+   "template": "{% set d = {'a': 1} %}{% for k, v in d.items() %}{% do d.update({'z': 1}) %}{{ k }}{% endfor %}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {
+    "extensions": [
+     "do"
+    ]
+   },
+   "templates": {},
+   "error": {
+    "phase": "render",
+    "type": "RuntimeError",
+    "message": "dictionary changed size during iteration"
+   }
+  },
+  {
+   "id": "statements.for_items_pair_break_continue",
+   "template": "{% for k, v in {'a': 1, 'b': 2, 'c': 3}.items() %}{% if v == 1 %}{% continue %}{% endif %}{% if v == 3 %}{% break %}{% endif %}{{ k }}{{ v }}{% endfor %}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {
+    "extensions": [
+     "loopcontrols"
+    ]
+   },
+   "templates": {},
+   "output": "b2"
+  },
+  {
+   "id": "statements.for_items_pair_value_changed",
+   "template": "{% set d = {'a': 1, 'b': 2} %}{% for k, v in d.items() %}{% do d.update({'b': 7}) %}{{ k }}={{ v }};{% endfor %}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {
+    "extensions": [
+     "do"
+    ]
+   },
+   "templates": {},
+   "output": "a=1;b=7;"
+  },
+  {
+   "id": "statements.for_items_pair_else",
+   "template": "{% for k, v in {}.items() %}{{ k }}{% else %}E{% endfor %}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {},
+   "output": "E"
+  },
+  {
    "id": "statements.for",
    "template": "{% for i in l %}{{ i }}{% endfor %}",
    "context": {

@@ -1,10 +1,10 @@
 ---
-status: in-progress
-pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1148
+status: done
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1148, PRNEW
 priority: medium
 area: perf
 depends: [0247]
-touches: [src/statements.cpp#ForStatement, src/internal_value.cpp#DictItems, bench/cases/minijinja_map_items/]
+touches: [src/statements.cpp#ForStatement, src/internal_value.cpp#DictItems, src/internal_value.cpp#DictViewEnumerator, src/internal_value.h#IListAccessorEnumerator, bench/cases/minijinja_map_items/]
 shares: [bench/README.md]
 ---
 # `for k, v in dict.items()` over a large dict costs 3,300 instructions and 4 allocations an item
@@ -46,3 +46,21 @@ already and are filed as 0689.
 **Still open.** The three allocations are the tuple itself (`CreateValuesAdapter`: the adapter, its shared storage, the
 vector). A two-item tuple with its items inline would be one allocation, but it is a list accessor of its own that every
 `GetMutableItems` reader would have to accept: a value-model change for a design review, not this perf round.
+
+## Done (batch 29 P)
+
+`Render/minijinja_map_items` is at 6.85 M instructions (685 Ir an item; it was 16.4 M after batch 28 P and 32.7 M
+before) and 4 allocations a render (30,004): 0.53 ms against Python Jinja2's 1.15 ms on the same machine (2.2x
+Python; it was 0.45x). No other row of `bench/count.py` moved by more than +0.2%.
+- A loop over two names whose walk yields pairs (`IListAccessorEnumerator::YieldsPairs`, a walk of dict.items()) and
+  whose body cannot reach `loop` (it does not name it and the loop has no filter) takes each key and value from the
+  walk (`MoveNextPair`) and binds them to the names (`RunPairWalk` in statements.cpp): no pair is made. Anything that
+  could see the item (`loop.previtem`, `loop.nextitem`, a filter, an include that names `loop`) keeps the walk that
+  makes pairs. The two step functions share one `Step` in `DictViewEnumerator`, so they read the dict the same way.
+- `CreateValuesAdapter` makes its adapter with `new` where GCC had put `MakeRef<Adapter>` out of line once the walk
+  changed (+1.1% on `minijinja_tuple_ops`).
+- `ForLoopPairWalkTest` renders every body over a host dict, a template dict, a nested host dict and an empty one
+  three ways (the pair walk, the filtered walk, the unpacking of `p`) and compares; parity cases
+  `statements.for_items_pair_*`.
+
+The two-item tuple a template makes (`minijinja_tuple_ops`, three allocations a tuple) is 0692.

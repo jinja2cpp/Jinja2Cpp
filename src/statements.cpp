@@ -2138,6 +2138,48 @@ void ForStatement::RenderLoopInScopes(const InternalValue& loopVal, OutStream& o
     }
 }
 
+namespace
+{
+// A loop over two names that walks pairs (dict.items()) and whose body cannot reach `loop`, as it does not name it and
+// the loop has no filter: each step binds the key and the value straight to the names, the item not made
+// (docs/tasks/0673). True when a pass finished without `break` or `continue`
+template<typename Body>
+JINJA2CPP_NOINLINE bool RunPairWalk(LoopState& state, Body&& body, OutStream& os, RenderContext& values, ScopeRef& bodyScope, const std::array<std::pair<Slot*, std::size_t>, 2>& names)
+{
+    bool rendered = false;
+    // The loop's enumerator, which only the loop's end lets go of
+    auto& enumerator = *state.enumerator; // NOLINT(bugprone-unchecked-optional-access): set while the loop runs
+    InternalValue first;
+    InternalValue second;
+    state.isAdvancing = true;
+    bool hasNext = enumerator->MoveNextPair(first, second);
+    state.isAdvancing = false;
+    for (size_t itemIdx = 0; hasNext; ++itemIdx)
+    {
+        state.SetIndex(itemIdx);
+        values.BindSlot(*names[0].first, names[0].second, std::move(first));
+        values.BindSlot(*names[1].first, names[1].second, std::move(second));
+        body.Render(os, values);
+        bodyScope.Clear();
+        const auto control = values.TakeLoopControl();
+        if (control == LoopControl::Break)
+        {
+            break;
+        }
+        if (control == LoopControl::None)
+        {
+            rendered = true;
+        }
+        state.isAdvancing = true;
+        hasNext = enumerator->MoveNextPair(first, second);
+        state.isAdvancing = false;
+    }
+    state.isLast = true;
+    state.isPeeked = true;
+    return rendered;
+}
+} // namespace
+
 void ForStatement::RenderLoopInSlots(const InternalValue& loopVal, OutStream& os, RenderContext& values) // NOLINT(readability-function-cognitive-complexity): score 40, kept whole (task 0600)
 {
     // Declared first, so that the loop's slots let go of `loop` before the frame is given back
@@ -2213,11 +2255,13 @@ void ForStatement::RenderLoopInSlots(const InternalValue& loopVal, OutStream& os
     };
 
     bool loopRendered = false;
-    bool hasItem = fetchNext(state->Item(0));
-    SlotSink sink{ slots };
     const auto target = values.Nodes()[m_target];
     const auto& root = target[0];
     const bool isPair = IsPairOfNames(target);
+    // Whether the loop walks pairs without making them (RunPairWalk), which takes its first step itself
+    const bool pairWalk = isPair && !m_bodyReadsLoop && !m_ifExpr && enumerator && (*enumerator)->YieldsPairs();
+    bool hasItem = !pairWalk && fetchNext(state->Item(0));
+    SlotSink sink{ slots };
     // Read once: the body may write to anything the arena holds, as far as the compiler knows
     auto* const rootSlot = root.isTuple ? nullptr : &slots[root.slot.value];
     const auto rootHash = root.hash;
@@ -2226,6 +2270,11 @@ void ForStatement::RenderLoopInSlots(const InternalValue& loopVal, OutStream& os
     bool failed = false;
     try
     {
+        if (pairWalk)
+        {
+            const std::array<std::pair<Slot*, std::size_t>, 2> pairNames{ { { &slots[target[1].slot.value], target[1].hash }, { &slots[target[2].slot.value], target[2].hash } } };
+            loopRendered = RunPairWalk(*state, values.Nodes()[m_mainBody], os, values, bodyScope, pairNames);
+        }
         for (size_t itemIdx = 0; hasItem; ++itemIdx)
         {
             state->SetIndex(itemIdx);

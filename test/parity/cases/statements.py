@@ -10,6 +10,17 @@ CASES = [
     # A walk over a host's dict reads it live as one over a template's dict does (docs/tasks/0688)
     ("for_host_dict_changed_during_walk", "{% for k in hd %}{% do hd.update({'c': 3}) %}{{ k }};{% endfor %}", {"ctx": {"hd": {"a": 1, "b": 2}}, "env": {"extensions": ["do"]}}),
     ("for_host_dict_items_value_changed", "{% for p in hd.items() %}{% do hd.update({'b': 7}) %}{{ p }};{% endfor %}", {"ctx": {"hd": {"a": 1, "b": 2}}, "env": {"extensions": ["do"]}}),
+    ("for_host_dict_items_pair_value_changed", "{% for k, v in hd.items() %}{% do hd.update({'b': 7}) %}{{ k }}={{ v }};{% endfor %}", {"ctx": {"hd": {"a": 1, "b": 2}}, "env": {"extensions": ["do"]}}),
+    ("for_host_dict_items_keys_replaced", "{% for k, v in hd.items() %}{% if k == 'a' %}{% do hd.pop('b') %}{% do hd.update({'z': 9}) %}{% endif %}{{ k }}={{ v }};{% endfor %}", {"ctx": {"hd": {"a": 1, "b": 2, "c": 3}}, "env": {"extensions": ["do"]}}),
+    ("for_host_dict_items_current_replaced", "{% for k, v in hd.items() %}{% if k == 'a' %}{% do hd.pop('a') %}{% do hd.update({'z': 9}) %}{% endif %}{{ k }}={{ v }};{% endfor %}", {"ctx": {"hd": {"a": 1, "b": 2, "c": 3}}, "env": {"extensions": ["do"]}}),
+    ("for_host_dict_keys_view_grows", "{% for k in hd.keys() %}{% do hd.update({k ~ k: 1}) %}{{ k }};{% endfor %}", {"ctx": {"hd": {"a": 1}}, "env": {"extensions": ["do"]}}),
+    # A loop over two names that walks dict.items() takes the key and the value without making the pair (docs/tasks/0673)
+    ("for_items_pair_same_name", "{% for k, k in {'a': 1, 'b': 2}.items() %}{{ k }}{% endfor %}"),
+    ("for_items_pair_names_reset", "{% for k, v in {'a': 1}.items() %}{% set k = 5 %}{{ k }}{{ v }}{% endfor %}[{{ k }}]"),
+    ("for_items_pair_size_changed", "{% set d = {'a': 1} %}{% for k, v in d.items() %}{% do d.update({'z': 1}) %}{{ k }}{% endfor %}", DO),
+    ("for_items_pair_break_continue", "{% for k, v in {'a': 1, 'b': 2, 'c': 3}.items() %}{% if v == 1 %}{% continue %}{% endif %}{% if v == 3 %}{% break %}{% endif %}{{ k }}{{ v }}{% endfor %}", LC),
+    ("for_items_pair_value_changed", "{% set d = {'a': 1, 'b': 2} %}{% for k, v in d.items() %}{% do d.update({'b': 7}) %}{{ k }}={{ v }};{% endfor %}", DO),
+    ("for_items_pair_else", "{% for k, v in {}.items() %}{{ k }}{% else %}E{% endfor %}"),
     # for
     ("for", "{% for i in l %}{{ i }}{% endfor %}"),
     ("for_else", "{% for i in e %}x{% else %}empty{% endfor %}"),

@@ -765,3 +765,97 @@ TEST(ForLoopHostDictTest, ChangedWhileItsViewIsWalked)
         EXPECT_EQ(c.out, result.value()) << c.tpl;
     }
 }
+
+// A loop over two names that walks dict.items() and whose body does not name `loop` takes each key and value from the
+// walk, without making the pair (docs/tasks/0673). It renders, and fails, as the walk that makes the pairs does: a
+// filter (`if true`) or a body that unpacks the item itself takes that walk
+TEST(ForLoopPairWalkTest, RendersAsTheWalkThatMakesPairs)
+{
+    const char* const dicts[] = { "hd", "hv", "td", "ed" };
+    const char* const bodies[] = {
+        "{{ k }}={{ v }};",
+        "{% do D.update({'a': 7}) %}{{ k }}={{ v }};",
+        "{{ k }}={{ v }};{% do D.update({'b': 8}) %}",
+        "{% do D.update({'z': 1}) %}{{ k }};",
+        "{{ k }};{% do D.pop('b', none) %}",
+        "{% if k == 'b' %}{% break %}{% endif %}{{ k }};",
+        "{% if k == 'a' %}{% continue %}{% endif %}{{ k }};",
+        "{% set k = 'x' %}{{ k }}{{ v }};",
+        "{% set ns.last = v %}{% set ns.keys = ns.keys + [k] %}",
+        "{% macro m() %}{{ k }}{{ v }}{% endmacro %}{% set ns.m = m %}{{ m() }};",
+        "{% include 'inc' %}",
+    };
+    Settings settings;
+    settings.extensions.doStatement = true;
+    settings.extensions.loopControls = true;
+    auto fs = std::make_shared<MemoryFileSystem>();
+    fs->AddFile("inc", "[{{ k }}{{ v }}{{ loop is defined }}]");
+    TemplateEnv env;
+    env.SetSettings(settings);
+    env.AddFilesystemHandler({}, fs);
+    const auto render = [&env](const std::string& source) {
+        Template tpl(&env);
+        if (auto loaded = tpl.Load(source); !loaded)
+        {
+            return "load: " + loaded.error().ToString();
+        }
+        auto result = tpl.RenderAsString({ { "hd", ValuesMap{ { "a", 1 }, { "b", 2 }, { "c", 3 } } },
+                                           { "hv", ValuesMap{ { "a", ValuesList{ 1, 2 } }, { "b", ValuesMap{ { "x", 1 } } } } },
+                                           { "ed", ValuesMap{} } });
+        if (result)
+        {
+            return result.value();
+        }
+        // The message, without the template's text around the place
+        const auto message = result.error().ToString();
+        return "error: " + message.substr(0, message.find('\n'));
+    };
+    const auto replace = [](std::string text, const std::string& from, const std::string& to) {
+        for (auto pos = text.find(from); pos != std::string::npos; pos = text.find(from, pos + to.size()))
+        {
+            text.replace(pos, from.size(), to);
+        }
+        return text;
+    };
+    for (const char* dict : dicts)
+    {
+        for (const char* bodyText : bodies)
+        {
+            const auto body = replace(bodyText, "D", dict);
+            const std::string head = "{% set td = {'a': 1, 'b': 2, 'c': 3} %}{% set ns = namespace(last=none, keys=[], m=none) %}";
+            const std::string tail = "{% else %}E{% endfor %}|{{ ns.last }}{{ ns.keys }}{{ ns.m() if ns.m else '' }}|{{ k }}";
+            const auto pairs = render(head + "{% for k, v in " + dict + ".items() %}" + body + tail);
+            const auto filtered = render(head + "{% for k, v in " + dict + ".items() if true %}" + body + tail);
+            const auto unpacked = render(head + "{% for p in " + dict + ".items() %}{% set k, v = p %}" + body + tail);
+            EXPECT_EQ(filtered, pairs) << dict << ": " << body;
+            EXPECT_EQ(unpacked, pairs) << dict << ": " << body;
+        }
+    }
+}
+
+// The pair walk binds the names in turn, as the unpacking of a pair does; it is not taken where the body can reach
+// `loop` (docs/tasks/0673)
+TEST(ForLoopPairWalkTest, NamesAndLoop)
+{
+    const struct
+    {
+        const char* tpl;
+        const char* out;
+    } cases[] = {
+        { "{% for k, k in hd.items() %}{{ k }}{% endfor %}", "123" },
+        { "{% for k, v in hd.items() %}{{ loop.previtem }};{% endfor %}", ";('a', 1);('b', 2);" },
+        { "{% for k, v in hd.items() %}{{ k }}{{ loop.nextitem }};{% endfor %}", "a('b', 2);b('c', 3);c;" },
+        { "{% for k, v in hd.items() if v > 1 %}{{ k }}{% endfor %}", "bc" },
+        { "{% for k, v in hd.items() %}{{ k }}{% if loop.last %}!{% endif %}{% endfor %}", "abc!" },
+        { "{% for k, v in hd.items() %}{% for a, b in hd.items() %}{{ k }}{{ b }}{% endfor %};{% endfor %}", "a1a2a3;b1b2b3;c1c2c3;" },
+    };
+    TemplateEnv env;
+    for (const auto& c : cases)
+    {
+        Template tpl(&env);
+        ASSERT_TRUE(tpl.Load(c.tpl).has_value()) << c.tpl;
+        auto result = tpl.RenderAsString({ { "hd", ValuesMap{ { "a", 1 }, { "b", 2 }, { "c", 3 } } } });
+        ASSERT_TRUE(result.has_value()) << c.tpl << ": " << result.error().ToString();
+        EXPECT_EQ(c.out, result.value()) << c.tpl;
+    }
+}
