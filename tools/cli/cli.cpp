@@ -1,7 +1,9 @@
 #include "cli.h"
 
-#include <jinja2cpp/chat_template.h>
 #include <jinja2cpp/config.h>
+#if JINJA2CPP_HAS_CHAT_TEMPLATES
+#include <jinja2cpp/chat_template.h>
+#endif
 #include <jinja2cpp/error_info.h>
 #include <jinja2cpp/filesystem_handler.h>
 #include <jinja2cpp/binding/nlohmann_json.h>
@@ -132,6 +134,19 @@ const OptionSpec* FindOption(std::string_view name, bool render)
         }
     }
     return nullptr;
+}
+
+// The chat preset, when the library has it (JINJA2CPP_WITH_CHAT_TEMPLATES)
+bool ConfigureChat([[maybe_unused]] TemplateEnv& env, [[maybe_unused]] std::ostream& err)
+{
+#if JINJA2CPP_HAS_CHAT_TEMPLATES
+    ConfigureForChatTemplates(env);
+    return true;
+#else
+    (void)env;
+    err << "jinja2cpp: this build has no chat templates (JINJA2CPP_WITH_CHAT_TEMPLATES=OFF)\n";
+    return false;
+#endif
 }
 
 void ApplyOption(Options& opts, const std::string& name, const std::string& value)
@@ -456,7 +471,10 @@ int RunRender(const Options& opts, std::istream& in, std::ostream& out, std::ost
     env.SetSettings(RenderSettings(opts));
     if (opts.chat)
     {
-        ConfigureForChatTemplates(env);
+        if (!ConfigureChat(env, err))
+        {
+            return ExitUsage;
+        }
         if (opts.autoescape || opts.untrusted)
         {
             // The preset turns escaping off; what the command line asked for wins
@@ -553,9 +571,10 @@ FileReport CheckFile(const std::string& path, const Options& opts, const std::se
     ApplyExtensions(settings, opts.extensions);
     TemplateEnv env;
     env.SetSettings(settings);
-    if (opts.chat)
+    if (opts.chat && !ConfigureChat(env, err))
     {
-        ConfigureForChatTemplates(env);
+        readFailed = true;
+        return report;
     }
     Template tpl(&env);
     if (auto loaded = tpl.Load(*source, path == "-" ? std::string("<stdin>") : path); !loaded)

@@ -3,6 +3,8 @@
 
 #include <cli.h>
 
+#include <jinja2cpp/config.h>
+
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
 
@@ -211,6 +213,7 @@ TEST_F(CliTest, UntrustedLimitsAndExtensions)
     EXPECT_EQ(result.out, "[1, 2]");
 }
 
+#if JINJA2CPP_HAS_CHAT_TEMPLATES
 TEST_F(CliTest, ChatMode)
 {
     const auto tpl = Write("chat.j2",
@@ -236,6 +239,8 @@ TEST_F(CliTest, ChatMode)
     EXPECT_EQ(result.code, 1);
     EXPECT_NE(result.err.find("stop: x"), std::string::npos);
 }
+
+#endif
 
 TEST_F(CliTest, CheckCleanAndSyntaxError)
 {
@@ -306,7 +311,7 @@ TEST_F(CliTest, CheckUndeclaredVariablesAndIncludes)
     EXPECT_EQ(RunCli({ "check", tpl, "--strict", "--var", "a", "--var", "b" }).code, 0);
 }
 
-TEST_F(CliTest, CheckStdinAndChat)
+TEST_F(CliTest, CheckStdin)
 {
     auto result = RunCli({ "check", "-", "--var", "x" }, "{{ x }}");
     EXPECT_EQ(result.code, 0) << result.out;
@@ -316,13 +321,18 @@ TEST_F(CliTest, CheckStdinAndChat)
 
     EXPECT_EQ(RunCli({ "check", "-", "--data", "-" }, "{}").code, 2);
     EXPECT_EQ(RunCli({ "check", "-", "-" }, "x").code, 2);
+}
 
+#if JINJA2CPP_HAS_CHAT_TEMPLATES
+TEST_F(CliTest, CheckChat)
+{
     const auto chat = Write("c.j2", "{% for m in messages %}{{ m.content }}{% generation %}{{ eos_token }}{% endgeneration %}{% endfor %}{{ raise_exception('x') }}");
     EXPECT_EQ(RunCli({ "check", chat }).code, 1); // `generation` is a tag of the chat preset only
-    result = RunCli({ "check", chat, "--chat" });
+    auto result = RunCli({ "check", chat, "--chat" });
     EXPECT_EQ(result.code, 0) << result.out;
     EXPECT_EQ(result.out, "");
 }
+#endif
 
 // The parity corpus through the tool: for the cases a template, a context and Python's output describe, the file
 // loader's render of the tool is the output Python Jinja2 gives, or it fails where Python does
