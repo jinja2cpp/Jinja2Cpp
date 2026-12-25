@@ -18,7 +18,8 @@ if (JINJA2CPP_BENCH_WITH_GPERFTOOLS)
 endif ()
 
 # Other C++ engines on the same cases (docs/tasks/0120): fetched only when enabled
-option(JINJA2CPP_BENCH_WITH_OTHER_ENGINES "Build engines_bench: inja and minja on the bench cases (fetches both)" OFF)
+option(JINJA2CPP_BENCH_WITH_OTHER_ENGINES
+    "Build engines_bench: inja, minja, llama.cpp's engine and jinja.cpp on the bench cases (fetches them)" OFF)
 if (JINJA2CPP_BENCH_WITH_OTHER_ENGINES)
     include(FetchContent)
     # Header-only; SOURCE_SUBDIR points nowhere so their own CMake projects (tests, installs)
@@ -32,11 +33,52 @@ if (JINJA2CPP_BENCH_WITH_OTHER_ENGINES)
         GIT_REPOSITORY https://github.com/ochafik/minja.git
         GIT_TAG 143465ab2f924f7729a8ca5313a12fb83a106d6d # 2026-05-09
         SOURCE_SUBDIR do-not-configure)
-    FetchContent_MakeAvailable(inja minja)
+    # llama.cpp's own engine (common/jinja, after it dropped minja in release b7756) and
+    # wangzhaode/jinja.cpp, the single-header engine MNN ships (docs/tasks/0613). Only
+    # their sources are used. llama.cpp is shallow-cloned at the pinned commit.
+    FetchContent_Declare(llamacpp
+        GIT_REPOSITORY https://github.com/ggml-org/llama.cpp.git
+        GIT_TAG c15395f73c42805d9609a55749a1d4b5b2251379 # b7756
+        GIT_SHALLOW TRUE
+        SOURCE_SUBDIR do-not-configure)
+    FetchContent_Declare(jinjacpp
+        GIT_REPOSITORY https://github.com/wangzhaode/jinja.cpp.git
+        GIT_TAG a1d18d5979b3582a17883aac9c2bed2e26c7a578 # 2026-03-04
+        SOURCE_SUBDIR do-not-configure)
+    FetchContent_MakeAvailable(inja minja llamacpp jinjacpp)
+
+    # One library of the four engine drivers, shared by engines_bench and robustness_driver.
+    # Each engine is a translation unit of its own, so the two `jinja::` namespaces never meet.
+    set(JINJA2CPP_LLAMA_JINJA_SOURCES
+        lexer.cpp parser.cpp runtime.cpp value.cpp string.cpp caps.cpp)
+    list(TRANSFORM JINJA2CPP_LLAMA_JINJA_SOURCES PREPEND ${llamacpp_SOURCE_DIR}/common/jinja/)
+    add_library(bench_llama_jinja STATIC ${JINJA2CPP_LLAMA_JINJA_SOURCES})
+    target_include_directories(bench_llama_jinja SYSTEM PUBLIC ${llamacpp_SOURCE_DIR}/common)
+    target_link_libraries(bench_llama_jinja PUBLIC nlohmann_json::nlohmann_json)
+    set_target_properties(bench_llama_jinja PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
+
+    add_library(bench_engine_runners STATIC
+        engines/common.cpp engines/inja_runner.cpp engines/minja_runner.cpp
+        engines/llama_runner.cpp)
+    target_include_directories(bench_engine_runners PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+    target_include_directories(bench_engine_runners SYSTEM PRIVATE
+        ${inja_SOURCE_DIR}/include ${minja_SOURCE_DIR}/include)
+    target_link_libraries(bench_engine_runners PUBLIC nlohmann_json::nlohmann_json PRIVATE bench_llama_jinja benchmark::benchmark)
+    set_target_properties(bench_engine_runners PROPERTIES
+        CXX_STANDARD ${JINJA2CPP_CXX_STANDARD}
+        CXX_STANDARD_REQUIRED ON)
+
+    # jinja.cpp's header is C++11 and its own make_unique is ambiguous with std's from C++14
+    # on, so its driver is a C++11 library of its own
+    add_library(bench_jinjacpp_runner STATIC engines/jinja_cpp_runner.cpp)
+    target_include_directories(bench_jinjacpp_runner PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+    target_include_directories(bench_jinjacpp_runner SYSTEM PRIVATE ${jinjacpp_SOURCE_DIR} ${jinjacpp_SOURCE_DIR}/third_party)
+    target_link_libraries(bench_jinjacpp_runner PUBLIC nlohmann_json::nlohmann_json)
+    set_target_properties(bench_jinjacpp_runner PROPERTIES CXX_STANDARD 11 CXX_STANDARD_REQUIRED ON)
+    target_link_libraries(bench_engine_runners PUBLIC bench_jinjacpp_runner)
 
     add_executable(engines_bench engines_bench.cpp)
-    target_include_directories(engines_bench SYSTEM PRIVATE ${inja_SOURCE_DIR}/include ${minja_SOURCE_DIR}/include)
-    target_link_libraries(engines_bench benchmark::benchmark nlohmann_json::nlohmann_json)
+    target_link_libraries(engines_bench bench_engine_runners benchmark::benchmark nlohmann_json::nlohmann_json)
     set_target_properties(engines_bench PROPERTIES
         CXX_STANDARD ${JINJA2CPP_CXX_STANDARD}
         CXX_STANDARD_REQUIRED ON)
@@ -44,6 +86,8 @@ if (JINJA2CPP_BENCH_WITH_OTHER_ENGINES)
     # v3.5.0 crashes in `for i in range(n)`
     target_compile_definitions(engines_bench
         PRIVATE JINJA2CPP_BENCH_CASES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/cases")
+
+    add_subdirectory(robustness)
 endif ()
 
 # Rust engines on the same cases (docs/tasks/0135): MiniJinja and Tera, built by cargo from

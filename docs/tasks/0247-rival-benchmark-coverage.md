@@ -34,3 +34,9 @@ case's origin and what was not added and why. Ten rival cases (`minijinja_*`, `t
 more verbatim Hugging Face templates (`hf_qwen25`, `hf_hermes2pro`, `hf_smollm3`, `hf_mistral_nemo`) were added; every one
 renders the same text as Python Jinja2 in Jinja2C++. Step 3 is open: the new rows put two gaps on record, filed as 0673
 (`dict.items()` loop, 0.45x Python) and 0674 (`extends` + macros 0.89x Tera). Perf work is not part of this task's PR.
+
+**Inventory of the engines 0613 added.** llama.cpp's `common/jinja` (b7756) and jinja.cpp have no benchmark suite: llama.cpp's
+`tests/test-jinja.cpp` and `tests/test-chat-template.cpp` are correctness tests (the templates of the latter are the
+source of `test/chat_templates/templates/`), and jinja.cpp's `tests/test_main.cpp` times its 31 chat-template cases
+without comparing. The `hf_*` cases cover them (bench/README.md, "Rival benchmark suites"). The exit criterion holds
+against llama.cpp's engine on every chat-template case (0613).
