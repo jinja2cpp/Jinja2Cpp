@@ -423,7 +423,7 @@ TEST_F(CliTest, YamlLimitsAndErrors)
 
     // One big string, many aliases: the nodes are few, the bytes are not
     {
-        std::string big = "big: &b \"" + std::string(1024 * 1024, 'x') + "\"\nlist: [";
+        std::string big = "big: &b \"" + std::string(std::size_t{ 1 } << 20, 'x') + "\"\nlist: [";
         for (int i = 0; i < 100; ++i)
         {
             big += std::string(i ? ", " : "") + "*b";
