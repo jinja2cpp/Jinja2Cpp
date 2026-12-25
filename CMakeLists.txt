@@ -347,6 +347,7 @@ set(JINJA2CPP_SOURCES
     src/markup.cpp
     src/name_resolver.cpp
     src/name_resolver_resets.cpp
+    src/name_resolver_index.cpp
     src/contracts.cpp
     src/node_arena.cpp
     src/out_stream.cpp

@@ -425,11 +425,17 @@ private:
     // Find in the frame of a macro's unit
     [[nodiscard]] std::pair<SlotIndex, UnitId> FindInMacro(const NodeArena& nodes, const HashedName& name, FrameId frameId, const StoreIndex* stores) const;
     static constexpr std::size_t NoSlot = ~std::size_t{ 0 };
-    [[nodiscard]] std::size_t LoopSlotOf(const NodeArena& nodes, const HashedName& name, FrameId loopId, bool isFilter) const;
-    // The place of `name` among the binders of a loop or macro from `first` on (LoopSlotOf, FindInMacro); one of more
-    // than FewBinders by m_binderIndex
+    [[nodiscard]] static std::size_t LoopSlotOf(const NodeArena& nodes, const HashedName& name, const Frame& loop, bool isFilter);
+    // The slot of the binder at `place` of `loop`, NoSlot when `place` is past its binders
+    [[nodiscard]] static std::size_t SlotOfPlace(const Frame& loop, bool isFilter, std::size_t place)
+    {
+        return place == loop.binders.size() ? NoSlot : loop.offset + (isFilter ? loop.binders.size() - 1 : 0) + place;
+    }
+    // The place of `name` among the binders of a loop or macro of more than FewBinders from `first` on (LoopSlotOf,
+    // FindInMacro), by LargeIndexes::binders
     static constexpr std::size_t FewBinders = 16;
-    [[nodiscard]] std::size_t BinderPlace(const NodeArena& nodes, const HashedName& name, FrameId frameId, std::size_t first) const;
+    // Indexes the binders of `frameId`, which has more than FewBinders, as ResolveSlots places them
+    void IndexBinders(const NodeArena& nodes, FrameId frameId);
     [[nodiscard]] std::size_t IndexedBinderPlace(const NodeArena& nodes, const HashedName& name, FrameId frameId, std::size_t first) const;
 
     // Inline room for a template with a few loops, so that most parses allocate nothing here
@@ -513,10 +519,17 @@ private:
     mutable std::size_t m_storesScanned = 0;
     // EntryWork
     mutable std::size_t m_entryWork = 0;
-    // Made once the scans pass their budget (MarkCandidateReads); most parses never make it
-    mutable std::unique_ptr<ReadIndex> m_readIndex;
-    // By macro and name, the slots of the arguments of macros of many (FindInMacro, docs/tasks/0676)
-    mutable std::unique_ptr<std::unordered_map<FrameName, std::size_t, FrameNameHash>> m_binderIndex;
+    // The indexes of a big template (docs/tasks/0676), made on first use; most parses make none. `reads` once the
+    // scans pass their budget (MarkCandidateReads, `hasReads`); `binders` by loop or macro and name, the places of the
+    // binders of those of more than FewBinders (IndexBinders, m_hasBinderIndex)
+    struct LargeIndexes
+    {
+        ReadIndex reads;
+        bool hasReads = false;
+        std::unordered_map<FrameName, std::size_t, FrameNameHash> binders;
+    };
+    mutable std::unique_ptr<LargeIndexes> m_largeIndexes;
+    bool m_hasBinderIndex = false;
 };
 } // namespace v2
 } // namespace jinja2

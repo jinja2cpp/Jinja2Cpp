@@ -367,6 +367,8 @@ TEST(NameResolverLoadTest, ReadsOfManyParamsLookUpEachOnce)
         source += "{{ p" + std::to_string(i) + " }}";
     }
     source += "{% endmacro %}";
+    // The index is made once, with each argument, and each read looks it up
+    EXPECT_GE(LoadWork(source).second, std::size_t{ 1 } * count);
     EXPECT_LE(LoadWork(source).second, std::size_t{ 4 } * count);
 }
 // ... as are the reads of the targets of a loop of many (docs/tasks/0676): the parse of the target searched the names
@@ -385,6 +387,7 @@ TEST(NameResolverLoadTest, ReadsOfManyLoopTargetsLookUpEachOnce)
         source += "{{ t" + std::to_string(i) + " }}";
     }
     source += "{% endfor %}";
+    EXPECT_GE(LoadWork(source).second, std::size_t{ 1 } * count);
     EXPECT_LE(LoadWork(source).second, std::size_t{ 4 } * count);
 }
 

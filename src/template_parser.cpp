@@ -1361,13 +1361,13 @@ constexpr std::size_t FewMacroParams = 8;
 // Does a default name an argument of this macro or a special one (an attribute `x.a` does not count)?
 void MarkDefaultsReferringToArgs(MacroParamsInfo& items, const std::vector<MacroDefaultTokens>& defaultTokens, const LexScanner& lexer)
 {
-    std::unordered_set<std::string_view> names;
+    std::optional<std::unordered_set<std::string_view>> names;
     if (items.size() > FewMacroParams)
     {
-        names.reserve(items.size());
+        names.emplace(items.size());
         for (const auto& param : items)
         {
-            names.insert(param.paramName);
+            names->insert(param.paramName);
         }
     }
     auto isArgName = [&items, &names](const std::string& name) {
@@ -1375,9 +1375,9 @@ void MarkDefaultsReferringToArgs(MacroParamsInfo& items, const std::vector<Macro
         {
             return true;
         }
-        if (!names.empty())
+        if (names)
         {
-            return names.count(name) != 0;
+            return names->count(name) != 0;
         }
         return std::any_of(items.begin(), items.end(), [&name](const MacroParamInfo& p) { return p.paramName == name; });
     };
@@ -1437,7 +1437,7 @@ nonstd::expected<MacroParamsInfo, ParseError> StatementsParser::ParseMacroParams
     ExpressionParser exprParser(m_settings, m_env, m_nodes, m_names, m_unknown);
     exprParser.SetVolatile(m_volatile);
     // The names so far, once there are more than FewMacroParams
-    std::unordered_set<std::string> manyNames;
+    std::optional<std::unordered_set<std::string>> manyNames;
     do
     {
         Token name = lexer.NextToken();
@@ -1455,14 +1455,15 @@ nonstd::expected<MacroParamsInfo, ParseError> StatementsParser::ParseMacroParams
         }
         else
         {
-            if (manyNames.empty())
+            if (!manyNames)
             {
+                manyNames.emplace();
                 for (const auto& param : items)
                 {
-                    manyNames.insert(param.paramName);
+                    manyNames->insert(param.paramName);
                 }
             }
-            isRepeated = !manyNames.insert(paramName).second;
+            isRepeated = !manyNames->insert(paramName).second;
         }
         if (isRepeated)
         {
