@@ -1,8 +1,9 @@
 ---
-status: open
+status: done
+pr: https://github.com/jinja2cpp/jinja2cpp.github.io/pull/7
 priority: high
 area: docs
-touches: ["site:_config.yml", "site:Gemfile", "site:.github/", "site:_layouts/"]
+touches: ["site:_config.yml", "site:Gemfile", "site:.github/", "site:_layouts/", "site:_includes/", "site:bin/"]
 ---
 # Website: pinned build, CI deploy and link check
 
@@ -23,3 +24,9 @@ dead layout. This is the base for 0240-0243.
 
 **Done when.** The site builds locally and in CI from pinned versions, deploys from the
 workflow, and PRs get a build plus link report.
+
+**Result (2026-12-25).** jinja2cpp/jinja2cpp.github.io#7 merged as 0679272 and the
+`Website` workflow built and deployed it. The site is built from pinned gems, PRs get a
+build and link report (`bin/check-links`; external links only reported), and the header
+has the light/dark button. The button lives in `site:_includes/header_custom.html`, which
+0240's version selector will share.
