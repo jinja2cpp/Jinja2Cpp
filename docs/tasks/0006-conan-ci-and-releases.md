@@ -55,5 +55,6 @@ package does not satisfy the published-package part of Done when.
   static and shared linkage with the nlohmann_json component, and static linkage with
   nlohmann_json and boost_json (compiled Boost, `-o boost/*:header_only=False`). The matrix has
   not run yet; its first run is the PR's CI.
+- Found: a pkg-config consumer of the shared Conan package cannot find expected-lite (0680); the shared row passes the include path meanwhile.
 - Still open: the 2.0 recipe PR and its publication (postponed past the RC, docs/release-2.0.md
   section 5), the recipe's license (0397), and a vcpkg port (none exists, docs/project-support.md).

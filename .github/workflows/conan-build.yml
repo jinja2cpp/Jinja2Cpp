@@ -131,6 +131,10 @@ jobs:
     # (docs/tasks/0068)
     - name: Installed package
       run: |
+        # jinja2cpp.pc does not name expected-lite, whose header the package's own does not carry
+        # in this mode: the pkg-config consumer is given the include path (docs/tasks/0680)
+        export CPLUS_INCLUDE_PATH="$(PKG_CONFIG_PATH=$PWD/.conan pkg-config --cflags-only-I expected-lite | sed 's/^-I//; s/ .*//')"
+        echo "CPLUS_INCLUDE_PATH=$CPLUS_INCLUDE_PATH"
         cmake -DBUILD_DIR=.build -DPREFIX="$RUNNER_TEMP/jinja2cpp" -DCONFIG=${{ matrix.build-config }} \
           -DCONSUMER_STD=17 -DEXPECT_SHARED=${{ matrix.shared }} \
           "-DCOMPONENTS=${{ matrix.components }}" "-DDEPS_PKG_CONFIG_PATH=$PWD/.conan" \
