@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string_view>
 #include <type_traits>
@@ -252,6 +253,9 @@ public:
     // How many stores the resolution of slots looked at, for a check that it stays linear in the template
     // (docs/tasks/0592)
     [[nodiscard]] std::size_t StoresScanned() const { return m_storesScanned; }
+    // How many reads and binders the entry bindings looked at, for a check that it stays linear in the template
+    // (docs/tasks/0676)
+    [[nodiscard]] std::size_t EntryWork() const { return m_entryWork; }
 
 private:
     enum class Kind : std::uint8_t
@@ -343,6 +347,8 @@ private:
     // ... of a read of m_targetReads
     [[nodiscard]] HashedName TargetReadName(std::size_t idx) const;
     void MarkCandidateReads(FrameId frameId, Span<EntryCandidate> candidates, const NodeArena& nodes) const;
+    // ... from ReadIndex, once the scans of the reads have looked at more than a few times the template's
+    void MarkIndexedReads(FrameId frameId, Span<EntryCandidate> candidates, const NodeArena& nodes) const;
     // Whether `frame` binds `name` as it starts: a loop target, `loop`, a macro's argument
     [[nodiscard]] bool BindsName(FrameId frame, std::string_view name, const NodeArena& nodes) const;
     // What UndeclaredNames looks up for every name, made once so that the check is linear in
@@ -366,6 +372,20 @@ private:
     [[nodiscard]] bool IsStored(FrameId frame, std::string_view name, const StoreIndex* index) const { return m_frames[frame].hasStores && IsStoredIn(frame, name, index); }
     [[nodiscard]] bool IsStoredIn(FrameId frame, std::string_view name, const StoreIndex* index) const;
     [[nodiscard]] const StoreIndex* IndexStores(std::optional<StoreIndex>& index) const;
+    // The reads made so far, for MarkIndexedReads (docs/tasks/0676). A read counts for an entry binding of a frame
+    // around it when no block lies between them, that is when the innermost block around the read's frame, or the
+    // frame itself, is the frame's own innermost one: by that block and the name, the places of the reads; by the
+    // read's frame and the name, the place of the first. Grows as the parse goes on, reads made after `indexed`
+    // being added at the next use
+    struct ReadIndex
+    {
+        std::unordered_map<FrameName, std::vector<std::uint32_t>, FrameNameHash> byBlock;
+        std::unordered_map<FrameName, std::uint32_t, FrameNameHash> firstInFrame;
+        // By frame, the innermost block that is the frame or around it, NoFrame when none is
+        std::vector<FrameId> blocks;
+        std::size_t indexed = 0;
+    };
+    void UpdateReadIndex(ReadIndex& index, const NodeArena& nodes) const;
     // Whether `name`, read or stored in `frame`, is declared there: the stores of the frame
     // before `storeEnd` (an index of m_stores) and every store of the frames around it count, as
     // Jinja2 analyses a frame's body in order and the frames inside it after it (idtracking)
@@ -406,6 +426,17 @@ private:
     [[nodiscard]] std::pair<SlotIndex, UnitId> FindInMacro(const NodeArena& nodes, const HashedName& name, FrameId frameId, const StoreIndex* stores) const;
     static constexpr std::size_t NoSlot = ~std::size_t{ 0 };
     [[nodiscard]] static std::size_t LoopSlotOf(const NodeArena& nodes, const HashedName& name, const Frame& loop, bool isFilter);
+    // The slot of the binder at `place` of `loop`, NoSlot when `place` is past its binders
+    [[nodiscard]] static std::size_t SlotOfPlace(const Frame& loop, bool isFilter, std::size_t place)
+    {
+        return place == loop.binders.size() ? NoSlot : loop.offset + (isFilter ? loop.binders.size() - 1 : 0) + place;
+    }
+    // The place of `name` among the binders of a loop or macro of more than FewBinders from `first` on (LoopSlotOf,
+    // FindInMacro), by LargeIndexes::binders
+    static constexpr std::size_t FewBinders = 16;
+    // Indexes the binders of `frameId`, which has more than FewBinders, as ResolveSlots places them
+    void IndexBinders(const NodeArena& nodes, FrameId frameId);
+    [[nodiscard]] std::size_t IndexedBinderPlace(const HashedName& name, FrameId frameId, std::size_t first) const;
 
     // Inline room for a template with a few loops, so that most parses allocate nothing here
     SmallVector<Frame, 8> m_frames;
@@ -486,6 +517,19 @@ private:
     bool m_hasSlots = false;
     // StoresScanned
     mutable std::size_t m_storesScanned = 0;
+    // EntryWork
+    mutable std::size_t m_entryWork = 0;
+    // The indexes of a big template (docs/tasks/0676), made on first use; most parses make none. `reads` once the
+    // scans pass their budget (MarkCandidateReads, `hasReads`); `binders` by loop or macro and name, the places of the
+    // binders of those of more than FewBinders (IndexBinders, m_hasBinderIndex)
+    struct LargeIndexes
+    {
+        ReadIndex reads;
+        bool hasReads = false;
+        std::unordered_map<FrameName, std::size_t, FrameNameHash> binders;
+    };
+    mutable std::unique_ptr<LargeIndexes> m_largeIndexes;
+    bool m_hasBinderIndex = false;
 };
 } // namespace v2
 } // namespace jinja2

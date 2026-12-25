@@ -15,6 +15,8 @@ CASES = [
     ("env_on_join_safe_sep", "{{ l|join('<br>'|safe) }}", AE),
     ("env_on_none", "[{{ n }}]", AE),
     ("env_on_int", "{{ 1 < 2 }}{{ 5 }}", AE),
+    # Numbers and bools from the context and loop.index, in a macro and outside, are written without an escape (docs/tasks/0674)
+    ("env_on_context_numbers", "{% macro m(xs) %}{% for x in xs %}{{ loop.index }}:{{ x }}:{{ loop.first }};{% endfor %}{% endmacro %}{{ m(nums) }}|{{ nums[1] }}{{ f }}{{ g }}{{ z }}{{ t }}{{ bs|int }}", {"env": {"autoescape": True}, "ctx": {"nums": [1, -2, 3], "f": 0.1, "g": 1e100, "z": -0.0, "t": True, "bs": "123456789012345678901234567890"}}),
     ("env_on_macro_result", "{% macro m() %}<b>{% endmacro %}{{ m() }}", AE),
     ("env_on_set_block", "{% set v %}<b>{% endset %}{{ v }}", AE),
     ("env_on_filter_upper_safe", "{{ '<i>'|safe|upper }}", AE),

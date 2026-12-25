@@ -70,6 +70,14 @@ void WriteEscaped(OutStream& stream, const InternalValue& val, IRendererCallback
         stream.WriteBuffer(escaped.data(), escaped.size());
         return;
     }
+    // A bool or a number prints letters, digits, signs and dots, none of which escapes: written as it is, where its
+    // str() was made, escaped and made again (`{{ loop.index }}` under autoescape; docs/tasks/0674). Prompt mode
+    // neutralizes text by its own patterns and keeps the general path
+    if (const auto kind = val.Kind(); (kind == ValueKind::Int || kind == ValueKind::Double || kind == ValueKind::Bool) && !callback->IsPromptMode())
+    {
+        stream.WriteValue(val);
+        return;
+    }
     stream.WriteValue(MarkupEscape(val, callback));
 }
 

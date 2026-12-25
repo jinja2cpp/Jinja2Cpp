@@ -222,6 +222,27 @@
    "output": "True5"
   },
   {
+   "id": "autoescape.env_on_context_numbers",
+   "template": "{% macro m(xs) %}{% for x in xs %}{{ loop.index }}:{{ x }}:{{ loop.first }};{% endfor %}{% endmacro %}{{ m(nums) }}|{{ nums[1] }}{{ f }}{{ g }}{{ z }}{{ t }}{{ bs|int }}",
+   "context": {
+    "nums": [
+     1,
+     -2,
+     3
+    ],
+    "f": 0.1,
+    "g": 1e+100,
+    "z": -0.0,
+    "t": true,
+    "bs": "123456789012345678901234567890"
+   },
+   "env": {
+    "autoescape": true
+   },
+   "templates": {},
+   "output": "1:1:True;2:-2:False;3:3:False;|-20.11e+100-0.0True123456789012345678901234567890"
+  },
+  {
    "id": "autoescape.env_on_macro_result",
    "template": "{% macro m() %}<b>{% endmacro %}{{ m() }}",
    "context": {
