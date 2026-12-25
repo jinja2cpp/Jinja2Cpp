@@ -11,7 +11,6 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <cstring>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -355,14 +354,25 @@ std::optional<InternalValue> OperateUnary(HostOperator op, const IEngineHostObje
     return object.Operate(op, InternalValue(NoneValue()), HostOperandSide::Left);
 }
 
-std::optional<ListAdapter> ExactListOrTuple(const InternalValue& value)
+namespace
+{
+bool HasListOrTupleRepr(const IEngineHostObject& host)
+{
+    const auto kind = host.ReprKind();
+    return (kind == HostReprKind::List || kind == HostReprKind::Tuple) && host.IsSequence() && host.IsTuple() == (kind == HostReprKind::Tuple);
+}
+} // namespace
+
+const IEngineHostObject* PlainContainer(const InternalValue& value)
 {
     const auto* host = GetHostObject(value);
-    if (!host)
-    {
-        return std::nullopt;
-    }
-    if (!host->IsSequence() || std::strcmp(host->TypeName(), host->IsTuple() ? "tuple" : "list") != 0)
+    return host && (HasListOrTupleRepr(*host) || HasDictRepr(*host)) ? host : nullptr;
+}
+
+std::optional<ListAdapter> PlainListOrTuple(const InternalValue& value)
+{
+    const auto* host = GetHostObject(value);
+    if (!host || !HasListOrTupleRepr(*host))
     {
         return std::nullopt;
     }
@@ -373,14 +383,28 @@ std::optional<ListAdapter> ExactListOrTuple(const InternalValue& value)
     }
     return items;
 }
-std::optional<InternalValue> ExactListOrTupleValue(const InternalValue& value)
+
+std::optional<InternalValue> PlainListOrTupleValue(const InternalValue& value)
 {
-    auto items = ExactListOrTuple(value);
+    auto items = PlainListOrTuple(value);
     if (!items)
     {
         return std::nullopt;
     }
     return InternalValue(std::move(*items));
+}
+
+bool HasDictRepr(const IEngineHostObject& host)
+{
+    return host.ReprKind() == HostReprKind::Dict && host.IsMapping() && host.IsDict();
+}
+
+void SetItem(const IEngineHostObject& host, const InternalValue& key, const InternalValue& value)
+{
+    if (!host.SetItem(key, value))
+    {
+        throw TemplateRuntimeError(TemplateRuntimeError::PythonClass::TypeError, "'" + std::string(host.TypeName()) + "' object does not support item assignment");
+    }
 }
 } // namespace host
 

@@ -419,7 +419,8 @@ inside the adapters that let the engine read Python objects, not in generated co
   `SandboxedFormatter` (0466). `ImmutableSandboxedEnvironment`
   also refuses the methods of the engine's lists and dicts that change them (`append`, `update`,
   ...) with Jinja2's message and `ErrorCode::SecurityError` (`Dialect::ImmutableSandbox`, the read-only containers of the
-  transformers preset).
+  transformers preset). It also refuses a block set into an attribute of a Python object
+  (`{% set d.v %}...{% endset %}`), which stores `d['v']` in your dict: Jinja2's immutable sandbox lets that through (0672).
 - **Cost.** A plain `Environment` pays a null check where the policy would be asked: the checks
   are behind a pointer the render already holds, which only a sandboxed environment sets. A sandboxed render calls `is_safe_attribute` once
   per attribute of a Python object (not per dict key).

@@ -69,6 +69,10 @@ struct ToySpec
     bool tuple = false;
     bool number = false;
     const char* typeName = "Toy";
+    // Whose repr it kept, for pprint (task 0453)
+    HostReprKind reprKind = HostReprKind::Own;
+    // Its __setitem__ stores here (task 0672); no item assignment when null. A key "bad" makes it throw
+    std::shared_ptr<std::map<std::string, Value>> stored;
     std::optional<Value> toInt;
     std::optional<Value> toFloat;
     // An object with Python's __add__, __radd__ (an int, giving a new object), __mod__ (an int, giving an int), __mul__ (a
@@ -284,6 +288,20 @@ public:
     // Every view of one spec is one object, as two proxies of one PyObject are
     [[nodiscard]] const void* Identity() const override { return m_spec.get(); }
     [[nodiscard]] bool IsMapping() const override { return m_spec->mapping; }
+    [[nodiscard]] HostReprKind ReprKind() const override { return m_spec->reprKind; }
+    [[nodiscard]] bool SetItem(const Value& key, const Value& value) const override
+    {
+        if (!m_spec->stored)
+        {
+            return IHostObject::SetItem(key, value);
+        }
+        if (key.AsString() == "bad")
+        {
+            throw std::runtime_error("bad key");
+        }
+        (*m_spec->stored)[key.AsString()] = value;
+        return true;
+    }
     [[nodiscard]] bool IsSequence() const override { return m_spec->listOrTuple; }
     [[nodiscard]] bool IsTuple() const override { return m_spec->tuple; }
     [[nodiscard]] bool IsMarkupLike() const override { return m_spec->html.has_value(); }
@@ -2505,7 +2523,7 @@ TEST(PublicHostObjectTest, ListOrTuplePrettyPrints)
         spec.len = values.size();
         spec.iteration = std::move(values);
         spec.indexable = indexable;
-        spec.typeName = tuple ? "tuple" : "list";
+        spec.reprKind = tuple ? HostReprKind::Tuple : HostReprKind::List;
         return MakeToy(spec);
     };
     std::vector<Value> numbers;
@@ -2528,13 +2546,99 @@ TEST(PublicHostObjectTest, ListOrTuplePrettyPrints)
     EXPECT_EQ("29],)", tuple.substr(tuple.size() - 5));
     EXPECT_EQ("() [{'a': 2, 'b': 1}]", Render("{{ e|pprint }} {{ d|pprint }}", params));
     EXPECT_EQ(L"[{'a': 2, 'b': 1}]", RenderW(L"{{ d|pprint }}", params));
-    // Another class (a subclass) prints as its repr
+    // One with a repr of its own prints as it, whatever its class is named, and so does one whose answer its other answers
+    // contradict
     ToySpec other;
+    other.typeName = "list";
     other.listOrTuple = true;
     other.len = numbers.size();
     other.iteration = numbers;
     other.indexable = true;
     EXPECT_EQ("<Toy>", Render("{{ o|pprint }}", { { "o", MakeToy(other) } }));
+    for (const auto kind : { HostReprKind::Tuple, HostReprKind::Dict })
+    {
+        other.reprKind = kind;
+        EXPECT_EQ("<Toy>", Render("{{ o|pprint }}", { { "o", MakeToy(other) } }));
+    }
+}
+
+// pprint lays out a host mapping only when it kept dict's repr (0453): one that hides its items in its repr keeps them
+// hidden, alone, inside a container, and beside a list that pprint reads into a copy first
+TEST(PublicHostObjectTest, MappingPrettyPrints)
+{
+    auto mapping = [](HostReprKind kind, const std::vector<std::string>& keys, bool isMapping = true) {
+        ToySpec spec;
+        spec.mapping = isMapping;
+        spec.reprKind = kind;
+        spec.repr = "<redacted>";
+        spec.len = keys.size();
+        spec.iteration.emplace();
+        for (const auto& key : keys)
+        {
+            spec.iteration->emplace_back(key);
+            spec.items.emplace(key, Value(std::string(30, key[0])));
+        }
+        return MakeToy(spec);
+    };
+    ToySpec once;
+    once.listOrTuple = true;
+    once.reprKind = HostReprKind::List;
+    once.iteration = std::vector<Value>{ Value(1), Value(2) };
+    const std::vector<std::string> keys{ "c", "a", "b" };
+    const ValuesMap params{ { "own", mapping(HostReprKind::Own, keys) },
+                            { "kept", mapping(HostReprKind::Dict, keys) },
+                            { "small", mapping(HostReprKind::Dict, { "b" }) },
+                            { "odd", mapping(HostReprKind::Dict, keys, false) },
+                            { "wrong", mapping(HostReprKind::List, keys) },
+                            { "once", MakeToy(once) } };
+    const std::string broken = "{'a': '" + std::string(30, 'a') + "',\n 'b': '" + std::string(30, 'b') + "',\n 'c': '" + std::string(30, 'c') + "'}";
+    EXPECT_EQ(broken, Render("{{ kept|pprint }}", params));
+    EXPECT_EQ("[{'b': '" + std::string(30, 'b') + "'}]", Render("{{ [small]|pprint }}", params));
+    EXPECT_EQ("<redacted> [<redacted>] {'k': <redacted>}", Render("{{ own|pprint }} {{ [own]|pprint }} {{ {'k': own}|pprint }}", params));
+    EXPECT_EQ("[<redacted>, [1, 2]]", Render("{{ [own, once]|pprint }}", params));
+    EXPECT_EQ("<redacted> <redacted>", Render("{{ odd|pprint }} {{ wrong|pprint }}", params));
+    // Broken over lines by what is next to it
+    const std::string wide(76, 'w');
+    EXPECT_EQ("['" + wide + "',\n <redacted>]", Render("{{ ['" + wide + "', own]|pprint }}", params));
+    EXPECT_EQ(L"[<redacted>]", RenderW(L"{{ [own]|pprint }}", params));
+}
+
+// A block set into an attribute is Jinja2's `x['v'] = ...`: the object stores the item, or refuses (0672)
+TEST(PublicHostObjectTest, BlockSetStoresAnItem)
+{
+    ToySpec spec;
+    spec.stored = std::make_shared<std::map<std::string, Value>>();
+    ToySpec fixed;
+    fixed.typeName = "Fixed";
+    const ValuesMap params{ { "d", MakeToy(spec) }, { "o", MakeToy(fixed) } };
+    EXPECT_EQ("", Render("{% set d.v %}x{{ 1 }}{% endset %}{% set d.w | length %}abc{% endset %}", params));
+    ASSERT_EQ(2U, spec.stored->size());
+    EXPECT_EQ("x1", spec.stored->at("v").AsString());
+    EXPECT_EQ(3, spec.stored->at("w").AsInt());
+    EXPECT_EQ(L"", RenderW(L"{% for i in [1, 2] %}{% set d.v %}y{{ i }}{% endset %}{% endfor %}", params));
+    EXPECT_EQ("y2", ToString(spec.stored->at("v")));
+    // A name of the template that holds the object
+    EXPECT_EQ("", Render("{% set a = d %}{% set a.v %}z{% endset %}", params));
+    EXPECT_EQ("z", spec.stored->at("v").AsString());
+
+    const auto error = [&params](const char* source, bool immutable = false) {
+        TemplateEnv env;
+        env.GetSettings().immutableContainers = immutable;
+        Template tpl(&env);
+        EXPECT_TRUE(tpl.Load(source).has_value());
+        const auto result = tpl.RenderAsString(params);
+        EXPECT_FALSE(result.has_value()) << source;
+        return result ? std::pair(ErrorCode::Unspecified, std::string()) : std::pair(result.error().GetCode(), result.error().ToString());
+    };
+    const auto refused = error("{% set o.v %}x{% endset %}");
+    EXPECT_EQ(ErrorCode::TemplateRuntimeError, refused.first);
+    EXPECT_NE(std::string::npos, refused.second.find("'Fixed' object does not support item assignment")) << refused.second;
+    EXPECT_NE(std::string::npos, error("{% set d.bad %}x{% endset %}").second.find("bad key"));
+    // Only the block form stores an item, as in Jinja2
+    EXPECT_NE(std::string::npos, error("{% set d.v = 1 %}").second.find("cannot assign attribute on non-namespace object"));
+    // An immutable sandbox refuses it, without asking the object
+    EXPECT_EQ(ErrorCode::SecurityError, error("{% set d.v %}no{% endset %}", true).first);
+    EXPECT_EQ("z", spec.stored->at("v").AsString());
 }
 
 // A method that may change its receiver (append) is the host's own attribute: the engine never

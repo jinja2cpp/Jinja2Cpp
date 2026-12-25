@@ -601,8 +601,37 @@ class SecretList(list):
         return "<redacted>"
 
 
-# pprint breaks a Python list or tuple as pformat does (0434); a subclass prints as its repr, which may be its own (a
-# namedtuple, one that hides its items). A subclass that keeps list.__repr__ is docs/tasks/0453
+class SecretDict(dict):
+    def __repr__(self):
+        return "<redacted>"
+
+
+class PlainSubDict(dict):
+    pass
+
+
+class PlainSubTuple(tuple):
+    pass
+
+
+class SecretMapping(collections.abc.Mapping):
+    """No dict: pprint knows its repr only"""
+
+    def __getitem__(self, key):
+        return {"pw": "hunter2"}[key]
+
+    def __iter__(self):
+        return iter(["pw"])
+
+    def __len__(self):
+        return 1
+
+    def __repr__(self):
+        return "<redacted>"
+
+
+# pprint breaks a Python list, tuple or dict as pformat does (0434), and a subclass that keeps its base's repr too; one with
+# a repr of its own (a namedtuple, one that hides its items) prints as it (0453)
 @pytest.mark.parametrize(
     "value",
     [
@@ -616,10 +645,103 @@ class SecretList(list):
         [SecretList(["pw"])] * 30,
         {"k": SecretList(["pw"])},
         list(range(1000)),
+        PlainSubList(range(40)),
+        PlainSubList([{"b": 1, "a": 2}]),
+        PlainSubTuple(range(40)),
+        PlainSubTuple([1]),
+        PlainSubDict({"b": 1, "a": list(range(40))}),
+        {"b": PlainSubDict(z=1, a=2), "a": PlainSubTuple()},
+        SecretDict(pw="hunter2"),
+        [SecretDict(pw="hunter2")] * 30,
+        {"k": SecretDict(pw="hunter2")},
+        SecretMapping(),
+        [SecretMapping()],
+        collections.OrderedDict(b=1, a=2),
+        collections.Counter("aab"),
+        collections.defaultdict(int, b=1, a=2),
+        type("list", (list,), {"__repr__": lambda self: "<redacted>"})([1]),
     ],
 )
 def test_pprint_breaks_python_sequences_as_pformat(value):
     assert_same("{{ v|pprint }}", {"v": value})
+
+
+# A deep copy of a subclass with its own __iter__ is rebuilt from it, so each engine gets objects of its own (0453)
+def _containers_that_hold_themselves():
+    class L(list):
+        pass
+
+    class D(dict):
+        pass
+
+    for text in ("a", "a" * 50):
+        for make in (list, L):
+            value = make([text, text])
+            value.append(value)
+            yield value
+            yield (value, [value])
+        for make in (dict, D):
+            value = make(a=text, b=text)
+            value["c"] = value
+            yield value
+            value["c"] = L([{"d": value}, value])
+            yield value
+
+
+@pytest.mark.parametrize("value", list(_containers_that_hold_themselves()), ids=lambda value: type(value).__name__)
+def test_pprint_of_a_container_that_holds_itself(value):
+    # `<Recursion on L with id=...>` holds id() of the object: both render the same one, not copies as assert_same does
+    for source in ("{{ v|pprint }}", "{% set t = [v, {'k': v}] %}{{ t|pprint }}"):
+        got, expected = (module.Environment().from_string(source).render(v=value) for module in (jinja2cpp, jinja2))
+        assert got == expected, source
+
+
+def test_pprint_iterates_a_sequence_subclass():
+    results = []
+    for module in (jinja2cpp, jinja2):
+        values = {"l": OwnIterList([1, 2, 3]), "t": OwnIterTuple([1, 2, 3]), "n": [OwnIterList([1])]}
+        results.append(module.Environment().from_string("{{ l|pprint }}{{ t|pprint }}{{ n|pprint }}").render(values))
+    assert results == ["['x', 'y']('x', 'y')[['x', 'y']]"] * 2
+
+
+class Slots:
+    """Takes items as attributes, and refuses one"""
+
+    def __setitem__(self, key, value):
+        if key == "bad":
+            raise ValueError("bad key")
+        setattr(self, "got_" + key, value)
+
+
+# `{% set d.v %}...{% endset %}` is `d['v'] = ...` in Jinja2: it changes the caller's object (0672)
+@pytest.mark.parametrize(
+    "source",
+    [
+        "{% set d.v %}x{{ 1 }}{% endset %}{{ d }}",
+        "{% set d.a %}new{% endset %}{{ d.a }}",
+        "{% set k = d %}{% set k.v | upper %}x{% endset %}{{ d }}",
+        "{% for i in [1, 2] %}{% set d.v %}{{ i }}{% endset %}{% endfor %}{{ d }}",
+        "{% macro m(p) %}{% set p.v %}x{% endset %}{% endmacro %}{{ m(d) }}{{ d }}",
+        "{% set d.v | wordcount %}a b{% endset %}{{ d }}",
+        "{% set o.v %}x{% endset %}{{ o.got_v }}",
+        "{% set o.bad %}x{% endset %}",
+        "{% set l.v %}x{% endset %}",
+        "{% set n.v %}x{% endset %}",
+        "{% set d.v = 1 %}",
+    ],
+)
+@pytest.mark.parametrize("autoescape", [False, True])
+def test_block_set_stores_into_a_host_object(source, autoescape):
+    results = []
+    for module in (jinja2cpp, jinja2):
+        context = {"d": {"a": 1}, "o": Slots(), "l": [1], "n": object()}
+        try:
+            result = module.Environment(autoescape=autoescape).from_string(source).render(context)
+        except Exception as error:  # noqa: BLE001: the class and message are compared
+            result = (type(error).__name__, str(error))
+        stored = context["d"].get("v")
+        results.append((result, context["d"], type(stored).__name__))
+    assert results[0] == results[1]
 
 
 # A call that raises StopIteration is undefined, as Jinja2's Context.call makes it (0434)

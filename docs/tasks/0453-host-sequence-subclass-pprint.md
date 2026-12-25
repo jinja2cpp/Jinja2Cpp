@@ -1,5 +1,6 @@
 ---
-status: open
+status: done
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1146
 priority: low
 area: api
 depends: [0441]
@@ -27,3 +28,7 @@ breaks and sorts as `pformat`). A subclass still prints as its `Repr`: the engin
 the subclass keeps `list.__repr__` (which pformat iterates) or has its own (a namedtuple, or one that
 hides its items, which pformat prints as is; the 0434 security review). Needs the host to say so, e.g.
 an `IHostObject` answer "repr is the base type's", which is a public API addition.
+
+**Progress (2026-12-25).** Ruslan chose to add it before the freeze: `IHostObject::ReprKind()` returns `HostReprKind`
+(`Own`, `List`, `Tuple`, `Dict`). It also fixes a host mapping with a `repr` of its own (`OrderedDict`, a `dict` subclass or
+a `Mapping` that hides its items), whose items `pprint` printed. A `dict` subclass with its own `items()` is 0685.

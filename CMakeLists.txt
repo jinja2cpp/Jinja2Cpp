@@ -352,6 +352,7 @@ set(JINJA2CPP_SOURCES
     src/out_stream.cpp
     src/out_stream_pieces.cpp
     src/prompt_escape.cpp
+    src/prompt_fragments.cpp
     src/prompt_filters.cpp
     src/public_host_object.cpp
     src/public_sandbox_policy.cpp

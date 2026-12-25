@@ -16,6 +16,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <exception>
+#include <functional>
+#include <initializer_list>
 #include <iostream>
 #include <memory>
 #include <optional>
@@ -1368,6 +1370,39 @@ PromptRow PromptModeRow(std::string tpl, std::string result, ValuesMap params = 
 }
 } // namespace
 
+// docs/tasks/0393: Settings::promptFragments. What a value can complete with the text around it, or "" for a template
+// that loads
+namespace
+{
+template<typename CharT>
+std::string PromptFragmentOf(const std::string& source, const std::function<void(Settings&)>& change = {})
+{
+    TemplateEnv env;
+    auto& settings = env.GetSettings();
+    settings.autoescape = true;
+    settings.autoescapeMode = AutoescapeMode::Prompt;
+    settings.promptFragments = PromptFragmentCheck::Error;
+    settings.extensions.doStatement = true;
+    settings.promptEscaper = PromptEscaper({ { "<|im_start|>", "<|im_end|>", "[INST]" }, { "document" } });
+    if (change)
+    {
+        change(settings);
+    }
+    BasicTemplate<CharT> tpl(&env);
+    const auto loaded = tpl.Load(ConvertString<std::basic_string<CharT>>(source));
+    if (loaded)
+    {
+        return "";
+    }
+    const auto& error = loaded.error();
+    EXPECT_EQ(ErrorCode::TemplateAssertionError, error.GetCode()) << source;
+    const auto& param = error.GetExtraParams().at(0);
+    const auto message = param.IsWString() ? ConvertString<std::string>(param.AsWString()) : param.AsString();
+    const auto from = message.find('\'') + 1;
+    return std::to_string(error.GetErrorLocation().line) + ":" + std::to_string(error.GetErrorLocation().col) + " " + message.substr(from, message.find('\'', from) - from);
+}
+} // namespace
+
 INSTANTIATE_TEST_SUITE_P(
     PromptMode,
     PromptFilterTest,
@@ -1510,6 +1545,177 @@ TEST(PromptEscapeProperty, TheGeneratorCanLeakWithoutTheEscaper)
         }
     }
     EXPECT_GT(leaked, 20);
+}
+
+TEST(PromptFragments, WhatIsReported)
+{
+    const std::pair<const char*, const char*> rows[] = {
+        // A special token that starts and ends in the template's text, with a value inside
+        { "<|{{ role }}|>", "1:3 <|im_start|>" },
+        { "a\n<|IM_{{ role }}T|>", "2:6 <|im_start|>" },
+        { "<|im_{{ x }}start|>", "1:6 <|im_start|>" },
+        { "[{{ x }}]", "1:2 [inst]" },
+        // Several values, with text between them or none
+        { "<|{{ a }}{{ b }}|>", "1:10 <|im_start|>" },
+        { "<|{{ a }}_{{ b }}|>", "1:11 <|im_start|>" },
+        { "<|{{ a }}!{{ b }}|>", "" },
+        // A comment, raw text and an unbroken line are text next to each other
+        { "<{# c #}|{{ role }}{% raw %}|{% endraw %}>", "1:10 <|im_start|>" },
+        { "<{# c #}|{{ role }}|{# c #}>", "1:10 <|im_start|>" },
+        // The literals of a `~` or `+` chain
+        { "{{ '<|' ~ role ~ '|>' }}", "1:1 <|im_start|>" },
+        { "{{ '<|' + role + '|>' }}", "1:1 <|im_start|>" },
+        { "{{ '<|' }}{{ role }}{{ '|>' }}", "1:11 <|im_start|>" },
+        { "{{ '<|im_start|>' + role + '\\n' }}{{ x }}<|im_end|>", "" },
+        // The branches of a conditional, each after the text before it
+        { "{{ '<|' ~ role ~ '|>' if role }}", "1:1 <|im_start|>" },
+        { "{{ '<|' + role + '|>' if role else '' }}", "1:1 <|im_start|>" },
+        { "{{ '' if x else '<|' + role + '|>' }}", "1:1 <|im_start|>" },
+        { "{{ ('<|' ~ role ~ '|>') if x }}", "1:1 <|im_start|>" },
+        { "{{ 'a' if x else 'b' if y else '<|' ~ role ~ '|>' }}", "1:1 <|im_start|>" },
+        { "{{ '<|' ~ role ~ '|>' if x if y }}", "1:1 <|im_start|>" },
+        { "{{ 'a' ~ ('<|' ~ role ~ '|>' if x) }}", "1:1 <|im_start|>" },
+        { "a long text before the value <|{{ role ~ '|>' if x }}", "1:32 <|im_start|>" },
+        { "<|{{ role }}{{ '|>' if x }}", "1:3 <|im_start|>" },
+        { "{{ '<|' ~ role if x }}|>", "1:1 <|im_start|>" },
+        { "{{ role if x else '<|' ~ role }}{{ y }}|>", "1:33 <|im_start|>" },
+        { "{{ '</' ~ name if x }}", "1:1 </document" },
+        { "{{ '<|im_start|>' + role + '\n' if x else '' }}{{ y }}<|im_end|>", "" },
+        { "{{ '<' if x else '</' }}document>", "" },
+        // A branch that goes on with text after its value
+        { "{{ '<|' ~ role ~ '_end' if x }}|>", "1:1 <|im_end|>" },
+        { "{{ '' if x else '<|' ~ role ~ '_end' }}|>", "1:1 <|im_end|>" },
+        { "{{ ('<|' ~ role ~ '|' if x) ~ '>' }}", "1:1 <|im_start|>" },
+        { "{{ '<|' ~ role ~ '!' if x }}|>", "" },
+        // What a branch's own text leaves open is not followed
+        { "{{ '<|' if x }}{{ role }}|>", "" },
+        // A tag that starts in the text: its end is the value's
+        { "</{{ name }}", "1:3 </document" },
+        { "<doc{{ name }}", "1:5 <document" },
+        { "{{ '</' ~ name }}", "1:1 </document" },
+        { "<document{{ attributes }}>", "" },
+        { "<document id={{ x }}>{{ y }}</document>", "" },
+        // A whole special token next to a value, and a token that a value starts or ends, which its edges break
+        { "<|im_start|>{{ role }}<|im_end|>", "" },
+        { "[{{ x }}", "" },
+        { "{{ x }}|>", "" },
+        { "[{{ x }})", "" },
+        { "a < {{ x }} > b", "" },
+        // A statement ends the text the check reads
+        { "<|{% if x %}{{ role }}{% endif %}|>", "" },
+        { "{% if x %}<|{{ role }}|>{% endif %}", "1:13 <|im_start|>" },
+        { "{% set s %}<|{{ role }}|>{% endset %}", "1:14 <|im_start|>" },
+    };
+    for (const auto& [source, fragment] : rows)
+    {
+        const std::string expected = fragment;
+        EXPECT_EQ(expected, PromptFragmentOf<char>(source)) << source;
+        EXPECT_EQ(expected, PromptFragmentOf<wchar_t>(source)) << source;
+    }
+}
+
+TEST(PromptFragments, WhenItRuns)
+{
+    const std::string source = "<|{{ role }}|>";
+    EXPECT_EQ(PromptFragmentCheck::Off, Settings().promptFragments);
+    EXPECT_EQ("", PromptFragmentOf<char>(source, [](Settings& settings) { settings.promptFragments = PromptFragmentCheck::Off; }));
+    EXPECT_EQ("", PromptFragmentOf<char>(source, [](Settings& settings) { settings.autoescapeMode = AutoescapeMode::Html; }));
+    EXPECT_EQ("", PromptFragmentOf<char>(source, [](Settings& settings) { settings.promptEscaper = PromptEscaper(); }));
+    // The text as it is written: its newlines are newline_sequence
+    const auto newlines = [](Settings& settings) {
+        settings.newlineSequence = "\r\n";
+        settings.promptEscaper = PromptEscaper({ { "<\r\nx>" }, {} });
+    };
+    EXPECT_EQ("2:1 <\r\nx>", PromptFragmentOf<char>("<\n{{ x }}>", newlines));
+    // A literal goes through finalize, which may change it
+    const auto finalize = [](Settings& settings) { settings.finalize = MakeCallable([](const Value& value) { return value; }, ArgInfo{ "value" }); };
+    EXPECT_EQ("", PromptFragmentOf<char>("{{ '<|' ~ role ~ '|>' }}", finalize));
+    EXPECT_EQ("1:3 <|im_start|>", PromptFragmentOf<char>(source, finalize));
+    // Settings that differ only in the check are not equal: the templates of one environment follow a change of it
+    Settings settings;
+    settings.promptFragments = PromptFragmentCheck::Error;
+    EXPECT_FALSE(settings == Settings());
+}
+
+// The check ends with its first error. Reading the text again for each value after it would take minutes here
+TEST(PromptFragments, OneErrorEndsTheCheck)
+{
+    auto source = "<|{{ a }}|>" + std::string(1000000, 'a');
+    for (int i = 0; i != 20000; ++i)
+    {
+        source += "{{ a }}";
+    }
+    EXPECT_EQ("1:3 <|im_start|>", PromptFragmentOf<char>(source));
+}
+
+// Random templates over the characters of the patterns: whatever the values, a template the check accepts writes no
+// pattern but those its own text holds
+TEST(PromptFragments, AcceptedTemplatesWriteNoPatternOfTheData)
+{
+    const PromptEscaper escaper({ { "abca", "<b>" }, { "ab" } });
+    const auto holdsPattern = [](const std::string& text) {
+        static const std::regex patterns("abca|<b>|</?ab([>/ \t\r\n]|$)", std::regex::icase);
+        return std::regex_search(text, patterns);
+    };
+    std::mt19937 random(393); // NOLINT(bugprone-random-generator-seed): the same templates in every run
+    const auto pick = [&random](const char* alphabet, size_t maxSize) {
+        const std::string_view letters(alphabet);
+        std::string text;
+        for (auto size = random() % (maxSize + 1); size != 0; --size)
+        {
+            text += letters[random() % letters.size()];
+        }
+        return text;
+    };
+    int accepted = 0;
+    int rejected = 0;
+    for (int round = 0; round != 4000; ++round)
+    {
+        const std::string texts[] = { pick("abcA<>/", 3), pick("abcA<>/", 2), pick("abcA<>/", 3) };
+        // Values that no pattern holds: a match is the template's own, a whole tag name before a value among them
+        // (`<ab{{ attributes }}>`), which the check leaves alone
+        const bool conditional = round % 2 != 0;
+        const auto tail = pick("bca>", 1);
+        const auto join = [](std::initializer_list<std::string_view> parts) {
+            std::string text;
+            for (const auto part : parts)
+            {
+                text += part;
+            }
+            return text;
+        };
+        const auto own = [&](std::string_view value) {
+            return conditional ? join({ texts[0], texts[1], value, tail, texts[2], "\n", texts[0], value, texts[2] }) : join({ texts[0], value, texts[1], value, texts[2] });
+        };
+        if (holdsPattern(own("Z")) || holdsPattern(own(" ")))
+        {
+            continue;
+        }
+        TemplateEnv env;
+        auto& settings = env.GetSettings();
+        settings.autoescape = true;
+        settings.autoescapeMode = AutoescapeMode::Prompt;
+        settings.promptFragments = PromptFragmentCheck::Error;
+        settings.promptEscaper = escaper;
+        Template tpl(&env);
+        const auto source = conditional ? join({ texts[0], "{{ '", texts[1], "' ~ x ~ '", tail, "' if c else y }}", texts[2] })
+                                        : join({ texts[0], "{{ x }}", texts[1], "{{ y }}", texts[2] });
+        if (!tpl.Load(source))
+        {
+            ++rejected;
+            continue;
+        }
+        ++accepted;
+        for (int values = 0; values != 20; ++values)
+        {
+            const auto x = pick("abcA<>/ ", 5);
+            const auto y = pick("abcA<>/ ", 5);
+            const auto output = tpl.RenderAsString({ { "x", x }, { "y", y }, { "c", values % 2 == 0 } }).value();
+            ASSERT_FALSE(holdsPattern(output)) << output << " of " << source << " with '" << x << "' and '" << y << "'";
+        }
+    }
+    EXPECT_GT(accepted, 500);
+    EXPECT_GT(rejected, 500);
 }
 
 TEST(PromptFilter, ArgumentErrors)

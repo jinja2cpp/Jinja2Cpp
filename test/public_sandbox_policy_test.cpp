@@ -263,6 +263,12 @@ TEST(PublicSandboxPolicyTest, ThePolicyIsAskedAboutAttributesAndMethodsFoundOrNo
     EXPECT_NE(std::find(asked.begin(), asked.end(), "upper of 'abc'"), asked.end());
     EXPECT_NE(std::find(asked.begin(), asked.end(), "extra of 'abc'"), asked.end());
     EXPECT_NE(std::find(asked.begin(), asked.end(), "split of 'a b'"), asked.end());
+
+    // A key a dict holds is data, not an attribute: only the name it does not hold is asked about
+    EXPECT_EQ("1", RenderOrError(env, "{{ d.k }}{{ d.missing }}", nullptr, { { "d", ValuesMap{ { "k", 1 } } } }));
+    const auto keys = policy->Asked();
+    ASSERT_EQ(asked.size() + 1, keys.size());
+    EXPECT_EQ("missing", keys.back());
 }
 
 // Every path to a method of an engine value asks: the call, a method kept and called later, a read through [] and

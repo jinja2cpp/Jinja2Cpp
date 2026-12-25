@@ -271,6 +271,58 @@ std::string PyHost::Repr() const
     return Utf8(Steal(PyObject_Repr(m_object)));
 }
 
+// pprint dispatches on `type(x).__repr__`, compared by identity
+jinja2::HostReprKind PyHost::ReprKind() const
+{
+    switch (m_kind)
+    {
+    case Kind::Dict:
+        return jinja2::HostReprKind::Dict;
+    case Kind::List:
+        return jinja2::HostReprKind::List;
+    case Kind::Tuple:
+        return jinja2::HostReprKind::Tuple;
+    case Kind::Other:
+        break;
+    }
+    PyTypeObject* base = nullptr;
+    auto kind = jinja2::HostReprKind::Own;
+    if (PyList_Check(m_object))
+    {
+        base = &PyList_Type;
+        kind = jinja2::HostReprKind::List;
+    }
+    else if (PyTuple_Check(m_object))
+    {
+        base = &PyTuple_Type;
+        kind = jinja2::HostReprKind::Tuple;
+    }
+    else if (PyDict_Check(m_object))
+    {
+        base = &PyDict_Type;
+        kind = jinja2::HostReprKind::Dict;
+    }
+    else
+    {
+        return kind;
+    }
+    const auto own = Steal(PyObject_GetAttrString(reinterpret_cast<PyObject*>(Py_TYPE(m_object)), "__repr__"));
+    const auto builtin = Steal(PyObject_GetAttrString(reinterpret_cast<PyObject*>(base), "__repr__"));
+    return own.is(builtin) ? kind : jinja2::HostReprKind::Own;
+}
+
+// `x[key] = value`, whose TypeError for an object without items is Python's own
+bool PyHost::SetItem(const jinja2::Value& key, const jinja2::Value& value) const
+{
+    const auto pyKey = KeyToPython(key);
+    const auto pyValue = ToPython(value);
+    if (PyObject_SetItem(m_object, pyKey.ptr(), pyValue.ptr()) != 0)
+    {
+        ThrowPending();
+    }
+    return true;
+}
+
 nb::object PyHost::Attribute(std::string_view name) const
 {
     if (m_kind != Kind::Other)

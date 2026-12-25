@@ -5,4 +5,3 @@
 subscripts.tuple_of_slices_strict_conditional_branch match 0527 the module falls back to Jinja2 for the template the engine cannot parse
 subscripts.tuple_of_slices_strict_generator_filters match 0536 the module falls back to Jinja2 for the template the engine rejects (strict generator filters, a deliberate divergence of the engine)
 subscripts.tuple_of_slices_strict_output_fold_error_unrendered match 0556 the module falls back to Jinja2 for the template the engine rejects
-statements.block_set_context_dict_attribute rejects 0672 the dict is the host's Python object, which the engine has no way to store an item into
