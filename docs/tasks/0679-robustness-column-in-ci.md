@@ -5,6 +5,7 @@ area: ci
 depends: [0613]
 touches: [.github/workflows/, bench/robustness/]
 shares: [docs/release-2.0.md]
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1156
 ---
 # Run the robustness column on a schedule and on the release candidate
 
