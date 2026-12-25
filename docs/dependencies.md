@@ -131,7 +131,8 @@ deprecated alias of `internal`, removed in 3.0.
    Boost 1.91.0 (tests and `bigint=boost` only) while internal mode uses 0.10.0 and
    1.92.0. ConanCenter has no newer expected-lite or Boost, so each difference carries a `conan_why` in components.json and a
    comment in `conanfile.txt`; `scripts/sbom.py --check` fails a difference without one
-   (docs/tasks/0232). googletest, benchmark and every GitHub Action are now pinned
+   (docs/tasks/0232), and `scripts/check_conan_pins.py` fails a Conan pin that is neither
+   the internal pin nor the recorded newest ConanCenter version (docs/tasks/0006). googletest, benchmark and every GitHub Action are now pinned
    immutably (SHA-256 or commit SHA).
 
 Distribution notices for the redistributed code (fmt and expected-lite in an

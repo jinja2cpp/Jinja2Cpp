@@ -1,6 +1,6 @@
 # Installs a configured Jinja2C++ build and builds, links and runs test/package against it.
 #   cmake -DBUILD_DIR=<build> -DPREFIX=<scratch prefix> [-DCONFIG=Release] [-DCONSUMER_STD=17]
-#         [-DEXPECT_SHARED=ON] [-DDEPS_PREFIX=<prefix of external deps>] [-DCONSUMER_ARGS=...]
+#         [-DEXPECT_SHARED=ON] [-DDEPS_PREFIX=<prefix of external deps>] [-DDEPS_PKG_CONFIG_PATH=<dirs of their .pc files>] [-DCONSUMER_ARGS=...]
 #         [-DCOMPONENTS=<components the consumer links; default nlohmann_json when the build has tests>]
 #         [-DCHECK_GO=ON: test bindings/go against the package, whose build has the C API]
 #         -P test/package/check_package.cmake
@@ -146,6 +146,10 @@ endif ()
 set(ENV{PKG_CONFIG_PATH} "")
 file(GLOB_RECURSE _pcdirs LIST_DIRECTORIES true "${PREFIX}/*/pkgconfig")
 string(REPLACE ";" ":" _pcpath "${_pcdirs}")
+if (DEPS_PKG_CONFIG_PATH)
+    # where the consumer's package manager put the .pc files of the dependencies (Conan: PkgConfigDeps)
+    set(_pcpath "${_pcpath}:${DEPS_PKG_CONFIG_PATH}")
+endif ()
 set(ENV{PKG_CONFIG_PATH} "${_pcpath}")
 if (DEPS_PREFIX)
     # through the environment: a ';' list would be split by execute_process
