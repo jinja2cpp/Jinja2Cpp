@@ -34,8 +34,8 @@ jinja2cpp render TEMPLATE [--data FILE.json|-] [--set KEY=VALUE]... [-o FILE]
   does for Python. YAML is not read: no YAML parser is bundled (docs/tasks/0682), so convert
   it (`yq -o=json`). `--set` gives string params and wins over `--data`.
 - `TEMPLATE` itself is opened through that loader too, so a symlink that leaves its directory is
-  not followed (`check` does follow it). Paths are read as the platform's narrow encoding; on
-  Windows non-ASCII paths are not supported yet (docs/tasks/0684).
+  not followed (`check` does follow it). Paths are UTF-8: on Windows the
+  tool takes the command line as UTF-16 and opens paths through UTF-16, so non-ASCII file names work.
 - The output goes to standard output, or to `-o FILE` once the render has succeeded: a
   failed render leaves no file.
 - `--strict` is Jinja2's `StrictUndefined`; `--autoescape` escapes HTML; `--extension` turns on
