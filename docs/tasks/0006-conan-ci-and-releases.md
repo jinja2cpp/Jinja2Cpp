@@ -41,3 +41,19 @@ Coordinate source-archive checks with 0225 and license metadata/notices with 022
 Confirm whether a maintained vcpkg port exists before promising its update; record
 the supported package-manager routes in 0227. A PR submission or locally created
 package does not satisfy the published-package part of Done when.
+
+**Progress (2026-12-25, batch 28 B).**
+- Pin alignment: `scripts/check_conan_pins.py` compares `conanfile.txt` with the internal-mode
+  pins (`internal_deps.cmake`, `thirdparty-internal.cmake`). A difference needs an entry in its
+  `CONANCENTER_NEWEST` table, which must equal the pin and lie below the internal version; an entry
+  whose package is aligned again fails as stale. It runs offline in `format-check.yml` (job `sbom`,
+  unit tests in `test/release/test_check_conan_pins.py`) and, after a merge and on demand, with
+  `--online` in `conan-build.yml`, which asks ConanCenter for the newest versions. The `--online`
+  path has not run: ConanCenter is blocked in the cloud sandbox.
+- Installed-package consumer: the `Installed package` step (`test/package/check_package.cmake`,
+  the consumer built through the Conan toolchain) exists since 0068; the job is now a matrix of
+  static and shared linkage with the nlohmann_json component, and static linkage with
+  nlohmann_json and boost_json (compiled Boost, `-o boost/*:header_only=False`). The matrix has
+  not run yet; its first run is the PR's CI.
+- Still open: the 2.0 recipe PR and its publication (postponed past the RC, docs/release-2.0.md
+  section 5), the recipe's license (0397), and a vcpkg port (none exists, docs/project-support.md).
