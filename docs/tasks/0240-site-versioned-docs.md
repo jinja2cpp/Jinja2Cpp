@@ -1,5 +1,6 @@
 ---
-status: open
+status: done
+pr: https://github.com/jinja2cpp/jinja2cpp.github.io/pull/10
 priority: high
 area: docs
 depends: [0239]
@@ -21,3 +22,9 @@ for moved URLs. 0227 records which 1.x pages are kept; this task is the mechanis
 
 **Done when.** Both versions build, every old URL resolves, the selector works, and the
 changelog covers 1.3.x and 2.0.
+
+**Outcome (2026-12-25, site PR 10).** 1.x is the Jekyll collection `site:_v1/`, served under
+`/1.x/` unchanged; 2.x is the root, with a new home page and a changelog that has a 2.0
+section. Every other old URL is a stub that redirects to its 1.x page until 0242 writes the
+2.x page (replace the stub). A header selector and a per-page banner link to the same page in
+the other version (`site:_includes/version_info.html`). The API reference trees are 0241's.

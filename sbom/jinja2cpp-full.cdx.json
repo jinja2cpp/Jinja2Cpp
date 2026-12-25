@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:3102bb6b-357a-5962-bdcc-8e1da59c9118",
+  "serialNumber": "urn:uuid:cfebea49-0744-5c73-9944-302321771c65",
   "version": 1,
   "metadata": {
     "timestamp": "2026-10-18T00:00:00Z",
@@ -1551,6 +1551,132 @@
         {
           "name": "jinja2cpp:used-for",
           "value": "engines_bench comparison"
+        },
+        {
+          "name": "jinja2cpp:why",
+          "value": "Competitor benchmark"
+        },
+        {
+          "name": "jinja2cpp:lighten",
+          "value": "Dev-only"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "llama-cpp-jinja",
+      "name": "llama.cpp (common/jinja)",
+      "version": "b7756",
+      "supplier": {
+        "name": "The ggml authors"
+      },
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "purl": "pkg:github/ggml-org/llama.cpp@c15395f73c42805d9609a55749a1d4b5b2251379",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/ggml-org/llama.cpp"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/ggml-org/llama.cpp.git",
+          "comment": "c15395f73c42805d9609a55749a1d4b5b2251379"
+        }
+      ],
+      "properties": [
+        {
+          "name": "jinja2cpp:role",
+          "value": "optional"
+        },
+        {
+          "name": "jinja2cpp:phases",
+          "value": "dev"
+        },
+        {
+          "name": "jinja2cpp:exposure",
+          "value": "none"
+        },
+        {
+          "name": "jinja2cpp:delivery",
+          "value": "fetched"
+        },
+        {
+          "name": "jinja2cpp:selected-by",
+          "value": "JINJA2CPP_BENCH_WITH_OTHER_ENGINES (OFF)"
+        },
+        {
+          "name": "jinja2cpp:used-for",
+          "value": "engines_bench comparison and robustness_driver (only the six sources of common/jinja are compiled)"
+        },
+        {
+          "name": "jinja2cpp:why",
+          "value": "Competitor benchmark"
+        },
+        {
+          "name": "jinja2cpp:lighten",
+          "value": "Dev-only"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "jinja-cpp",
+      "name": "jinja.cpp",
+      "version": "a1d18d5979b3582a17883aac9c2bed2e26c7a578",
+      "supplier": {
+        "name": "Zhaode Wang"
+      },
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "purl": "pkg:github/wangzhaode/jinja.cpp@a1d18d5979b3582a17883aac9c2bed2e26c7a578",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/wangzhaode/jinja.cpp"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/wangzhaode/jinja.cpp.git",
+          "comment": "a1d18d5979b3582a17883aac9c2bed2e26c7a578"
+        }
+      ],
+      "properties": [
+        {
+          "name": "jinja2cpp:role",
+          "value": "optional"
+        },
+        {
+          "name": "jinja2cpp:phases",
+          "value": "dev"
+        },
+        {
+          "name": "jinja2cpp:exposure",
+          "value": "none"
+        },
+        {
+          "name": "jinja2cpp:delivery",
+          "value": "fetched"
+        },
+        {
+          "name": "jinja2cpp:selected-by",
+          "value": "JINJA2CPP_BENCH_WITH_OTHER_ENGINES (OFF)"
+        },
+        {
+          "name": "jinja2cpp:used-for",
+          "value": "engines_bench comparison and robustness_driver"
         },
         {
           "name": "jinja2cpp:why",
@@ -3190,6 +3316,8 @@
         "scikit-build-core",
         "inja",
         "minja",
+        "llama-cpp-jinja",
+        "jinja-cpp",
         "minijinja",
         "tera",
         "gperftools",

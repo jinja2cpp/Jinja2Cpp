@@ -145,9 +145,10 @@ tests, globals, macros and `call` blocks, template inheritance, `include` and `i
 autoescape, the sandbox, i18n and the loop and namespace objects are covered. A few filters
 exist only in Jinja2C++ ([docs/cpp-only-filters.md](docs/cpp-only-filters.md)).
 
-The documentation on [jinja2cpp.github.io](https://jinja2cpp.github.io) describes 1.x; the
-supported 2.0 documentation is this repository's README, [MIGRATION.md](MIGRATION.md) and
-[docs/](docs/) ([docs/project-support.md](docs/project-support.md)).
+[jinja2cpp.github.io](https://jinja2cpp.github.io) documents 2.x, with examples its CI compiles
+and runs against this repository, and keeps the 1.x documentation under
+[/1.x/](https://jinja2cpp.github.io/1.x/). This README, [MIGRATION.md](MIGRATION.md) and
+[docs/](docs/) stay the reference ([docs/project-support.md](docs/project-support.md)).
 
 ## Supported standards and compilers
 Jinja2C++ requires C++17. C++17, C++20 and C++23 are supported and tested; C++26 is built
