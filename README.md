@@ -231,6 +231,11 @@ default internal dependencies mode). The un-namespaced `jinja2cpp` target of
 `lib/static`) and `jinja2cpp.pc` in `lib/pkgconfig` (was `share/pkgconfig`). Without CMake, use `pkg-config --cflags --libs jinja2cpp`
 (`--static` for a static build).
 
+### Command-line tool
+`jinja2cpp render page.j2 --data data.json -o page.html` renders a template from the shell, and
+`jinja2cpp check templates/*.j2 --format json` lints templates (syntax errors with locations,
+unknown filters, undeclared variables). Binaries are attached to each release; see [docs/cli.md](docs/cli.md).
+
 ### From C and other languages
 `-DJINJA2CPP_BUILD_C_API=ON` also builds and installs a C API: the header `jinja2cpp/c/jinja2cpp_c.h` (C89, opaque
 handles, JSON for data and for the arguments of callbacks) and the shared library `jinja2cpp_c`, which carries its own copy

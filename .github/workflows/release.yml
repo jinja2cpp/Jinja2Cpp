@@ -1,9 +1,11 @@
 name: release
 
 # docs/tasks/0621: the source archive of a tag, checked as a consumer meets it (0225), with its
-# SBOM, checksums and SLSA build provenance. A tag makes a draft release, which a maintainer
-# publishes. A manual run, or a pull request that changes the release machinery, is a dry run:
-# the same files are built, attested and verified, and no release is made.
+# SBOM, checksums and SLSA build provenance. The `jinja2cpp` command-line tool (docs/tasks/0619) is
+# built for Linux, macOS and Windows and joins the files that are checksummed and attested. A tag
+# makes a draft release, which a maintainer publishes. A manual run, or a pull request that changes
+# the release machinery, is a dry run: the same files are built, attested and verified, and no
+# release is made.
 on:
   push:
     tags:
@@ -62,9 +64,115 @@ jobs:
         path: dist/
         if-no-files-found: error
 
+  # The command-line tool (docs/cli.md): static on Linux, the static MSVC runtime on Windows, the
+  # system libraries only on macOS. Read-only token, as `build`
+  cli:
+    name: Build the jinja2cpp tool (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux-x86_64, os: ubuntu-24.04, flags: -DJINJA2CPP_CLI_STATIC=ON, exe: jinja2cpp, archive: tar.gz }
+          - { name: macos-arm64, os: macos-15, flags: "", exe: jinja2cpp, archive: tar.gz }
+          - { name: windows-x86_64, os: windows-2025, flags: -DJINJA2CPP_MSVC_RUNTIME_TYPE=/MT, exe: jinja2cpp.exe, archive: zip }
+    env:
+      # Git Bash on Windows would turn `/MT` into a path
+      MSYS_NO_PATHCONV: 1
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+    - name: Install Ninja (Linux)
+      if: runner.os == 'Linux'
+      timeout-minutes: 10
+      run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ninja-build
+
+    - name: Install Ninja (macOS)
+      if: runner.os == 'macOS'
+      env:
+        HOMEBREW_NO_AUTO_UPDATE: 1
+        HOMEBREW_NO_INSTALL_CLEANUP: 1
+      run: command -v ninja >/dev/null || brew install ninja
+
+    - name: Setup MSVC
+      if: runner.os == 'Windows'
+      uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
+      with:
+        arch: x64
+
+    - name: Build
+      shell: bash
+      run: |
+        cmake -S . -B .build -G Ninja -DCMAKE_BUILD_TYPE=Release -DJINJA2CPP_DEPS_MODE=internal \
+          -DJINJA2CPP_BUILD_TESTS=OFF -DJINJA2CPP_BUILD_CLI=ON -DJINJA2CPP_INSTALL=OFF ${{ matrix.flags }}
+        cmake --build .build --target jinja2cpp_cli --parallel
+
+    - name: Smoke test
+      shell: bash
+      run: |
+        exe=.build/tools/cli/${{ matrix.exe }}
+        "$exe" --version
+        printf 'Hello {{ name|upper }}!' > "$RUNNER_TEMP/hello.j2"
+        out=$("$exe" render "$RUNNER_TEMP/hello.j2" --set name=ci)
+        test "$out" = "Hello CI!"
+        "$exe" check "$RUNNER_TEMP/hello.j2" --var name
+        if [ "$RUNNER_OS" = Linux ]; then ! ldd "$exe"; fi
+
+    - name: Package
+      shell: bash
+      run: |
+        exe=.build/tools/cli/${{ matrix.exe }}
+        version=$("$exe" --version | cut -d' ' -f2)
+        mkdir cli-dist
+        python3 - "$exe" "cli-dist/jinja2cpp-$version-${{ matrix.name }}.${{ matrix.archive }}" <<'PY'
+        import os, sys, tarfile, zipfile
+        exe, out = sys.argv[1], sys.argv[2]
+        name = os.path.basename(exe)
+        if out.endswith(".zip"):
+            with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+                z.write(exe, name)
+        else:
+            with tarfile.open(out, "w:gz") as t:
+                t.add(exe, name)
+        PY
+
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      with:
+        name: cli-${{ matrix.name }}
+        path: cli-dist/
+        if-no-files-found: error
+
+  # The source archive's files and the tool's archives, with one set of checksums
+  collect:
+    name: Collect the release files
+    needs: [build, cli]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+    - name: Download the release files
+      run: |
+        gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name release-files --dir dist
+        gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --pattern 'cli-*' --dir cli
+        mv cli/*/* dist/
+        rm -f dist/SHA256SUMS
+        (cd dist && sha256sum -- * > SHA256SUMS)
+        ls -l dist
+
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      with:
+        name: release-all
+        path: dist/
+        if-no-files-found: error
+
   attest:
     name: Attest and verify
-    needs: build
+    needs: collect
     # A fork's pull request gets no signing identity
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: ubuntu-24.04
@@ -78,7 +186,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
     - name: Download the release files
-      run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name release-files --dir dist
+      run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name release-all --dir dist
 
     - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
       with:
@@ -105,7 +213,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
     - name: Download the release files
-      run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name release-files --dir dist
+      run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name release-all --dir dist
 
     - name: Create the draft
       run: |

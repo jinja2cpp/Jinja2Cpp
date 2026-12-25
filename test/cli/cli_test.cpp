@@ -1,0 +1,363 @@
+// Tests of the `jinja2cpp` command-line tool (tools/cli/, docs/tasks/0619): the options of `render`
+// and `check`, and a slice of the parity corpus run through the tool and held to Python Jinja2's output
+
+#include <cli.h>
+
+#include <gtest/gtest.h>
+#include <nlohmann/json.hpp>
+
+#include <atomic>
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <ios>
+#include <iterator>
+#include <set>
+#include <sstream>
+#include <string>
+#include <system_error>
+#include <vector>
+
+namespace
+{
+
+namespace fs = std::filesystem;
+
+struct CliResult
+{
+    int code = -1;
+    std::string out;
+    std::string err;
+};
+
+CliResult RunCli(const std::vector<std::string>& args, const std::string& stdinText = {})
+{
+    std::istringstream in(stdinText);
+    std::ostringstream out;
+    std::ostringstream err;
+    CliResult result;
+    result.code = jinja2::cli::Run(args, in, out, err);
+    result.out = out.str();
+    result.err = err.str();
+    return result;
+}
+
+class CliTest : public ::testing::Test
+{
+protected:
+    void SetUp() override
+    {
+        static std::atomic<int> counter{ 0 };
+        m_dir = fs::temp_directory_path() / ("jinja2cpp_cli_test_" + std::to_string(counter.fetch_add(1)) + "_" + std::to_string(reinterpret_cast<std::uintptr_t>(this)));
+        fs::remove_all(m_dir);
+        fs::create_directories(m_dir);
+    }
+
+    void TearDown() override
+    {
+        std::error_code ec;
+        fs::remove_all(m_dir, ec);
+    }
+
+    std::string Write(const std::string& name, const std::string& text)
+    {
+        const fs::path path = m_dir / name;
+        fs::create_directories(path.parent_path());
+        std::ofstream(path, std::ios::binary) << text;
+        return path.string();
+    }
+
+    static std::string Read(const std::string& path)
+    {
+        std::ifstream file(path, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+    }
+
+    [[nodiscard]] std::string Path(const std::string& name) const { return (m_dir / name).string(); }
+
+    fs::path m_dir;
+};
+
+} // namespace
+
+TEST_F(CliTest, VersionAndHelp)
+{
+    auto version = RunCli({ "--version" });
+    EXPECT_EQ(version.code, 0);
+    EXPECT_EQ(version.out.rfind("jinja2cpp ", 0), 0u);
+    EXPECT_EQ(RunCli({ "--help" }).code, 0);
+    EXPECT_NE(RunCli({ "--help" }).out.find("jinja2cpp render"), std::string::npos);
+}
+
+TEST_F(CliTest, UsageErrors)
+{
+    EXPECT_EQ(RunCli({}).code, 2);
+    EXPECT_EQ(RunCli({ "frobnicate" }).code, 2);
+    EXPECT_EQ(RunCli({ "render" }).code, 2);
+    EXPECT_EQ(RunCli({ "render", "a", "b" }).code, 2);
+    EXPECT_EQ(RunCli({ "render", "a", "--bogus" }).code, 2);
+    EXPECT_EQ(RunCli({ "render", "a", "--data" }).code, 2);
+    EXPECT_EQ(RunCli({ "render", "a", "--set", "novalue" }).code, 2);
+    EXPECT_EQ(RunCli({ "render", "a", "--extension", "nope" }).code, 2);
+    EXPECT_EQ(RunCli({ "check" }).code, 2);
+    EXPECT_EQ(RunCli({ "check", "a", "--format", "xml" }).code, 2);
+    EXPECT_EQ(RunCli({ "check", "a", "--set", "k=v" }).code, 2); // render's option
+    EXPECT_EQ(RunCli({ "render", Path("missing.j2") }).code, 2);
+}
+
+TEST_F(CliTest, RenderWithDataAndSet)
+{
+    const auto tpl = Write("t.j2", "Hello {{ name }}, {{ n + 1 }}, {{ items|join(',') }}{{ who }}");
+    const auto data = Write("d.json", R"({"name": "World", "n": 41, "items": [1, 2, 3], "who": "data"})");
+    auto result = RunCli({ "render", tpl, "--data", data });
+    EXPECT_EQ(result.code, 0) << result.err;
+    EXPECT_EQ(result.out, "Hello World, 42, 1,2,3data");
+
+    // --set wins over --data and gives strings; both spellings of an option's value
+    result = RunCli({ "render", tpl, "--data=" + data, "--set", "who=set", "--set=n=x" });
+    EXPECT_EQ(result.code, 1); // "x" + 1 fails
+    result = RunCli({ "render", tpl, "--data", data, "--set", "who=a=b" });
+    EXPECT_EQ(result.code, 0) << result.err;
+    EXPECT_EQ(result.out, "Hello World, 42, 1,2,3a=b");
+}
+
+TEST_F(CliTest, RenderFromStdinAndToFile)
+{
+    auto result = RunCli({ "render", "-", "--set", "x=1" }, "x={{ x }}\n");
+    EXPECT_EQ(result.code, 0) << result.err;
+    EXPECT_EQ(result.out, "x=1"); // as Jinja2: the final newline is dropped
+
+    const auto tpl = Write("t.j2", "{{ 'ab' * 2 }}");
+    const std::string outFile = Path("out/result.txt");
+    fs::create_directories(m_dir / "out");
+    result = RunCli({ "render", tpl, "-o", outFile });
+    EXPECT_EQ(result.code, 0) << result.err;
+    EXPECT_EQ(result.out, "");
+    EXPECT_EQ(Read(outFile), "abab");
+
+    // Data from stdin
+    result = RunCli({ "render", tpl, "--data", "-" }, "{}");
+    EXPECT_EQ(result.code, 0) << result.err;
+    EXPECT_EQ(result.out, "abab");
+    EXPECT_EQ(RunCli({ "render", "-", "--data", "-" }, "{}").code, 2);
+}
+
+TEST_F(CliTest, FailedRenderWritesNoOutputFile)
+{
+    const auto tpl = Write("t.j2", "before {{ 1 / 0 }}");
+    const std::string outFile = Path("out.txt");
+    auto result = RunCli({ "render", tpl, "-o", outFile });
+    EXPECT_EQ(result.code, 1);
+    EXPECT_FALSE(result.err.empty());
+    EXPECT_FALSE(fs::exists(outFile));
+}
+
+TEST_F(CliTest, StrictUndefinedAndAutoescape)
+{
+    const auto tpl = Write("t.j2", "[{{ missing }}]{{ html }}");
+    const auto data = Write("d.json", R"({"html": "<b>"})");
+    auto result = RunCli({ "render", tpl, "--data", data });
+    EXPECT_EQ(result.code, 0) << result.err;
+    EXPECT_EQ(result.out, "[]<b>");
+    EXPECT_EQ(RunCli({ "render", tpl, "--data", data, "--strict" }).code, 1);
+    result = RunCli({ "render", tpl, "--data", data, "--autoescape" });
+    EXPECT_EQ(result.out, "[]&lt;b&gt;");
+}
+
+TEST_F(CliTest, IncludesAreConfinedToTheTemplatesDirectory)
+{
+    Write("sub/main.j2", "{% include 'part.j2' %}|{% include '../secret.j2' %}");
+    Write("sub/part.j2", "part");
+    Write("secret.j2", "secret");
+    auto result = RunCli({ "render", Path("sub/main.j2") });
+    EXPECT_EQ(result.code, 1);
+    EXPECT_EQ(result.out, "");
+
+    Write("sub/ok.j2", "{% include 'part.j2' %}!");
+    result = RunCli({ "render", Path("sub/ok.j2") });
+    EXPECT_EQ(result.code, 0) << result.err;
+    EXPECT_EQ(result.out, "part!");
+}
+
+TEST_F(CliTest, DataFileProblems)
+{
+    const auto tpl = Write("t.j2", "x");
+    EXPECT_EQ(RunCli({ "render", tpl, "--data", Path("missing.json") }).code, 2);
+    EXPECT_EQ(RunCli({ "render", tpl, "--data", Write("bad.json", "{") }).code, 2);
+    EXPECT_EQ(RunCli({ "render", tpl, "--data", Write("list.json", "[1]") }).code, 2);
+    auto yaml = RunCli({ "render", tpl, "--data", Write("d.yaml", "a: 1\n") });
+    EXPECT_EQ(yaml.code, 2);
+    EXPECT_NE(yaml.err.find("YAML"), std::string::npos);
+    EXPECT_EQ(RunCli({ "check", tpl, "--data", Write("d.yml", "a: 1\n") }).code, 2);
+}
+
+TEST_F(CliTest, UntrustedLimitsAndExtensions)
+{
+    const auto big = Write("big.j2", "{% for i in range(1000000) %}{% endfor %}done");
+    EXPECT_EQ(RunCli({ "render", big }).code, 0);
+    EXPECT_EQ(RunCli({ "render", big, "--untrusted" }).code, 1); // range() is capped at 100000 items
+
+    const auto list = Write("list.j2", "{% set l = [1] %}{{ l.append(2) }}{{ l }}");
+    EXPECT_EQ(RunCli({ "render", list, "--untrusted" }).code, 1); // read-only containers
+
+    const auto doStmt = Write("do.j2", "{% set l = [1] %}{% do l.append(2) %}{{ l }}");
+    EXPECT_EQ(RunCli({ "render", doStmt }).code, 1);
+    auto result = RunCli({ "render", doStmt, "--extension", "do" });
+    EXPECT_EQ(result.code, 0) << result.err;
+    EXPECT_EQ(result.out, "[1, 2]");
+}
+
+TEST_F(CliTest, ChatMode)
+{
+    const auto tpl = Write("chat.j2",
+                           "{% for m in messages %}<|{{ m['role'] }}|>{{ m['content'] }}\n{% endfor %}"
+                           "{% if add_generation_prompt %}<|assistant|>{% endif %}");
+    const auto messages = Write("m.json", R"([{"role": "user", "content": "hi"}, {"role": "assistant", "content": "hello"}])");
+    auto result = RunCli({ "render", tpl, "--chat", messages, "--add-generation-prompt" });
+    EXPECT_EQ(result.code, 0) << result.err;
+    EXPECT_EQ(result.out, "<|user|>hi\n<|assistant|>hello\n<|assistant|>");
+    result = RunCli({ "render", tpl, "--chat", messages });
+    EXPECT_EQ(result.out, "<|user|>hi\n<|assistant|>hello\n");
+
+    // The preset is on: raise_exception exists, and the object form carries other params
+    const auto raising = Write("raise.j2", "{{ raise_exception('stop: ' ~ topic) }}");
+    result = RunCli({ "render", raising, "--chat", Write("o.json", R"({"topic": "x"})") });
+    EXPECT_EQ(result.code, 1);
+    EXPECT_NE(result.err.find("stop: x"), std::string::npos);
+}
+
+TEST_F(CliTest, CheckCleanAndSyntaxError)
+{
+    const auto good = Write("good.j2", "{% for x in xs %}{{ x|upper }}{% endfor %}");
+    auto result = RunCli({ "check", good, "--var", "xs" });
+    EXPECT_EQ(result.code, 0) << result.out << result.err;
+    EXPECT_EQ(result.out, "");
+
+    const auto bad = Write("bad.j2", "line one\n{% if x %}\nno end");
+    result = RunCli({ "check", bad });
+    EXPECT_EQ(result.code, 1);
+    EXPECT_NE(result.out.find("bad.j2"), std::string::npos);
+    EXPECT_NE(result.out.find("error"), std::string::npos);
+
+    // One bad file among good ones: all are reported
+    result = RunCli({ "check", good, bad, "--var", "xs", "--format", "json" });
+    EXPECT_EQ(result.code, 1);
+    const auto report = nlohmann::json::parse(result.out);
+    EXPECT_FALSE(report["ok"].get<bool>());
+    ASSERT_EQ(report["files"].size(), 2u);
+    EXPECT_TRUE(report["files"][0]["ok"].get<bool>());
+    EXPECT_FALSE(report["files"][1]["ok"].get<bool>());
+    const auto& finding = report["files"][1]["findings"][0];
+    EXPECT_EQ(finding["severity"], "error");
+    EXPECT_EQ(finding["kind"], "syntax");
+    EXPECT_GE(finding["line"].get<unsigned>(), 1u);
+    EXPECT_TRUE(finding.contains("code"));
+    EXPECT_EQ(RunCli({ "check", Path("missing.j2") }).code, 2);
+}
+
+TEST_F(CliTest, CheckUnknownFilterAndTest)
+{
+    const auto filter = Write("f.j2", "{{ x|nosuchfilter }}");
+    auto result = RunCli({ "check", filter, "--var", "x", "--format", "json" });
+    EXPECT_EQ(result.code, 1) << result.out;
+    EXPECT_NE(result.out.find("nosuchfilter"), std::string::npos);
+
+    const auto test = Write("t.j2", "{{ x is nosuchtest }}");
+    result = RunCli({ "check", test, "--var", "x" });
+    EXPECT_EQ(result.code, 1) << result.out;
+    EXPECT_NE(result.out.find("nosuchtest"), std::string::npos);
+}
+
+TEST_F(CliTest, CheckUndeclaredVariablesAndIncludes)
+{
+    const auto tpl = Write("u.j2", "{{ a }}{{ b.c }}{% set d = 1 %}{{ d }}{% include 'gone.j2' %}{% include 'here.j2' %}");
+    Write("here.j2", "");
+    auto result = RunCli({ "check", tpl, "--format", "json" });
+    EXPECT_EQ(result.code, 0) << result.out; // warnings only
+    auto report = nlohmann::json::parse(result.out);
+    std::set<std::string> kinds;
+    std::set<std::string> names;
+    for (const auto& finding : report["files"][0]["findings"])
+    {
+        EXPECT_EQ(finding["severity"], "warning");
+        kinds.insert(finding["kind"]);
+        names.insert(finding["name"]);
+    }
+    EXPECT_EQ(kinds, (std::set<std::string>{ "undeclared_variable", "missing_template" }));
+    EXPECT_EQ(names, (std::set<std::string>{ "a", "b", "gone.j2" }));
+
+    // Declared by --var and by the keys of --data
+    result = RunCli({ "check", tpl, "--var", "a", "--data", Write("d.json", R"({"b": {"c": 1}})") });
+    EXPECT_EQ(result.out.find("undeclared"), std::string::npos) << result.out;
+
+    // --strict makes undeclared variables errors
+    EXPECT_EQ(RunCli({ "check", tpl, "--strict" }).code, 1);
+    EXPECT_EQ(RunCli({ "check", tpl, "--strict", "--var", "a", "--var", "b" }).code, 0);
+}
+
+TEST_F(CliTest, CheckStdinAndChat)
+{
+    auto result = RunCli({ "check", "-", "--var", "x" }, "{{ x }}");
+    EXPECT_EQ(result.code, 0) << result.out;
+    result = RunCli({ "check", "-" }, "{% if %}");
+    EXPECT_EQ(result.code, 1);
+    EXPECT_NE(result.out.find("<stdin>"), std::string::npos);
+
+    const auto chat = Write("c.j2", "{% for m in messages %}{{ m.content }}{% generation %}{{ eos_token }}{% endgeneration %}{% endfor %}{{ raise_exception('x') }}");
+    EXPECT_EQ(RunCli({ "check", chat }).code, 1); // `generation` is a tag of the chat preset only
+    result = RunCli({ "check", chat, "--chat" });
+    EXPECT_EQ(result.code, 0) << result.out;
+    EXPECT_EQ(result.out, "");
+}
+
+// The parity corpus through the tool: for the cases a template, a context and Python's output describe, the file
+// loader's render of the tool is the output Python Jinja2 gives, or it fails where Python does
+TEST_F(CliTest, ParityCasesMatchPython)
+{
+    const fs::path parityDir = JINJA2CPP_PARITY_DIR;
+    std::size_t run = 0;
+    for (const std::string area : { "filters", "literals", "globals", "operators", "statements" })
+    {
+        std::ifstream expectedFile(parityDir / "expected" / (area + ".json"));
+        ASSERT_TRUE(expectedFile) << area;
+        const auto expected = nlohmann::ordered_json::parse(expectedFile);
+
+        std::set<std::string> diverging;
+        std::ifstream listFile(parityDir / "divergences" / (area + ".txt"));
+        for (std::string line; std::getline(listFile, line);)
+        {
+            if (line.empty() || line[0] == '#')
+            {
+                continue;
+            }
+            std::istringstream words(line);
+            std::string id;
+            words >> id;
+            diverging.insert(id);
+        }
+
+        for (const auto& c : expected["cases"])
+        {
+            const std::string id = c["id"];
+            if (diverging.count(id) != 0 || !c["env"].empty() || !c["templates"].empty() || !(c.contains("output") || c.contains("error")))
+            {
+                continue;
+            }
+            const auto tpl = Write("case.j2", c["template"].get<std::string>());
+            const auto data = Write("case.json", c["context"].dump());
+            const auto result = RunCli({ "render", tpl, "--data", data });
+            if (c.contains("output"))
+            {
+                EXPECT_EQ(result.code, 0) << id << ": " << result.err;
+                EXPECT_EQ(result.out, c["output"].get<std::string>()) << id;
+            }
+            else
+            {
+                EXPECT_EQ(result.code, 1) << id << " renders where Python fails: " << result.out;
+            }
+            ++run;
+        }
+    }
+    EXPECT_GT(run, 500u);
+}
