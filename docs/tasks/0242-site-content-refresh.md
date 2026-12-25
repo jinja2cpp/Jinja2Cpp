@@ -32,3 +32,14 @@ Build guide and migration text stay with 0077, external example repositories wit
 `docs/parity.md`, and no TODO stub or dead link is left in the 2.x tree.
 
 Also publish the roadmap (`docs/roadmap.md`, 0617) on the site as `docs/roadmap/`.
+
+**Audit (2026-12-25)**, against master; examples compiled with `-Wall -Werror`. Also stale,
+beyond the list above:
+- `usage/basic.md`: `std::cout << tpl.RenderAsString(params);` does not compile.
+- `usage/reflection.md`: accessors read `obj.name`/`obj.items`; the struct has `enumName`/`enumItems`.
+- `build_and_install.md`: submodule step (there are none), compilers, CMake 3.5, Boost and
+  `-lite` dependencies, Conan 1 snippet, un-namespaced target, `examples-build` links, an
+  unclosed quote, and an install step that only builds (with 0077 for the 2.x guide).
+- `j2_compatibility.md`: the inja column and the undated performance table are stale too.
+- `download.md` stops at 1.2.1: 1.3.0-beta, 1.3.1 and 1.3.2 are missing (with 0240).
+- No page says which version it describes; 1.2.1 is named where 1.3.2 is the latest release.
