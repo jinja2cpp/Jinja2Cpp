@@ -16,8 +16,6 @@
 #endif
 #include <windows.h>
 #include <shellapi.h>
-
-#include <limits>
 #endif
 
 namespace

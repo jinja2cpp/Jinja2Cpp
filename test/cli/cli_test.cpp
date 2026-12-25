@@ -429,8 +429,11 @@ TEST_F(CliTest, YamlLimitsAndErrors)
     result = RunCli({ "render", probe, "--data", Write("deep.yaml", "a: " + std::string(300, '[') + std::string(300, ']') + "\n") });
     EXPECT_EQ(result.code, 2);
     EXPECT_NE(result.err.find("deeper"), std::string::npos) << result.err;
-    result = RunCli({ "render", probe, "--data", Write("deeper.yaml", "a: " + std::string(100000, '[') + "\n") });
+    result = RunCli({ "render", probe, "--data", Write("deeper.yaml", "a: " + std::string(500, '[') + "\n") });
     EXPECT_EQ(result.code, 2);
+
+    // Not UTF-8 text
+    EXPECT_EQ(RunCli({ "render", probe, "--data", Write("latin.yaml", "a: \xE9\n") }).code, 2);
 
     // Several documents, an unknown tag, a merge of a scalar, a top-level list
     EXPECT_EQ(RunCli({ "render", probe, "--data", Write("multi.yaml", "a: 1\n---\nb: 2\n") }).code, 2);

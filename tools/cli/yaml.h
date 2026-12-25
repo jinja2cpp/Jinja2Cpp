@@ -6,7 +6,7 @@
 // code that turns a document into params. The conversion follows PyYAML's safe_load, the reader
 // j2cli and Ansible users know: YAML 1.1 plain scalars (`yes`, `off`, `0755`, `1_000`, `.inf`),
 // anchors, aliases and `<<` merge keys. It is bounded: an alias is expanded when it is converted,
-// so the number of nodes and the depth are capped (a "billion laughs" document is rejected).
+// so the number of nodes, the depth and the file size are capped (a "billion laughs" document is rejected).
 
 #include <nlohmann/json.hpp>
 
@@ -19,8 +19,10 @@ namespace jinja2::cli
 
 //! The most nodes (scalars, sequences and mappings, after aliases and merges are expanded) a document may have
 inline constexpr std::size_t kYamlMaxNodes = 1'000'000;
-//! The deepest nesting a document may have
-inline constexpr std::size_t kYamlMaxDepth = 200;
+//! The deepest nesting a document may have (the library's JSON reader stops at 128 levels)
+//! The largest file read, in bytes: yaml-cpp builds the whole tree before the node cap applies
+inline constexpr std::size_t kYamlMaxBytes = 16u * 1024u * 1024u;
+inline constexpr std::size_t kYamlMaxDepth = 100;
 
 /*!
  * \brief Reads a YAML document as JSON

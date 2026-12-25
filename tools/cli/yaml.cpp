@@ -547,8 +547,73 @@ private:
 
 } // namespace
 
+namespace
+{
+
+// Well-formed UTF-8, as the JSON reader requires
+bool IsValidUtf8(const std::string& text)
+{
+    std::size_t i = 0;
+    while (i < text.size())
+    {
+        const auto c = static_cast<unsigned char>(text[i]);
+        std::size_t extra = 0;
+        if (c < 0x80)
+        {
+            ++i;
+            continue;
+        }
+        if (c >= 0xC2 && c <= 0xDF)
+        {
+            extra = 1;
+        }
+        else if (c >= 0xE0 && c <= 0xEF)
+        {
+            extra = 2;
+        }
+        else if (c >= 0xF0 && c <= 0xF4)
+        {
+            extra = 3;
+        }
+        else
+        {
+            return false;
+        }
+        if (i + extra >= text.size())
+        {
+            return false;
+        }
+        for (std::size_t k = 1; k <= extra; ++k)
+        {
+            if ((static_cast<unsigned char>(text[i + k]) & 0xC0) != 0x80)
+            {
+                return false;
+            }
+        }
+        const auto second = static_cast<unsigned char>(text[i + 1]);
+        if ((c == 0xE0 && second < 0xA0) || (c == 0xED && second > 0x9F) || (c == 0xF0 && second < 0x90) || (c == 0xF4 && second > 0x8F))
+        {
+            return false;
+        }
+        i += extra + 1;
+    }
+    return true;
+}
+
+} // namespace
+
 std::optional<nlohmann::ordered_json> ParseYaml(const std::string& text, std::string& error)
 {
+    if (text.size() > kYamlMaxBytes)
+    {
+        error = "the file is larger than " + std::to_string(kYamlMaxBytes) + " bytes";
+        return std::nullopt;
+    }
+    if (!IsValidUtf8(text) || text.find('\0') != std::string::npos)
+    {
+        error = "the file is not valid UTF-8 text";
+        return std::nullopt;
+    }
     try
     {
         const std::vector<YAML::Node> documents = YAML::LoadAll(text);

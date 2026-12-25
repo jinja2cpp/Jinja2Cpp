@@ -1,2652 +1,2652 @@
 {
- "generator": "jinja2 3.1.6",
- "area": "autoescape",
- "cases": [
-  {
-   "id": "autoescape.off_by_default",
-   "template": "{{ html }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
+    "generator": "jinja2 3.1.6",
+    "area": "autoescape",
+    "cases": [
+        {
+            "id": "autoescape.off_by_default",
+            "template": "{{ html }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {},
+            "templates": {},
+            "output": "<b>&'\"</b>"
+        },
+        {
+            "id": "autoescape.env_on",
+            "template": "{{ html }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {
+                "autoescape": true
+            },
+            "templates": {},
+            "output": "&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;"
+        },
+        {
+            "id": "autoescape.env_on_safe",
+            "template": "{{ html|safe }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {
+                "autoescape": true
+            },
+            "templates": {},
+            "output": "<b>&'\"</b>"
+        },
+        {
+            "id": "autoescape.env_on_escape_once",
+            "template": "{{ html|e }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {
+                "autoescape": true
+            },
+            "templates": {},
+            "output": "&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;"
+        },
+        {
+            "id": "autoescape.env_on_forceescape",
+            "template": "{{ html|e|forceescape }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {
+                "autoescape": true
+            },
+            "templates": {},
+            "output": "&amp;lt;b&amp;gt;&amp;amp;&amp;#39;&amp;#34;&amp;lt;/b&amp;gt;"
+        },
+        {
+            "id": "autoescape.env_on_literal",
+            "template": "{{ '<i>' }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {
+                "autoescape": true
+            },
+            "templates": {},
+            "output": "&lt;i&gt;"
+        },
+        {
+            "id": "autoescape.env_on_text_untouched",
+            "template": "<p>{{ 'x' }}</p>",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {
+                "autoescape": true
+            },
+            "templates": {},
+            "output": "<p>x</p>"
+        },
+        {
+            "id": "autoescape.env_on_concat_safe",
+            "template": "{{ '<i>'|safe ~ '<u>' }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {
+                "autoescape": true
+            },
+            "templates": {},
+            "output": "&lt;i&gt;&lt;u&gt;"
+        },
+        {
+            "id": "autoescape.env_on_plus_safe",
+            "template": "{{ '<i>'|safe + '<u>' }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {
+                "autoescape": true
+            },
+            "templates": {},
+            "output": "<i>&lt;u&gt;"
+        },
+        {
+            "id": "autoescape.env_on_join",
+            "template": "{{ l|join('<br>') }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {
+                "autoescape": true
+            },
+            "templates": {},
+            "output": "&lt;a&gt;&lt;br&gt;&lt;b&gt;"
+        },
+        {
+            "id": "autoescape.env_on_join_safe_sep",
+            "template": "{{ l|join('<br>'|safe) }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {
+                "autoescape": true
+            },
+            "templates": {},
+            "output": "&lt;a&gt;<br>&lt;b&gt;"
+        },
+        {
+            "id": "autoescape.env_on_none",
+            "template": "[{{ n }}]",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {
+                "autoescape": true
+            },
+            "templates": {},
+            "output": "[None]"
+        },
+        {
+            "id": "autoescape.env_on_int",
+            "template": "{{ 1 < 2 }}{{ 5 }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {
+                "autoescape": true
+            },
+            "templates": {},
+            "output": "True5"
+        },
+        {
+            "id": "autoescape.env_on_macro_result",
+            "template": "{% macro m() %}<b>{% endmacro %}{{ m() }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {
+                "autoescape": true
+            },
+            "templates": {},
+            "output": "<b>"
+        },
+        {
+            "id": "autoescape.env_on_set_block",
+            "template": "{% set v %}<b>{% endset %}{{ v }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {
+                "autoescape": true
+            },
+            "templates": {},
+            "output": "<b>"
+        },
+        {
+            "id": "autoescape.env_on_filter_upper_safe",
+            "template": "{{ '<i>'|safe|upper }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {
+                "autoescape": true
+            },
+            "templates": {},
+            "output": "<I>"
+        },
+        {
+            "id": "autoescape.env_on_replace_safe",
+            "template": "{{ '<i>'|safe|replace('i', '<u>') }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {
+                "autoescape": true
+            },
+            "templates": {},
+            "output": "<&lt;u&gt;>"
+        },
+        {
+            "id": "autoescape.env_on_format",
+            "template": "{{ '<%s>'|safe|format('<x>') }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {
+                "autoescape": true
+            },
+            "templates": {},
+            "output": "<&lt;x&gt;>"
+        },
+        {
+            "id": "autoescape.env_on_tojson",
+            "template": "{{ html|tojson }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {
+                "autoescape": true
+            },
+            "templates": {},
+            "output": "\"\\u003cb\\u003e\\u0026\\u0027\\\"\\u003c/b\\u003e\""
+        },
+        {
+            "id": "autoescape.env_on_xmlattr",
+            "template": "<a{{ {'t': '<x>'}|xmlattr }}>",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {
+                "autoescape": true
+            },
+            "templates": {},
+            "output": "<a t=\"&lt;x&gt;\">"
+        },
+        {
+            "id": "autoescape.env_on_striptags",
+            "template": "{{ '<b>a&amp;b</b>'|striptags }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {
+                "autoescape": true
+            },
+            "templates": {},
+            "output": "a&amp;b"
+        },
+        {
+            "id": "autoescape.env_on_include",
+            "template": "{% include 't.j2' %}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {
+                "autoescape": true
+            },
+            "templates": {
+                "t.j2": "{{ html }}"
+            },
+            "output": "&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;"
+        },
+        {
+            "id": "autoescape.block_on",
+            "template": "{% autoescape true %}{{ html }}{% endautoescape %}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {},
+            "templates": {},
+            "output": "&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;"
+        },
+        {
+            "id": "autoescape.block_off_inside_on",
+            "template": "{% autoescape false %}{{ html }}{% endautoescape %}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {
+                "autoescape": true
+            },
+            "templates": {},
+            "output": "<b>&'\"</b>"
+        },
+        {
+            "id": "autoescape.block_nested",
+            "template": "{% autoescape true %}{% autoescape false %}{{ html }}{% endautoescape %}{{ html }}{% endautoescape %}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {},
+            "templates": {},
+            "output": "<b>&'\"</b>&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;"
+        },
+        {
+            "id": "autoescape.escaped_test",
+            "template": "{{ html|e is escaped }}{{ html is escaped }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {},
+            "templates": {},
+            "output": "TrueFalse"
+        },
+        {
+            "id": "autoescape.escape_numbers",
+            "template": "{{ 5|e }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {},
+            "templates": {},
+            "output": "5"
+        },
+        {
+            "id": "autoescape.escape_none",
+            "template": "[{{ n|e }}]",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {},
+            "templates": {},
+            "output": "[None]"
+        },
+        {
+            "id": "autoescape.plus_safe_left",
+            "template": "{{ '<i>'|safe + '<u>' }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {},
+            "templates": {},
+            "output": "<i>&lt;u&gt;"
+        },
+        {
+            "id": "autoescape.plus_safe_right",
+            "template": "{{ '<u>' + '<i>'|safe }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {},
+            "templates": {},
+            "output": "&lt;u&gt;<i>"
+        },
+        {
+            "id": "autoescape.mul_safe",
+            "template": "{{ ('<i>'|safe * 2) is escaped }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {},
+            "templates": {},
+            "output": "True"
+        },
+        {
+            "id": "autoescape.escape_twice",
+            "template": "{{ html|e|e }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {},
+            "templates": {},
+            "output": "&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;"
+        },
+        {
+            "id": "autoescape.forceescape_safe",
+            "template": "{{ '<i>'|safe|forceescape }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {},
+            "templates": {},
+            "output": "&lt;i&gt;"
+        },
+        {
+            "id": "autoescape.safe_methods_keep_markup",
+            "template": "{{ '<i>'|safe|upper is escaped }}{{ '<i>'|safe|title is escaped }}{{ '<i>'|safe|trim is escaped }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {},
+            "templates": {},
+            "output": "TrueFalseTrue"
+        },
+        {
+            "id": "autoescape.format_safe",
+            "template": "{{ '<%s>'|safe|format('<x>') }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {},
+            "templates": {},
+            "output": "<&lt;x&gt;>"
+        },
+        {
+            "id": "autoescape.percent_safe",
+            "template": "{{ '<%s>'|safe % '<x>' }}{{ ('%s'|safe % 1) is escaped }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {},
+            "templates": {},
+            "output": "<&lt;x&gt;>True"
+        },
+        {
+            "id": "autoescape.string_keeps_markup",
+            "template": "{{ '<i>'|safe|string is escaped }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {},
+            "templates": {},
+            "output": "True"
+        },
+        {
+            "id": "autoescape.safe_number",
+            "template": "{{ 5|safe is escaped }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {},
+            "templates": {},
+            "output": "True"
+        },
+        {
+            "id": "autoescape.safe_in_list",
+            "template": "{% set l2 = ['<i>'|safe] %}{{ l2[0] is escaped }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {},
+            "templates": {},
+            "output": "True"
+        },
+        {
+            "id": "autoescape.tojson_escaped",
+            "template": "{{ html|tojson is escaped }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {},
+            "templates": {},
+            "output": "True"
+        },
+        {
+            "id": "autoescape.xmlattr_off",
+            "template": "{{ {'t': '<x>'}|xmlattr is escaped }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {},
+            "templates": {},
+            "output": "False"
+        },
+        {
+            "id": "autoescape.xmlattr_safe_value",
+            "template": "<a{{ {'t': '<x>'|safe}|xmlattr }}>",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {},
+            "templates": {},
+            "output": "<a t=\"<x>\">"
+        },
+        {
+            "id": "autoescape.replace_safe_off",
+            "template": "{{ '<i>'|safe|replace('i', '<u>') }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {},
+            "templates": {},
+            "output": "<<u>>"
+        },
+        {
+            "id": "autoescape.join_off",
+            "template": "{{ ['<a>'|safe, '<b>']|join(',') is escaped }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {},
+            "templates": {},
+            "output": "False"
+        },
+        {
+            "id": "autoescape.macro_result_off",
+            "template": "{% macro m() %}x{% endmacro %}{{ m() is escaped }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {},
+            "templates": {},
+            "output": "False"
+        },
+        {
+            "id": "autoescape.percent_safe_containers",
+            "template": "{{ '%s'|safe % (l,) }}|{{ '%s'|safe % l }}|{{ '%s|%s'|safe % ((html, 1), none) }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {},
+            "templates": {},
+            "output": "[&#39;&lt;a&gt;&#39;, &#39;&lt;b&gt;&#39;]|[&#39;&lt;a&gt;&#39;, &#39;&lt;b&gt;&#39;]|(&#39;&lt;b&gt;&amp;\\&#39;&#34;&lt;/b&gt;&#39;, 1)|None"
+        },
+        {
+            "id": "autoescape.format_safe_containers",
+            "template": "{{ '<%s>'|safe|format(l) }}|{{ '%(a)s'|safe % {'a': l} }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {},
+            "templates": {},
+            "output": "<[&#39;&lt;a&gt;&#39;, &#39;&lt;b&gt;&#39;]>|[&#39;&lt;a&gt;&#39;, &#39;&lt;b&gt;&#39;]"
+        },
+        {
+            "id": "autoescape.replace_safe_old_unescaped",
+            "template": "{{ html|safe|replace('<', '[', 1) }}|{{ html|safe|replace('&', '<&>', 1) }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {},
+            "templates": {},
+            "output": "[b>&'\"</b>|<b><&>'\"</b>"
+        },
+        {
+            "id": "autoescape.env_on_macro_escaped",
+            "template": "{% macro m() %}x{% endmacro %}{{ m() is escaped }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {
+                "autoescape": true
+            },
+            "templates": {},
+            "output": "True"
+        },
+        {
+            "id": "autoescape.env_on_macro_body",
+            "template": "{% macro m(v) %}[{{ v }}]{% endmacro %}{{ m(html) }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {
+                "autoescape": true
+            },
+            "templates": {},
+            "output": "[&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;]"
+        },
+        {
+            "id": "autoescape.env_on_caller",
+            "template": "{% macro m() %}[{{ caller() }}]{% endmacro %}{% call m() %}<i>{{ '<x>' }}{% endcall %}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {
+                "autoescape": true
+            },
+            "templates": {},
+            "output": "[<i>&lt;x&gt;]"
+        },
+        {
+            "id": "autoescape.env_on_join_markup_item",
+            "template": "{{ ['<a>'|safe, '<b>']|join(',') }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {
+                "autoescape": true
+            },
+            "templates": {},
+            "output": "<a>,&lt;b&gt;"
+        },
+        {
+            "id": "autoescape.env_on_join_escaped",
+            "template": "{{ l|join('<br>') is escaped }}{{ l|join('<br>'|safe) is escaped }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {
+                "autoescape": true
+            },
+            "templates": {},
+            "output": "FalseTrue"
+        },
+        {
+            "id": "autoescape.env_on_replace_safe_new",
+            "template": "{{ '<i>'|replace('i', '<u>'|safe) }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {
+                "autoescape": true
+            },
+            "templates": {},
+            "output": "&lt;<u>&gt;"
+        },
+        {
+            "id": "autoescape.env_on_set_filtered_block",
+            "template": "{% set v | length %}<i>{% endset %}{{ v }}{{ v is escaped }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {
+                "autoescape": true
+            },
+            "templates": {},
+            "output": "3True"
+        },
+        {
+            "id": "autoescape.env_on_set_filtered_block_title",
+            "template": "{% set v | title %}<i>{% endset %}{{ v }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {
+                "autoescape": true
+            },
+            "templates": {},
+            "output": "<I>"
+        },
+        {
+            "id": "autoescape.env_on_filter_block",
+            "template": "{% filter title %}<i>{% endfilter %}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {
+                "autoescape": true
+            },
+            "templates": {},
+            "output": "<I>"
+        },
+        {
+            "id": "autoescape.env_on_filter_block_replace",
+            "template": "{% filter replace('<', '[') %}<{{ html }}>{% endfilter %}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {
+                "autoescape": true
+            },
+            "templates": {},
+            "output": "[&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;>"
+        },
+        {
+            "id": "autoescape.env_on_urlize",
+            "template": "{{ 'see <http://a.b>'|urlize }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {
+                "autoescape": true
+            },
+            "templates": {},
+            "output": "see &lt;http://a.b&gt;"
+        },
+        {
+            "id": "autoescape.env_on_urlize_markup",
+            "template": "{{ '<b>x</b> http://a.b'|safe|urlize }}|{{ '<b>x</b> http://a.b'|urlize }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {
+                "autoescape": true
+            },
+            "templates": {},
+            "output": "<b>x</b> http://a.b|&lt;b&gt;x&lt;/b&gt; http://a.b"
+        },
+        {
+            "id": "autoescape.env_off_urlize_markup",
+            "template": "{{ '<b>x</b> http://a.b'|safe|urlize }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {},
+            "templates": {},
+            "output": "<b>x</b> http://a.b"
+        },
+        {
+            "id": "autoescape.env_on_list",
+            "template": "{{ l }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {
+                "autoescape": true
+            },
+            "templates": {},
+            "output": "[&#39;&lt;a&gt;&#39;, &#39;&lt;b&gt;&#39;]"
+        },
+        {
+            "id": "autoescape.env_on_set_value",
+            "template": "{% set v = html %}{{ v }}{% set w = html|safe %}{{ w }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {
+                "autoescape": true
+            },
+            "templates": {},
+            "output": "&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;<b>&'\"</b>"
+        },
+        {
+            "id": "autoescape.env_on_import",
+            "template": "{% from 'm.j2' import mm %}{{ mm(html) }}|{{ mm(html) is escaped }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {
+                "autoescape": true
+            },
+            "templates": {
+                "m.j2": "{% macro mm(v) %}<{{ v }}>{% endmacro %}"
+            },
+            "output": "<&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;>|True"
+        },
+        {
+            "id": "autoescape.env_on_extends",
+            "template": "{% extends 'b.j2' %}{% block b %}{{ html }}{% endblock %}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {
+                "autoescape": true
+            },
+            "templates": {
+                "b.j2": "[{% block b %}{% endblock %}]"
+            },
+            "output": "[&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;]"
+        },
+        {
+            "id": "autoescape.block_expression",
+            "template": "{% autoescape 1 > 0 %}{{ html }}{% endautoescape %}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {},
+            "templates": {},
+            "output": "&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;"
+        },
+        {
+            "id": "autoescape.block_none_value",
+            "template": "{% autoescape n %}{{ html }}{% endautoescape %}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {
+                "autoescape": true
+            },
+            "templates": {},
+            "output": "<b>&'\"</b>"
+        },
+        {
+            "id": "autoescape.block_scoped",
+            "template": "{% autoescape true %}{% set q = 1 %}{% endautoescape %}[{{ q }}]",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {},
+            "templates": {},
+            "output": "[]"
+        },
+        {
+            "id": "autoescape.block_macro_defined_inside",
+            "template": "{% autoescape true %}{% macro m() %}{{ html }}{% endmacro %}{% endautoescape %}{{ m is defined }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {},
+            "templates": {},
+            "output": "False"
+        },
+        {
+            "id": "autoescape.block_macro_defined_inside_on",
+            "template": "{% autoescape true %}{% macro m() %}{{ html }}{% endmacro %}{% autoescape false %}{{ m() }}{% endautoescape %}{% endautoescape %}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {},
+            "templates": {},
+            "output": "&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;"
+        },
+        {
+            "id": "autoescape.block_macro_called_inside",
+            "template": "{% macro m() %}{{ html }}{% endmacro %}{% autoescape true %}{{ m() }}{% endautoescape %}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {},
+            "templates": {},
+            "output": "<b>&'\"</b>"
+        },
+        {
+            "id": "autoescape.block_include",
+            "template": "{% autoescape true %}{% include 't.j2' %}{% endautoescape %}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {},
+            "templates": {
+                "t.j2": "{{ html }}"
+            },
+            "output": "<b>&'\"</b>"
+        },
+        {
+            "id": "autoescape.block_off_include",
+            "template": "{% autoescape false %}{% include 't.j2' %}{% endautoescape %}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {
+                "autoescape": true
+            },
+            "templates": {
+                "t.j2": "{{ html }}"
+            },
+            "output": "&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;"
+        },
+        {
+            "id": "autoescape.block_with_block",
+            "template": "{% autoescape true %}{% block b %}{{ html }}{% endblock %}{% endautoescape %}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {},
+            "templates": {},
+            "output": "<b>&'\"</b>"
+        },
+        {
+            "id": "autoescape.block_no_argument",
+            "template": "{% autoescape %}x{% endautoescape %}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {},
+            "templates": {},
+            "error": {
+                "phase": "compile",
+                "type": "TemplateSyntaxError",
+                "message": "unexpected 'end of statement block'"
+            }
+        },
+        {
+            "id": "autoescape.block_unclosed",
+            "template": "{% autoescape true %}x",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {},
+            "templates": {},
+            "error": {
+                "phase": "compile",
+                "type": "TemplateSyntaxError",
+                "message": "Unexpected end of template. Jinja was looking for the following tags: 'endautoescape'. The innermost block that needs to be closed is 'autoescape'."
+            }
+        },
+        {
+            "id": "autoescape.block_end_with_argument",
+            "template": "{% autoescape true %}x{% endautoescape true %}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {},
+            "templates": {},
+            "error": {
+                "phase": "compile",
+                "type": "TemplateSyntaxError",
+                "message": "expected token 'end of statement block', got 'true'"
+            }
+        },
+        {
+            "id": "autoescape.block_stray_end",
+            "template": "x{% endautoescape %}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {},
+            "templates": {},
+            "error": {
+                "phase": "compile",
+                "type": "TemplateSyntaxError",
+                "message": "Encountered unknown tag 'endautoescape'."
+            }
+        },
+        {
+            "id": "autoescape.variable_named_autoescape",
+            "template": "{% set autoescape = 1 %}{{ autoescape }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {},
+            "templates": {},
+            "output": "1"
+        },
+        {
+            "id": "autoescape.markup_kept_by_filters",
+            "template": "{{ 'T' if '<i>'|safe|upper is escaped else 'F' }}{{ 'T' if '<i>'|safe|lower is escaped else 'F' }}{{ 'T' if '<i>'|safe|capitalize is escaped else 'F' }}{{ 'T' if '<i>'|safe|title is escaped else 'F' }}{{ 'T' if '<i>'|safe|trim is escaped else 'F' }}{{ 'T' if '<i>'|safe|center(9) is escaped else 'F' }}{{ 'T' if '<i>'|safe|indent(2) is escaped else 'F' }}{{ 'T' if '<i>'|safe|wordwrap(3) is escaped else 'F' }}{{ 'T' if '<i>'|safe|truncate(2,true,'') is escaped else 'F' }}{{ 'T' if '<i>'|safe|reverse is escaped else 'F' }}{{ 'T' if '<i>'|safe|first is escaped else 'F' }}{{ 'T' if '<i>'|safe|last is escaped else 'F' }}{{ 'T' if '<i>'|safe|striptags is escaped else 'F' }}{{ 'T' if '<i>'|safe|string is escaped else 'F' }}{{ 'T' if '<i>'|safe|urlize is escaped else 'F' }}{{ 'T' if '<i>'|safe|wordcount is escaped else 'F' }}{{ 'T' if '<i>'|safe|replace('a','b') is escaped else 'F' }}{{ 'T' if '<i>'|safe|format() is escaped else 'F' }}{{ 'T' if '<i>'|safe|default('x') is escaped else 'F' }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {},
+            "templates": {},
+            "output": "TTTFTTTFTTFTFTFFFTT"
+        },
+        {
+            "id": "autoescape.markup_method_upper",
+            "template": "{{ ('<i>'|safe).upper() is escaped }}{{ ('<i>'|safe).replace('i', '<u>') }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {},
+            "templates": {},
+            "output": "True<&lt;u&gt;>"
+        },
+        {
+            "id": "autoescape.markup_repr_in_list",
+            "template": "{{ ['<i>'|safe] }}|{{ ['<i>'|safe]|pprint }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {},
+            "templates": {},
+            "output": "[Markup('<i>')]|[Markup('<i>')]"
+        },
+        {
+            "id": "autoescape.env_on_caller_markup_call_site",
+            "template": "{% macro w() %}[{{ caller() }}]{% endmacro %}{% autoescape false %}{% call w() %}<{{ html }}>{% endcall %}{% endautoescape %}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {
+                "autoescape": true
+            },
+            "templates": {},
+            "output": "[&lt;&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;&gt;]"
+        },
+        {
+            "id": "autoescape.markup_slice",
+            "template": "{{ (html|safe)[0] is escaped }}{{ (html|safe)[1:3] is escaped }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {},
+            "templates": {},
+            "output": "TrueTrue"
+        },
+        {
+            "id": "autoescape.env_on_concat_markup_var",
+            "template": "{% set a = '<i>'|safe %}{{ a ~ '<u>' }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {
+                "autoescape": true
+            },
+            "templates": {},
+            "output": "<i>&lt;u&gt;"
+        },
+        {
+            "id": "autoescape.env_on_concat_markup_middle",
+            "template": "{% set a = '<i>'|safe %}{{ '<' ~ a ~ '>' }}|{{ html ~ html ~ a }}|{{ a ~ html ~ 1 ~ n ~ l }}|{{ '<' ~ 'x' ~ a ~ '>' ~ 1 }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {
+                "autoescape": true
+            },
+            "templates": {},
+            "output": "&lt;<i>&gt;|&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;<i>|<i>&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;1None[&#39;&lt;a&gt;&#39;, &#39;&lt;b&gt;&#39;]|&lt;x<i>&gt;1"
+        },
+        {
+            "id": "autoescape.env_on_concat_chain",
+            "template": "{% set a = '<i>'|safe %}{{ html ~ a ~ 1 }}|{{ a ~ n ~ [1] }}|{{ (html ~ a) ~ html }}|{{ html|safe ~ 2 * 3 ~ html }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {
+                "autoescape": true
+            },
+            "templates": {},
+            "output": "&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;<i>1|<i>None[1]|&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;<i>&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;|<b>&'\"</b>6&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;"
+        },
+        {
+            "id": "autoescape.env_on_concat_folded",
+            "template": "{{ '<i>'|safe ~ '<u>' ~ html }}|{{ ('<i>'|safe ~ '<u>') ~ html }}|{{ ('<i>'|safe)[0] ~ 'x' }}|{{ ['<i>'|safe]|first ~ '<' }}|{{ '<i>'|safe ~ ('<u>', 1)[0] }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {
+                "autoescape": true
+            },
+            "templates": {},
+            "output": "<i>&lt;u&gt;&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;|&lt;i&gt;&lt;u&gt;&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;|&lt;x|&lt;i&gt;&lt;|&lt;i&gt;&lt;u&gt;"
+        },
+        {
+            "id": "autoescape.env_on_concat_not_folded",
+            "template": "{{ ['<i>'|safe]|random ~ '<' }}|{{ '<i>'|safe ~ l|map('upper')|first }}|{% macro m() %}<b>{% endmacro %}{{ m() ~ '<' }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {
+                "autoescape": true
+            },
+            "templates": {},
+            "output": "<i>&lt;|<i>&lt;A&gt;|<b>&lt;"
+        },
+        {
+            "id": "autoescape.env_on_concat_folded_logic",
+            "template": "{{ '<i>'|safe ~ (1 if true else 2) }}|{{ '<i>'|safe ~ (false and html) }}|{{ '<i>'|safe ~ (true or html) }}|{{ '<i>'|safe ~ (1 is odd) }}|{{ '<i>'|safe ~ (1 < 2 < 3) }}|{{ '<i>'|safe ~ ('<' if 'a' is string else '>') }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {
+                "autoescape": true
+            },
+            "templates": {},
+            "output": "&lt;i&gt;1|&lt;i&gt;False|&lt;i&gt;True|&lt;i&gt;True|&lt;i&gt;True|&lt;i&gt;&lt;"
+        },
+        {
+            "id": "autoescape.env_on_concat_not_folded_logic",
+            "template": "{{ '<i>'|safe ~ (true and html) }}|{{ '<i>'|safe ~ (1 if html else 2) }}|{{ '<i>'|safe ~ (html is string) }}|{{ '<i>'|safe ~ (1 < html|length < 3) }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {
+                "autoescape": true
+            },
+            "templates": {},
+            "output": "<i>&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;|<i>1|<i>True|<i>False"
+        },
+        {
+            "id": "autoescape.markup_percent_repr",
+            "template": "{{ ('%r'|safe) % 'x' }}|{{ ('%s'|safe) % {'a': '<'} }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {},
+            "templates": {},
+            "output": "&#39;x&#39;|{&#39;a&#39;: &#39;&lt;&#39;}"
+        },
+        {
+            "id": "autoescape.markup_percent_width_precision",
+            "template": "[{{ ('%5s|%.2s|%-4r|'|safe) % ('<', '<<<', 1) }}]",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {},
+            "templates": {},
+            "output": "[ &lt;|&l|1   |]"
+        },
+        {
+            "id": "autoescape.markup_percent_markup_arg",
+            "template": "{{ ('%s|%r|%a'|safe) % ('<i>'|safe, '<i>'|safe, 'é<') }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {},
+            "templates": {},
+            "output": "<i>|Markup(&#39;&lt;i&gt;&#39;)|&#39;\\xe9&lt;&#39;"
+        },
+        {
+            "id": "autoescape.markup_percent_numbers",
+            "template": "{{ ('%d|%.1f|%s|%r|%s|%s'|safe) % (3, 2.5, none, true, [1, '<'], ('<i>'|safe,)) }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {},
+            "templates": {},
+            "output": "3|2.5|None|True|[1, &#39;&lt;&#39;]|(Markup(&#39;&lt;i&gt;&#39;),)"
+        },
+        {
+            "id": "autoescape.markup_percent_mapping",
+            "template": "{{ ('%(a)r|%(b)s|%(c)s'|safe) % {'a': '<', 'b': '<i>'|safe, 'c': 1} }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {},
+            "templates": {},
+            "output": "&#39;&lt;&#39;|<i>|1"
+        },
+        {
+            "id": "autoescape.markup_format_repr",
+            "template": "{{ ('%r|%s'|safe)|format('<', '<') }}|{{ ('%(a)r'|safe)|format(a='<') }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {},
+            "templates": {},
+            "output": "&#39;&lt;&#39;|&lt;|&#39;&lt;&#39;"
+        },
+        {
+            "id": "autoescape.markup_percent_c",
+            "template": "{{ ('%c'|safe) % 65 }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {},
+            "templates": {},
+            "error": {
+                "phase": "render",
+                "type": "TypeError",
+                "message": "%c requires int or char"
+            }
+        },
+        {
+            "id": "autoescape.markup_percent_x",
+            "template": "{{ ('%x'|safe) % 255 }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {},
+            "templates": {},
+            "error": {
+                "phase": "render",
+                "type": "TypeError",
+                "message": "%x format: an integer is required, not _MarkupEscapeHelper"
+            }
+        },
+        {
+            "id": "autoescape.markup_percent_star",
+            "template": "{{ ('%*d'|safe) % (5, 3) }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {},
+            "templates": {},
+            "error": {
+                "phase": "render",
+                "type": "TypeError",
+                "message": "* wants int"
+            }
+        },
+        {
+            "id": "autoescape.markup_percent_list_arg",
+            "template": "[{{ ('x'|safe) % [1, 2] }}|{{ ('x%%'|safe) % [] }}]",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {},
+            "templates": {},
+            "output": "[x|x%]"
+        },
+        {
+            "id": "autoescape.markup_percent_d_of_string",
+            "template": "{{ ('%d|%.1f'|safe) % ('5', '1.5') }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {},
+            "templates": {},
+            "output": "5|1.5"
+        },
+        {
+            "id": "autoescape.markup_percent_d_of_string_forms",
+            "template": "{{ ('%d|%i|%u|%e|%g'|safe) % (' 1_000 ', '-7', '99999999999999999999', ' inf ', '1e3') }}|{{ ('%d'|safe)|format('5') }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {},
+            "templates": {},
+            "output": "1000|-7|99999999999999999999|inf|1000|5"
+        },
+        {
+            "id": "autoescape.markup_percent_d_of_bad_string",
+            "template": "{{ ('%d'|safe) % '1.5' }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {},
+            "templates": {},
+            "error": {
+                "phase": "render",
+                "type": "ValueError",
+                "message": "invalid literal for int() with base 10: '1.5'"
+            }
+        },
+        {
+            "id": "autoescape.markup_percent_f_of_bad_string",
+            "template": "{{ ('%f'|safe) % 'x' }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {},
+            "templates": {},
+            "error": {
+                "phase": "render",
+                "type": "ValueError",
+                "message": "could not convert string to float: 'x'"
+            }
+        },
+        {
+            "id": "autoescape.markup_percent_d_of_none",
+            "template": "{{ ('%d'|safe) % none }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {},
+            "templates": {},
+            "error": {
+                "phase": "render",
+                "type": "TypeError",
+                "message": "%d format: a real number is required, not _MarkupEscapeHelper"
+            }
+        },
+        {
+            "id": "autoescape.markup_percent_f_of_list",
+            "template": "{{ ('%f'|safe) % ([1],) }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {},
+            "templates": {},
+            "error": {
+                "phase": "render",
+                "type": "TypeError",
+                "message": "float() argument must be a string or a real number, not 'list'"
+            }
+        },
+        {
+            "id": "autoescape.markup_percent_d_of_undefined",
+            "template": "{{ ('%d'|safe) % nope }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {},
+            "templates": {},
+            "error": {
+                "phase": "render",
+                "type": "UndefinedError",
+                "message": "'nope' is undefined"
+            }
+        },
+        {
+            "id": "autoescape.env_off_concat_markup",
+            "template": "{% set a = '<i>'|safe %}{{ a ~ '<u>' }}|{{ (a ~ '<u>') is escaped }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {},
+            "templates": {},
+            "output": "<i><u>|False"
+        },
+        {
+            "id": "autoescape.markup_truncate_end",
+            "template": "{{ ('<i>abcdefgh ijklmnop qrs'|safe)|truncate(9,false,'<<') }}|{{ ('<i>abcdefgh ijklmnop qrs'|safe)|truncate(9,true,'<') }}|{{ '<i>'|safe|random is escaped }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {},
+            "templates": {},
+            "output": "<i>abcd&lt;&lt;|<i>abcde&lt;|True"
+        },
+        {
+            "id": "autoescape.markup_methods_escape",
+            "template": "{{ ('<i> a<b'|safe).split() }}|{{ ('<i>'|safe).partition('i') }}|{{ ('<i>'|safe).join(['<x>', 1]) }}|{{ ('ab'|safe).ljust(4, '&') }}|{{ ('a'|safe).replace('a', '<'|safe) }}|{{ ('<i>'|safe).find('i') }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {},
+            "templates": {},
+            "error": {
+                "phase": "render",
+                "type": "TypeError",
+                "message": "The fill character must be exactly one character long"
+            }
+        },
+        {
+            "id": "autoescape.markup_method_format",
+            "template": "{{ ('{0}{x}'|safe).format('<a>', x='<b>') }}|{{ ('{0:>5}'|safe).format('<') }}|{{ ('{0[a]}'|safe).format({'a': '<'}) }}|{{ ('{}'|safe).format('<'|safe) }}|{{ ('{!r}'|safe).format('<') }}|{{ ('{}'|safe).format(1.5) }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {},
+            "templates": {},
+            "output": "&lt;a&gt;&lt;b&gt;|    &lt;|&lt;|<|&#39;&lt;&#39;|1.5"
+        },
+        {
+            "id": "autoescape.markup_repr_nested",
+            "template": "{{ [['<i>'|safe]] }}|{{ {'a': \"it's\"|safe} }}|{{ '%r'|format('<i>'|safe) }}|{{ '<i>'|safe|pprint }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {},
+            "templates": {},
+            "output": "[[Markup('<i>')]]|{'a': Markup(\"it's\")}|Markup('<i>')|Markup('<i>')"
+        },
+        {
+            "id": "autoescape.env_on_macro_result_in_macro_call_site",
+            "template": "{% macro i() %}<{{ html }}>{% endmacro %}{% macro o() %}[{{ i() }}]{% endmacro %}{% autoescape false %}{{ o() }}{% endautoescape %}|{{ o() }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {
+                "autoescape": true
+            },
+            "templates": {},
+            "output": "[&lt;&amp;lt;b&amp;gt;&amp;amp;&amp;#39;&amp;#34;&amp;lt;/b&amp;gt;&gt;]|[<&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;>]"
+        },
+        {
+            "id": "autoescape.env_on_join_in_macro_call_site",
+            "template": "{% macro j() %}{{ 'T' if l|join(','|safe) is escaped else 'F' }}{{ html }}{% endmacro %}{% autoescape false %}{{ j() }}{% endautoescape %}|{{ j() }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {
+                "autoescape": true
+            },
+            "templates": {},
+            "output": "F&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;|T&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;"
+        },
+        {
+            "id": "autoescape.env_on_set_block_in_macro_call_site",
+            "template": "{% macro j() %}{% set x %}<i>{% endset %}{{ 'T' if x is escaped else 'F' }}{{ x }}{% filter upper %}<u>{% endfilter %}{% endmacro %}{% autoescape false %}{{ j() }}{% endautoescape %}|{{ j() }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {
+                "autoescape": true
+            },
+            "templates": {},
+            "output": "F&lt;i&gt;<U>|T<i><U>"
+        },
+        {
+            "id": "autoescape.env_off_caller_markup_call_site",
+            "template": "{% macro w() %}{{ 'T' if caller() is escaped else 'F' }}{{ 'T' if l|join(','|safe) is escaped else 'F' }}{% endmacro %}{% autoescape true %}{% call w() %}<{% endcall %}{% endautoescape %}|{% call w() %}<{% endcall %}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {},
+            "templates": {},
+            "output": "TT|FF"
+        },
+        {
+            "id": "autoescape.env_on_caller_call_site_nested_context",
+            "template": "{% macro w() %}[{{ caller() }}]{% endmacro %}{% filter upper %}{% autoescape false %}{% call w() %}<{{ html }}>{% endcall %}{% endautoescape %}{% endfilter %}|{% with %}{% autoescape false %}{% call w() %}<{% endcall %}{% endautoescape %}{% endwith %}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {
+                "autoescape": true
+            },
+            "templates": {},
+            "output": "[&LT;&LT;B&GT;&AMP;&#39;&#34;&LT;/B&GT;&GT;]|[&lt;]"
+        },
+        {
+            "id": "autoescape.env_on_block_runtime_setting",
+            "template": "{% autoescape false %}{% block b %}{% set x %}<i>{% endset %}{{ 'T' if x is escaped else 'F' }}{{ html }}{{ 'T' if l|join(','|safe) is escaped else 'F' }}{% endblock %}{% endautoescape %}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {
+                "autoescape": true
+            },
+            "templates": {},
+            "output": "F&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;F"
+        },
+        {
+            "id": "autoescape.env_on_loop_recursion_in_macro_call_site",
+            "template": "{% macro m() %}{% for i in [[]] recursive %}{{ 'T' if loop(i) is escaped else 'F' }}{% endfor %}{% endmacro %}{% autoescape false %}{{ m() }}{% endautoescape %}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {
+                "autoescape": true
+            },
+            "templates": {},
+            "output": "T"
+        },
+        {
+            "id": "autoescape.env_on_imported_macro_call_site",
+            "template": "{% from 'lib.j2' import w with context %}{% autoescape false %}{% call w() %}<{% endcall %}{% endautoescape %}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {
+                "autoescape": true
+            },
+            "templates": {
+                "lib.j2": "{% macro w() %}[{{ 'T' if caller() is escaped else 'F' }}{{ 'T' if l|join(','|safe) is escaped else 'F' }}]{% endmacro %}"
+            },
+            "output": "[TT]"
+        },
+        {
+            "id": "autoescape.env_on_macro_in_include_call_site",
+            "template": "{% macro m() %}({{ 'T' if caller() is escaped else 'F' }}){% endmacro %}{% autoescape false %}{% include 'inc.j2' %}{% endautoescape %}|{% include 'inc.j2' %}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {
+                "autoescape": true
+            },
+            "templates": {
+                "inc.j2": "{{ 'T' if l|join(','|safe) is escaped else 'F' }}{% call m() %}<{% endcall %}"
+            },
+            "output": "T(F)|T(T)"
+        },
+        {
+            "id": "autoescape.env_on_set_filtered_block_in_macro_call_site",
+            "template": "{% macro j() %}{% set x | replace('a', '<') %}a{% endset %}{{ 'T' if x is escaped else 'F' }}{{ x }}{% endmacro %}{% autoescape false %}{{ j() }}{% endautoescape %}|{{ j() }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {
+                "autoescape": true
+            },
+            "templates": {},
+            "output": "F&lt;|T&lt;"
+        },
+        {
+            "id": "autoescape.volatile_macro_output",
+            "template": "{% autoescape on %}{% macro m() %}{{ '<' }}{% endmacro %}{% autoescape false %}{{ m() }}{% endautoescape %}{% endautoescape %}",
+            "context": {
+                "on": true
+            },
+            "env": {},
+            "templates": {},
+            "output": "<"
+        },
+        {
+            "id": "autoescape.volatile_concat",
+            "template": "{% autoescape on %}{{ '<' ~ '<'|safe }}{% endautoescape %}",
+            "context": {
+                "on": true
+            },
+            "env": {},
+            "templates": {},
+            "output": "&lt;&lt;"
+        },
+        {
+            "id": "autoescape.volatile_folded_choice",
+            "template": "{% autoescape on %}{{ '<' if 1 > 0 else x }}{{ (1 > 0) and '<' }}{{ '<' if x else x }}{% endautoescape %}",
+            "context": {
+                "on": true,
+                "x": "<"
+            },
+            "env": {},
+            "templates": {},
+            "output": "<<&lt;"
+        },
+        {
+            "id": "autoescape.volatile_folded_choice_nested",
+            "template": "{% autoescape on %}{{ ('<' if 1 > 0 else x) ~ '' }}{{ ('<' if 1 > 0 else x)|lower }}{{ -(1 if 1 > 0 else x) }}{% endautoescape %}",
+            "context": {
+                "on": true,
+                "x": "<"
+            },
+            "env": {},
+            "templates": {},
+            "output": "<&lt;-1"
+        },
+        {
+            "id": "autoescape.volatile_folded_choice_composites",
+            "template": "{% autoescape on %}{{ ('<<' if 1 > 0 else x)[0] }}|{{ ('<<' if 1 > 0 else x)[:1] }}|{{ ('<' if 1 > 0 else x, 1) }}|{{ {'a': ('<' if 1 > 0 else x)} }}|{{ ['<' if 1 > 0 else x] }}|{{ ('<' if 1 > 0 else x) == '<' }}|{{ not ('<' if 1 > 0 else x) }}{% endautoescape %}",
+            "context": {
+                "on": true,
+                "x": "<"
+            },
+            "env": {},
+            "templates": {},
+            "output": "<|<|('<', 1)|{'a': '<'}|['<']|True|False"
+        },
+        {
+            "id": "autoescape.volatile_folded_choice_concat",
+            "template": "{% autoescape on %}{{ ('<' if 1 > 0 else x) ~ ('>' if 1 < 0 else '&') }}|{{ '<' ~ ((1 > 0) and '>') ~ 'a' }}|{{ ('<' if 1 > 0 else x) ~ ('<' if x else '>') }}|{{ ('<' if x else x) ~ '' }}{% endautoescape %}",
+            "context": {
+                "on": true,
+                "x": "<"
+            },
+            "env": {},
+            "templates": {},
+            "output": "<&|<>a|&lt;&lt;|&lt;"
+        },
+        {
+            "id": "autoescape.folded_choice_concat_drops_markup",
+            "template": "{{ ('<' if 1 > 0 else x) ~ ('<'|safe) }}|{{ ('<'|safe) ~ ('<' if 1 > 0 else x) }}|{{ ('<' if x else '>') ~ ('<'|safe) }}|{{ [('<' if 1 > 0 else x) ~ ('<'|safe), x]|join }}|{{ ((1 > 0) and '<') ~ ('<'|safe) ~ 'a' }}",
+            "context": {
+                "x": "<"
+            },
+            "env": {
+                "autoescape": true
+            },
+            "templates": {},
+            "output": "&lt;&lt;|&lt;&lt;|&lt;<|&lt;&lt;&lt;|&lt;&lt;a"
+        },
+        {
+            "id": "autoescape.volatile_folded_output",
+            "template": "{% autoescape on %}{{ '<' }}{{ x }}{{ '<' ~ 'a' }}{{ '<'|upper }}{{ ['<'][0] }}{{ '<' if 1 is odd }}{{ ('<', 1)[0] ~ x }}{% endautoescape %}",
+            "context": {
+                "on": true,
+                "x": "<"
+            },
+            "env": {},
+            "templates": {},
+            "output": "<&lt;<a&lt;<&lt;&lt;&lt;"
+        },
+        {
+            "id": "autoescape.volatile_folded_output_under_true",
+            "template": "{% autoescape true %}{% autoescape on %}{{ x }}{{ '<' ~ 'a' }}{{ '<'|e }}{{ ['<'][0] }}{{ '<' if true }}{% endautoescape %}{% endautoescape %}",
+            "context": {
+                "on": false,
+                "x": "<"
+            },
+            "env": {},
+            "templates": {},
+            "output": "<&lt;a&lt;&lt;&lt;"
+        },
+        {
+            "id": "autoescape.volatile_nested_constant",
+            "template": "{% autoescape on %}{% autoescape false %}{{ x }}{{ '<' }}{% endautoescape %}{% autoescape true %}{{ x }}{{ '<' }}{% endautoescape %}{% endautoescape %}",
+            "context": {
+                "on": true,
+                "x": "<"
+            },
+            "env": {},
+            "templates": {},
+            "output": "<<&lt;&lt;"
+        },
+        {
+            "id": "autoescape.volatile_constant_value",
+            "template": "{% autoescape 1 and true %}{% macro m() %}{{ '<' }}{% endmacro %}{% autoescape false %}{{ m() }}{% endautoescape %}{{ '<' }}{% endautoescape %}",
+            "context": {
+                "on": true,
+                "x": "<"
+            },
+            "env": {},
+            "templates": {},
+            "output": "&lt;&lt;"
+        },
+        {
+            "id": "autoescape.volatile_macro_runtime_output",
+            "template": "{% autoescape on %}{% macro m() %}{{ x }}{% endmacro %}{% autoescape false %}{{ m() }}{{ 'T' if m() is escaped else 'F' }}{% endautoescape %}|{{ m() }}{{ 'T' if m() is escaped else 'F' }}{% endautoescape %}",
+            "context": {
+                "on": true,
+                "x": "<"
+            },
+            "env": {},
+            "templates": {},
+            "output": "<F|&lt;T"
+        },
+        {
+            "id": "autoescape.volatile_macro_through_static_macro",
+            "template": "{% autoescape true %}{% macro c(f) %}{{ f() }}{% endmacro %}{% autoescape on %}{% macro m() %}{{ x }}{% endmacro %}{% autoescape false %}{{ c(m) }}{% endautoescape %}{% endautoescape %}{% endautoescape %}",
+            "context": {
+                "on": true,
+                "x": "<"
+            },
+            "env": {},
+            "templates": {},
+            "output": "&lt;"
+        },
+        {
+            "id": "autoescape.volatile_caller",
+            "template": "{% macro w() %}{% autoescape false %}{{ caller() }}{% endautoescape %}{% endmacro %}{% autoescape on %}{% call w() %}{{ x }}{% endcall %}{% endautoescape %}",
+            "context": {
+                "on": true,
+                "x": "<"
+            },
+            "env": {},
+            "templates": {},
+            "output": "<"
+        },
+        {
+            "id": "autoescape.volatile_loop_recursion",
+            "template": "{% autoescape on %}{% for y in [[1],[]] recursive %}{{ x }}{% autoescape false %}{{ loop(y) if y is iterable }}{% endautoescape %}{% endfor %}{% endautoescape %}",
+            "context": {
+                "on": true,
+                "x": "<"
+            },
+            "env": {},
+            "templates": {},
+            "output": "&lt;<&lt;"
+        },
+        {
+            "id": "autoescape.volatile_filter_and_set_blocks",
+            "template": "{% autoescape on %}{% macro m() %}{% filter upper %}{{ x }}{% endfilter %}{% set s %}{{ x }}{% endset %}{{ s }}{% set t | lower %}{{ x }}{% endset %}{{ t }}{% endmacro %}{% autoescape false %}{{ m() }}{% endautoescape %}|{{ m() }}{% endautoescape %}",
+            "context": {
+                "on": true,
+                "x": "<"
+            },
+            "env": {},
+            "templates": {},
+            "output": "<<<|&LT;&lt;&lt;"
+        },
+        {
+            "id": "autoescape.volatile_concat_runtime",
+            "template": "{% autoescape on %}{% macro m() %}{{ x ~ '<'|safe }}{% endmacro %}{{ x ~ '<'|safe }}{% autoescape false %}{{ m() }}{% endautoescape %}{% endautoescape %}",
+            "context": {
+                "on": true,
+                "x": "<"
+            },
+            "env": {},
+            "templates": {},
+            "output": "&lt;&lt;<<"
+        },
+        {
+            "id": "autoescape.volatile_block_and_include",
+            "template": "{% autoescape on %}{% block b %}{{ x }}{{ '<' }}{% endblock %}{% include 'i.j2' %}{% endautoescape %}",
+            "context": {
+                "on": true,
+                "x": "<"
+            },
+            "env": {},
+            "templates": {
+                "i.j2": "{{ x }}{{ '<' }}"
+            },
+            "output": "<<<<"
+        },
+        {
+            "id": "autoescape.env_on_finalize",
+            "template": "{{ '<' }}{{ x }}{% autoescape on %}{{ '<' }}{{ x }}{% endautoescape %}",
+            "context": {
+                "on": true,
+                "x": "<"
+            },
+            "env": {
+                "autoescape": true,
+                "finalize": "brackets"
+            },
+            "templates": {},
+            "output": "[&lt;][&lt;][&lt;][&lt;]"
+        },
+        {
+            "id": "autoescape.env_on_finalize_order",
+            "template": "{{ '<'|safe }}{{ x|safe }}{{ none }}{{ y }}{{ '<' ~ x }}{{ ['<'][0] }}",
+            "context": {
+                "x": "<",
+                "y": null
+            },
+            "env": {
+                "autoescape": true,
+                "finalize": "brackets"
+            },
+            "templates": {},
+            "output": "[<][&lt;][None][None][&lt;&lt;][&lt;]"
+        },
+        {
+            "id": "autoescape.env_on_finalize_folded_choice_composites",
+            "template": "{{ ('<' if 1 > 0 else x)|upper }}|{{ ('<' if 1 > 0 else x)[0] }}|{{ ('<' if 1 > 0 else x) ~ 'a' }}|{{ ('<' if x else x)[0] }}",
+            "context": {
+                "x": "<"
+            },
+            "env": {
+                "autoescape": true,
+                "finalize": "brackets"
+            },
+            "templates": {},
+            "output": "[&lt;]|[&lt;]|[&lt;a]|[&lt;]"
+        },
+        {
+            "id": "autoescape.volatile_finalize_template_data",
+            "template": "{% autoescape on %}a{{ 1 }}{% endautoescape %}|{% autoescape true %}a{{ 1 }}{% endautoescape %}",
+            "context": {
+                "on": true
+            },
+            "env": {
+                "finalize": "brackets"
+            },
+            "templates": {},
+            "output": "[a][1]|a[1]"
+        },
+        {
+            "id": "autoescape.volatile_finalize_template_data_escaped",
+            "template": "{% autoescape on %}<a>{{ '<' }}{% endautoescape %}<t>",
+            "context": {
+                "on": true
+            },
+            "env": {
+                "finalize": "brackets"
+            },
+            "templates": {},
+            "output": "[&lt;a&gt;][<]<t>"
+        },
+        {
+            "id": "autoescape.volatile_finalize_template_data_off",
+            "template": "{% autoescape on %}<a>{{ '<' }}{% endautoescape %}<t>",
+            "context": {
+                "on": false
+            },
+            "env": {
+                "finalize": "brackets"
+            },
+            "templates": {},
+            "output": "[<a>][<]<t>"
+        },
+        {
+            "id": "autoescape.volatile_finalize_template_data_markup",
+            "template": "{% autoescape on %}<a>{{ '<' }}{% endautoescape %}",
+            "context": {
+                "on": true
+            },
+            "env": {
+                "finalize": "none_marker"
+            },
+            "templates": {},
+            "output": "<a><"
+        },
+        {
+            "id": "autoescape.volatile_finalize_template_data_nodes",
+            "template": "{% autoescape on %}a{# c #}b{% raw %}<r>{% endraw %}{% if 1 %}c{% endif %}{% for i in [1, 2] %}x{% endfor %}{% filter upper %}f{% endfilter %}{% set s %}<s>{% endset %}{{ s }}{% macro m() %}<m>{% endmacro %}{{ m() }}{% block b %}<b>{% endblock %}{% autoescape false %}<n>{% endautoescape %}{% endautoescape %}<t>",
+            "context": {
+                "on": true
+            },
+            "env": {
+                "finalize": "brackets"
+            },
+            "templates": {},
+            "output": "[a][b][&lt;r&gt;][c][x][x][F][[&amp;lt;s&amp;gt;]][[&amp;lt;m&amp;gt;]]<b>[<n>]<t>"
+        },
+        {
+            "id": "autoescape.volatile_finalize_template_data_lines",
+            "template": "{% autoescape on %}\na\n  {%- if 1 %}\nb\n{% endif %}\n{% endautoescape %}",
+            "context": {
+                "on": true
+            },
+            "env": {
+                "finalize": "brackets",
+                "trim_blocks": true
+            },
+            "templates": {},
+            "output": "[a][b\n]"
+        },
+        {
+            "id": "autoescape.env_on_finalize_folded_none",
+            "template": "{{ none }}|{{ y }}|{{ x|safe }}",
+            "context": {
+                "x": "<",
+                "y": null
+            },
+            "env": {
+                "autoescape": true,
+                "finalize": "none_to_empty"
+            },
+            "templates": {},
+            "output": "None||<"
+        },
+        {
+            "id": "autoescape.env_on_finalize_folded_choice",
+            "template": "{{ '<'|safe if 1 > 0 else x }}{{ ('<'|safe) or x }}",
+            "context": {
+                "x": "<"
+            },
+            "env": {
+                "autoescape": true,
+                "finalize": "brackets"
+            },
+            "templates": {},
+            "output": "[<][<]"
+        },
+        {
+            "id": "autoescape.env_on_finalize_folded_choice_more",
+            "template": "{{ '<'|e if ('<'|e) is escaped }}{{ x if 1 > 2 else '<'|safe }}{{ (0 > 1) and x }}{{ (1 > 0) and '<'|safe }}{{ (x if 1 > 2 else ('<'|safe) or x) if 1 > 0 else x }}{{ ('<'|safe) and x }}",
+            "context": {
+                "x": "<"
+            },
+            "env": {
+                "autoescape": true,
+                "finalize": "brackets"
+            },
+            "templates": {},
+            "output": "[&lt;][<][False][<][<][&lt;]"
+        },
+        {
+            "id": "autoescape.env_on_finalize_folded_choice_none",
+            "template": "{{ none if 1 > 0 }}|{{ none if 1 > 0 else x }}|{{ (1 > 0) and none }}|{{ y if 1 > 0 }}",
+            "context": {
+                "x": "<",
+                "y": null
+            },
+            "env": {
+                "autoescape": true,
+                "finalize": "none_to_empty"
+            },
+            "templates": {},
+            "output": "None|None|None|"
+        },
+        {
+            "id": "autoescape.env_on_finalize_folded_choice_static_off",
+            "template": "{% autoescape false %}{{ '<'|safe if 1 > 0 else x }}{{ (1 > 0) and '<' }}{% endautoescape %}",
+            "context": {
+                "x": "<"
+            },
+            "env": {
+                "autoescape": true,
+                "finalize": "brackets"
+            },
+            "templates": {},
+            "output": "[<][<]"
+        },
+        {
+            "id": "autoescape.env_on_finalize_fold_raises",
+            "template": "{{ 1 }}{{ 1 + 1 }}{{ x }}",
+            "context": {
+                "x": 5
+            },
+            "env": {
+                "autoescape": true,
+                "finalize": "plus_one"
+            },
+            "templates": {},
+            "output": "236"
+        },
+        {
+            "id": "autoescape.env_on_finalize_raises",
+            "template": "{{ 'a' }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {
+                "autoescape": true,
+                "finalize": "plus_one"
+            },
+            "templates": {},
+            "error": {
+                "phase": "render",
+                "type": "TypeError",
+                "message": "can only concatenate str (not \"int\") to str"
+            }
+        },
+        {
+            "id": "autoescape.env_off_finalize",
+            "template": "{{ '<' }}{{ x }}{{ '<'|safe }}",
+            "context": {
+                "x": "<"
+            },
+            "env": {
+                "finalize": "brackets"
+            },
+            "templates": {},
+            "output": "[<][<][<]"
+        },
+        {
+            "id": "autoescape.env_on_trans_finalize",
+            "template": "{% trans %}<b>{{ x }}{% endtrans %}|{% trans %}<i>{% endtrans %}",
+            "context": {
+                "x": "<"
+            },
+            "env": {
+                "autoescape": true,
+                "extensions": [
+                    "i18n"
+                ],
+                "finalize": "brackets"
+            },
+            "templates": {},
+            "output": "[&lt;b&gt;&amp;lt;]|[&lt;i&gt;]"
+        },
+        {
+            "id": "autoescape.volatile_finalize",
+            "template": "{% autoescape true %}{% autoescape on %}{{ '<' }}{{ x }}{% endautoescape %}{% endautoescape %}|{% autoescape false %}{% autoescape not on %}{{ '<' }}{{ x }}{% endautoescape %}{% endautoescape %}",
+            "context": {
+                "on": false,
+                "x": "<"
+            },
+            "env": {
+                "finalize": "brackets"
+            },
+            "templates": {},
+            "output": "[&lt;][<]|[<][&lt;]"
+        },
+        {
+            "id": "autoescape.env_on_import_in_autoescape_block",
+            "template": "{% autoescape false %}{% import 'lib.j2' as z %}{{ z.z() }}{% from 'lib.j2' import z as y %}{{ y() }}{% endautoescape %}|{% import 'lib.j2' as z2 %}{{ z2.z() }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {
+                "autoescape": true
+            },
+            "templates": {
+                "lib.j2": "{% macro z() %}{{ 'T' if l|join(','|safe) is escaped else 'F' }}{{ '<'|e ~ html ~ ('<'|safe) }}{% endmacro %}"
+            },
+            "output": "T&lt;<T&lt;<|T&lt;<"
+        },
+        {
+            "id": "autoescape.env_off_import_in_autoescape_block",
+            "template": "{% autoescape true %}{% import 'lib.j2' as z %}{{ z.z() }}{% endautoescape %}|{% import 'lib.j2' as z2 %}{{ z2.z() }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {},
+            "templates": {
+                "lib.j2": "{% macro z() %}{{ 'T' if l|join(','|safe) is escaped else 'F' }}{{ html }}{% endmacro %}"
+            },
+            "output": "F|F"
+        },
+        {
+            "id": "autoescape.env_on_output_setting_in_macro_call_site",
+            "template": "{% macro m() %}{{ html ~ ('<'|safe) }}|{% filter e %}<{% endfilter %}|{% set x | e %}<{% endset %}{{ x }}|{% macro inner() %}{{ html }}{% endmacro %}{{ inner() }}{% endmacro %}{% autoescape false %}{{ m() }}{% endautoescape %}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {
+                "autoescape": true
+            },
+            "templates": {},
+            "output": "&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;<|<|<|&amp;lt;b&amp;gt;&amp;amp;&amp;#39;&amp;#34;&amp;lt;/b&amp;gt;"
+        },
+        {
+            "id": "autoescape.env_on_loop_recursion_in_autoescape_block",
+            "template": "{% for i in [[[]]] recursive %}{% autoescape false %}{% set r = loop(i) %}{{ 'T' if r is escaped else 'F' }}{{ loop(i) }}{% endautoescape %}{{ html }}|{% endfor %}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {
+                "autoescape": true
+            },
+            "templates": {},
+            "output": "TT&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;|&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;|"
+        },
+        {
+            "id": "autoescape.env_on_includer_macro_in_include_call_site",
+            "template": "{% macro m0() %}{% macro i() %}{% if caller %}{% endif %}{% endmacro %}{{ 'T' if i() is escaped else 'F' }}{% endmacro %}{% autoescape false %}{% include 'inc.j2' %}{% endautoescape %}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {
+                "autoescape": true
+            },
+            "templates": {
+                "inc.j2": "{% call m0() %}{% endcall %}"
+            },
+            "output": "F"
+        },
+        {
+            "id": "autoescape.select_by_name_include",
+            "template": "{% include 'a.txt' %}|{% include 'a.html' %}|{% include 'A.XML' %}|{% include 'a.htm' %}|{{ html }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {
+                "autoescape": [
+                    "html",
+                    "xml"
+                ]
+            },
+            "templates": {
+                "a.txt": "{{ html }}",
+                "a.html": "{{ html }}",
+                "A.XML": "{{ html }}",
+                "a.htm": "{{ html }}"
+            },
+            "output": "<b>&'\"</b>|&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;|&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;|<b>&'\"</b>|&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;"
+        },
+        {
+            "id": "autoescape.select_by_name_extends",
+            "template": "{% include 'child.txt' %}|{% include 'child.html' %}|{% include 'c3.txt' %}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {
+                "autoescape": [
+                    "html",
+                    "xml"
+                ]
+            },
+            "templates": {
+                "base.html": "B{{ html }}{% block b %}{{ html }}{% endblock %}",
+                "child.txt": "{% extends 'base.html' %}{% block b %}C{{ html }}{% endblock %}",
+                "base.txt": "B{{ html }}{% block b %}{{ html }}{% endblock %}",
+                "child.html": "{% extends 'base.txt' %}{% block b %}C{{ html }}{% endblock %}",
+                "base3.html": "{% set j = ['<']|join %}{{ j }}{% block b %}{% endblock %}",
+                "c3.txt": "{% extends 'base3.html' %}{% block b %}{{ ['<']|join }}{% endblock %}"
+            },
+            "output": "B&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;C<b>&'\"</b>|B<b>&'\"</b>C&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;|&lt;<"
+        },
+        {
+            "id": "autoescape.select_by_name_import",
+            "template": "{% include 'imp.txt' %}|{% import 'mac.txt' as M with context %}{{ M.m() }}",
+            "context": {
+                "html": "<b>&'\"</b>",
+                "n": null,
+                "l": [
+                    "<a>",
+                    "<b>"
+                ]
+            },
+            "env": {
+                "autoescape": [
+                    "html",
+                    "xml"
+                ]
+            },
+            "templates": {
+                "mac.html": "{% macro k() %}{% set s %}<{% endset %}{{ s }}{% endmacro %}",
+                "mac.txt": "{% macro m() %}{{ html }}{% endmacro %}",
+                "imp.txt": "{% import 'mac.html' as M %}{{ M.k() }}"
+            },
+            "output": "<|<b>&'\"</b>"
+        }
     ]
-   },
-   "env": {},
-   "templates": {},
-   "output": "<b>&'\"</b>"
-  },
-  {
-   "id": "autoescape.env_on",
-   "template": "{{ html }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {
-    "autoescape": true
-   },
-   "templates": {},
-   "output": "&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;"
-  },
-  {
-   "id": "autoescape.env_on_safe",
-   "template": "{{ html|safe }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {
-    "autoescape": true
-   },
-   "templates": {},
-   "output": "<b>&'\"</b>"
-  },
-  {
-   "id": "autoescape.env_on_escape_once",
-   "template": "{{ html|e }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {
-    "autoescape": true
-   },
-   "templates": {},
-   "output": "&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;"
-  },
-  {
-   "id": "autoescape.env_on_forceescape",
-   "template": "{{ html|e|forceescape }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {
-    "autoescape": true
-   },
-   "templates": {},
-   "output": "&amp;lt;b&amp;gt;&amp;amp;&amp;#39;&amp;#34;&amp;lt;/b&amp;gt;"
-  },
-  {
-   "id": "autoescape.env_on_literal",
-   "template": "{{ '<i>' }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {
-    "autoescape": true
-   },
-   "templates": {},
-   "output": "&lt;i&gt;"
-  },
-  {
-   "id": "autoescape.env_on_text_untouched",
-   "template": "<p>{{ 'x' }}</p>",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {
-    "autoescape": true
-   },
-   "templates": {},
-   "output": "<p>x</p>"
-  },
-  {
-   "id": "autoescape.env_on_concat_safe",
-   "template": "{{ '<i>'|safe ~ '<u>' }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {
-    "autoescape": true
-   },
-   "templates": {},
-   "output": "&lt;i&gt;&lt;u&gt;"
-  },
-  {
-   "id": "autoescape.env_on_plus_safe",
-   "template": "{{ '<i>'|safe + '<u>' }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {
-    "autoescape": true
-   },
-   "templates": {},
-   "output": "<i>&lt;u&gt;"
-  },
-  {
-   "id": "autoescape.env_on_join",
-   "template": "{{ l|join('<br>') }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {
-    "autoescape": true
-   },
-   "templates": {},
-   "output": "&lt;a&gt;&lt;br&gt;&lt;b&gt;"
-  },
-  {
-   "id": "autoescape.env_on_join_safe_sep",
-   "template": "{{ l|join('<br>'|safe) }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {
-    "autoescape": true
-   },
-   "templates": {},
-   "output": "&lt;a&gt;<br>&lt;b&gt;"
-  },
-  {
-   "id": "autoescape.env_on_none",
-   "template": "[{{ n }}]",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {
-    "autoescape": true
-   },
-   "templates": {},
-   "output": "[None]"
-  },
-  {
-   "id": "autoescape.env_on_int",
-   "template": "{{ 1 < 2 }}{{ 5 }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {
-    "autoescape": true
-   },
-   "templates": {},
-   "output": "True5"
-  },
-  {
-   "id": "autoescape.env_on_macro_result",
-   "template": "{% macro m() %}<b>{% endmacro %}{{ m() }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {
-    "autoescape": true
-   },
-   "templates": {},
-   "output": "<b>"
-  },
-  {
-   "id": "autoescape.env_on_set_block",
-   "template": "{% set v %}<b>{% endset %}{{ v }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {
-    "autoescape": true
-   },
-   "templates": {},
-   "output": "<b>"
-  },
-  {
-   "id": "autoescape.env_on_filter_upper_safe",
-   "template": "{{ '<i>'|safe|upper }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {
-    "autoescape": true
-   },
-   "templates": {},
-   "output": "<I>"
-  },
-  {
-   "id": "autoescape.env_on_replace_safe",
-   "template": "{{ '<i>'|safe|replace('i', '<u>') }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {
-    "autoescape": true
-   },
-   "templates": {},
-   "output": "<&lt;u&gt;>"
-  },
-  {
-   "id": "autoescape.env_on_format",
-   "template": "{{ '<%s>'|safe|format('<x>') }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {
-    "autoescape": true
-   },
-   "templates": {},
-   "output": "<&lt;x&gt;>"
-  },
-  {
-   "id": "autoescape.env_on_tojson",
-   "template": "{{ html|tojson }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {
-    "autoescape": true
-   },
-   "templates": {},
-   "output": "\"\\u003cb\\u003e\\u0026\\u0027\\\"\\u003c/b\\u003e\""
-  },
-  {
-   "id": "autoescape.env_on_xmlattr",
-   "template": "<a{{ {'t': '<x>'}|xmlattr }}>",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {
-    "autoescape": true
-   },
-   "templates": {},
-   "output": "<a t=\"&lt;x&gt;\">"
-  },
-  {
-   "id": "autoescape.env_on_striptags",
-   "template": "{{ '<b>a&amp;b</b>'|striptags }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {
-    "autoescape": true
-   },
-   "templates": {},
-   "output": "a&amp;b"
-  },
-  {
-   "id": "autoescape.env_on_include",
-   "template": "{% include 't.j2' %}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {
-    "autoescape": true
-   },
-   "templates": {
-    "t.j2": "{{ html }}"
-   },
-   "output": "&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;"
-  },
-  {
-   "id": "autoescape.block_on",
-   "template": "{% autoescape true %}{{ html }}{% endautoescape %}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {},
-   "templates": {},
-   "output": "&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;"
-  },
-  {
-   "id": "autoescape.block_off_inside_on",
-   "template": "{% autoescape false %}{{ html }}{% endautoescape %}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {
-    "autoescape": true
-   },
-   "templates": {},
-   "output": "<b>&'\"</b>"
-  },
-  {
-   "id": "autoescape.block_nested",
-   "template": "{% autoescape true %}{% autoescape false %}{{ html }}{% endautoescape %}{{ html }}{% endautoescape %}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {},
-   "templates": {},
-   "output": "<b>&'\"</b>&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;"
-  },
-  {
-   "id": "autoescape.escaped_test",
-   "template": "{{ html|e is escaped }}{{ html is escaped }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {},
-   "templates": {},
-   "output": "TrueFalse"
-  },
-  {
-   "id": "autoescape.escape_numbers",
-   "template": "{{ 5|e }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {},
-   "templates": {},
-   "output": "5"
-  },
-  {
-   "id": "autoescape.escape_none",
-   "template": "[{{ n|e }}]",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {},
-   "templates": {},
-   "output": "[None]"
-  },
-  {
-   "id": "autoescape.plus_safe_left",
-   "template": "{{ '<i>'|safe + '<u>' }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {},
-   "templates": {},
-   "output": "<i>&lt;u&gt;"
-  },
-  {
-   "id": "autoescape.plus_safe_right",
-   "template": "{{ '<u>' + '<i>'|safe }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {},
-   "templates": {},
-   "output": "&lt;u&gt;<i>"
-  },
-  {
-   "id": "autoescape.mul_safe",
-   "template": "{{ ('<i>'|safe * 2) is escaped }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {},
-   "templates": {},
-   "output": "True"
-  },
-  {
-   "id": "autoescape.escape_twice",
-   "template": "{{ html|e|e }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {},
-   "templates": {},
-   "output": "&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;"
-  },
-  {
-   "id": "autoescape.forceescape_safe",
-   "template": "{{ '<i>'|safe|forceescape }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {},
-   "templates": {},
-   "output": "&lt;i&gt;"
-  },
-  {
-   "id": "autoescape.safe_methods_keep_markup",
-   "template": "{{ '<i>'|safe|upper is escaped }}{{ '<i>'|safe|title is escaped }}{{ '<i>'|safe|trim is escaped }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {},
-   "templates": {},
-   "output": "TrueFalseTrue"
-  },
-  {
-   "id": "autoescape.format_safe",
-   "template": "{{ '<%s>'|safe|format('<x>') }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {},
-   "templates": {},
-   "output": "<&lt;x&gt;>"
-  },
-  {
-   "id": "autoescape.percent_safe",
-   "template": "{{ '<%s>'|safe % '<x>' }}{{ ('%s'|safe % 1) is escaped }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {},
-   "templates": {},
-   "output": "<&lt;x&gt;>True"
-  },
-  {
-   "id": "autoescape.string_keeps_markup",
-   "template": "{{ '<i>'|safe|string is escaped }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {},
-   "templates": {},
-   "output": "True"
-  },
-  {
-   "id": "autoescape.safe_number",
-   "template": "{{ 5|safe is escaped }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {},
-   "templates": {},
-   "output": "True"
-  },
-  {
-   "id": "autoescape.safe_in_list",
-   "template": "{% set l2 = ['<i>'|safe] %}{{ l2[0] is escaped }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {},
-   "templates": {},
-   "output": "True"
-  },
-  {
-   "id": "autoescape.tojson_escaped",
-   "template": "{{ html|tojson is escaped }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {},
-   "templates": {},
-   "output": "True"
-  },
-  {
-   "id": "autoescape.xmlattr_off",
-   "template": "{{ {'t': '<x>'}|xmlattr is escaped }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {},
-   "templates": {},
-   "output": "False"
-  },
-  {
-   "id": "autoescape.xmlattr_safe_value",
-   "template": "<a{{ {'t': '<x>'|safe}|xmlattr }}>",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {},
-   "templates": {},
-   "output": "<a t=\"<x>\">"
-  },
-  {
-   "id": "autoescape.replace_safe_off",
-   "template": "{{ '<i>'|safe|replace('i', '<u>') }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {},
-   "templates": {},
-   "output": "<<u>>"
-  },
-  {
-   "id": "autoescape.join_off",
-   "template": "{{ ['<a>'|safe, '<b>']|join(',') is escaped }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {},
-   "templates": {},
-   "output": "False"
-  },
-  {
-   "id": "autoescape.macro_result_off",
-   "template": "{% macro m() %}x{% endmacro %}{{ m() is escaped }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {},
-   "templates": {},
-   "output": "False"
-  },
-  {
-   "id": "autoescape.percent_safe_containers",
-   "template": "{{ '%s'|safe % (l,) }}|{{ '%s'|safe % l }}|{{ '%s|%s'|safe % ((html, 1), none) }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {},
-   "templates": {},
-   "output": "[&#39;&lt;a&gt;&#39;, &#39;&lt;b&gt;&#39;]|[&#39;&lt;a&gt;&#39;, &#39;&lt;b&gt;&#39;]|(&#39;&lt;b&gt;&amp;\\&#39;&#34;&lt;/b&gt;&#39;, 1)|None"
-  },
-  {
-   "id": "autoescape.format_safe_containers",
-   "template": "{{ '<%s>'|safe|format(l) }}|{{ '%(a)s'|safe % {'a': l} }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {},
-   "templates": {},
-   "output": "<[&#39;&lt;a&gt;&#39;, &#39;&lt;b&gt;&#39;]>|[&#39;&lt;a&gt;&#39;, &#39;&lt;b&gt;&#39;]"
-  },
-  {
-   "id": "autoescape.replace_safe_old_unescaped",
-   "template": "{{ html|safe|replace('<', '[', 1) }}|{{ html|safe|replace('&', '<&>', 1) }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {},
-   "templates": {},
-   "output": "[b>&'\"</b>|<b><&>'\"</b>"
-  },
-  {
-   "id": "autoescape.env_on_macro_escaped",
-   "template": "{% macro m() %}x{% endmacro %}{{ m() is escaped }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {
-    "autoescape": true
-   },
-   "templates": {},
-   "output": "True"
-  },
-  {
-   "id": "autoescape.env_on_macro_body",
-   "template": "{% macro m(v) %}[{{ v }}]{% endmacro %}{{ m(html) }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {
-    "autoescape": true
-   },
-   "templates": {},
-   "output": "[&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;]"
-  },
-  {
-   "id": "autoescape.env_on_caller",
-   "template": "{% macro m() %}[{{ caller() }}]{% endmacro %}{% call m() %}<i>{{ '<x>' }}{% endcall %}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {
-    "autoescape": true
-   },
-   "templates": {},
-   "output": "[<i>&lt;x&gt;]"
-  },
-  {
-   "id": "autoescape.env_on_join_markup_item",
-   "template": "{{ ['<a>'|safe, '<b>']|join(',') }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {
-    "autoescape": true
-   },
-   "templates": {},
-   "output": "<a>,&lt;b&gt;"
-  },
-  {
-   "id": "autoescape.env_on_join_escaped",
-   "template": "{{ l|join('<br>') is escaped }}{{ l|join('<br>'|safe) is escaped }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {
-    "autoescape": true
-   },
-   "templates": {},
-   "output": "FalseTrue"
-  },
-  {
-   "id": "autoescape.env_on_replace_safe_new",
-   "template": "{{ '<i>'|replace('i', '<u>'|safe) }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {
-    "autoescape": true
-   },
-   "templates": {},
-   "output": "&lt;<u>&gt;"
-  },
-  {
-   "id": "autoescape.env_on_set_filtered_block",
-   "template": "{% set v | length %}<i>{% endset %}{{ v }}{{ v is escaped }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {
-    "autoescape": true
-   },
-   "templates": {},
-   "output": "3True"
-  },
-  {
-   "id": "autoescape.env_on_set_filtered_block_title",
-   "template": "{% set v | title %}<i>{% endset %}{{ v }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {
-    "autoescape": true
-   },
-   "templates": {},
-   "output": "<I>"
-  },
-  {
-   "id": "autoescape.env_on_filter_block",
-   "template": "{% filter title %}<i>{% endfilter %}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {
-    "autoescape": true
-   },
-   "templates": {},
-   "output": "<I>"
-  },
-  {
-   "id": "autoescape.env_on_filter_block_replace",
-   "template": "{% filter replace('<', '[') %}<{{ html }}>{% endfilter %}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {
-    "autoescape": true
-   },
-   "templates": {},
-   "output": "[&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;>"
-  },
-  {
-   "id": "autoescape.env_on_urlize",
-   "template": "{{ 'see <http://a.b>'|urlize }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {
-    "autoescape": true
-   },
-   "templates": {},
-   "output": "see &lt;http://a.b&gt;"
-  },
-  {
-   "id": "autoescape.env_on_urlize_markup",
-   "template": "{{ '<b>x</b> http://a.b'|safe|urlize }}|{{ '<b>x</b> http://a.b'|urlize }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {
-    "autoescape": true
-   },
-   "templates": {},
-   "output": "<b>x</b> http://a.b|&lt;b&gt;x&lt;/b&gt; http://a.b"
-  },
-  {
-   "id": "autoescape.env_off_urlize_markup",
-   "template": "{{ '<b>x</b> http://a.b'|safe|urlize }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {},
-   "templates": {},
-   "output": "<b>x</b> http://a.b"
-  },
-  {
-   "id": "autoescape.env_on_list",
-   "template": "{{ l }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {
-    "autoescape": true
-   },
-   "templates": {},
-   "output": "[&#39;&lt;a&gt;&#39;, &#39;&lt;b&gt;&#39;]"
-  },
-  {
-   "id": "autoescape.env_on_set_value",
-   "template": "{% set v = html %}{{ v }}{% set w = html|safe %}{{ w }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {
-    "autoescape": true
-   },
-   "templates": {},
-   "output": "&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;<b>&'\"</b>"
-  },
-  {
-   "id": "autoescape.env_on_import",
-   "template": "{% from 'm.j2' import mm %}{{ mm(html) }}|{{ mm(html) is escaped }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {
-    "autoescape": true
-   },
-   "templates": {
-    "m.j2": "{% macro mm(v) %}<{{ v }}>{% endmacro %}"
-   },
-   "output": "<&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;>|True"
-  },
-  {
-   "id": "autoescape.env_on_extends",
-   "template": "{% extends 'b.j2' %}{% block b %}{{ html }}{% endblock %}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {
-    "autoescape": true
-   },
-   "templates": {
-    "b.j2": "[{% block b %}{% endblock %}]"
-   },
-   "output": "[&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;]"
-  },
-  {
-   "id": "autoescape.block_expression",
-   "template": "{% autoescape 1 > 0 %}{{ html }}{% endautoescape %}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {},
-   "templates": {},
-   "output": "&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;"
-  },
-  {
-   "id": "autoescape.block_none_value",
-   "template": "{% autoescape n %}{{ html }}{% endautoescape %}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {
-    "autoescape": true
-   },
-   "templates": {},
-   "output": "<b>&'\"</b>"
-  },
-  {
-   "id": "autoescape.block_scoped",
-   "template": "{% autoescape true %}{% set q = 1 %}{% endautoescape %}[{{ q }}]",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {},
-   "templates": {},
-   "output": "[]"
-  },
-  {
-   "id": "autoescape.block_macro_defined_inside",
-   "template": "{% autoescape true %}{% macro m() %}{{ html }}{% endmacro %}{% endautoescape %}{{ m is defined }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {},
-   "templates": {},
-   "output": "False"
-  },
-  {
-   "id": "autoescape.block_macro_defined_inside_on",
-   "template": "{% autoescape true %}{% macro m() %}{{ html }}{% endmacro %}{% autoescape false %}{{ m() }}{% endautoescape %}{% endautoescape %}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {},
-   "templates": {},
-   "output": "&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;"
-  },
-  {
-   "id": "autoescape.block_macro_called_inside",
-   "template": "{% macro m() %}{{ html }}{% endmacro %}{% autoescape true %}{{ m() }}{% endautoescape %}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {},
-   "templates": {},
-   "output": "<b>&'\"</b>"
-  },
-  {
-   "id": "autoescape.block_include",
-   "template": "{% autoescape true %}{% include 't.j2' %}{% endautoescape %}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {},
-   "templates": {
-    "t.j2": "{{ html }}"
-   },
-   "output": "<b>&'\"</b>"
-  },
-  {
-   "id": "autoescape.block_off_include",
-   "template": "{% autoescape false %}{% include 't.j2' %}{% endautoescape %}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {
-    "autoescape": true
-   },
-   "templates": {
-    "t.j2": "{{ html }}"
-   },
-   "output": "&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;"
-  },
-  {
-   "id": "autoescape.block_with_block",
-   "template": "{% autoescape true %}{% block b %}{{ html }}{% endblock %}{% endautoescape %}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {},
-   "templates": {},
-   "output": "<b>&'\"</b>"
-  },
-  {
-   "id": "autoescape.block_no_argument",
-   "template": "{% autoescape %}x{% endautoescape %}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {},
-   "templates": {},
-   "error": {
-    "phase": "compile",
-    "type": "TemplateSyntaxError",
-    "message": "unexpected 'end of statement block'"
-   }
-  },
-  {
-   "id": "autoescape.block_unclosed",
-   "template": "{% autoescape true %}x",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {},
-   "templates": {},
-   "error": {
-    "phase": "compile",
-    "type": "TemplateSyntaxError",
-    "message": "Unexpected end of template. Jinja was looking for the following tags: 'endautoescape'. The innermost block that needs to be closed is 'autoescape'."
-   }
-  },
-  {
-   "id": "autoescape.block_end_with_argument",
-   "template": "{% autoescape true %}x{% endautoescape true %}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {},
-   "templates": {},
-   "error": {
-    "phase": "compile",
-    "type": "TemplateSyntaxError",
-    "message": "expected token 'end of statement block', got 'true'"
-   }
-  },
-  {
-   "id": "autoescape.block_stray_end",
-   "template": "x{% endautoescape %}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {},
-   "templates": {},
-   "error": {
-    "phase": "compile",
-    "type": "TemplateSyntaxError",
-    "message": "Encountered unknown tag 'endautoescape'."
-   }
-  },
-  {
-   "id": "autoescape.variable_named_autoescape",
-   "template": "{% set autoescape = 1 %}{{ autoescape }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {},
-   "templates": {},
-   "output": "1"
-  },
-  {
-   "id": "autoescape.markup_kept_by_filters",
-   "template": "{{ 'T' if '<i>'|safe|upper is escaped else 'F' }}{{ 'T' if '<i>'|safe|lower is escaped else 'F' }}{{ 'T' if '<i>'|safe|capitalize is escaped else 'F' }}{{ 'T' if '<i>'|safe|title is escaped else 'F' }}{{ 'T' if '<i>'|safe|trim is escaped else 'F' }}{{ 'T' if '<i>'|safe|center(9) is escaped else 'F' }}{{ 'T' if '<i>'|safe|indent(2) is escaped else 'F' }}{{ 'T' if '<i>'|safe|wordwrap(3) is escaped else 'F' }}{{ 'T' if '<i>'|safe|truncate(2,true,'') is escaped else 'F' }}{{ 'T' if '<i>'|safe|reverse is escaped else 'F' }}{{ 'T' if '<i>'|safe|first is escaped else 'F' }}{{ 'T' if '<i>'|safe|last is escaped else 'F' }}{{ 'T' if '<i>'|safe|striptags is escaped else 'F' }}{{ 'T' if '<i>'|safe|string is escaped else 'F' }}{{ 'T' if '<i>'|safe|urlize is escaped else 'F' }}{{ 'T' if '<i>'|safe|wordcount is escaped else 'F' }}{{ 'T' if '<i>'|safe|replace('a','b') is escaped else 'F' }}{{ 'T' if '<i>'|safe|format() is escaped else 'F' }}{{ 'T' if '<i>'|safe|default('x') is escaped else 'F' }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {},
-   "templates": {},
-   "output": "TTTFTTTFTTFTFTFFFTT"
-  },
-  {
-   "id": "autoescape.markup_method_upper",
-   "template": "{{ ('<i>'|safe).upper() is escaped }}{{ ('<i>'|safe).replace('i', '<u>') }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {},
-   "templates": {},
-   "output": "True<&lt;u&gt;>"
-  },
-  {
-   "id": "autoescape.markup_repr_in_list",
-   "template": "{{ ['<i>'|safe] }}|{{ ['<i>'|safe]|pprint }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {},
-   "templates": {},
-   "output": "[Markup('<i>')]|[Markup('<i>')]"
-  },
-  {
-   "id": "autoescape.env_on_caller_markup_call_site",
-   "template": "{% macro w() %}[{{ caller() }}]{% endmacro %}{% autoescape false %}{% call w() %}<{{ html }}>{% endcall %}{% endautoescape %}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {
-    "autoescape": true
-   },
-   "templates": {},
-   "output": "[&lt;&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;&gt;]"
-  },
-  {
-   "id": "autoescape.markup_slice",
-   "template": "{{ (html|safe)[0] is escaped }}{{ (html|safe)[1:3] is escaped }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {},
-   "templates": {},
-   "output": "TrueTrue"
-  },
-  {
-   "id": "autoescape.env_on_concat_markup_var",
-   "template": "{% set a = '<i>'|safe %}{{ a ~ '<u>' }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {
-    "autoescape": true
-   },
-   "templates": {},
-   "output": "<i>&lt;u&gt;"
-  },
-  {
-   "id": "autoescape.env_on_concat_markup_middle",
-   "template": "{% set a = '<i>'|safe %}{{ '<' ~ a ~ '>' }}|{{ html ~ html ~ a }}|{{ a ~ html ~ 1 ~ n ~ l }}|{{ '<' ~ 'x' ~ a ~ '>' ~ 1 }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {
-    "autoescape": true
-   },
-   "templates": {},
-   "output": "&lt;<i>&gt;|&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;<i>|<i>&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;1None[&#39;&lt;a&gt;&#39;, &#39;&lt;b&gt;&#39;]|&lt;x<i>&gt;1"
-  },
-  {
-   "id": "autoescape.env_on_concat_chain",
-   "template": "{% set a = '<i>'|safe %}{{ html ~ a ~ 1 }}|{{ a ~ n ~ [1] }}|{{ (html ~ a) ~ html }}|{{ html|safe ~ 2 * 3 ~ html }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {
-    "autoescape": true
-   },
-   "templates": {},
-   "output": "&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;<i>1|<i>None[1]|&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;<i>&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;|<b>&'\"</b>6&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;"
-  },
-  {
-   "id": "autoescape.env_on_concat_folded",
-   "template": "{{ '<i>'|safe ~ '<u>' ~ html }}|{{ ('<i>'|safe ~ '<u>') ~ html }}|{{ ('<i>'|safe)[0] ~ 'x' }}|{{ ['<i>'|safe]|first ~ '<' }}|{{ '<i>'|safe ~ ('<u>', 1)[0] }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {
-    "autoescape": true
-   },
-   "templates": {},
-   "output": "<i>&lt;u&gt;&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;|&lt;i&gt;&lt;u&gt;&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;|&lt;x|&lt;i&gt;&lt;|&lt;i&gt;&lt;u&gt;"
-  },
-  {
-   "id": "autoescape.env_on_concat_not_folded",
-   "template": "{{ ['<i>'|safe]|random ~ '<' }}|{{ '<i>'|safe ~ l|map('upper')|first }}|{% macro m() %}<b>{% endmacro %}{{ m() ~ '<' }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {
-    "autoescape": true
-   },
-   "templates": {},
-   "output": "<i>&lt;|<i>&lt;A&gt;|<b>&lt;"
-  },
-  {
-   "id": "autoescape.env_on_concat_folded_logic",
-   "template": "{{ '<i>'|safe ~ (1 if true else 2) }}|{{ '<i>'|safe ~ (false and html) }}|{{ '<i>'|safe ~ (true or html) }}|{{ '<i>'|safe ~ (1 is odd) }}|{{ '<i>'|safe ~ (1 < 2 < 3) }}|{{ '<i>'|safe ~ ('<' if 'a' is string else '>') }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {
-    "autoescape": true
-   },
-   "templates": {},
-   "output": "&lt;i&gt;1|&lt;i&gt;False|&lt;i&gt;True|&lt;i&gt;True|&lt;i&gt;True|&lt;i&gt;&lt;"
-  },
-  {
-   "id": "autoescape.env_on_concat_not_folded_logic",
-   "template": "{{ '<i>'|safe ~ (true and html) }}|{{ '<i>'|safe ~ (1 if html else 2) }}|{{ '<i>'|safe ~ (html is string) }}|{{ '<i>'|safe ~ (1 < html|length < 3) }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {
-    "autoescape": true
-   },
-   "templates": {},
-   "output": "<i>&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;|<i>1|<i>True|<i>False"
-  },
-  {
-   "id": "autoescape.markup_percent_repr",
-   "template": "{{ ('%r'|safe) % 'x' }}|{{ ('%s'|safe) % {'a': '<'} }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {},
-   "templates": {},
-   "output": "&#39;x&#39;|{&#39;a&#39;: &#39;&lt;&#39;}"
-  },
-  {
-   "id": "autoescape.markup_percent_width_precision",
-   "template": "[{{ ('%5s|%.2s|%-4r|'|safe) % ('<', '<<<', 1) }}]",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {},
-   "templates": {},
-   "output": "[ &lt;|&l|1   |]"
-  },
-  {
-   "id": "autoescape.markup_percent_markup_arg",
-   "template": "{{ ('%s|%r|%a'|safe) % ('<i>'|safe, '<i>'|safe, 'é<') }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {},
-   "templates": {},
-   "output": "<i>|Markup(&#39;&lt;i&gt;&#39;)|&#39;\\xe9&lt;&#39;"
-  },
-  {
-   "id": "autoescape.markup_percent_numbers",
-   "template": "{{ ('%d|%.1f|%s|%r|%s|%s'|safe) % (3, 2.5, none, true, [1, '<'], ('<i>'|safe,)) }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {},
-   "templates": {},
-   "output": "3|2.5|None|True|[1, &#39;&lt;&#39;]|(Markup(&#39;&lt;i&gt;&#39;),)"
-  },
-  {
-   "id": "autoescape.markup_percent_mapping",
-   "template": "{{ ('%(a)r|%(b)s|%(c)s'|safe) % {'a': '<', 'b': '<i>'|safe, 'c': 1} }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {},
-   "templates": {},
-   "output": "&#39;&lt;&#39;|<i>|1"
-  },
-  {
-   "id": "autoescape.markup_format_repr",
-   "template": "{{ ('%r|%s'|safe)|format('<', '<') }}|{{ ('%(a)r'|safe)|format(a='<') }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {},
-   "templates": {},
-   "output": "&#39;&lt;&#39;|&lt;|&#39;&lt;&#39;"
-  },
-  {
-   "id": "autoescape.markup_percent_c",
-   "template": "{{ ('%c'|safe) % 65 }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {},
-   "templates": {},
-   "error": {
-    "phase": "render",
-    "type": "TypeError",
-    "message": "%c requires int or char"
-   }
-  },
-  {
-   "id": "autoescape.markup_percent_x",
-   "template": "{{ ('%x'|safe) % 255 }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {},
-   "templates": {},
-   "error": {
-    "phase": "render",
-    "type": "TypeError",
-    "message": "%x format: an integer is required, not _MarkupEscapeHelper"
-   }
-  },
-  {
-   "id": "autoescape.markup_percent_star",
-   "template": "{{ ('%*d'|safe) % (5, 3) }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {},
-   "templates": {},
-   "error": {
-    "phase": "render",
-    "type": "TypeError",
-    "message": "* wants int"
-   }
-  },
-  {
-   "id": "autoescape.markup_percent_list_arg",
-   "template": "[{{ ('x'|safe) % [1, 2] }}|{{ ('x%%'|safe) % [] }}]",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {},
-   "templates": {},
-   "output": "[x|x%]"
-  },
-  {
-   "id": "autoescape.markup_percent_d_of_string",
-   "template": "{{ ('%d|%.1f'|safe) % ('5', '1.5') }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {},
-   "templates": {},
-   "output": "5|1.5"
-  },
-  {
-   "id": "autoescape.markup_percent_d_of_string_forms",
-   "template": "{{ ('%d|%i|%u|%e|%g'|safe) % (' 1_000 ', '-7', '99999999999999999999', ' inf ', '1e3') }}|{{ ('%d'|safe)|format('5') }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {},
-   "templates": {},
-   "output": "1000|-7|99999999999999999999|inf|1000|5"
-  },
-  {
-   "id": "autoescape.markup_percent_d_of_bad_string",
-   "template": "{{ ('%d'|safe) % '1.5' }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {},
-   "templates": {},
-   "error": {
-    "phase": "render",
-    "type": "ValueError",
-    "message": "invalid literal for int() with base 10: '1.5'"
-   }
-  },
-  {
-   "id": "autoescape.markup_percent_f_of_bad_string",
-   "template": "{{ ('%f'|safe) % 'x' }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {},
-   "templates": {},
-   "error": {
-    "phase": "render",
-    "type": "ValueError",
-    "message": "could not convert string to float: 'x'"
-   }
-  },
-  {
-   "id": "autoescape.markup_percent_d_of_none",
-   "template": "{{ ('%d'|safe) % none }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {},
-   "templates": {},
-   "error": {
-    "phase": "render",
-    "type": "TypeError",
-    "message": "%d format: a real number is required, not _MarkupEscapeHelper"
-   }
-  },
-  {
-   "id": "autoescape.markup_percent_f_of_list",
-   "template": "{{ ('%f'|safe) % ([1],) }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {},
-   "templates": {},
-   "error": {
-    "phase": "render",
-    "type": "TypeError",
-    "message": "float() argument must be a string or a real number, not 'list'"
-   }
-  },
-  {
-   "id": "autoescape.markup_percent_d_of_undefined",
-   "template": "{{ ('%d'|safe) % nope }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {},
-   "templates": {},
-   "error": {
-    "phase": "render",
-    "type": "UndefinedError",
-    "message": "'nope' is undefined"
-   }
-  },
-  {
-   "id": "autoescape.env_off_concat_markup",
-   "template": "{% set a = '<i>'|safe %}{{ a ~ '<u>' }}|{{ (a ~ '<u>') is escaped }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {},
-   "templates": {},
-   "output": "<i><u>|False"
-  },
-  {
-   "id": "autoescape.markup_truncate_end",
-   "template": "{{ ('<i>abcdefgh ijklmnop qrs'|safe)|truncate(9,false,'<<') }}|{{ ('<i>abcdefgh ijklmnop qrs'|safe)|truncate(9,true,'<') }}|{{ '<i>'|safe|random is escaped }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {},
-   "templates": {},
-   "output": "<i>abcd&lt;&lt;|<i>abcde&lt;|True"
-  },
-  {
-   "id": "autoescape.markup_methods_escape",
-   "template": "{{ ('<i> a<b'|safe).split() }}|{{ ('<i>'|safe).partition('i') }}|{{ ('<i>'|safe).join(['<x>', 1]) }}|{{ ('ab'|safe).ljust(4, '&') }}|{{ ('a'|safe).replace('a', '<'|safe) }}|{{ ('<i>'|safe).find('i') }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {},
-   "templates": {},
-   "error": {
-    "phase": "render",
-    "type": "TypeError",
-    "message": "The fill character must be exactly one character long"
-   }
-  },
-  {
-   "id": "autoescape.markup_method_format",
-   "template": "{{ ('{0}{x}'|safe).format('<a>', x='<b>') }}|{{ ('{0:>5}'|safe).format('<') }}|{{ ('{0[a]}'|safe).format({'a': '<'}) }}|{{ ('{}'|safe).format('<'|safe) }}|{{ ('{!r}'|safe).format('<') }}|{{ ('{}'|safe).format(1.5) }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {},
-   "templates": {},
-   "output": "&lt;a&gt;&lt;b&gt;|    &lt;|&lt;|<|&#39;&lt;&#39;|1.5"
-  },
-  {
-   "id": "autoescape.markup_repr_nested",
-   "template": "{{ [['<i>'|safe]] }}|{{ {'a': \"it's\"|safe} }}|{{ '%r'|format('<i>'|safe) }}|{{ '<i>'|safe|pprint }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {},
-   "templates": {},
-   "output": "[[Markup('<i>')]]|{'a': Markup(\"it's\")}|Markup('<i>')|Markup('<i>')"
-  },
-  {
-   "id": "autoescape.env_on_macro_result_in_macro_call_site",
-   "template": "{% macro i() %}<{{ html }}>{% endmacro %}{% macro o() %}[{{ i() }}]{% endmacro %}{% autoescape false %}{{ o() }}{% endautoescape %}|{{ o() }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {
-    "autoescape": true
-   },
-   "templates": {},
-   "output": "[&lt;&amp;lt;b&amp;gt;&amp;amp;&amp;#39;&amp;#34;&amp;lt;/b&amp;gt;&gt;]|[<&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;>]"
-  },
-  {
-   "id": "autoescape.env_on_join_in_macro_call_site",
-   "template": "{% macro j() %}{{ 'T' if l|join(','|safe) is escaped else 'F' }}{{ html }}{% endmacro %}{% autoescape false %}{{ j() }}{% endautoescape %}|{{ j() }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {
-    "autoescape": true
-   },
-   "templates": {},
-   "output": "F&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;|T&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;"
-  },
-  {
-   "id": "autoescape.env_on_set_block_in_macro_call_site",
-   "template": "{% macro j() %}{% set x %}<i>{% endset %}{{ 'T' if x is escaped else 'F' }}{{ x }}{% filter upper %}<u>{% endfilter %}{% endmacro %}{% autoescape false %}{{ j() }}{% endautoescape %}|{{ j() }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {
-    "autoescape": true
-   },
-   "templates": {},
-   "output": "F&lt;i&gt;<U>|T<i><U>"
-  },
-  {
-   "id": "autoescape.env_off_caller_markup_call_site",
-   "template": "{% macro w() %}{{ 'T' if caller() is escaped else 'F' }}{{ 'T' if l|join(','|safe) is escaped else 'F' }}{% endmacro %}{% autoescape true %}{% call w() %}<{% endcall %}{% endautoescape %}|{% call w() %}<{% endcall %}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {},
-   "templates": {},
-   "output": "TT|FF"
-  },
-  {
-   "id": "autoescape.env_on_caller_call_site_nested_context",
-   "template": "{% macro w() %}[{{ caller() }}]{% endmacro %}{% filter upper %}{% autoescape false %}{% call w() %}<{{ html }}>{% endcall %}{% endautoescape %}{% endfilter %}|{% with %}{% autoescape false %}{% call w() %}<{% endcall %}{% endautoescape %}{% endwith %}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {
-    "autoescape": true
-   },
-   "templates": {},
-   "output": "[&LT;&LT;B&GT;&AMP;&#39;&#34;&LT;/B&GT;&GT;]|[&lt;]"
-  },
-  {
-   "id": "autoescape.env_on_block_runtime_setting",
-   "template": "{% autoescape false %}{% block b %}{% set x %}<i>{% endset %}{{ 'T' if x is escaped else 'F' }}{{ html }}{{ 'T' if l|join(','|safe) is escaped else 'F' }}{% endblock %}{% endautoescape %}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {
-    "autoescape": true
-   },
-   "templates": {},
-   "output": "F&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;F"
-  },
-  {
-   "id": "autoescape.env_on_loop_recursion_in_macro_call_site",
-   "template": "{% macro m() %}{% for i in [[]] recursive %}{{ 'T' if loop(i) is escaped else 'F' }}{% endfor %}{% endmacro %}{% autoescape false %}{{ m() }}{% endautoescape %}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {
-    "autoescape": true
-   },
-   "templates": {},
-   "output": "T"
-  },
-  {
-   "id": "autoescape.env_on_imported_macro_call_site",
-   "template": "{% from 'lib.j2' import w with context %}{% autoescape false %}{% call w() %}<{% endcall %}{% endautoescape %}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {
-    "autoescape": true
-   },
-   "templates": {
-    "lib.j2": "{% macro w() %}[{{ 'T' if caller() is escaped else 'F' }}{{ 'T' if l|join(','|safe) is escaped else 'F' }}]{% endmacro %}"
-   },
-   "output": "[TT]"
-  },
-  {
-   "id": "autoescape.env_on_macro_in_include_call_site",
-   "template": "{% macro m() %}({{ 'T' if caller() is escaped else 'F' }}){% endmacro %}{% autoescape false %}{% include 'inc.j2' %}{% endautoescape %}|{% include 'inc.j2' %}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {
-    "autoescape": true
-   },
-   "templates": {
-    "inc.j2": "{{ 'T' if l|join(','|safe) is escaped else 'F' }}{% call m() %}<{% endcall %}"
-   },
-   "output": "T(F)|T(T)"
-  },
-  {
-   "id": "autoescape.env_on_set_filtered_block_in_macro_call_site",
-   "template": "{% macro j() %}{% set x | replace('a', '<') %}a{% endset %}{{ 'T' if x is escaped else 'F' }}{{ x }}{% endmacro %}{% autoescape false %}{{ j() }}{% endautoescape %}|{{ j() }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {
-    "autoescape": true
-   },
-   "templates": {},
-   "output": "F&lt;|T&lt;"
-  },
-  {
-   "id": "autoescape.volatile_macro_output",
-   "template": "{% autoescape on %}{% macro m() %}{{ '<' }}{% endmacro %}{% autoescape false %}{{ m() }}{% endautoescape %}{% endautoescape %}",
-   "context": {
-    "on": true
-   },
-   "env": {},
-   "templates": {},
-   "output": "<"
-  },
-  {
-   "id": "autoescape.volatile_concat",
-   "template": "{% autoescape on %}{{ '<' ~ '<'|safe }}{% endautoescape %}",
-   "context": {
-    "on": true
-   },
-   "env": {},
-   "templates": {},
-   "output": "&lt;&lt;"
-  },
-  {
-   "id": "autoescape.volatile_folded_choice",
-   "template": "{% autoescape on %}{{ '<' if 1 > 0 else x }}{{ (1 > 0) and '<' }}{{ '<' if x else x }}{% endautoescape %}",
-   "context": {
-    "on": true,
-    "x": "<"
-   },
-   "env": {},
-   "templates": {},
-   "output": "<<&lt;"
-  },
-  {
-   "id": "autoescape.volatile_folded_choice_nested",
-   "template": "{% autoescape on %}{{ ('<' if 1 > 0 else x) ~ '' }}{{ ('<' if 1 > 0 else x)|lower }}{{ -(1 if 1 > 0 else x) }}{% endautoescape %}",
-   "context": {
-    "on": true,
-    "x": "<"
-   },
-   "env": {},
-   "templates": {},
-   "output": "<&lt;-1"
-  },
-  {
-   "id": "autoescape.volatile_folded_choice_composites",
-   "template": "{% autoescape on %}{{ ('<<' if 1 > 0 else x)[0] }}|{{ ('<<' if 1 > 0 else x)[:1] }}|{{ ('<' if 1 > 0 else x, 1) }}|{{ {'a': ('<' if 1 > 0 else x)} }}|{{ ['<' if 1 > 0 else x] }}|{{ ('<' if 1 > 0 else x) == '<' }}|{{ not ('<' if 1 > 0 else x) }}{% endautoescape %}",
-   "context": {
-    "on": true,
-    "x": "<"
-   },
-   "env": {},
-   "templates": {},
-   "output": "<|<|('<', 1)|{'a': '<'}|['<']|True|False"
-  },
-  {
-   "id": "autoescape.volatile_folded_choice_concat",
-   "template": "{% autoescape on %}{{ ('<' if 1 > 0 else x) ~ ('>' if 1 < 0 else '&') }}|{{ '<' ~ ((1 > 0) and '>') ~ 'a' }}|{{ ('<' if 1 > 0 else x) ~ ('<' if x else '>') }}|{{ ('<' if x else x) ~ '' }}{% endautoescape %}",
-   "context": {
-    "on": true,
-    "x": "<"
-   },
-   "env": {},
-   "templates": {},
-   "output": "<&|<>a|&lt;&lt;|&lt;"
-  },
-  {
-   "id": "autoescape.folded_choice_concat_drops_markup",
-   "template": "{{ ('<' if 1 > 0 else x) ~ ('<'|safe) }}|{{ ('<'|safe) ~ ('<' if 1 > 0 else x) }}|{{ ('<' if x else '>') ~ ('<'|safe) }}|{{ [('<' if 1 > 0 else x) ~ ('<'|safe), x]|join }}|{{ ((1 > 0) and '<') ~ ('<'|safe) ~ 'a' }}",
-   "context": {
-    "x": "<"
-   },
-   "env": {
-    "autoescape": true
-   },
-   "templates": {},
-   "output": "&lt;&lt;|&lt;&lt;|&lt;<|&lt;&lt;&lt;|&lt;&lt;a"
-  },
-  {
-   "id": "autoescape.volatile_folded_output",
-   "template": "{% autoescape on %}{{ '<' }}{{ x }}{{ '<' ~ 'a' }}{{ '<'|upper }}{{ ['<'][0] }}{{ '<' if 1 is odd }}{{ ('<', 1)[0] ~ x }}{% endautoescape %}",
-   "context": {
-    "on": true,
-    "x": "<"
-   },
-   "env": {},
-   "templates": {},
-   "output": "<&lt;<a&lt;<&lt;&lt;&lt;"
-  },
-  {
-   "id": "autoescape.volatile_folded_output_under_true",
-   "template": "{% autoescape true %}{% autoescape on %}{{ x }}{{ '<' ~ 'a' }}{{ '<'|e }}{{ ['<'][0] }}{{ '<' if true }}{% endautoescape %}{% endautoescape %}",
-   "context": {
-    "on": false,
-    "x": "<"
-   },
-   "env": {},
-   "templates": {},
-   "output": "<&lt;a&lt;&lt;&lt;"
-  },
-  {
-   "id": "autoescape.volatile_nested_constant",
-   "template": "{% autoescape on %}{% autoescape false %}{{ x }}{{ '<' }}{% endautoescape %}{% autoescape true %}{{ x }}{{ '<' }}{% endautoescape %}{% endautoescape %}",
-   "context": {
-    "on": true,
-    "x": "<"
-   },
-   "env": {},
-   "templates": {},
-   "output": "<<&lt;&lt;"
-  },
-  {
-   "id": "autoescape.volatile_constant_value",
-   "template": "{% autoescape 1 and true %}{% macro m() %}{{ '<' }}{% endmacro %}{% autoescape false %}{{ m() }}{% endautoescape %}{{ '<' }}{% endautoescape %}",
-   "context": {
-    "on": true,
-    "x": "<"
-   },
-   "env": {},
-   "templates": {},
-   "output": "&lt;&lt;"
-  },
-  {
-   "id": "autoescape.volatile_macro_runtime_output",
-   "template": "{% autoescape on %}{% macro m() %}{{ x }}{% endmacro %}{% autoescape false %}{{ m() }}{{ 'T' if m() is escaped else 'F' }}{% endautoescape %}|{{ m() }}{{ 'T' if m() is escaped else 'F' }}{% endautoescape %}",
-   "context": {
-    "on": true,
-    "x": "<"
-   },
-   "env": {},
-   "templates": {},
-   "output": "<F|&lt;T"
-  },
-  {
-   "id": "autoescape.volatile_macro_through_static_macro",
-   "template": "{% autoescape true %}{% macro c(f) %}{{ f() }}{% endmacro %}{% autoescape on %}{% macro m() %}{{ x }}{% endmacro %}{% autoescape false %}{{ c(m) }}{% endautoescape %}{% endautoescape %}{% endautoescape %}",
-   "context": {
-    "on": true,
-    "x": "<"
-   },
-   "env": {},
-   "templates": {},
-   "output": "&lt;"
-  },
-  {
-   "id": "autoescape.volatile_caller",
-   "template": "{% macro w() %}{% autoescape false %}{{ caller() }}{% endautoescape %}{% endmacro %}{% autoescape on %}{% call w() %}{{ x }}{% endcall %}{% endautoescape %}",
-   "context": {
-    "on": true,
-    "x": "<"
-   },
-   "env": {},
-   "templates": {},
-   "output": "<"
-  },
-  {
-   "id": "autoescape.volatile_loop_recursion",
-   "template": "{% autoescape on %}{% for y in [[1],[]] recursive %}{{ x }}{% autoescape false %}{{ loop(y) if y is iterable }}{% endautoescape %}{% endfor %}{% endautoescape %}",
-   "context": {
-    "on": true,
-    "x": "<"
-   },
-   "env": {},
-   "templates": {},
-   "output": "&lt;<&lt;"
-  },
-  {
-   "id": "autoescape.volatile_filter_and_set_blocks",
-   "template": "{% autoescape on %}{% macro m() %}{% filter upper %}{{ x }}{% endfilter %}{% set s %}{{ x }}{% endset %}{{ s }}{% set t | lower %}{{ x }}{% endset %}{{ t }}{% endmacro %}{% autoescape false %}{{ m() }}{% endautoescape %}|{{ m() }}{% endautoescape %}",
-   "context": {
-    "on": true,
-    "x": "<"
-   },
-   "env": {},
-   "templates": {},
-   "output": "<<<|&LT;&lt;&lt;"
-  },
-  {
-   "id": "autoescape.volatile_concat_runtime",
-   "template": "{% autoescape on %}{% macro m() %}{{ x ~ '<'|safe }}{% endmacro %}{{ x ~ '<'|safe }}{% autoescape false %}{{ m() }}{% endautoescape %}{% endautoescape %}",
-   "context": {
-    "on": true,
-    "x": "<"
-   },
-   "env": {},
-   "templates": {},
-   "output": "&lt;&lt;<<"
-  },
-  {
-   "id": "autoescape.volatile_block_and_include",
-   "template": "{% autoescape on %}{% block b %}{{ x }}{{ '<' }}{% endblock %}{% include 'i.j2' %}{% endautoescape %}",
-   "context": {
-    "on": true,
-    "x": "<"
-   },
-   "env": {},
-   "templates": {
-    "i.j2": "{{ x }}{{ '<' }}"
-   },
-   "output": "<<<<"
-  },
-  {
-   "id": "autoescape.env_on_finalize",
-   "template": "{{ '<' }}{{ x }}{% autoescape on %}{{ '<' }}{{ x }}{% endautoescape %}",
-   "context": {
-    "on": true,
-    "x": "<"
-   },
-   "env": {
-    "autoescape": true,
-    "finalize": "brackets"
-   },
-   "templates": {},
-   "output": "[&lt;][&lt;][&lt;][&lt;]"
-  },
-  {
-   "id": "autoescape.env_on_finalize_order",
-   "template": "{{ '<'|safe }}{{ x|safe }}{{ none }}{{ y }}{{ '<' ~ x }}{{ ['<'][0] }}",
-   "context": {
-    "x": "<",
-    "y": null
-   },
-   "env": {
-    "autoescape": true,
-    "finalize": "brackets"
-   },
-   "templates": {},
-   "output": "[<][&lt;][None][None][&lt;&lt;][&lt;]"
-  },
-  {
-   "id": "autoescape.env_on_finalize_folded_choice_composites",
-   "template": "{{ ('<' if 1 > 0 else x)|upper }}|{{ ('<' if 1 > 0 else x)[0] }}|{{ ('<' if 1 > 0 else x) ~ 'a' }}|{{ ('<' if x else x)[0] }}",
-   "context": {
-    "x": "<"
-   },
-   "env": {
-    "autoescape": true,
-    "finalize": "brackets"
-   },
-   "templates": {},
-   "output": "[&lt;]|[&lt;]|[&lt;a]|[&lt;]"
-  },
-  {
-   "id": "autoescape.volatile_finalize_template_data",
-   "template": "{% autoescape on %}a{{ 1 }}{% endautoescape %}|{% autoescape true %}a{{ 1 }}{% endautoescape %}",
-   "context": {
-    "on": true
-   },
-   "env": {
-    "finalize": "brackets"
-   },
-   "templates": {},
-   "output": "[a][1]|a[1]"
-  },
-  {
-   "id": "autoescape.volatile_finalize_template_data_escaped",
-   "template": "{% autoescape on %}<a>{{ '<' }}{% endautoescape %}<t>",
-   "context": {
-    "on": true
-   },
-   "env": {
-    "finalize": "brackets"
-   },
-   "templates": {},
-   "output": "[&lt;a&gt;][<]<t>"
-  },
-  {
-   "id": "autoescape.volatile_finalize_template_data_off",
-   "template": "{% autoescape on %}<a>{{ '<' }}{% endautoescape %}<t>",
-   "context": {
-    "on": false
-   },
-   "env": {
-    "finalize": "brackets"
-   },
-   "templates": {},
-   "output": "[<a>][<]<t>"
-  },
-  {
-   "id": "autoescape.volatile_finalize_template_data_markup",
-   "template": "{% autoescape on %}<a>{{ '<' }}{% endautoescape %}",
-   "context": {
-    "on": true
-   },
-   "env": {
-    "finalize": "none_marker"
-   },
-   "templates": {},
-   "output": "<a><"
-  },
-  {
-   "id": "autoescape.volatile_finalize_template_data_nodes",
-   "template": "{% autoescape on %}a{# c #}b{% raw %}<r>{% endraw %}{% if 1 %}c{% endif %}{% for i in [1, 2] %}x{% endfor %}{% filter upper %}f{% endfilter %}{% set s %}<s>{% endset %}{{ s }}{% macro m() %}<m>{% endmacro %}{{ m() }}{% block b %}<b>{% endblock %}{% autoescape false %}<n>{% endautoescape %}{% endautoescape %}<t>",
-   "context": {
-    "on": true
-   },
-   "env": {
-    "finalize": "brackets"
-   },
-   "templates": {},
-   "output": "[a][b][&lt;r&gt;][c][x][x][F][[&amp;lt;s&amp;gt;]][[&amp;lt;m&amp;gt;]]<b>[<n>]<t>"
-  },
-  {
-   "id": "autoescape.volatile_finalize_template_data_lines",
-   "template": "{% autoescape on %}\na\n  {%- if 1 %}\nb\n{% endif %}\n{% endautoescape %}",
-   "context": {
-    "on": true
-   },
-   "env": {
-    "finalize": "brackets",
-    "trim_blocks": true
-   },
-   "templates": {},
-   "output": "[a][b\n]"
-  },
-  {
-   "id": "autoescape.env_on_finalize_folded_none",
-   "template": "{{ none }}|{{ y }}|{{ x|safe }}",
-   "context": {
-    "x": "<",
-    "y": null
-   },
-   "env": {
-    "autoescape": true,
-    "finalize": "none_to_empty"
-   },
-   "templates": {},
-   "output": "None||<"
-  },
-  {
-   "id": "autoescape.env_on_finalize_folded_choice",
-   "template": "{{ '<'|safe if 1 > 0 else x }}{{ ('<'|safe) or x }}",
-   "context": {
-    "x": "<"
-   },
-   "env": {
-    "autoescape": true,
-    "finalize": "brackets"
-   },
-   "templates": {},
-   "output": "[<][<]"
-  },
-  {
-   "id": "autoescape.env_on_finalize_folded_choice_more",
-   "template": "{{ '<'|e if ('<'|e) is escaped }}{{ x if 1 > 2 else '<'|safe }}{{ (0 > 1) and x }}{{ (1 > 0) and '<'|safe }}{{ (x if 1 > 2 else ('<'|safe) or x) if 1 > 0 else x }}{{ ('<'|safe) and x }}",
-   "context": {
-    "x": "<"
-   },
-   "env": {
-    "autoescape": true,
-    "finalize": "brackets"
-   },
-   "templates": {},
-   "output": "[&lt;][<][False][<][<][&lt;]"
-  },
-  {
-   "id": "autoescape.env_on_finalize_folded_choice_none",
-   "template": "{{ none if 1 > 0 }}|{{ none if 1 > 0 else x }}|{{ (1 > 0) and none }}|{{ y if 1 > 0 }}",
-   "context": {
-    "x": "<",
-    "y": null
-   },
-   "env": {
-    "autoescape": true,
-    "finalize": "none_to_empty"
-   },
-   "templates": {},
-   "output": "None|None|None|"
-  },
-  {
-   "id": "autoescape.env_on_finalize_folded_choice_static_off",
-   "template": "{% autoescape false %}{{ '<'|safe if 1 > 0 else x }}{{ (1 > 0) and '<' }}{% endautoescape %}",
-   "context": {
-    "x": "<"
-   },
-   "env": {
-    "autoescape": true,
-    "finalize": "brackets"
-   },
-   "templates": {},
-   "output": "[<][<]"
-  },
-  {
-   "id": "autoescape.env_on_finalize_fold_raises",
-   "template": "{{ 1 }}{{ 1 + 1 }}{{ x }}",
-   "context": {
-    "x": 5
-   },
-   "env": {
-    "autoescape": true,
-    "finalize": "plus_one"
-   },
-   "templates": {},
-   "output": "236"
-  },
-  {
-   "id": "autoescape.env_on_finalize_raises",
-   "template": "{{ 'a' }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {
-    "autoescape": true,
-    "finalize": "plus_one"
-   },
-   "templates": {},
-   "error": {
-    "phase": "render",
-    "type": "TypeError",
-    "message": "can only concatenate str (not \"int\") to str"
-   }
-  },
-  {
-   "id": "autoescape.env_off_finalize",
-   "template": "{{ '<' }}{{ x }}{{ '<'|safe }}",
-   "context": {
-    "x": "<"
-   },
-   "env": {
-    "finalize": "brackets"
-   },
-   "templates": {},
-   "output": "[<][<][<]"
-  },
-  {
-   "id": "autoescape.env_on_trans_finalize",
-   "template": "{% trans %}<b>{{ x }}{% endtrans %}|{% trans %}<i>{% endtrans %}",
-   "context": {
-    "x": "<"
-   },
-   "env": {
-    "autoescape": true,
-    "extensions": [
-     "i18n"
-    ],
-    "finalize": "brackets"
-   },
-   "templates": {},
-   "output": "[&lt;b&gt;&amp;lt;]|[&lt;i&gt;]"
-  },
-  {
-   "id": "autoescape.volatile_finalize",
-   "template": "{% autoescape true %}{% autoescape on %}{{ '<' }}{{ x }}{% endautoescape %}{% endautoescape %}|{% autoescape false %}{% autoescape not on %}{{ '<' }}{{ x }}{% endautoescape %}{% endautoescape %}",
-   "context": {
-    "on": false,
-    "x": "<"
-   },
-   "env": {
-    "finalize": "brackets"
-   },
-   "templates": {},
-   "output": "[&lt;][<]|[<][&lt;]"
-  },
-  {
-   "id": "autoescape.env_on_import_in_autoescape_block",
-   "template": "{% autoescape false %}{% import 'lib.j2' as z %}{{ z.z() }}{% from 'lib.j2' import z as y %}{{ y() }}{% endautoescape %}|{% import 'lib.j2' as z2 %}{{ z2.z() }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {
-    "autoescape": true
-   },
-   "templates": {
-    "lib.j2": "{% macro z() %}{{ 'T' if l|join(','|safe) is escaped else 'F' }}{{ '<'|e ~ html ~ ('<'|safe) }}{% endmacro %}"
-   },
-   "output": "T&lt;<T&lt;<|T&lt;<"
-  },
-  {
-   "id": "autoescape.env_off_import_in_autoescape_block",
-   "template": "{% autoescape true %}{% import 'lib.j2' as z %}{{ z.z() }}{% endautoescape %}|{% import 'lib.j2' as z2 %}{{ z2.z() }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {},
-   "templates": {
-    "lib.j2": "{% macro z() %}{{ 'T' if l|join(','|safe) is escaped else 'F' }}{{ html }}{% endmacro %}"
-   },
-   "output": "F|F"
-  },
-  {
-   "id": "autoescape.env_on_output_setting_in_macro_call_site",
-   "template": "{% macro m() %}{{ html ~ ('<'|safe) }}|{% filter e %}<{% endfilter %}|{% set x | e %}<{% endset %}{{ x }}|{% macro inner() %}{{ html }}{% endmacro %}{{ inner() }}{% endmacro %}{% autoescape false %}{{ m() }}{% endautoescape %}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {
-    "autoescape": true
-   },
-   "templates": {},
-   "output": "&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;<|<|<|&amp;lt;b&amp;gt;&amp;amp;&amp;#39;&amp;#34;&amp;lt;/b&amp;gt;"
-  },
-  {
-   "id": "autoescape.env_on_loop_recursion_in_autoescape_block",
-   "template": "{% for i in [[[]]] recursive %}{% autoescape false %}{% set r = loop(i) %}{{ 'T' if r is escaped else 'F' }}{{ loop(i) }}{% endautoescape %}{{ html }}|{% endfor %}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {
-    "autoescape": true
-   },
-   "templates": {},
-   "output": "TT&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;|&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;|"
-  },
-  {
-   "id": "autoescape.env_on_includer_macro_in_include_call_site",
-   "template": "{% macro m0() %}{% macro i() %}{% if caller %}{% endif %}{% endmacro %}{{ 'T' if i() is escaped else 'F' }}{% endmacro %}{% autoescape false %}{% include 'inc.j2' %}{% endautoescape %}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {
-    "autoescape": true
-   },
-   "templates": {
-    "inc.j2": "{% call m0() %}{% endcall %}"
-   },
-   "output": "F"
-  },
-  {
-   "id": "autoescape.select_by_name_include",
-   "template": "{% include 'a.txt' %}|{% include 'a.html' %}|{% include 'A.XML' %}|{% include 'a.htm' %}|{{ html }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {
-    "autoescape": [
-     "html",
-     "xml"
-    ]
-   },
-   "templates": {
-    "a.txt": "{{ html }}",
-    "a.html": "{{ html }}",
-    "A.XML": "{{ html }}",
-    "a.htm": "{{ html }}"
-   },
-   "output": "<b>&'\"</b>|&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;|&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;|<b>&'\"</b>|&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;"
-  },
-  {
-   "id": "autoescape.select_by_name_extends",
-   "template": "{% include 'child.txt' %}|{% include 'child.html' %}|{% include 'c3.txt' %}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {
-    "autoescape": [
-     "html",
-     "xml"
-    ]
-   },
-   "templates": {
-    "base.html": "B{{ html }}{% block b %}{{ html }}{% endblock %}",
-    "child.txt": "{% extends 'base.html' %}{% block b %}C{{ html }}{% endblock %}",
-    "base.txt": "B{{ html }}{% block b %}{{ html }}{% endblock %}",
-    "child.html": "{% extends 'base.txt' %}{% block b %}C{{ html }}{% endblock %}",
-    "base3.html": "{% set j = ['<']|join %}{{ j }}{% block b %}{% endblock %}",
-    "c3.txt": "{% extends 'base3.html' %}{% block b %}{{ ['<']|join }}{% endblock %}"
-   },
-   "output": "B&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;C<b>&'\"</b>|B<b>&'\"</b>C&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;|&lt;<"
-  },
-  {
-   "id": "autoescape.select_by_name_import",
-   "template": "{% include 'imp.txt' %}|{% import 'mac.txt' as M with context %}{{ M.m() }}",
-   "context": {
-    "html": "<b>&'\"</b>",
-    "n": null,
-    "l": [
-     "<a>",
-     "<b>"
-    ]
-   },
-   "env": {
-    "autoescape": [
-     "html",
-     "xml"
-    ]
-   },
-   "templates": {
-    "mac.html": "{% macro k() %}{% set s %}<{% endset %}{{ s }}{% endmacro %}",
-    "mac.txt": "{% macro m() %}{{ html }}{% endmacro %}",
-    "imp.txt": "{% import 'mac.html' as M %}{{ M.k() }}"
-   },
-   "output": "<|<b>&'\"</b>"
-  }
- ]
 }

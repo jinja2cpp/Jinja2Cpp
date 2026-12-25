@@ -41,8 +41,8 @@ jinja2cpp render TEMPLATE [--data FILE.json|-] [--set KEY=VALUE]... [-o FILE]
   a timestamp (`2001-12-14`) is a string, an integer beyond 64 bits is a float (as in the JSON
   reader), a mapping key that is not a string is its text (`1: a` is the key `"1"`, as
   `yq -o=json` writes it), and a tag other than `!!str` is an error. An alias is expanded where
-  it is used, so a document is capped at 1 000 000 nodes (aliases and merges counted at each
-  use) and 200 levels of nesting: a "billion laughs" document, or an anchor that contains
+  it is used, so a document is capped at 16 MiB, 1 000 000 nodes (aliases and merges counted at each
+  use) and 100 levels of nesting, and must be valid UTF-8: a "billion laughs" document, or an anchor that contains
   itself, is rejected with the line and column.
 - `TEMPLATE` itself is opened through that loader too, so a symlink that leaves its directory is
   not followed (`check` does follow it). Paths are UTF-8: on Windows the
