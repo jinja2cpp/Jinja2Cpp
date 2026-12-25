@@ -667,6 +667,35 @@ def test_pprint_breaks_python_sequences_as_pformat(value):
 
 
 # A deep copy of a subclass with its own __iter__ is rebuilt from it, so each engine gets objects of its own (0453)
+def _containers_that_hold_themselves():
+    class L(list):
+        pass
+
+    class D(dict):
+        pass
+
+    for text in ("a", "a" * 50):
+        for make in (list, L):
+            value = make([text, text])
+            value.append(value)
+            yield value
+            yield (value, [value])
+        for make in (dict, D):
+            value = make(a=text, b=text)
+            value["c"] = value
+            yield value
+            value["c"] = L([{"d": value}, value])
+            yield value
+
+
+@pytest.mark.parametrize("value", list(_containers_that_hold_themselves()), ids=lambda value: type(value).__name__)
+def test_pprint_of_a_container_that_holds_itself(value):
+    # `<Recursion on L with id=...>` holds id() of the object: both render the same one, not copies as assert_same does
+    for source in ("{{ v|pprint }}", "{% set t = [v, {'k': v}] %}{{ t|pprint }}"):
+        got, expected = (module.Environment().from_string(source).render(v=value) for module in (jinja2cpp, jinja2))
+        assert got == expected, source
+
+
 def test_pprint_iterates_a_sequence_subclass():
     results = []
     for module in (jinja2cpp, jinja2):

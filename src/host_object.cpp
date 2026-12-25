@@ -354,21 +354,30 @@ std::optional<InternalValue> OperateUnary(HostOperator op, const IEngineHostObje
     return object.Operate(op, InternalValue(NoneValue()), HostOperandSide::Left);
 }
 
+namespace
+{
+bool HasListOrTupleRepr(const IEngineHostObject& host)
+{
+    const auto kind = host.ReprKind();
+    return (kind == HostReprKind::List || kind == HostReprKind::Tuple) && host.IsSequence() && host.IsTuple() == (kind == HostReprKind::Tuple);
+}
+} // namespace
+
+const IEngineHostObject* PlainContainer(const InternalValue& value)
+{
+    const auto* host = GetHostObject(value);
+    return host && (HasListOrTupleRepr(*host) || HasDictRepr(*host)) ? host : nullptr;
+}
+
 std::optional<ListAdapter> PlainListOrTuple(const InternalValue& value)
 {
     const auto* host = GetHostObject(value);
-    if (!host)
-    {
-        return std::nullopt;
-    }
-    const auto kind = host->ReprKind();
-    const bool isTuple = kind == HostReprKind::Tuple;
-    if ((!isTuple && kind != HostReprKind::List) || !host->IsSequence() || host->IsTuple() != isTuple)
+    if (!host || !HasListOrTupleRepr(*host))
     {
         return std::nullopt;
     }
     auto items = host->Iterate();
-    if (items && isTuple)
+    if (items && host->IsTuple())
     {
         items->MarkAsTuple();
     }

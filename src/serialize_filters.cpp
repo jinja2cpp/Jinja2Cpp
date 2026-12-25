@@ -141,9 +141,17 @@ struct PrettyPrinter : visitors::BaseVisitor<std::string>
     // as <Recursion on list with id=N> (docs/tasks/0562)
     [[nodiscard]] std::string Print(const InternalValue& val, bool fresh = false) const
     {
+        // A host's container prints from a list or map made for the read: the host object is what the context holds
+        const auto* host = fresh ? nullptr : host::PlainContainer(val);
+        const void* identity = host ? host->Identity() : nullptr;
+        if (OnStack(identity))
+        {
+            return RecursionText(host->TypeName(), identity);
+        }
+        const StackEntry stackEntry(Stack(), identity);
         // One Apply call: a second one here moved the inlining of this file's tojson writer (+1% on chat renders)
         const auto hostList = host::PlainListOrTupleValue(val);
-        auto text = Apply<PrettyPrinter>(hostList ? *hostList : val, m_context, &Stack(), fresh);
+        auto text = Apply<PrettyPrinter>(hostList ? *hostList : val, m_context, &Stack(), fresh || host != nullptr);
         return val.IsMarkup() && IsStringValue(val) ? "Markup(" + text + ")" : text;
     }
 
@@ -327,6 +335,11 @@ struct PrettyPrinter : visitors::BaseVisitor<std::string>
     // mappingproxy, a list or a tuple. Null for any other value
     static const void* ContainerIdentity(const InternalValue& val, const char*& typeName)
     {
+        if (const auto* host = host::PlainContainer(val))
+        {
+            typeName = host->TypeName();
+            return host->Identity();
+        }
         if (const auto map = AsMap(val); map && !map->GetObjectClass() && !map->IsHost())
         {
             typeName = map->GetProxiedMapping() ? "mappingproxy" : "dict";

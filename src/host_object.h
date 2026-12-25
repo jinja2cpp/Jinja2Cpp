@@ -193,6 +193,8 @@ inline bool IsMarkupLike(const InternalValue& value)
 std::optional<ListAdapter> PlainListOrTuple(const InternalValue& value);
 // The same as a value
 std::optional<InternalValue> PlainListOrTupleValue(const InternalValue& value);
+// The host list, tuple or dict with the repr of its base, whose items pprint prints; null for any other value
+const IEngineHostObject* PlainContainer(const InternalValue& value);
 // Whether pprint prints the host mapping's entries: a dict with the repr of `dict`. Any other prints as its Repr
 bool HasDictRepr(const IEngineHostObject& host);
 // x[key] = value of a block set; throws Python's TypeError when the object takes no item
