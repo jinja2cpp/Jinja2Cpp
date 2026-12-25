@@ -32419,6 +32419,218 @@
    "output": ""
   },
   {
+   "id": "statements.include_scoped_macro_runs_caller_macro_block",
+   "template": "{% set ns = namespace() %}{% include 'i' %}{% macro k() %}{% block s %}S{% endblock %}{% endmacro %}{{ ns.s(k) }}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "i": "{% block c scoped %}{% macro m(f) %}{{ f() }}{% endmacro %}{% set ns.s = m %}{% endblock %}"
+   },
+   "output": "S"
+  },
+  {
+   "id": "statements.include_scoped_macro_runs_caller_body_self",
+   "template": "{% set ns = namespace() %}{% include 'lib' %}{% block title %}T{% endblock %}|{% call ns.panel() %}{{ self.title() }}{% endcall %}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "lib": "{% block card scoped %}{% macro panel() %}<div>{{ caller() }}</div>{% endmacro %}{% set ns.panel = panel %}{% endblock %}"
+   },
+   "output": "T|<div>T</div>"
+  },
+  {
+   "id": "statements.include_scoped_macro_block_reads_self_block",
+   "template": "{% set ns = namespace() %}{% include 'i' %}{{ ns.f() }}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "i": "{% set w = 'W' %}{% block c %}[{{ w }}{{ ns is defined }}]{% endblock %}{% block g scoped %}{% macro m() %}{% block p %}{{ self.c() }}{% endblock %}{% endmacro %}{% set ns.f = m %}{% endblock %}"
+   },
+   "output": "[WTrue][WTrue]"
+  },
+  {
+   "id": "statements.include_scoped_macro_block_stores_self",
+   "template": "{% set ns = namespace() %}{% include 'i' %}{{ ns.h() }}{{ ns.t.c() }}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "i": "{% extends 'base' %}{% block c %}{% block g scoped %}{% macro m() %}{% block p %}{% set ns.t = self %}{% endblock %}{% endmacro %}{% set ns.h = m %}{% endblock %}{% endblock %}",
+    "base": "{% block c %}{% endblock %}{{ ns.h() }}"
+   },
+   "output": ""
+  },
+  {
+   "id": "statements.kept_super_of_include_in_kept_macro_reads_stored_self",
+   "template": "{% set ns = namespace() %}{% block j scoped %}{% macro m() %}{% include 'i' %}{% endmacro %}{% set ns.h = m %}{% endblock %}{{ ns.h() }}{{ ns.s() }}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "i": "{% extends 'base' %}{% block c %}{% macro k() %}{{ super() }}{% endmacro %}{% set ns.s = k %}{% endblock %}",
+    "base": "{% block b %}{% endblock %}{% block c %}{% set ns.t = self %}{{ ns.t.b() }}{% endblock %}"
+   },
+   "output": ""
+  },
+  {
    "id": "statements.super_in_kept_macro_after_other_holder_drops",
    "template": "{% extends 'base' %}{% block b %}{% set ns.s = super %}{% macro m() %}<{{ super() }}>{% endmacro %}{% set ns.f = m %}{% endblock %}",
    "context": {
