@@ -15,6 +15,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -326,6 +327,34 @@ SmallVector<NameResolver::EntryCandidate, 4> NameResolver::FindCandidates(FrameI
     SmallVector<EntryCandidate, 4> candidates;
     // The names of one hash met so far, each once: one, but for a collision (docs/tasks/0659)
     SmallVector<std::string_view, 2> met;
+    // A frame of many binders looks them up by hash, not by a search for each name (docs/tasks/0676)
+    const auto& frame = m_frames[frameId];
+    std::size_t binderCount = 0;
+    if (frame.kind == Kind::For)
+    {
+        binderCount = nodes[nodes.Get<ForStatement>(frame.node).GetTarget()].size() + 1;
+    }
+    else if (frame.isMacro)
+    {
+        binderCount = nodes[nodes.Get<MacroStatement>(frame.node).GetParams()].size() + 3;
+    }
+    constexpr std::size_t fewBinders = 8;
+    std::unordered_set<std::string_view> binders;
+    if (binderCount > fewBinders)
+    {
+        binders.reserve(binderCount);
+        VisitBinders(frame, frameId, nodes, [&binders](FrameId /*frame*/, std::string_view name) { binders.insert(name); });
+        m_entryWork += binderCount;
+    }
+    const auto bindsName = [&](std::string_view name) {
+        if (binderCount > fewBinders)
+        {
+            ++m_entryWork;
+            return binders.count(name) != 0;
+        }
+        m_entryWork += binderCount;
+        return BindsName(frameId, name, nodes);
+    };
     for (const auto* pos = stores.begin(); pos != stores.end(); ++pos)
     {
         if (pos != stores.begin() && std::prev(pos)->hash != pos->hash)
@@ -337,7 +366,7 @@ SmallVector<NameResolver::EntryCandidate, 4> NameResolver::FindCandidates(FrameI
             continue;
         }
         met.push_back(pos->name);
-        if (!pos->isDropped && !BindsName(frameId, pos->name, nodes))
+        if (!pos->isDropped && !bindsName(pos->name))
         {
             candidates.push_back(*pos);
         }
@@ -442,7 +471,21 @@ void NameResolver::MarkCandidateReads(FrameId frameId, Span<EntryCandidate> cand
     }
     const auto byHash = [](const EntryCandidate& candidate, std::size_t hash) { return candidate.hash < hash; };
     // A macro's defaults are read in its frame, before it starts (ReadFrame): `macro m(y=x)` reads the `x` outside first
-    for (auto idx = m_frames[m_frames[frameId].isMacro ? frameId - 1 : frameId].firstRead; idx < lastStore; ++idx)
+    const auto firstRead = m_frames[m_frames[frameId].isMacro ? frameId - 1 : frameId].firstRead;
+    // Each frame that ends scans the reads inside it, which nested frames that store a name read in the innermost
+    // made quadratic (docs/tasks/0676): once the scans pass a few times the reads made, an index answers
+    constexpr std::size_t scansPerRead = 4;
+    constexpr std::size_t freeScans = 4096;
+    if ((m_largeIndexes && m_largeIndexes->hasReads) || (lastStore > firstRead && m_entryWork + (lastStore - firstRead) > (scansPerRead * m_reads.size()) + freeScans))
+    {
+        MarkIndexedReads(frameId, candidates, nodes);
+        return;
+    }
+    if (lastStore > firstRead)
+    {
+        m_entryWork += lastStore - firstRead;
+    }
+    for (auto idx = firstRead; idx < lastStore; ++idx)
     {
         const auto readFrame = ReadFrame(idx);
         const auto name = ReadName(idx, nodes);
@@ -585,6 +628,10 @@ void NameResolver::ResolveSlots(NodeArena& nodes)
         {
             PlaceLoop(nodes, frame);
         }
+        if (frame.binders.size() > FewBinders)
+        {
+            IndexBinders(nodes, static_cast<FrameId>(&frame - m_frames.data()));
+        }
     }
 
     // Made only when it is used: a template of few stores pays for no empty set
@@ -703,7 +750,8 @@ bool NameResolver::IsStoredIn(FrameId frame, std::string_view name, const StoreI
 std::pair<SlotIndex, UnitId> NameResolver::FindInMacro(const NodeArena& nodes, const HashedName& name, FrameId frameId, const StoreIndex* stores) const
 {
     const auto& frame = m_frames[frameId];
-    const auto* const pos = std::find_if(frame.binders.begin(), frame.binders.end(), [&name, &nodes](const SlotName& binder) { return binder.hash == name.hash && nodes.Text(binder.name) == name.name; });
+    const auto* const pos = m_hasBinderIndex && frame.binders.size() > FewBinders ? frame.binders.begin() + IndexedBinderPlace(name, frameId, 0)
+                                                                                  : std::find_if(frame.binders.begin(), frame.binders.end(), [&name, &nodes](const SlotName& binder) { return binder.hash == name.hash && nodes.Text(binder.name) == name.name; });
     if (pos == frame.binders.end() || IsStored(frameId, name.name, stores))
     {
         return { SlotIndex{}, UnitId{} };
@@ -716,11 +764,7 @@ JINJA2CPP_HOT_INLINE std::size_t NameResolver::LoopSlotOf(const NodeArena& nodes
 {
     const auto* const first = isFilter ? loop.binders.begin() + 1 : loop.binders.begin();
     const auto* const pos = std::find_if(first, loop.binders.end(), [&name, &nodes](const SlotName& binder) { return binder.hash == name.hash && nodes.Text(binder.name) == name.name; });
-    if (pos == loop.binders.end())
-    {
-        return NoSlot;
-    }
-    return loop.offset + (isFilter ? loop.binders.size() - 1 : 0) + static_cast<std::size_t>(pos - loop.binders.begin());
+    return SlotOfPlace(loop, isFilter, static_cast<std::size_t>(pos - loop.binders.begin()));
 }
 
 // From the frame the name is read in out to its unit: a store of the name on the way makes
@@ -730,6 +774,8 @@ std::pair<SlotIndex, UnitId> NameResolver::Find(const NodeArena& nodes, NodeRef<
 {
     const auto name = nodes[ref].GetHashedName(nodes);
     const std::pair<SlotIndex, UnitId> dynamic{ SlotIndex{}, UnitId{} };
+    // A loop of many targets has its binders indexed (IndexBinders); most templates have none
+    const std::size_t indexedPast = m_hasBinderIndex ? FewBinders : NoSlot;
     for (auto id = frameId; id != NoFrame; id = m_frames[id].parent)
     {
         const auto& frame = m_frames[id];
@@ -749,7 +795,8 @@ std::pair<SlotIndex, UnitId> NameResolver::Find(const NodeArena& nodes, NodeRef<
         {
             continue;
         }
-        if (const auto index = LoopSlotOf(nodes, name, loop, isFilter); index != NoSlot)
+        const auto index = loop.binders.size() > indexedPast ? SlotOfPlace(loop, isFilter, IndexedBinderPlace(name, static_cast<FrameId>(&loop - m_frames.data()), std::size_t{ isFilter })) : LoopSlotOf(nodes, name, loop, isFilter);
+        if (index != NoSlot)
         {
             if (!loop.isSlotted)
             {

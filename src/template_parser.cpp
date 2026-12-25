@@ -29,6 +29,8 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -784,6 +786,26 @@ private:
     SlotIndex PlaceOf(const TargetNode& item)
     {
         const auto text = m_nodes.Text(item.name);
+        // Past a few names, by hash: each name searched the ones before it, quadratic in a loop of 10000 targets
+        // (docs/tasks/0676)
+        constexpr std::size_t fewNames = 16;
+        if (m_names.size() >= fewNames)
+        {
+            if (!m_places)
+            {
+                m_places.emplace();
+                for (std::size_t idx = 0; idx != m_names.size(); ++idx)
+                {
+                    m_places->try_emplace(m_names[idx].name, idx + 1);
+                }
+            }
+            const auto [place, isNew] = m_places->try_emplace(text, m_names.size() + 1);
+            if (isNew)
+            {
+                m_names.push_back({ text, item.hash });
+            }
+            return SlotIndex{ static_cast<std::uint16_t>(std::min<std::size_t>(place->second, SlotIndex::Dynamic)) };
+        }
         auto* const found = std::find_if(m_names.begin(), m_names.end(), [&item, text](const HashedName& name) { return name.hash == item.hash && name.name == text; });
         const auto place = static_cast<std::size_t>(found - m_names.begin()) + 1;
         if (found == m_names.end())
@@ -798,6 +820,8 @@ private:
     NodeArena& m_nodes;
     SmallVector<TargetNode, 4> m_targets;
     SmallVector<HashedName, 4> m_names;
+    // PlaceOf's, by name, once the target has many
+    std::optional<std::unordered_map<std::string_view, std::size_t>> m_places;
     unsigned m_depth = 0;
     bool m_givePlaces = false;
     bool m_namesLoop = false;
@@ -1330,14 +1354,30 @@ StatementsParser::ParseResult StatementsParser::ParseMacro(LexScanner& lexer, St
 namespace
 {
 using MacroDefaultTokens = std::pair<TokensList::const_iterator, TokensList::const_iterator>;
+// A macro of more parameters than this finds its parameters' names by hash, not by a search for each name: 10000
+// parameters searched each other 50 million times (docs/tasks/0676)
+constexpr std::size_t FewMacroParams = 8;
 
 // Does a default name an argument of this macro or a special one (an attribute `x.a` does not count)?
 void MarkDefaultsReferringToArgs(MacroParamsInfo& items, const std::vector<MacroDefaultTokens>& defaultTokens, const LexScanner& lexer)
 {
-    auto isArgName = [&items](const std::string& name) {
+    std::optional<std::unordered_set<std::string_view>> names;
+    if (items.size() > FewMacroParams)
+    {
+        names.emplace(items.size());
+        for (const auto& param : items)
+        {
+            names->insert(param.paramName);
+        }
+    }
+    auto isArgName = [&items, &names](const std::string& name) {
         if (name == "caller" || name == "varargs" || name == "kwargs")
         {
             return true;
+        }
+        if (names)
+        {
+            return names->count(name) != 0;
         }
         return std::any_of(items.begin(), items.end(), [&name](const MacroParamInfo& p) { return p.paramName == name; });
     };
@@ -1396,6 +1436,8 @@ nonstd::expected<MacroParamsInfo, ParseError> StatementsParser::ParseMacroParams
 
     ExpressionParser exprParser(m_settings, m_env, m_nodes, m_names, m_unknown);
     exprParser.SetVolatile(m_volatile);
+    // The names so far, once there are more than FewMacroParams
+    std::optional<std::unordered_set<std::string>> manyNames;
     do
     {
         Token name = lexer.NextToken();
@@ -1406,7 +1448,24 @@ nonstd::expected<MacroParamsInfo, ParseError> StatementsParser::ParseMacroParams
 
         auto paramName = lexer.GetAsString(name);
         auto isSameName = [&paramName](const MacroParamInfo& p) { return p.paramName == paramName; };
-        if (std::any_of(items.begin(), items.end(), isSameName))
+        bool isRepeated = false;
+        if (items.size() < FewMacroParams)
+        {
+            isRepeated = std::any_of(items.begin(), items.end(), isSameName);
+        }
+        else
+        {
+            if (!manyNames)
+            {
+                manyNames.emplace();
+                for (const auto& param : items)
+                {
+                    manyNames->insert(param.paramName);
+                }
+            }
+            isRepeated = !manyNames->insert(paramName).second;
+        }
+        if (isRepeated)
         {
             return MakeParseError(ErrorCode::UnexpectedToken, name);
         }
