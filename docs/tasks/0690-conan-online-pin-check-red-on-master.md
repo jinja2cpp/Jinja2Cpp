@@ -1,9 +1,10 @@
 ---
-status: open
+status: done
 priority: medium
 area: ci
 depends: [0006]
 touches: [conanfile.txt, scripts/check_conan_pins.py, thirdparty/internal_deps.cmake]
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1151
 ---
 # The `--online` Conan pin check is red on master
 
