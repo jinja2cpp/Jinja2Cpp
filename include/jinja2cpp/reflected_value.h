@@ -61,6 +61,7 @@ inline namespace v2
  *         return accessors;
  *     }
  * };
+ * ```
  *
  * `TestStruct` here is a type which should be reflected. Specialization of the \ref TypeReflection template should derived from \ref TypeReflected template
  * and define only one method: `GetAccessors`. This method returns the unordered map object which maps field name (as a string) to the corresponded field
@@ -106,7 +107,7 @@ std::shared_ptr<const Accessor> AliasOverHolder(std::shared_ptr<const void> hold
  *
  * \ref TypeReflection describes a struct by its fields. A type that maps to a value, a list or a map as a whole (a JSON
  * document, a custom container) specialises `Reflector` instead, with static `Create` (from the object, taken by value
- * or by reference) and `CreateFromPtr` (from a pointer the reflected value borrows) returning \ref Value:
+ * or by reference) and `CreateFromPtr` (from a pointer the reflected value borrows) returning \ref Value,
  * ```c++
  * template<>
  * struct jinja2::Reflector<MyJson>
@@ -127,22 +128,27 @@ struct Reflector : detail::Reflector<T, Tag>
 {
 };
 
+//! Base that records in `value` whether a type has a \ref TypeReflection
 template<typename T, bool val>
 struct TypeReflectedImpl : std::integral_constant<bool, val>
 {
 };
 
+//! Returns the value of one field of `T`, see \ref TypeReflected
 template<typename T>
 using FieldAccessor = std::function<Value(const T&)>;
 
+/*!
+ * \brief Base of a \ref TypeReflection specialisation: it marks `T` as reflected field by field
+ */
 template<typename T>
 struct TypeReflected : TypeReflectedImpl<T, true>
 {
+    //! The type of the accessors `GetAccessors` returns
     using FieldAccessor = jinja2::FieldAccessor<T>;
 };
 
-
-
+//! Specialise it, deriving from \ref TypeReflected, to reflect a type by its fields; see \ref Reflect
 template<typename T, typename>
 struct TypeReflection : TypeReflectedImpl<T, false>
 {

@@ -111,7 +111,7 @@ using JsonResult = nonstd::expected<T, std::string>;
  * ```
  * Forward-only traits (a parser that reads the input as it goes) may return `JsonResult<T>` instead of `T` from any
  * function, and `JsonResult<void>` from `ForEach*`; \ref ToValue reports the message as `ErrorCode::DataReadError`.
- * Such traits support only \ref ToValue: the view has no way to report an error, so traits whose `Kind` or `At`
+ * Such traits support only \ref ToValue; the view has no way to report an error, so traits whose `Kind` or `At`
  * return `JsonResult` are not viewable. Strings and keys are copied before the next call. The functions may be
  * called from several threads at once for one document, as concurrent renders do.
  *
@@ -130,10 +130,15 @@ struct JsonTraits
 template<typename Json>
 struct DomJsonTraits
 {
+    //! A reference to one value of the document
     using Node = std::reference_wrapper<const Json>;
+    //! \name The handle members \ref JsonTraits asks for, identity being the value's address
+    ///@{
+    //! The handle members \ref JsonTraits asks for, identity being the value's address
     static Node Root(const Json& doc) { return std::cref(doc); }
     static bool SameNode(Node a, Node b) { return &a.get() == &b.get(); }
     static const void* Identity(Node n) { return &n.get(); }
+    ///@}
 };
 
 //! The built-in cap on the items of one array or object and the characters of one string (the engine's own cap)
@@ -186,11 +191,15 @@ struct JINJA2CPP_EXPORT IJsonNode
     [[nodiscard]] virtual bool KeepsDocument() const noexcept { return false; }
 
 protected:
+    //! \name Construction and assignment, for accessors only
+    ///@{
+    //! Construction and assignment, for accessors only
     IJsonNode() = default;
     IJsonNode(const IJsonNode&) = default;
     IJsonNode(IJsonNode&&) = default;
     IJsonNode& operator=(const IJsonNode&) = default;
     IJsonNode& operator=(IJsonNode&&) = default;
+    ///@}
     // Not deleted through this base: the accessors are owned as themselves
     ~IJsonNode() = default;
 };
