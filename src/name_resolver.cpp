@@ -750,7 +750,7 @@ bool NameResolver::IsStoredIn(FrameId frame, std::string_view name, const StoreI
 std::pair<SlotIndex, UnitId> NameResolver::FindInMacro(const NodeArena& nodes, const HashedName& name, FrameId frameId, const StoreIndex* stores) const
 {
     const auto& frame = m_frames[frameId];
-    const auto* const pos = m_hasBinderIndex && frame.binders.size() > FewBinders ? frame.binders.begin() + IndexedBinderPlace(nodes, name, frameId, 0)
+    const auto* const pos = m_hasBinderIndex && frame.binders.size() > FewBinders ? frame.binders.begin() + IndexedBinderPlace(name, frameId, 0)
                                                                                   : std::find_if(frame.binders.begin(), frame.binders.end(), [&name, &nodes](const SlotName& binder) { return binder.hash == name.hash && nodes.Text(binder.name) == name.name; });
     if (pos == frame.binders.end() || IsStored(frameId, name.name, stores))
     {
@@ -775,7 +775,7 @@ std::pair<SlotIndex, UnitId> NameResolver::Find(const NodeArena& nodes, NodeRef<
     const auto name = nodes[ref].GetHashedName(nodes);
     const std::pair<SlotIndex, UnitId> dynamic{ SlotIndex{}, UnitId{} };
     // A loop of many targets has its binders indexed (IndexBinders); most templates have none
-    const bool hasBinderIndex = m_hasBinderIndex;
+    const std::size_t indexedPast = m_hasBinderIndex ? FewBinders : NoSlot;
     for (auto id = frameId; id != NoFrame; id = m_frames[id].parent)
     {
         const auto& frame = m_frames[id];
@@ -795,8 +795,7 @@ std::pair<SlotIndex, UnitId> NameResolver::Find(const NodeArena& nodes, NodeRef<
         {
             continue;
         }
-        const auto loopId = isFilter ? frame.loop : id;
-        const auto index = hasBinderIndex && loop.binders.size() > FewBinders ? SlotOfPlace(loop, isFilter, IndexedBinderPlace(nodes, name, loopId, isFilter ? 1 : 0)) : LoopSlotOf(nodes, name, loop, isFilter);
+        const auto index = loop.binders.size() > indexedPast ? SlotOfPlace(loop, isFilter, IndexedBinderPlace(name, static_cast<FrameId>(&loop - m_frames.data()), std::size_t{ isFilter })) : LoopSlotOf(nodes, name, loop, isFilter);
         if (index != NoSlot)
         {
             if (!loop.isSlotted)

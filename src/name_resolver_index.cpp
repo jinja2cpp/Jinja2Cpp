@@ -1,8 +1,9 @@
 // The indexes that keep the load of big templates linear (docs/tasks/0676): kept apart from name_resolver.cpp, where
 // this code made the compiler outline NodeArena::Locate and the binder search on the load path (bench/count.py)
 #include "name_resolver.h"
-#include "expression_evaluator.h"
+#include "expression_evaluator.h" // IWYU pragma: keep
 #include "node_arena.h"
+#include "recursion_guard.h"
 #include "slot_frame.h"
 #include "span.h"
 
@@ -94,7 +95,7 @@ void NameResolver::IndexBinders(const NodeArena& nodes, FrameId frameId)
     }
 }
 
-JINJA2CPP_NOINLINE std::size_t NameResolver::IndexedBinderPlace(const NodeArena& nodes, const HashedName& name, FrameId frameId, std::size_t first) const
+JINJA2CPP_NOINLINE std::size_t NameResolver::IndexedBinderPlace(const HashedName& name, FrameId frameId, std::size_t first) const
 {
     const auto binders = m_frames[frameId].binders;
     const auto& index = m_largeIndexes->binders;
@@ -108,9 +109,8 @@ JINJA2CPP_NOINLINE std::size_t NameResolver::IndexedBinderPlace(const NodeArena&
     {
         return found->second;
     }
-    // `loop`, which a loop's filter does not bind: only a target of the name, if there is one
-    const auto* const pos = std::find_if(binders.begin() + first, binders.end(), [&name, &nodes](const SlotName& binder) { return binder.hash == name.hash && nodes.Text(binder.name) == name.name; });
-    return static_cast<std::size_t>(pos - binders.begin());
+    // `loop`, which a loop's filter does not bind: the parser rejects a target of the name, as Jinja2 does
+    return binders.size();
 }
 
 } // namespace v2

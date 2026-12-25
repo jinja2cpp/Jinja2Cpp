@@ -407,7 +407,7 @@ TEST(NameResolverLoadTest, ManyBindersResolveAsFew)
         args += std::to_string(i) + ", ";
     }
     Template loop;
-    ASSERT_TRUE(loop.Load("{% for " + targets + "a, b, a in [" + row + "1, 2, 3]] if a and b and t3 is defined %}{{ a }}{{ b }}{{ t3 }}{{ loop.index }}{% endfor %}").has_value());
+    ASSERT_TRUE(loop.Load("{% for " + targets + "a, b, a in [" + row + "1, 2, 3]] if a and b and t3 is defined and loop is undefined %}{{ a }}{{ b }}{{ t3 }}{{ loop.index }}{% endfor %}").has_value());
     EXPECT_EQ(loop.RenderAsString(ValuesMap{}).value(), "3201");
     Template macro;
     ASSERT_TRUE(macro.Load("{% macro m(" + params + "a, b) %}{{ b }}{{ a }}{{ p3 }}{{ caller is defined }}{% endmacro %}{{ m(" + args + "'x', 'y') }}").has_value());

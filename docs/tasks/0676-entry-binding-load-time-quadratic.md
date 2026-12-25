@@ -3,7 +3,7 @@ status: in-progress
 priority: low
 area: perf
 depends: []
-touches: [src/name_resolver.cpp#MarkCandidateReads, src/name_resolver.cpp#FindCandidates, src/name_resolver.cpp#FindInMacro, src/name_resolver.cpp#LoopSlotOf, src/name_resolver.h, src/template_parser.cpp#ParseMacroParams, src/template_parser.cpp#AssignTargetParser, test/name_resolver_test.cpp]
+touches: [src/name_resolver.cpp#MarkCandidateReads, src/name_resolver.cpp#FindCandidates, src/name_resolver.cpp#FindInMacro, src/name_resolver.cpp#LoopSlotOf, src/name_resolver.h, src/name_resolver_index.cpp, CMakeLists.txt, src/template_parser.cpp#ParseMacroParams, src/template_parser.cpp#AssignTargetParser, test/name_resolver_test.cpp]
 ---
 # Load time of entry bindings grows with reads times nesting, and with parameters times stores
 
@@ -43,13 +43,15 @@ Load/* in `bench/count.py` stays within 0.3%.
   set past 8 parameters.
 - Two more of the same kind, the first found by the verifier: a read of a macro's argument searched its arguments
   (`FindInMacro`), and a read of a loop target its targets (`LoopSlotOf`); past 16 binders both use one index by frame
-  and name (`BinderPlace`). The parse of a loop's targets searched the names before each (`AssignTargetParser::PlaceOf`),
+  and name (`LargeIndexes::binders`, `IndexedBinderPlace`). The parse of a loop's targets searched the names before each (`AssignTargetParser::PlaceOf`),
   now by a map past 16.
 - The new code lives in `src/name_resolver_index.cpp`: in name_resolver.cpp it made GCC stop inlining the binder
   search and `NodeArena::Locate` into `Find`, +0.5% to +2% on every Load row. Loops and macros of more than 16 binders
   are indexed as `ResolveSlots` places them (`IndexBinders`), and `Find` tests a flag, so templates without them pay a
-  test per frame walked. Local `bench/count.py` against b44c3eb: every Load row within +0.22%
-  (inja_medium_template +0.22%, dict_ops +0.21%, plain_text +5 Ir for the index holder's destructor).
+  test per frame walked. Local `bench/count.py` against b44c3eb: every Load row within +0.25%
+  (inja_medium_template and dict_ops +0.25%, plain_text +5 Ir for the index holder's destructor). Moving the binder
+  test out of `Find`, or splitting `Find` for its cognitive complexity, cost up to +1.4% each time: its inlining is
+  sensitive to its shape.
 - Counted, not timed: `NameResolver::EntryWork()` counts the reads and binders the entry bindings looked at.
   `test/name_resolver_test.cpp` checks both shapes and the block shape against a linear bound, renders 15 entry-binding
   cases (Python Jinja2's output) with and without padding that sends them to the index, and checks that a macro of 20

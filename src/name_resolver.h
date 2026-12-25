@@ -436,7 +436,7 @@ private:
     static constexpr std::size_t FewBinders = 16;
     // Indexes the binders of `frameId`, which has more than FewBinders, as ResolveSlots places them
     void IndexBinders(const NodeArena& nodes, FrameId frameId);
-    [[nodiscard]] std::size_t IndexedBinderPlace(const NodeArena& nodes, const HashedName& name, FrameId frameId, std::size_t first) const;
+    [[nodiscard]] std::size_t IndexedBinderPlace(const HashedName& name, FrameId frameId, std::size_t first) const;
 
     // Inline room for a template with a few loops, so that most parses allocate nothing here
     SmallVector<Frame, 8> m_frames;
