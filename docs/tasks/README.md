@@ -735,9 +735,10 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0674](0674-extends-macro-render-vs-tera.md) | Small `extends` + macro pages render 1-13% behind Tera | perf | low | open |
 | [0675](0675-kept-closure-blocks-and-rerun-frames.md) | Kept closures: a block in a macro of a scoped block, and a frame that runs again | parity | low | open |
 | [0676](0676-entry-binding-load-time-quadratic.md) | Load time of entry bindings grows with reads times nesting, and with parameters times stores | perf | low | open |
-| [0677](0677-kept-super-loses-its-capture.md) | A `super()` read by a kept macro loses its context once another holder of `super` lets go | parity | medium | open |
+| [0677](0677-kept-super-loses-its-capture.md) | A `super()` read by a kept macro loses its context once another holder of `super` lets go | parity | medium | done |
 | [0678](0678-output-provenance-spans.md) | Tell the host which parts of a rendered prompt came from untrusted values | perf | low | open |
 | [0679](0679-robustness-column-in-ci.md) | Run the robustness column on a schedule and on the release candidate | ci | low | open |
 | [0680](0680-pkgconfig-external-deps-miss-expected-lite.md) | jinja2cpp.pc of an external-deps build does not find expected-lite | release | medium | open |
 | [0681](0681-gcc-15-release-strict-warnings.md) | Release build fails with GCC 15 under the default strict warnings | build | high | open |
+| [0687](0687-kept-super-sees-child-block-names.md) | A `super()` kept past its block sees the names the child block set | parity | medium | open |
 | [0690](0690-conan-online-pin-check-red-on-master.md) | The `--online` Conan pin check is red on master | ci | medium | done |

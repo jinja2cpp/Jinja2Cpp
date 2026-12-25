@@ -1,9 +1,10 @@
 ---
-status: open
+status: done
 priority: medium
 area: parity
 depends: []
 touches: [src/statements.cpp#CaptureClosuresImpl, src/statements.cpp#StrengthenCapture, src/cycle_collector.cpp#KeptObjects]
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1147
 shares: [test/parity/cases/statements.py, test/parity/divergences/statements.txt]
 ---
 # A `super()` read by a kept macro loses its context once another holder of `super` lets go
