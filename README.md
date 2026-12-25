@@ -231,6 +231,7 @@ default internal dependencies mode). The un-namespaced `jinja2cpp` target of
 `lib/cmake/jinja2cpp` (was `lib/jinja2cpp`), the static library in `lib` (was
 `lib/static`) and `jinja2cpp.pc` in `lib/pkgconfig` (was `share/pkgconfig`). Without CMake, use `pkg-config --cflags --libs jinja2cpp`
 (`--static` for a static build).
+In the external dependency modes the file adds the include directory of expected-lite (whose header the public headers include) to the flags, or requires the module named by `-DJINJA2CPP_PC_EXPECTED_LITE_MODULE`.
 
 ### Command-line tool
 `jinja2cpp render page.j2 --data data.json -o page.html` renders a template from the shell, and

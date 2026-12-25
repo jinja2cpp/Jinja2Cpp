@@ -94,14 +94,14 @@ if (JINJA2CPP_BUILD_TESTS OR "${JINJA2CPP_WITH_BIGINT}" STREQUAL "boost")
         include(FetchContent)
         FetchContent_Declare(
             boost_multiprecision
-            URL https://github.com/boostorg/multiprecision/archive/refs/tags/boost-1.92.0.tar.gz
-            URL_HASH SHA256=9da997843edd802f9d5e25d53872a7676330f31a52a5e47a418d1c94ba3b01d0
+            URL https://github.com/boostorg/multiprecision/archive/refs/tags/boost-1.93.0.tar.gz
+            URL_HASH SHA256=c8ac482c2376791d46a6109d0678aa91cb91f834e26f3198bc1b23aa6e77210b
             SOURCE_SUBDIR jinja2cpp-headers-only
         )
         FetchContent_Declare(
             boost_config
-            URL https://github.com/boostorg/config/archive/refs/tags/boost-1.92.0.tar.gz
-            URL_HASH SHA256=b4171037f13373203ba79cbc141d612982052283e696a315185ab5bea46102a0
+            URL https://github.com/boostorg/config/archive/refs/tags/boost-1.93.0.tar.gz
+            URL_HASH SHA256=40de758f348a4e1e2623b68fcbbd37794b6c8add4f2f10664ce0c46633a34286
             SOURCE_SUBDIR jinja2cpp-headers-only
         )
         FetchContent_MakeAvailable(boost_multiprecision boost_config)

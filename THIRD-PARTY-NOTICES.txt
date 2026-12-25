@@ -38,7 +38,7 @@ SOFTWARE.
 
 ------------------------------------------------------------------------------
 boost-context-fcontext (boostorg/context)
-Version: 1.92.0, vendored unmodified
+Version: 1.93.0, vendored unmodified
 Source: thirdparty/boost_context/*.S
 Used: Compiled into the Python module and the tests (python/src/fiber); in the source archive
 

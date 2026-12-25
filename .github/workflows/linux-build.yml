@@ -43,6 +43,9 @@ jobs:
   # adding a standard, add one row per compiler and spread the other values so that pairs
   # stay covered (docs/tasks/0005). The C++26 rows sit outside that design: a
   # forward-compatibility check on the newest compilers only (docs/tasks/0070).
+  # The two gcc-15 rows (`os: ubuntu-26.04`, the first image that ships GCC 15) sit outside it
+  # too: a new compiler's warnings under -Werror broke the default build once (docs/tasks/0681),
+  # so the system compiler of the newest LTS is built in Release and Debug.
   # Node reference checks (JINJA2CPP_NODEREF_CHECKS, 0118 P4c) are one more pairwise axis:
   # four rows build with them OFF, so that OFF meets every standard, compiler, build type
   # and linkage, and the rest keep the default (ON in Release, FULL in Debug).
@@ -74,7 +77,7 @@ jobs:
   # bindings.yml tests every binding on PRs that touch them, and nightly.
   linux-build:
     name: C++${{ matrix.std }} ${{ matrix.compiler }} ${{ matrix.config }} shared=${{ matrix.shared }}${{ matrix.noderef == 'OFF' && ' noderef=OFF' || '' }}${{ matrix.bigint && format(' bigint={0}', matrix.bigint) || '' }}${{ matrix.chat == 'OFF' && ' chat=OFF' || '' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ matrix.os || 'ubuntu-24.04' }}
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     timeout-minutes: 60
 
@@ -95,6 +98,8 @@ jobs:
           - { std: 23, compiler: clang-18, config: Release, shared: 'ON',  noderef: 'OFF', bigint: boost }
           - { std: 23, compiler: clang-20, config: Debug,   shared: 'ON' }
           - { std: 26, compiler: gcc-14,   config: Release, shared: 'OFF' }
+          - { std: 17, compiler: gcc-15,   config: Release, shared: 'OFF', os: ubuntu-26.04 }
+          - { std: 23, compiler: gcc-15,   config: Debug,   shared: 'ON',  os: ubuntu-26.04 }
           - { std: 26, compiler: clang-20, config: Debug,   shared: 'ON' }
 
     steps:
@@ -276,7 +281,7 @@ jobs:
     - name: fmt, expected-lite and fast_float
       if: matrix.mode == 'external'
       run: |
-        git clone --depth 1 --branch 12.2.0 https://github.com/fmtlib/fmt.git "$RUNNER_TEMP/fmt"
+        git clone --depth 1 --branch 12.2.1 https://github.com/fmtlib/fmt.git "$RUNNER_TEMP/fmt"
         cmake -S "$RUNNER_TEMP/fmt" -B "$RUNNER_TEMP/fmt/build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
           -DFMT_TEST=OFF -DFMT_DOC=OFF
         cmake --build "$RUNNER_TEMP/fmt/build"
@@ -285,7 +290,7 @@ jobs:
         cmake -S "$RUNNER_TEMP/expected-lite" -B "$RUNNER_TEMP/expected-lite/build" -G Ninja \
           -DEXPECTED_LITE_OPT_BUILD_TESTS=OFF -DEXPECTED_LITE_OPT_BUILD_EXAMPLES=OFF
         sudo cmake --install "$RUNNER_TEMP/expected-lite/build"
-        git clone --depth 1 --branch v8.2.10 https://github.com/fastfloat/fast_float.git "$RUNNER_TEMP/fast_float"
+        git clone --depth 1 --branch v9.0.1 https://github.com/fastfloat/fast_float.git "$RUNNER_TEMP/fast_float"
         cmake -S "$RUNNER_TEMP/fast_float" -B "$RUNNER_TEMP/fast_float/build" -G Ninja
         sudo cmake --install "$RUNNER_TEMP/fast_float/build"
 

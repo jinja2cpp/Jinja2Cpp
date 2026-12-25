@@ -41,22 +41,22 @@ source and committed), `system` (found on the machine), `ci` (GitHub Actions).
 | Component | Version | Licence | Role | Exposure | Delivery | Why it is needed | Could it go? |
 |---|---|---|---|---|---|---|---|
 | expected-lite | 0.10.0 | BSL-1.0 | mandatory | public-api | fetched | `jinja2::Result<T>` in every Load/Render signature; C++17 has no `std::expected` | Keep until a C++23 floor; could be vendored into `include/` |
-| {fmt} | 12.2.0 | MIT | mandatory | link | fetched | Python `str.format`, `%`-formatting and number output with runtime specs and `wchar_t`; `std::format` is C++20 | Keep; header-only mode would drop the link dependency |
-| fast_float | 8.2.10 | MIT, Apache-2.0 or BSL-1.0 | mandatory | internal | fetched | decimal-to-double conversion that ignores the C locale: float literals, the `float` and `round` filters, `{% meta %}` numbers (`src/decimal_number.cpp`, 0333); `strtod` follows `LC_NUMERIC` and `std::from_chars` for `double` is missing from older AppleClang | Header-only and a build interface: not installed, not seen by static consumers; `std::from_chars` once every supported library has it |
+| {fmt} | 12.2.1 | MIT | mandatory | link | fetched | Python `str.format`, `%`-formatting and number output with runtime specs and `wchar_t`; `std::format` is C++20 | Keep; header-only mode would drop the link dependency |
+| fast_float | 9.0.1 | MIT, Apache-2.0 or BSL-1.0 | mandatory | internal | fetched | decimal-to-double conversion that ignores the C locale: float literals, the `float` and `round` filters, `{% meta %}` numbers (`src/decimal_number.cpp`, 0333); `strtod` follows `LC_NUMERIC` and `std::from_chars` for `double` is missing from older AppleClang | Header-only and a build interface: not installed, not seen by static consumers; `std::from_chars` once every supported library has it |
 | unordered_dense | 5.3.3, modified | MIT | mandatory | internal | vendored | hash maps for scopes and values (`src/hash_map.h`); replaced the archived robin_hood in 0231 | Keep; the local change is its namespace (0259) |
 | lexertk | unrecorded, modified | MIT | mandatory | internal | vendored | expression tokenizer | Keep; effectively forked code |
-| boostorg/context fcontext | 1.92.0, unmodified | BSL-1.0 | optional, and test | internal | vendored | the stack switch of the Python module's lazy `generate()` and of the suspendable render tests (`python/src/fiber`, 0457 D3); x86-64 and AArch64, ELF and Mach-O | Keep: eight assembly files, never in the library |
+| boostorg/context fcontext | 1.93.0, unmodified | BSL-1.0 | optional, and test | internal | vendored | the stack switch of the Python module's lazy `generate()` and of the suspendable render tests (`python/src/fiber`, 0457 D3); x86-64 and AArch64, ELF and Mach-O | Keep: eight assembly files, never in the library |
 | value_types | 57f2e7a, modified | MIT | mandatory | public-api | vendored | `polymorphic`/`indirect` in `jinja2::v2::detail::xyz`, behind `jinja2::types` (Value, GenericList) | Keep; `std::` at C++26 |
 | Unicode tables | UCD 15.0.0 via Python 3.12 | Unicode-3.0 | mandatory | internal | generated | Python-identical `isprintable`, case mapping, digits without ICU | Data only; acquisition decision open in 0187/0186 |
 | HTML entities | Python 3.12 `html.entities` | PSF-2.0 | mandatory | internal | generated | MarkupSafe-compatible unescape | Data only; keep |
-| Boost.JSON | 1.92.0 | BSL-1.0 | alternative, and test | public-optional | fetched | the component `jinja2cpp::boost_json` (`jinja2cpp/binding/boost_json.h`) and its test; `{% meta %}` is read by `src/json_reader.cpp` since 0230 step D6 | Done: the Boost release is fetched only for this test (tests ON with `boost_json` in `JINJA2CPP_TEST_BINDINGS`, which bindings.yml sets) and never installed (0230 D7a, 0311) |
+| Boost.JSON | 1.93.0 | BSL-1.0 | alternative, and test | public-optional | fetched | the component `jinja2cpp::boost_json` (`jinja2cpp/binding/boost_json.h`) and its test; `{% meta %}` is read by `src/json_reader.cpp` since 0230 step D6 | Done: the Boost release is fetched only for this test (tests ON with `boost_json` in `JINJA2CPP_TEST_BINDINGS`, which bindings.yml sets) and never installed (0230 D7a, 0311) |
 | nlohmann_json | 3.12.0 | MIT | alternative, and test | public-optional | fetched | the component `jinja2cpp::nlohmann_json`, header-only, the binding the default CI jobs test; the tests' JSON reader and the `jinja2cpp` command-line tool's | Keep: tests and the tool only |
-| Boost.Multiprecision | 1.92.0 | BSL-1.0 | optional, and test | public-optional | fetched | `cpp_int` behind the built-in big-integer backend with `-DJINJA2CPP_WITH_BIGINT=boost` (off by default) and the component `jinja2cpp::boost_multiprecision` (`jinja2cpp/big_int/boost_cpp_int.h`); standalone mode, so only its own and Boost.Config's headers | Done: fetched on its own with Boost.Config (boostorg/multiprecision and boostorg/config at boost-1.92.0, pinned by hash), only with tests ON or `bigint=boost` (0230 D7a) |
+| Boost.Multiprecision | 1.93.0 | BSL-1.0 | optional, and test | public-optional | fetched | `cpp_int` behind the built-in big-integer backend with `-DJINJA2CPP_WITH_BIGINT=boost` (off by default) and the component `jinja2cpp::boost_multiprecision` (`jinja2cpp/big_int/boost_cpp_int.h`); standalone mode, so only its own and Boost.Config's headers | Done: fetched on its own with Boost.Config (boostorg/multiprecision and boostorg/config at boost-1.93.0, pinned by hash), only with tests ON or `bigint=boost` (0230 D7a) |
 
 ### Boost, library by library
 
 The library links no Boost and its package never names it (0230 D7a). Before 0230, internal
-mode fetched the whole 1.92.0 CMake archive, configured 43 Boost libraries and installed all
+mode fetched the whole 1.93.0 CMake archive, configured 43 Boost libraries and installed all
 of them (53 MB of headers and two static libraries) next to `libjinja2cpp`. Each library the
 code used now has a replacement:
 
@@ -128,9 +128,8 @@ deprecated alias of `internal`, removed in 3.0.
    records what changed. robin_hood's upstream being archived was the first place where
    the fork had to be paid for: 0231 replaced it with its maintained successor, whose only
    local change is the namespace (0259), so an update is a copy of two files.
-5. **Pins that disagree.** Conan mode builds against expected-lite 0.9.0, a header-only
-   Boost 1.91.0 (tests and `bigint=boost` only) while internal mode uses 0.10.0 and
-   1.92.0. ConanCenter has no newer expected-lite or Boost, so each difference carries a `conan_why` in components.json and a
+5. **Pins that disagree.** Conan mode builds against expected-lite 0.9.0 while internal mode
+   uses 0.10.0 (fmt, fast_float and header-only Boost agree since 0691). ConanCenter has no newer expected-lite, so the difference carries a `conan_why` in components.json and a
    comment in `conanfile.txt`; `scripts/sbom.py --check` fails a difference without one
    (docs/tasks/0232), and `scripts/check_conan_pins.py` fails a Conan pin that is neither
    the internal pin nor the recorded newest ConanCenter version (docs/tasks/0006). googletest, benchmark and every GitHub Action are now pinned

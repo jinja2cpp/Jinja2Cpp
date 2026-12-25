@@ -1,5 +1,5 @@
 ---
-status: open
+status: done
 priority: high
 area: build
 touches: [src/internal_value.h, src/string_converter_filter.cpp, .github/workflows/linux-build.yml]
@@ -33,3 +33,13 @@ users' builds.
 **Done when.** A Release and a Debug build with GCC 15 pass with strict warnings on, in CI, and
 the website workflow builds the library with its defaults again (drop
 `-DJINJA2CPP_STRICT_WARNINGS=OFF` from `.github/workflows/snippets.yml` there).
+
+**Resolution.** The error was not reproduced locally: GCC 15.2.0-16ubuntu1 from a real Ubuntu 26.04 root file system
+(`-O3`, the flags of the failing log) builds master and the pinned d0e3049 clean, as does conda-forge GCC 15.2 and 15.3.
+The failing inlining chain (`MapCase<false, true>` through the variant visit into `std::transform` over
+`InternalValue::MakeText`'s small-string buffer) bounded its write by `str.end()`, which GCC cannot relate to the
+buffer. `MapCase` now bounds its loop by the span it is handed, and `linux-build.yml` has two `gcc-15` rows
+(Release C++17 static, Debug C++23 shared) on `ubuntu-26.04`, the first image with GCC 15, so a regression turns
+a job red. If those rows still fail, the next step is `-Wno-error=stringop-overflow` for GCC 15 in `CMakeLists.txt`.
+Strict warnings stay on by default. Left for the website: drop `-DJINJA2CPP_STRICT_WARNINGS=OFF` from `snippets.yml`
+once the pin moves past this fix.

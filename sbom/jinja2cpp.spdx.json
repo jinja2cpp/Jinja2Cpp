@@ -61,14 +61,14 @@
     {
       "SPDXID": "SPDXRef-Package-fmt",
       "name": "fmt",
-      "versionInfo": "12.2.0",
+      "versionInfo": "12.2.1",
       "supplier": "Organization: Victor Zverovich and fmt contributors",
-      "downloadLocation": "https://github.com/fmtlib/fmt/archive/refs/tags/12.2.0.tar.gz",
+      "downloadLocation": "https://github.com/fmtlib/fmt/archive/refs/tags/12.2.1.tar.gz",
       "filesAnalyzed": false,
       "checksums": [
         {
           "algorithm": "SHA256",
-          "checksumValue": "8b852bb5aa6e7d8564f9e81394055395dd1d1936d38dfd3a17792a02bebd7af0"
+          "checksumValue": "449374d74f31b67796dece454d59b93e6f1538efcce0e9ac78000c98142c139e"
         }
       ],
       "homepage": "https://github.com/fmtlib/fmt",
@@ -79,23 +79,23 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:github/fmtlib/fmt@12.2.0"
+          "referenceLocator": "pkg:github/fmtlib/fmt@12.2.1"
         }
       ],
       "primaryPackagePurpose": "LIBRARY",
-      "comment": "role: mandatory; phases: build,consumer-link; exposure: link; delivery: fetched; selected-by: always; used-for: Python str.format / format filter and %-formatting (src/python_format.cpp, serialize_filters.cpp, value_methods.cpp), number-to-string, wide-string formatting (fmt/xchar.h), error messages (error_info.cpp), the string builder's memory_buffer; why: Python's format-spec mini-language with runtime format strings, precision-as-argument and wchar_t output; std::format is C++20 and the floor is C++17; lighten: Keep. Could be built header-only (FMT_HEADER_ONLY) to remove the link-time dependency of static consumers, at a compile-time cost; replace with std::format only at a C++20 floor (wide output and runtime specs still need checking); conan: fmt/12.2.0"
+      "comment": "role: mandatory; phases: build,consumer-link; exposure: link; delivery: fetched; selected-by: always; used-for: Python str.format / format filter and %-formatting (src/python_format.cpp, serialize_filters.cpp, value_methods.cpp), number-to-string, wide-string formatting (fmt/xchar.h), error messages (error_info.cpp), the string builder's memory_buffer; why: Python's format-spec mini-language with runtime format strings, precision-as-argument and wchar_t output; std::format is C++20 and the floor is C++17; lighten: Keep. Could be built header-only (FMT_HEADER_ONLY) to remove the link-time dependency of static consumers, at a compile-time cost; replace with std::format only at a C++20 floor (wide output and runtime specs still need checking); conan: fmt/12.2.1"
     },
     {
       "SPDXID": "SPDXRef-Package-fast-float",
       "name": "fast_float",
-      "versionInfo": "8.2.10",
+      "versionInfo": "9.0.1",
       "supplier": "Organization: Daniel Lemire and fast_float contributors",
-      "downloadLocation": "https://github.com/fastfloat/fast_float/archive/refs/tags/v8.2.10.tar.gz",
+      "downloadLocation": "https://github.com/fastfloat/fast_float/archive/refs/tags/v9.0.1.tar.gz",
       "filesAnalyzed": false,
       "checksums": [
         {
           "algorithm": "SHA256",
-          "checksumValue": "76f958dd97b1cf4d8862d1f0986a47d4bdfa8845252bae15ef0f40de3b95961f"
+          "checksumValue": "d17f29096a4a05562eff5f9480deac1173ba860c39c44e46e974de7536a5ae8c"
         }
       ],
       "homepage": "https://github.com/fastfloat/fast_float",
@@ -106,23 +106,23 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:github/fastfloat/fast_float@v8.2.10"
+          "referenceLocator": "pkg:github/fastfloat/fast_float@v9.0.1"
         }
       ],
       "primaryPackagePurpose": "LIBRARY",
-      "comment": "role: mandatory; phases: build; exposure: internal; delivery: fetched; selected-by: always; used-for: Decimal-to-double conversion that ignores the C locale (src/decimal_number.cpp): float literals, the float and round filters, big integer to float, {% meta %} numbers (docs/tasks/0333); why: strtod reads the decimal point of LC_NUMERIC, so a host under a decimal-comma locale read 1.5 as 1; std::from_chars for double is missing from older AppleClang libc++ (0083). Correctly rounded and header-only; libstdc++ 12 uses it for from_chars; lighten: Replace with std::from_chars once every supported standard library has it for double. Header-only and linked as a build interface, so neither the package nor static consumers see it; conan: fast_float/8.2.10"
+      "comment": "role: mandatory; phases: build; exposure: internal; delivery: fetched; selected-by: always; used-for: Decimal-to-double conversion that ignores the C locale (src/decimal_number.cpp): float literals, the float and round filters, big integer to float, {% meta %} numbers (docs/tasks/0333); why: strtod reads the decimal point of LC_NUMERIC, so a host under a decimal-comma locale read 1.5 as 1; std::from_chars for double is missing from older AppleClang libc++ (0083). Correctly rounded and header-only; libstdc++ 12 uses it for from_chars; lighten: Replace with std::from_chars once every supported standard library has it for double. Header-only and linked as a build interface, so neither the package nor static consumers see it; conan: fast_float/9.0.1"
     },
     {
       "SPDXID": "SPDXRef-Package-boost",
       "name": "boost",
-      "versionInfo": "1.92.0",
+      "versionInfo": "1.93.0",
       "supplier": "Organization: Boost.org",
-      "downloadLocation": "https://github.com/boostorg/boost/releases/download/boost-1.92.0/boost-1.92.0-cmake.tar.xz",
+      "downloadLocation": "https://github.com/boostorg/boost/releases/download/boost-1.93.0/boost-1.93.0-cmake.tar.xz",
       "filesAnalyzed": false,
       "checksums": [
         {
           "algorithm": "SHA256",
-          "checksumValue": "9bed76128d4e46755dbe818487788c6fceb6f72b378f4daa49b7e1e600d9088d"
+          "checksumValue": "86e28244650fe9204838a7e74fd08e3a31ba4913cafe9cd9e4da30fa192646e5"
         }
       ],
       "homepage": "https://www.boost.org",
@@ -133,16 +133,16 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:github/boostorg/boost@boost-1.92.0"
+          "referenceLocator": "pkg:github/boostorg/boost@boost-1.93.0"
         }
       ],
       "primaryPackagePurpose": "LIBRARY",
-      "comment": "role: alternative; phases: test; exposure: public-optional; delivery: fetched; selected-by: boost_json in JINJA2CPP_TEST_BINDINGS (default nlohmann_json) with JINJA2CPP_BUILD_TESTS: internal mode fetches the release for the Boost.JSON binding test and never installs it; external, external-boost and conan-build find a system Boost >= 1.75 (Conan: header-only) only when a Boost piece is selected. Consumers: the components jinja2cpp::boost_json and jinja2cpp::boost_multiprecision find it when requested (docs/tasks/0311); also-roles: test; used-for: The opt-in components only: Boost.JSON for the boost_json binding and its test, and Multiprecision with Config (boost-multiprecision, boost-config, fetched on their own) for the bigint=boost backend and the boost_multiprecision adapter. The library links no Boost and the core package never names it (0230 D7a); only a Boost component's own files find Boost (0311); why: The components jinja2cpp::boost_json and jinja2cpp::boost_multiprecision (bindings/boost_*) are public opt-in API, so CI keeps testing them (bindings.yml); lighten: Done (docs/tasks/0230): span, small_vector, intrusive_ptr, unique_any, iterator_facade, the string algorithms, endian, filesystem and Boost.JSON metadata parsing have own replacements; scripts/sbom.py --check keeps <boost/ out of every other file; conan: boost/1.91.0; conan-why: ConanCenter has Boost 1.91.0 at most (checked 2026-10-24); conanfile.txt takes it header_only, and Boost is only an optional adapter dependency and test-only (0230); transitive-libraries: assert,compat,config,container,container_hash,core,describe,endian,headers,intrusive,json,move,mp11,predef,system,throw_exception,variant2,winapi"
+      "comment": "role: alternative; phases: test; exposure: public-optional; delivery: fetched; selected-by: boost_json in JINJA2CPP_TEST_BINDINGS (default nlohmann_json) with JINJA2CPP_BUILD_TESTS: internal mode fetches the release for the Boost.JSON binding test and never installs it; external, external-boost and conan-build find a system Boost >= 1.75 (Conan: header-only) only when a Boost piece is selected. Consumers: the components jinja2cpp::boost_json and jinja2cpp::boost_multiprecision find it when requested (docs/tasks/0311); also-roles: test; used-for: The opt-in components only: Boost.JSON for the boost_json binding and its test, and Multiprecision with Config (boost-multiprecision, boost-config, fetched on their own) for the bigint=boost backend and the boost_multiprecision adapter. The library links no Boost and the core package never names it (0230 D7a); only a Boost component's own files find Boost (0311); why: The components jinja2cpp::boost_json and jinja2cpp::boost_multiprecision (bindings/boost_*) are public opt-in API, so CI keeps testing them (bindings.yml); lighten: Done (docs/tasks/0230): span, small_vector, intrusive_ptr, unique_any, iterator_facade, the string algorithms, endian, filesystem and Boost.JSON metadata parsing have own replacements; scripts/sbom.py --check keeps <boost/ out of every other file; conan: boost/1.93.0; transitive-libraries: assert,compat,config,container,container_hash,core,describe,endian,headers,intrusive,json,move,mp11,predef,system,throw_exception,variant2,winapi"
     },
     {
       "SPDXID": "SPDXRef-Package-boost-json",
       "name": "boost-json",
-      "versionInfo": "1.92.0",
+      "versionInfo": "1.93.0",
       "supplier": "Organization: Boost.org",
       "downloadLocation": "NOASSERTION",
       "filesAnalyzed": false,
@@ -154,7 +154,7 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:github/boostorg/json@boost-1.92.0"
+          "referenceLocator": "pkg:github/boostorg/json@boost-1.93.0"
         }
       ],
       "primaryPackagePurpose": "LIBRARY",
@@ -366,5 +366,5 @@
       "relatedSpdxElement": "SPDXRef-Package-html-entities"
     }
   ],
-  "documentNamespace": "https://github.com/jinja2cpp/Jinja2Cpp/sbom/jinja2cpp-2.0.0-library-c6e6216cd3421007"
+  "documentNamespace": "https://github.com/jinja2cpp/Jinja2Cpp/sbom/jinja2cpp-2.0.0-library-1bc20890eca8fd68"
 }

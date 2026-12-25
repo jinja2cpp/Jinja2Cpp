@@ -35,7 +35,6 @@ INTERNAL = {
 # Packages where ConanCenter has no version as new as the internal pin: newest ConanCenter
 # version, checked 2026-12-25. Same facts as `conan_why` in sbom/components.json.
 CONANCENTER_NEWEST = {
-    "boost": "1.91.0",
     "expected-lite": "0.9.0",
 }
 
