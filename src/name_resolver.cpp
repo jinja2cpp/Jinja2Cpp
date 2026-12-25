@@ -326,6 +326,34 @@ SmallVector<NameResolver::EntryCandidate, 4> NameResolver::FindCandidates(FrameI
     SmallVector<EntryCandidate, 4> candidates;
     // The names of one hash met so far, each once: one, but for a collision (docs/tasks/0659)
     SmallVector<std::string_view, 2> met;
+    // A frame of many binders looks them up by hash, not by a search for each name (docs/tasks/0676)
+    const auto& frame = m_frames[frameId];
+    std::size_t binderCount = 0;
+    if (frame.kind == Kind::For)
+    {
+        binderCount = nodes[nodes.Get<ForStatement>(frame.node).GetTarget()].size() + 1;
+    }
+    else if (frame.isMacro)
+    {
+        binderCount = nodes[nodes.Get<MacroStatement>(frame.node).GetParams()].size() + 3;
+    }
+    constexpr std::size_t FewBinders = 8;
+    std::unordered_set<std::string_view> binders;
+    if (binderCount > FewBinders)
+    {
+        binders.reserve(binderCount);
+        VisitBinders(frame, frameId, nodes, [&binders](FrameId /*frame*/, std::string_view name) { binders.insert(name); });
+        m_entryWork += binderCount;
+    }
+    const auto bindsName = [&](std::string_view name) {
+        if (binderCount > FewBinders)
+        {
+            ++m_entryWork;
+            return binders.count(name) != 0;
+        }
+        m_entryWork += binderCount;
+        return BindsName(frameId, name, nodes);
+    };
     for (const auto* pos = stores.begin(); pos != stores.end(); ++pos)
     {
         if (pos != stores.begin() && std::prev(pos)->hash != pos->hash)
@@ -337,7 +365,7 @@ SmallVector<NameResolver::EntryCandidate, 4> NameResolver::FindCandidates(FrameI
             continue;
         }
         met.push_back(pos->name);
-        if (!pos->isDropped && !BindsName(frameId, pos->name, nodes))
+        if (!pos->isDropped && !bindsName(pos->name))
         {
             candidates.push_back(*pos);
         }
@@ -442,7 +470,21 @@ void NameResolver::MarkCandidateReads(FrameId frameId, Span<EntryCandidate> cand
     }
     const auto byHash = [](const EntryCandidate& candidate, std::size_t hash) { return candidate.hash < hash; };
     // A macro's defaults are read in its frame, before it starts (ReadFrame): `macro m(y=x)` reads the `x` outside first
-    for (auto idx = m_frames[m_frames[frameId].isMacro ? frameId - 1 : frameId].firstRead; idx < lastStore; ++idx)
+    const auto firstRead = m_frames[m_frames[frameId].isMacro ? frameId - 1 : frameId].firstRead;
+    // Each frame that ends scans the reads inside it, which nested frames that store a name read in the innermost
+    // made quadratic (docs/tasks/0676): once the scans pass a few times the reads made, an index answers
+    constexpr std::size_t ScansPerRead = 4;
+    constexpr std::size_t FreeScans = 4096;
+    if (m_readIndex || (lastStore > firstRead && m_entryWork + (lastStore - firstRead) > ScansPerRead * m_reads.size() + FreeScans))
+    {
+        MarkIndexedReads(frameId, candidates, nodes);
+        return;
+    }
+    if (lastStore > firstRead)
+    {
+        m_entryWork += lastStore - firstRead;
+    }
+    for (auto idx = firstRead; idx < lastStore; ++idx)
     {
         const auto readFrame = ReadFrame(idx);
         const auto name = ReadName(idx, nodes);
@@ -460,6 +502,59 @@ void NameResolver::MarkCandidateReads(FrameId frameId, Span<EntryCandidate> cand
             }
             const auto [isInside, viaBlock] = IsInside(m_frames, readFrame, frameId, NoFrame);
             candidate.isReadInside = candidate.isReadInside || (isInside && !viaBlock);
+        }
+    }
+}
+
+void NameResolver::UpdateReadIndex(ReadIndex& index, const NodeArena& nodes) const
+{
+    for (auto frame = index.blocks.size(); frame < m_frames.size(); ++frame)
+    {
+        const auto& info = m_frames[frame];
+        index.blocks.push_back(info.isBlock ? static_cast<FrameId>(frame) : info.parent == NoFrame ? NoFrame : index.blocks[info.parent]);
+    }
+    m_entryWork += m_reads.size() - index.indexed;
+    // Every frame the reads made so far are in has started, the macro of a default's frame too (ReadFrame): a frame
+    // ends after its defaults' macro starts
+    for (; index.indexed < m_reads.size(); ++index.indexed)
+    {
+        const auto idx = static_cast<std::uint32_t>(index.indexed);
+        const auto frame = ReadFrame(idx);
+        const auto name = ReadName(idx, nodes).name;
+        index.byBlock[FrameName{ index.blocks[frame], name }].push_back(idx);
+        index.firstInFrame.try_emplace(FrameName{ frame, name }, idx);
+    }
+}
+
+// MarkCandidateReads by the index: a read of the frame before the store drops the candidate; one inside, before it,
+// with no block between, is a read inside. The reads from the frame's start on are its own or inside it, as frames
+// start and end around each other
+void NameResolver::MarkIndexedReads(FrameId frameId, Span<EntryCandidate> candidates, const NodeArena& nodes) const
+{
+    if (!m_readIndex)
+    {
+        m_readIndex.emplace();
+    }
+    auto& index = *m_readIndex;
+    UpdateReadIndex(index, nodes);
+    const auto innerFirst = m_frames[frameId].firstRead;
+    const auto block = index.blocks[frameId];
+    for (auto& candidate : candidates)
+    {
+        if (candidate.isDropped)
+        {
+            continue;
+        }
+        ++m_entryWork;
+        if (const auto own = index.firstInFrame.find(FrameName{ frameId, candidate.name }); own != index.firstInFrame.end() && own->second < candidate.readsBefore)
+        {
+            candidate.isDropped = true;
+            continue;
+        }
+        if (const auto reads = index.byBlock.find(FrameName{ block, candidate.name }); reads != index.byBlock.end())
+        {
+            const auto inside = std::lower_bound(reads->second.begin(), reads->second.end(), innerFirst);
+            candidate.isReadInside = candidate.isReadInside || (inside != reads->second.end() && *inside < candidate.readsBefore);
         }
     }
 }

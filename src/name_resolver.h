@@ -252,6 +252,9 @@ public:
     // How many stores the resolution of slots looked at, for a check that it stays linear in the template
     // (docs/tasks/0592)
     [[nodiscard]] std::size_t StoresScanned() const { return m_storesScanned; }
+    // How many reads and binders the entry bindings looked at, for a check that it stays linear in the template
+    // (docs/tasks/0676)
+    [[nodiscard]] std::size_t EntryWork() const { return m_entryWork; }
 
 private:
     enum class Kind : std::uint8_t
@@ -343,6 +346,8 @@ private:
     // ... of a read of m_targetReads
     [[nodiscard]] HashedName TargetReadName(std::size_t idx) const;
     void MarkCandidateReads(FrameId frameId, Span<EntryCandidate> candidates, const NodeArena& nodes) const;
+    // ... from ReadIndex, once the scans of the reads have looked at more than a few times the template's
+    void MarkIndexedReads(FrameId frameId, Span<EntryCandidate> candidates, const NodeArena& nodes) const;
     // Whether `frame` binds `name` as it starts: a loop target, `loop`, a macro's argument
     [[nodiscard]] bool BindsName(FrameId frame, std::string_view name, const NodeArena& nodes) const;
     // What UndeclaredNames looks up for every name, made once so that the check is linear in
@@ -366,6 +371,20 @@ private:
     [[nodiscard]] bool IsStored(FrameId frame, std::string_view name, const StoreIndex* index) const { return m_frames[frame].hasStores && IsStoredIn(frame, name, index); }
     [[nodiscard]] bool IsStoredIn(FrameId frame, std::string_view name, const StoreIndex* index) const;
     [[nodiscard]] const StoreIndex* IndexStores(std::optional<StoreIndex>& index) const;
+    // The reads made so far, for MarkIndexedReads (docs/tasks/0676). A read counts for an entry binding of a frame
+    // around it when no block lies between them, that is when the innermost block around the read's frame, or the
+    // frame itself, is the frame's own innermost one: by that block and the name, the places of the reads; by the
+    // read's frame and the name, the place of the first. Grows as the parse goes on, reads made after `indexed`
+    // being added at the next use
+    struct ReadIndex
+    {
+        std::unordered_map<FrameName, std::vector<std::uint32_t>, FrameNameHash> byBlock;
+        std::unordered_map<FrameName, std::uint32_t, FrameNameHash> firstInFrame;
+        // By frame, the innermost block that is the frame or around it, NoFrame when none is
+        std::vector<FrameId> blocks;
+        std::size_t indexed = 0;
+    };
+    void UpdateReadIndex(ReadIndex& index, const NodeArena& nodes) const;
     // Whether `name`, read or stored in `frame`, is declared there: the stores of the frame
     // before `storeEnd` (an index of m_stores) and every store of the frames around it count, as
     // Jinja2 analyses a frame's body in order and the frames inside it after it (idtracking)
@@ -486,6 +505,9 @@ private:
     bool m_hasSlots = false;
     // StoresScanned
     mutable std::size_t m_storesScanned = 0;
+    // EntryWork
+    mutable std::size_t m_entryWork = 0;
+    mutable std::optional<ReadIndex> m_readIndex;
 };
 } // namespace v2
 } // namespace jinja2

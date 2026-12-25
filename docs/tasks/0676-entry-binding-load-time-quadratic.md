@@ -1,9 +1,9 @@
 ---
-status: open
+status: in-progress
 priority: low
 area: perf
 depends: []
-touches: [src/name_resolver.cpp#MarkCandidateReads, src/name_resolver.cpp#FindCandidates]
+touches: [src/name_resolver.cpp#MarkCandidateReads, src/name_resolver.cpp#FindCandidates, src/name_resolver.h, src/template_parser.cpp#ParseMacroParams, test/name_resolver_test.cpp]
 ---
 # Load time of entry bindings grows with reads times nesting, and with parameters times stores
 
@@ -20,3 +20,27 @@ has more than a few.
 
 **Done when.** Both shapes load in time linear in their size, checked by a count of work, not a clock (0616), and
 Load/* in `bench/count.py` stays within 0.3%.
+
+**Result.** Release build, one core, the shapes above at full size (master b44c3eb, then this change):
+
+| Shape | Size | Before | After |
+|---|---|---|---|
+| 240 nested macros ending in `set a`, 100,000 `{{ a }}` inside | 694 KB | 8.03 s | 0.035 s |
+| a macro of 10,000 parameters, a macro inside reading them, 10,000 stores | 358 KB | 1.15 s | 0.016 s |
+| the same with 5,000 | 177 KB | 0.21 s | 0.007 s |
+| 200 nested loops ending in `set a`, 20,000 blocks inside reading `a` | 759 KB | 1.14 s | 0.034 s |
+
+- `MarkCandidateReads` keeps its scan while the scans of the whole parse stay under four times the reads made plus
+  4096; past that an index (`NameResolver::ReadIndex`, built once, grown as the parse goes on) answers each candidate
+  by two lookups. A read counts for a frame around it when no block lies between them, which is the same as the
+  innermost block around the read's frame being the frame's own innermost one, so the index keys the reads by that
+  block and the name; a second map keeps the first read of each name in each frame, which drops a candidate.
+- `FindCandidates` looks names up in a set of the frame's binders once it has more than 8 (`BindsName` searched them
+  for each stored name).
+- The parameters shape had a third quadratic step, outside the resolver: `ParseMacroParams` searched the parameters
+  before it for each one (the duplicate check), and `MarkDefaultsReferringToArgs` for each name in a default. Both use a
+  set past 8 parameters.
+- Counted, not timed: `NameResolver::EntryWork()` counts the reads and binders the entry bindings looked at.
+  `test/name_resolver_test.cpp` checks both shapes and the block shape against a linear bound, renders 15 entry-binding
+  cases (Python Jinja2's output) with and without padding that sends them to the index, and checks that a macro of 20
+  parameters still rejects a repeated one and that its default sees the parameters.

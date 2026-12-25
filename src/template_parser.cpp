@@ -30,6 +30,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <unordered_set>
 #include <variant>
 #include <vector>
 
@@ -1330,14 +1331,30 @@ StatementsParser::ParseResult StatementsParser::ParseMacro(LexScanner& lexer, St
 namespace
 {
 using MacroDefaultTokens = std::pair<TokensList::const_iterator, TokensList::const_iterator>;
+// A macro of more parameters than this finds its parameters' names by hash, not by a search for each name: 10000
+// parameters searched each other 50 million times (docs/tasks/0676)
+constexpr std::size_t FewMacroParams = 8;
 
 // Does a default name an argument of this macro or a special one (an attribute `x.a` does not count)?
 void MarkDefaultsReferringToArgs(MacroParamsInfo& items, const std::vector<MacroDefaultTokens>& defaultTokens, const LexScanner& lexer)
 {
-    auto isArgName = [&items](const std::string& name) {
+    std::unordered_set<std::string_view> names;
+    if (items.size() > FewMacroParams)
+    {
+        names.reserve(items.size());
+        for (const auto& param : items)
+        {
+            names.insert(param.paramName);
+        }
+    }
+    auto isArgName = [&items, &names](const std::string& name) {
         if (name == "caller" || name == "varargs" || name == "kwargs")
         {
             return true;
+        }
+        if (!names.empty())
+        {
+            return names.count(name) != 0;
         }
         return std::any_of(items.begin(), items.end(), [&name](const MacroParamInfo& p) { return p.paramName == name; });
     };
@@ -1396,6 +1413,8 @@ nonstd::expected<MacroParamsInfo, ParseError> StatementsParser::ParseMacroParams
 
     ExpressionParser exprParser(m_settings, m_env, m_nodes, m_names, m_unknown);
     exprParser.SetVolatile(m_volatile);
+    // The names so far, once there are more than FewMacroParams
+    std::unordered_set<std::string> manyNames;
     do
     {
         Token name = lexer.NextToken();
@@ -1406,7 +1425,23 @@ nonstd::expected<MacroParamsInfo, ParseError> StatementsParser::ParseMacroParams
 
         auto paramName = lexer.GetAsString(name);
         auto isSameName = [&paramName](const MacroParamInfo& p) { return p.paramName == paramName; };
-        if (std::any_of(items.begin(), items.end(), isSameName))
+        bool isRepeated = false;
+        if (items.size() < FewMacroParams)
+        {
+            isRepeated = std::any_of(items.begin(), items.end(), isSameName);
+        }
+        else
+        {
+            if (manyNames.empty())
+            {
+                for (const auto& param : items)
+                {
+                    manyNames.insert(param.paramName);
+                }
+            }
+            isRepeated = !manyNames.insert(paramName).second;
+        }
+        if (isRepeated)
         {
             return MakeParseError(ErrorCode::UnexpectedToken, name);
         }

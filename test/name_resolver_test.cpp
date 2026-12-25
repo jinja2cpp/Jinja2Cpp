@@ -4,12 +4,14 @@
 #include "../src/node_arena.h"
 #include "../src/template_parser.h"
 
+#include <jinja2cpp/template.h>
 #include <jinja2cpp/template_env.h>
 
 #include "gtest/gtest.h"
 
 #include <cstddef>
 #include <string>
+#include <utility>
 
 using namespace jinja2;
 
@@ -186,5 +188,167 @@ TEST(NameResolverLoadTest, ManyStoresResolveAsFew)
     }
     const std::string body = "{{ x }}{% for y in x %}{{ y }}{{ s3 }}{% set y = 2 %}{{ y }}{% endfor %}{% macro m(a) %}{{ a }}{% set a = 1 %}{% endmacro %}{% macro n(b) %}{{ b }}{{ s5 }}{% endmacro %}";
     EXPECT_EQ(ResolveNames("{% for x in xs %}{% set s3 = 1 %}" + body + "{% endfor %}"), ResolveNames("{% for x in xs %}" + sets + body + "{% endfor %}"));
+}
+namespace
+{
+// Parses `source` and gives the resolver's counts of work: the reads and the stores and binders it looked at
+std::pair<std::size_t, std::size_t> LoadWork(const std::string& source)
+{
+    NodeArena nodes;
+    TemplateEnv env;
+    detail::LoadSettings settings{ env.GetSettings() };
+    const std::string templateName = "test";
+    TemplateParser<char> parser(&source, settings, &env, templateName, nodes);
+    EXPECT_TRUE(parser.Parse().has_value());
+    return { parser.GetNames().EntryWork(), parser.GetNames().StoresScanned() };
+}
+
+// `depth` nested macros that each end with a `set` of the name that `reads` name expressions in the innermost read
+std::string NestedSetsAroundReads(int depth, int reads)
+{
+    std::string source;
+    for (int i = 0; i != depth; ++i)
+    {
+        source += "{% macro m" + std::to_string(i) + "() %}";
+    }
+    for (int i = 0; i != reads; ++i)
+    {
+        source += "{{ a }}";
+    }
+    for (int i = 0; i != depth; ++i)
+    {
+        source += "{% set a = 1 %}{% endmacro %}";
+    }
+    return source;
+}
+
+// A macro of `count` parameters, which a macro inside reads, and `count` other stores
+std::string ManyParamsAndStores(int count)
+{
+    std::string source = "{% macro m(";
+    for (int i = 0; i != count; ++i)
+    {
+        source += (i == 0 ? "p" : ", p") + std::to_string(i);
+    }
+    source += ") %}{% macro n() %}";
+    for (int i = 0; i != count; ++i)
+    {
+        source += "{{ p" + std::to_string(i) + " }}{{ s" + std::to_string(i) + " }}";
+    }
+    source += "{% endmacro %}";
+    for (int i = 0; i != count; ++i)
+    {
+        source += "{% set s" + std::to_string(i) + " = 1 %}{% set p" + std::to_string(i) + " = 1 %}";
+    }
+    source += "{% endmacro %}";
+    return source;
+}
+} // namespace
+
+// Reads in nested frames that each store the name after them load in time linear in the template (docs/tasks/0676):
+// each frame that ended walked every read inside it, 240 frames around 100000 reads took seconds
+TEST(NameResolverLoadTest, ReadsInsideNestedStoresAreWalkedOnce)
+{
+    const int depth = 200;
+    const int reads = 20000;
+    const auto work = LoadWork(NestedSetsAroundReads(depth, reads));
+    EXPECT_LE(work.first, std::size_t{ 8 } * (reads + depth));
+    // Twice the reads, twice the work
+    const auto twice = LoadWork(NestedSetsAroundReads(depth, 2 * reads));
+    EXPECT_LE(twice.first, std::size_t{ 8 } * (2 * reads + depth));
+}
+
+// The stores of a macro of many parameters are each looked up in its parameters by hash (docs/tasks/0676): a search
+// of the parameters for each store took 0.67 s for 10000 of each
+TEST(NameResolverLoadTest, StoresOfManyParamsLookUpEachOnce)
+{
+    const int count = 10000;
+    const auto work = LoadWork(ManyParamsAndStores(count));
+    EXPECT_LE(work.first, std::size_t{ 8 } * count);
+}
+// Past the scans' budget an index finds the reads of entry bindings (docs/tasks/0676): it binds the same names as the
+// scan. Nested macros that each store a name read many times inside, never called, use up the budget first
+TEST(NameResolverLoadTest, IndexedReadsBindAsScanned)
+{
+    const std::string padding = NestedSetsAroundReads(12, 3000);
+    // Each with its render by Python Jinja2 at the pinned version, v=5
+    const std::pair<const char*, const char*> cases[] = {
+        std::pair{ "{% macro m() %}{% macro n() %}[{{ v }}]{% endmacro %}{{ n() }}{% set v = 1 %}{% endmacro %}{{ m() }}", "[]" },
+        std::pair{ "{% macro m() %}[{{ v }}]{% macro n() %}[{{ v }}]{% endmacro %}{{ n() }}{% set v = 1 %}{% endmacro %}{{ m() }}", "[5][5]" },
+        std::pair{ "{% for x in [1] %}{% block b %}[{{ v }}]{% endblock %}{% set v = 1 %}{% endfor %}", "[5]" },
+        std::pair{ "{% for x in [1] %}{% for y in [2] %}{% block c %}{% for z in [3] %}[{{ v }}]{% endfor %}{% endblock %}{% endfor %}{% set v = 1 %}{% endfor %}", "[5]" },
+        std::pair{ "{% for x in [1] %}{% for y in [2] %}[{{ v }}]{% endfor %}{% set v = 1 %}{% endfor %}", "[]" },
+        std::pair{ "{% for x in [1] %}{% for y in [2] %}[{{ v }}]{% endfor %}{% if x %}{% set v = 1 %}{% endif %}{% endfor %}", "[5]" },
+        std::pair{ "{% macro m(y=v) %}[{{ y }}]{% set v = 2 %}{% endmacro %}{{ m() }}", "[5]" },
+        std::pair{ "{% macro m() %}{% macro n(y=v) %}[{{ y }}]{% endmacro %}{{ n() }}{% set v = 2 %}{% endmacro %}{{ m() }}", "[]" },
+        std::pair{ "{% macro m() %}{% with w = 1 %}[{{ v }}]{% endwith %}{% set v = 1 %}{% endmacro %}{{ m() }}", "[]" },
+        std::pair{ "{% macro m() %}{% call(item) k() %}[{{ v }}{{ item }}]{% endcall %}{% set v = 1 %}{% endmacro %}{% macro k() %}{{ caller(3) }}{% endmacro %}{{ m() }}", "[3]" },
+        std::pair{ "{% macro m() %}{% macro n() %}{% macro o() %}[{{ v }}]{% endmacro %}{{ o() }}{% set v = 2 %}{% endmacro %}{{ n() }}{% set v = 1 %}{% endmacro %}{{ m() }}", "[]" },
+        std::pair{ "{% macro m() %}{% macro n() %}[{{ v }}]{% set v = 2 %}{% endmacro %}{{ n() }}{% set v = 1 %}{% endmacro %}{{ m() }}", "[]" },
+        std::pair{ "{% macro m(v) %}{% macro n() %}[{{ v }}]{% endmacro %}{{ n() }}{% set v = 1 %}{% endmacro %}{{ m(4) }}", "[4]" },
+        std::pair{ "{% macro m() %}{% macro n() %}[{{ v }}]{% endmacro %}{% set v = 1 %}{{ n() }}{% endmacro %}{{ m() }}", "[1]" },
+        std::pair{ "{% set ns = namespace(a=1) %}{% macro m() %}{% macro n() %}[{{ ns.a }}]{% endmacro %}{{ n() }}{% set ns = 1 %}{% endmacro %}{{ m() }}", "[1]" },
+    };
+    const auto render = [](const std::string& source) {
+        Template tpl;
+        const auto loaded = tpl.Load(source);
+        if (!loaded)
+        {
+            return "load: " + loaded.error().ToString();
+        }
+        const ValuesMap params{ { "v", 5 } };
+        const auto rendered = tpl.RenderAsString(params);
+        return rendered ? rendered.value() : "render: " + rendered.error().ToString();
+    };
+    for (const auto& [source, expected] : cases)
+    {
+        EXPECT_EQ(render(source), expected) << source;
+        // The padding renders nothing: its macros are never called
+        EXPECT_EQ(render(padding + source), expected) << source;
+    }
+    // The padding does use up the budget, so that the cases go to the index
+    EXPECT_GT(LoadWork(padding).first, std::size_t{ 4 } * (3000 + 12) + 4096);
+}
+// ... and the reads in blocks inside those frames, which no frame around the block counts
+TEST(NameResolverLoadTest, ReadsInBlocksInsideNestedStoresAreWalkedOnce)
+{
+    const auto source = [](int depth, int blocks) {
+        std::string text;
+        for (int i = 0; i != depth; ++i)
+        {
+            text += "{% for x" + std::to_string(i) + " in y %}";
+        }
+        for (int i = 0; i != blocks; ++i)
+        {
+            text += "{% block b" + std::to_string(i) + " %}{{ a }}{% endblock %}";
+        }
+        for (int i = 0; i != depth; ++i)
+        {
+            text += "{% set a = 1 %}{% endfor %}";
+        }
+        return text;
+    };
+    const int depth = 200;
+    const int blocks = 5000;
+    EXPECT_LE(LoadWork(source(depth, blocks)).first, std::size_t{ 8 } * (blocks + depth) + 4096);
+}
+
+// A macro of many parameters still rejects a repeated one, and a default still sees the parameters (docs/tasks/0676:
+// both found them by hash past a few)
+TEST(NameResolverLoadTest, ManyParamsKeepTheirChecks)
+{
+    std::string params;
+    std::string args;
+    for (int i = 0; i != 20; ++i)
+    {
+        params += "p" + std::to_string(i) + ", ";
+        args += (i == 0 ? "" : ", ") + std::to_string(i);
+    }
+    Template repeated;
+    EXPECT_FALSE(repeated.Load("{% macro m(" + params + "p7) %}{% endmacro %}").has_value());
+    Template withDefault;
+    ASSERT_TRUE(withDefault.Load("{% macro m(" + params + "q=p3) %}[{{ q }}]{% endmacro %}{{ m(" + args + ") }}").has_value());
+    // Python Jinja2: [3]
+    EXPECT_EQ(withDefault.RenderAsString(ValuesMap{}).value(), "[3]");
 }
 #endif
