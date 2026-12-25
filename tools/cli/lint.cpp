@@ -77,6 +77,17 @@ private:
         return i;
     }
 
+    // A filter or test name may be dotted (`length.nosuch`): the engine takes it as one name
+    std::string_view DottedNameAt(std::size_t i) const
+    {
+        std::size_t end = i + WordAt(i).size();
+        while (end + 1 < m_src.size() && m_src[end] == '.' && IsIdentStart(m_src[end + 1]))
+        {
+            end += 1 + WordAt(end + 1).size();
+        }
+        return m_src.substr(i, end - i);
+    }
+
     std::string_view WordAt(std::size_t i) const
     {
         std::size_t end = i;
@@ -214,7 +225,7 @@ private:
         const std::size_t name = SkipSpace(i);
         if (name < m_src.size() && IsIdentStart(m_src[name]))
         {
-            const std::string_view word = WordAt(name);
+            const std::string_view word = DottedNameAt(name);
             Add(false, name, word);
             return name + word.size();
         }
@@ -252,7 +263,7 @@ private:
         }
         if (name < m_src.size() && IsIdentStart(m_src[name]))
         {
-            const std::string_view test = WordAt(name);
+            const std::string_view test = DottedNameAt(name);
             Add(true, name, test);
             return name + test.size();
         }

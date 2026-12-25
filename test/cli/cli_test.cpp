@@ -468,6 +468,7 @@ TEST_F(CliTest, CheckUnknownFilterAndTestInCondition)
         "{% if 0 %}{% elif q is not nosuch %}a{% endif %}",
         "{{ 1 if q is nosuch else 2 }}",
         "{{ 1 if q|nosuch(2, 'x') else 2 }}",
+        "{% if q|length.nosuch %}a{% endif %}",
     };
     for (const char* text : templates)
     {
@@ -479,7 +480,7 @@ TEST_F(CliTest, CheckUnknownFilterAndTestInCondition)
         const auto& finding = report["files"][0]["findings"][0];
         EXPECT_EQ(finding["kind"], "unknown_filter_or_test");
         EXPECT_EQ(finding["severity"], "warning");
-        EXPECT_EQ(finding["name"], "nosuch");
+        EXPECT_NE(std::string(finding["name"]).find("nosuch"), std::string::npos);
         EXPECT_EQ(finding["line"], 1);
         EXPECT_GT(finding["column"].get<unsigned>(), 1u);
         EXPECT_EQ(RunCli({ "check", path, "--var", "q", "--strict" }).code, 1) << text;
@@ -487,6 +488,9 @@ TEST_F(CliTest, CheckUnknownFilterAndTestInCondition)
 
     // Known names, names in strings, comments and raw blocks, and attributes called `is` are not findings,
     // and neither is a test with arguments
+    // A dotted test name is one name
+    EXPECT_EQ(RunCli({ "check", Write("dot.j2", "{% if q is defined.nosuch %}a{% endif %}"), "--var", "q", "--strict" }).code, 1);
+
     // The attribute `is`, with white space before the name
     EXPECT_EQ(RunCli({ "check", Write("attr.j2", "{{ q. is if c else 0 }}"), "--var", "q", "--var", "c", "--strict" }).code, 0);
 
