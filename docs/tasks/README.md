@@ -313,7 +313,7 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0239](0239-site-build-and-deploy.md) | Website: pinned build, CI deploy and link check | docs | high | done |
 | [0240](0240-site-versioned-docs.md) | Website: 1.x and 2.x documentation side by side | docs | high | done |
 | [0241](0241-api-reference-in-ci.md) | API reference generated in CI from the library headers | docs | high | open |
-| [0242](0242-site-content-refresh.md) | Website: 2.0 content refresh and compiled snippets | docs | high | open |
+| [0242](0242-site-content-refresh.md) | Website: 2.0 content refresh and compiled snippets | docs | high | in-progress |
 | [0243](0243-site-reference-pages.md) | Website: reference pages for 2.0 features | docs | medium | open |
 | [0244](0244-wasm-playground.md) | A browser playground built with WebAssembly | docs | low | open |
 | [0245](0245-bazel-build.md) | Bazel build and Bazel Central Registry module | release | medium | open |
@@ -739,4 +739,5 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0678](0678-output-provenance-spans.md) | Tell the host which parts of a rendered prompt came from untrusted values | perf | low | open |
 | [0679](0679-robustness-column-in-ci.md) | Run the robustness column on a schedule and on the release candidate | ci | low | open |
 | [0680](0680-pkgconfig-external-deps-miss-expected-lite.md) | jinja2cpp.pc of an external-deps build does not find expected-lite | release | medium | open |
+| [0681](0681-gcc-15-release-strict-warnings.md) | Release build fails with GCC 15 under the default strict warnings | build | high | open |
 | [0690](0690-conan-online-pin-check-red-on-master.md) | The `--online` Conan pin check is red on master | ci | medium | open |
