@@ -152,7 +152,7 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0076](0076-abi-namespace-and-headers.md) | 2.0: inline ABI namespace, header layout, version | release | high | done |
 | [0077](0077-migration-script.md) | 2.0 migration script and notes | release | high | done |
 | [0078](0078-nix-toolchains.md) | Pinned toolchains from Nix for the tool and bleeding-edge rows | ci | low | open |
-| [0079](0079-msvc-runtime-shared-override.md) | Warn when `JINJA2CPP_MSVC_RUNTIME_TYPE` is overridden by a shared build | build | low | open |
+| [0079](0079-msvc-runtime-shared-override.md) | Warn when `JINJA2CPP_MSVC_RUNTIME_TYPE` is overridden by a shared build | build | low | done |
 | [0080](0080-nodiscard-result-void.md) | `[[nodiscard]]` on `Load` and `Render`, whose only output is an error | api | low | done |
 | [0081](0081-tidy-leftovers.md) | clang-tidy hits left after the batches | style | low | done |
 | [0082](0082-msvc-warning-flags.md) | MSVC never gets the strict warning flags | build | low | done |
@@ -293,12 +293,12 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0219](0219-loop-iteration.md) | Iterating `loop` takes the rest of the loop | parity | low | done |
 | [0220](0220-call-argument-unpacking.md) | `f(*args, **kwargs)` in calls | parity | medium | done |
 | [0221](0221-release-acceptance-and-rc-signoff.md) | Define 2.0 release gates and release-candidate signoff | release | high | in-progress |
-| [0222](0222-downstream-1x-migration-trial.md) | Prove a downstream upgrade from 1.3.2 to 2.0 | release | high | open |
+| [0222](0222-downstream-1x-migration-trial.md) | Prove a downstream upgrade from 1.3.2 to 2.0 | release | high | done |
 | [0223](0223-embedding-lifecycle-integration-tests.md) | Test embedding behavior across lifetime, cache and callback boundaries | robustness | high | done |
 | [0224](0224-template-trust-and-loader-boundary.md) | Define the template trust model and filesystem-loader boundary | robustness | high | done |
 | [0225](0225-release-artifact-consumer-gate.md) | Validate the release source artifact from a clean downstream consumer | release | high | done |
 | [0226](0226-license-metadata-and-distribution.md) | Reconcile package license metadata and ship required notices | release | high | done |
-| [0227](0227-supported-docs-and-example-surface.md) | Choose and verify the documentation and examples supported for 2.0 | release | high | open |
+| [0227](0227-supported-docs-and-example-surface.md) | Choose and verify the documentation and examples supported for 2.0 | release | high | done |
 | [0228](0228-task-number-uniqueness.md) | Two task files can share a number | agents | medium | done |
 | [0229](0229-unused-boost-components.md) | Drop the Boost libraries and includes nothing uses | build | low | done |
 | [0230](0230-boost-free-core.md) | A Boost-free core | build | medium | done |
@@ -318,7 +318,7 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0244](0244-wasm-playground.md) | A browser playground built with WebAssembly | docs | low | open |
 | [0245](0245-bazel-build.md) | Bazel build and Bazel Central Registry module | release | medium | open |
 | [0246](0246-public-comparison-report.md) | A user-facing benchmark and feature-parity comparison with rival engines | docs | high | open |
-| [0247](0247-rival-benchmark-coverage.md) | Cover the rival engines' own benchmark cases, then close the gaps | perf | high | open |
+| [0247](0247-rival-benchmark-coverage.md) | Cover the rival engines' own benchmark cases, then close the gaps | perf | high | in-progress |
 | [0248](0248-python-drop-in-replacement.md) | Jinja2C++ as a drop-in replacement for Python Jinja2 in common cases | api | medium | open |
 | [0249](0249-implicit-conversion-sanitizer.md) | Run the sanitizer CI with `-fsanitize=implicit-conversion` | robustness | medium | done |
 | [0250](0250-public-api-error-contract.md) | One error contract for the 2.0 public API | api | high | done |
@@ -347,7 +347,7 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0273](0273-build-conditional-parity-divergences.md) | Build-conditional parity divergences (0178 phase 0) | parity | medium | done |
 | [0274](0274-self-block-before-parent-pushed.md) | Blocks called through `self` at a child's top level lack the parent's blocks | parity | low | done |
 | [0275](0275-release-thread-caches.md) | `ReleaseThreadCaches()` | api | medium | done |
-| [0276](0276-memory-contract-docs.md) | User documentation for the memory contract | docs | medium | open |
+| [0276](0276-memory-contract-docs.md) | User documentation for the memory contract | docs | medium | done |
 | [0277](0277-markup-escape-helper.md) | A public escape helper for Markup | api | low | done |
 | [0278](0278-remove-dead-valueref.md) | Remove the dead ValueRef alternative of InternalValue | internals | low | open |
 | [0279](0279-nlohmann-destructor-allocates.md) | nlohmann::json destruction allocates, so OOM there terminates | robustness | low | done |
@@ -455,7 +455,7 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0385](0385-asan-gcc13-sign-conversion-expressions-test.md) | Sanitizer build with GCC 13 fails on a "\x80" literal in expressions_test | build | low | done |
 | [0386](0386-collect-cycles-through-kept-closures-during-render.md) | Free cycles through a kept closure's copy while the render runs | perf | low | open |
 | [0387](0387-iterator-repr-equality-json.md) | A generator still prints, compares and serializes as a list | parity | low | done |
-| [0388](0388-migration-iterator-results.md) | MIGRATION.md: lazy filter results are no longer sequences | release | low | open |
+| [0388](0388-migration-iterator-results.md) | MIGRATION.md: lazy filter results are no longer sequences | release | low | done |
 | [0389](0389-block-in-scoped-statement-of-child-template.md) | A block in a scoped statement of a child template also renders in place | parity | low | done |
 | [0390](0390-loop-length-and-kept-loop-leftovers.md) | Loop length and kept loops: leftovers of 0304 | parity | low | done |
 | [0391](0391-loop-last-peek-cost.md) | `loop.last` peeks out of line since 0304 | perf | low | done |
@@ -675,11 +675,11 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0614](0614-hub-chat-template-sweep.md) | Sweep the chat templates of the most-used Hugging Face models | parity | high | done |
 | [0615](0615-footprint-and-portability-report.md) | Measure footprint and portability against the rivals | build | medium | open |
 | [0616](0616-count-based-linearity-tests.md) | Check linearity by counting work instead of timing it | ci | medium | done |
-| [0617](0617-public-roadmap.md) | Publish a public roadmap | docs | medium | open |
-| [0618](0618-stable-c-api.md) | A stable C API for bindings and C++-ABI-averse hosts | api | medium | in-progress |
+| [0617](0617-public-roadmap.md) | Publish a public roadmap | docs | medium | done |
+| [0618](0618-stable-c-api.md) | A stable C API for bindings and C++-ABI-averse hosts | api | medium | done |
 | [0619](0619-cli-render-and-check.md) | A command-line tool: `jinja2cpp render` and `jinja2cpp check` | build | medium | open |
 | [0620](0620-llm-runtime-integration-kit.md) | An integration kit for LLM runtimes | docs | medium | open |
-| [0621](0621-supply-chain-trust-signals.md) | Supply-chain trust signals: Scorecard, signed provenance, SBOM on the release | release | medium | open |
+| [0621](0621-supply-chain-trust-signals.md) | Supply-chain trust signals: Scorecard, signed provenance, SBOM on the release | release | medium | in-progress |
 | [0622](0622-more-package-managers.md) | Recipes for more package managers | release | low | open |
 | [0623](0623-release-launch-plan.md) | A launch plan for 2.0 | release | medium | open |
 | [0624](0624-nightly-differential-resource-caps.md) | Make the nightly differential check survive memory-hungry seeds | robustness | high | done |
@@ -713,10 +713,26 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0652](0652-inner-string-write-path-cost.md) | Win back the write-path cost of 0647's inner-string checks (#1072) | perf | low | done |
 | [0653](0653-cycler-joiner-class-function-leftovers.md) | Leftovers of a class's method functions: `__func__`, Joiner.__call__, loop.cycle.__self__, read allocations | parity | low | done |
 | [0654](0654-recursive-loop-call-of-undefined-skips-else.md) | loop(undefined) skips the level's `else` | parity | low | done |
-| [0655](0655-loop-closure-reads-global-the-body-read.md) | A closure kept past a loop reads a global the body read; Jinja2 reads it as missing | parity | low | open |
+| [0655](0655-loop-closure-reads-global-the-body-read.md) | A closure kept past a loop reads a global the body read; Jinja2 reads it as missing | parity | low | done |
 | [0656](0656-recursive-loop-else-holding-only-dropped-output.md) | A recursive loop's `else` holding only output the parser drops counts as empty | parity | low | done |
 | [0657](0657-bench-readme-engine-tables-stale.md) | Refresh the engine tables in bench/README.md | perf | low | open |
 | [0658](0658-namespace-attr-store-ignores-later-local-set.md) | A namespace attribute store ignores that a later `set` makes the name local | parity | low | done |
-| [0659](0659-extends-parent-entry-bindings-see-child-sets.md) | A parent template's entry bindings keep names the child set at its top level | parity | low | open |
-| [0660](0660-filter-argument-evaluated-per-item.md) | A filter's argument expression runs once per item, or never, instead of once | parity | low | open |
-| [0661](0661-host-callable-string-view-into-own-params.md) | A host callable that returns a string_view into its own arguments is a use after free | robustness | medium | open |
+| [0659](0659-extends-parent-entry-bindings-see-child-sets.md) | A parent template's entry bindings keep names the child set at its top level | parity | low | done |
+| [0660](0660-filter-argument-evaluated-per-item.md) | A filter's argument expression runs once per item, or never, instead of once | parity | low | done |
+| [0661](0661-host-callable-string-view-into-own-params.md) | A host callable that returns a string_view into its own arguments is a use after free | robustness | medium | done |
+| [0662](0662-recursion-guard-on-small-stacks.md) | Template recursion overflows a thread stack of 128 KiB or less | robustness | medium | done |
+| [0663](0663-closure-past-loop-include-with-context-reset-names.md) | A closure past its loop that includes with context: the names the loop reset | parity | low | done |
+| [0664](0664-template-cache-same-second-and-deleted-files.md) | The template cache misses a file rewritten in the same second, and a deleted file | api | low | done |
+| [0665](0665-host-results-views-into-call-temporaries.md) | Other host results can still be string views into the call's temporaries | robustness | medium | done |
+| [0666](0666-if-condition-too-deep-error-code.md) | A too-deep `if` or `elif` condition is ExpectedExpression, not RecursionLimitExceeded | parity | low | done |
+| [0667](0667-msvc-runtime-option-ignored.md) | `JINJA2CPP_MSVC_RUNTIME_TYPE=/MT` does not give a static-CRT library | build | medium | done |
+| [0668](0668-closure-past-loop-alias-of-reset-names.md) | A closure past its loop: copies of a reset name, a sibling macro's store, ResolveResets load time | parity | low | done |
+| [0669](0669-entry-binding-stored-back-from-namespace.md) | A top-level entry binding stored back from a namespace stays an entry binding | parity | low | done |
+| [0670](0670-view-into-a-map-a-callable-made.md) | A string view read from a map a callable made can outlive the map | robustness | medium | done |
+| [0671](0671-ci-toolchain-install-slow-ubuntu-mirror.md) | CI jobs die in the toolchain install when the Azure Ubuntu mirror is slow | ci | low | done |
+| [0672](0672-chain-scope-of-modules-and-aliases.md) | Inheritance chains in a module, in closures kept past an include, and names a child's top level only reads | parity | low | open |
+| [0673](0673-dict-items-loop-cost.md) | `for k, v in dict.items()` over a large dict costs 3,300 instructions and 4 allocations an item | perf | medium | open |
+| [0674](0674-extends-macro-render-vs-tera.md) | Small `extends` + macro pages render 1-13% behind Tera | perf | low | open |
+| [0675](0675-kept-closure-blocks-and-rerun-frames.md) | Kept closures: a block in a macro of a scoped block, and a frame that runs again | parity | low | open |
+| [0676](0676-entry-binding-load-time-quadratic.md) | Load time of entry bindings grows with reads times nesting, and with parameters times stores | perf | low | open |
+| [0677](0677-kept-super-loses-its-capture.md) | A `super()` read by a kept macro loses its context once another holder of `super` lets go | parity | medium | open |

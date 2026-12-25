@@ -228,20 +228,26 @@ public:
         }
         const auto triple = nb::steal(result);
         const auto source = triple[0];
-        auto& entry = m_entries[name];
+        const auto [at, added] = m_entries.try_emplace(name);
+        auto& entry = at->second;
         entry.filename = PyRef::Borrow(nb::object(triple[1]).ptr());
         entry.uptodate = PyRef::Borrow(nb::object(triple[2]).ptr());
-        entry.fresh = true;
+        // The engine asks for the date after the read only where it had none before it
+        entry.fresh = added;
         return TextStream(Utf8(source));
     }
     [[nodiscard]] WCharFileStreamPtr OpenWStream(const std::string& /*name*/) const override { return NoWideStream(); }
     [[nodiscard]] std::optional<TimePoint> GetLastModificationDate(const std::string& name) const override
     {
         auto found = m_entries.find(name);
-        if (found == m_entries.end() || !found->second.uptodate || found->second.uptodate.Get() == Py_None)
+        if (found == m_entries.end())
         {
-            // No uptodate: Jinja2 never reloads it
             return std::nullopt;
+        }
+        if (!found->second.uptodate || found->second.uptodate.Get() == Py_None)
+        {
+            // No uptodate: Jinja2 never reloads it. The version the source was cached with, as another answer reloads
+            return m_versions.Current(name, false);
         }
         if (found->second.fresh)
         {
@@ -327,7 +333,7 @@ private:
     {
         PyRef filename;
         PyRef uptodate;
-        // Read by OpenStream, and the engine has not asked for its date yet
+        // Read by OpenStream for the first time, and the engine has not asked for its date yet
         bool fresh = false;
     };
     PyObject* m_loader;

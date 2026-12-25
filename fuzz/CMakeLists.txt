@@ -13,6 +13,11 @@ target_link_libraries(jinja2cpp_fuzz_targets PUBLIC ${LIB_TARGET_NAME})
 set_target_properties(jinja2cpp_fuzz_targets PROPERTIES
     CXX_STANDARD ${JINJA2CPP_CXX_STANDARD}
     CXX_STANDARD_REQUIRED ON)
+if (JINJA2CPP_BUILD_C_API)
+    target_sources(jinja2cpp_fuzz_targets PRIVATE ${_fuzz_dir}/c_api_target.cpp)
+    target_link_libraries(jinja2cpp_fuzz_targets PUBLIC jinja2cpp_c)
+    target_compile_definitions(jinja2cpp_fuzz_targets PUBLIC JINJA2CPP_FUZZ_C_API)
+endif ()
 
 if (JINJA2CPP_BUILD_TESTS)
     add_executable(jinja2cpp_fuzz_replay ${_fuzz_dir}/replay_main.cpp)
@@ -62,6 +67,15 @@ if (JINJA2CPP_BUILD_FUZZERS)
     # alloc_failure replaces operator new, which the TSan and MSan runtimes define themselves
     if (NOT JINJA2CPP_WITH_SANITIZERS MATCHES "thread|memory")
         list(APPEND _fuzzers alloc_failure)
+    endif ()
+    # Its library carries the engine, so it is instrumented as the engine is
+    if (JINJA2CPP_BUILD_C_API)
+        list(APPEND _fuzzers c_api)
+        target_compile_options(jinja2cpp_c PRIVATE -fsanitize=fuzzer-no-link)
+        # Its own build of the engine next to a shared C++ library (cmake/c_api.cmake)
+        if (TARGET jinja2cpp_c_core)
+            target_compile_options(jinja2cpp_c_core PRIVATE -fsanitize=fuzzer-no-link)
+        endif ()
     endif ()
     foreach (_target ${_fuzzers})
         add_executable(jinja2cpp_fuzz_${_target} ${_fuzz_dir}/fuzz_${_target}.cpp)

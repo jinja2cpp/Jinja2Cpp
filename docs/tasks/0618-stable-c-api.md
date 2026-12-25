@@ -1,8 +1,9 @@
 ---
-status: in-progress
+status: done
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1126
 priority: medium
 area: api
-touches: [include/jinja2cpp/c/, src/c_api/, test/c_api_test.c]
+touches: [include/jinja2cpp/c/, src/c_api/, test/c_api/, cmake/c_api.cmake, bindings/go/, fuzz/c_api_target.cpp, scripts/abi_report.sh]
 shares: [CMakeLists.txt, docs/api-2.0.md]
 ---
 # A stable C API for bindings and C++-ABI-averse hosts
@@ -31,5 +32,23 @@ now. The design is recorded in docs/api-2.0.md section 3.11 (a separate `libjinj
 opaque handles, the core JSON reader, a Go cgo sample, about 8 PRs in phases 2-8). It needs no C++
 public header change, so the G1 freeze of the C++ headers does not wait for it.
 
-**Next.** Phase 2: the CMake target, the version script, the header and the core
-(version, env, template from a string, `j2_render_json`, errors), with `test/c_api_test.c`.
+**Progress.**
+- Phase 2 (#1119): the target `jinja2cpp_c` in `cmake/c_api.cmake`, the
+  version script and macOS exports list, the header, `src/c_api/` (version, env, settings, template from a
+  string, `j2_render_json`, errors), `test/c_api/` (a C89 program, the exported-symbol check) and the
+  installed-package check. CI builds it in three Linux rows, the sanitizers and two MSVC rows.
+- Phase 3 (with 4 and 5: #1124): `j2_env_add_template`, `j2_env_add_directory`, `j2_env_add_loader`, `j2_env_load_template`, exact
+  integers in JSON data, and the `ParityCApi` run of the whole corpus through the C API. "File not found" errors
+  now name the file, in C++ too.
+- Phase 4: `j2_env_add_function`, `_filter`, `_test`, `_global_json`, `j2_result_set_*` and the writer of a
+  call's arguments (`src/c_api/json_writer.cpp`). The handles own the callbacks' data (`CallbackData`), as a thread
+  keeps the globals of its last render, functions included, until its next one.
+- Phase 5: `j2_render_json_to`.
+- Phase 6 (with 7 and 8: #1126): the fuzz target `c_api` (`fuzz/c_api_target.cpp`), which also checks the header's promises; an
+  allocation-failure sweep (`test/c_api/alloc_failure_test.cpp`); a test with many threads on one environment, which
+  the TSan row runs; CodeQL analyses `src/c_api/`.
+- Phase 7: `bindings/go/`, tested against the installed package in the two Linux package rows and a macOS row, which
+  is the first with `JINJA2CPP_BUILD_C_API`.
+- Phase 8: `scripts/abi_report.sh c` compares the library's ABI in the C++23 `abi` row, a report until 0285 commits the
+  baseline; the header's constants are pinned in `test/c_api/c_api_test.c`. Checked by hand against a local
+  baseline: an added function passes, a changed parameter type fails, a changed handle layout is not seen.

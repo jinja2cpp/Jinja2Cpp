@@ -130,12 +130,24 @@ bool IsPairOfNames(TargetNodes target)
     return target[0].isTuple && target[0].count == 2 && target[1].IsPlainName() && target[2].IsPlainName();
 }
 
+// Binds `slot`, the value of a name in a scope, to `value`. An undefined value a frame bound to a name at its entry is
+// one the frame did not store yet, which a block or an include passes over (UndefinedValue::atEntry); a copy of it that
+// came back under its own name, through a namespace say, is a stored one (docs/tasks/0669)
+JINJA2CPP_ALWAYS_INLINE void StoreName(InternalValue& slot, InternalValue&& value)
+{
+    slot = std::move(value);
+    if (auto* undefined = GetIf<UndefinedValue>(&slot))
+    {
+        undefined->atEntry = false;
+    }
+}
+
 // Where an assignment puts the names it binds: a scope, by name
 struct ScopeSink
 {
     ScopeRef scope;
 
-    void Set(const TargetNode& target, InternalValue value, RenderContext& values) { scope.ForName(NameOf(target, values.Nodes())) = std::move(value); }
+    void Set(const TargetNode& target, InternalValue value, RenderContext& values) { StoreName(scope.ForName(NameOf(target, values.Nodes())), std::move(value)); }
 };
 
 // The slots of the names a loop binds, by each target name's place among them; `shift`
@@ -290,7 +302,7 @@ void AssignTo(TargetNodes target, InternalValue value, ScopeRef scope, RenderCon
 {
     if (target[0].IsPlainName())
     {
-        scope.ForName(NameOf(target[0], values.Nodes())) = std::move(value);
+        StoreName(scope.ForName(NameOf(target[0], values.Nodes())), std::move(value));
         return;
     }
     if (target[0].checksNamespaces)
@@ -2522,6 +2534,25 @@ void SetLineStatement::Render(OutStream&, RenderContext& values)
     }
 }
 
+namespace
+{
+// Assigns the result of a block `set`. Jinja2 compiles `{% set d.v %}...{% endset %}` to `d['v'] = ...` with no test for
+// a namespace, so it stores into a dict too, as `d.update(v=...)` does (docs/tasks/0659)
+JINJA2CPP_NOINLINE void AssignBlockTo(TargetNodes target, InternalValue value, RenderContext& values)
+{
+    const auto& root = target[0];
+    if (!root.attr.empty())
+    {
+        const auto slot = values.FindForWrite(std::string(values.Nodes().Text(root.name)));
+        if (slot && methods::StoreIntoDict(*slot, values.Nodes().Text(root.attr), value))
+        {
+            return;
+        }
+    }
+    AssignTo(target, std::move(value), values.GetCurrentScope(), values);
+}
+} // namespace
+
 InternalValue SetBlockStatement::RenderBody(RenderContext& values)
 {
     auto innerValues = values.Clone(true);
@@ -2541,7 +2572,7 @@ void SetRawBlockStatement::Render(OutStream&, RenderContext& values)
         return;
     }
     body.SetMarkup(values.IsAutoescape());
-    AssignTo(values.Nodes()[GetTarget()], std::move(body), values.GetCurrentScope(), values);
+    AssignBlockTo(values.Nodes()[GetTarget()], std::move(body), values);
     if (Reexports() && values.HasModuleImports())
     {
         Reexport(values);
@@ -2567,7 +2598,7 @@ void SetFilteredBlockStatement::Render(OutStream&, RenderContext& values)
     {
         result = MakeMarkup(result, values.GetRendererCallback());
     }
-    AssignTo(values.Nodes()[GetTarget()], std::move(result), values.GetCurrentScope(), values);
+    AssignBlockTo(values.Nodes()[GetTarget()], std::move(result), values);
     if (Reexports() && values.HasModuleImports())
     {
         Reexport(values);
@@ -2731,7 +2762,11 @@ struct SelfBlockCall
         auto* curFrame = context.GetTemplateFrame();
         const auto home = site.Resolve(context);
         TemplateFrame* frame = LiveFrame(curFrame, home);
-        RenderContext blockContext(*home.context, home.link);
+        // A `self` the child of a running parent stored: Jinja2's blocks read the context the templates share, with what
+        // the parent set too (docs/tasks/0659)
+        const bool isOfChild = frame != nullptr && frame->ChildScopes() != 0 && home.kept == ClosureHome::Kept::None && home.link < frame->baseDepth
+                               && home.link >= frame->baseDepth - frame->ChildScopes() && home.context->GetScopesCount() >= frame->baseDepth;
+        RenderContext blockContext(*home.context, isOfChild ? frame->baseDepth : home.link);
         // The `self` of a scoped block call that still runs (TopLevelBlockSelf, DerivedBlockSelf): Jinja2 calls the block
         // with that call's derived context, so the block's end copies the top level for its closures, as an unscoped
         // block in the scoped one's body does (docs/tasks/0644)
@@ -2885,11 +2920,11 @@ namespace
 const InternalValueMap* SelfBlocksOfValue(const InternalValue& value);
 } // namespace
 
-void EnterEndedTemplateFrame(RenderContext& context, const ClosureCapture* capture, HomeCallSaved& saved, size_t link)
+void EnterEndedTemplateFrame(RenderContext& context, std::shared_ptr<ClosureCapture> capture, HomeCallSaved& saved, size_t link)
 {
     while (capture && IsEmpty(capture->endedSelf))
     {
-        capture = capture->outer.get();
+        capture = std::shared_ptr<ClosureCapture>(capture->outer);
     }
     if (!capture)
     {
@@ -2928,6 +2963,9 @@ void EnterEndedTemplateFrame(RenderContext& context, const ClosureCapture* captu
         kept.frames.push_back(std::move(topLevel));
         CopyCaptured(scope, kept);
     }
+    // A block of the template called in the body has that scope below it: its closures kept past the call go on to the
+    // template's capture, as those of the scope of a kept closure's frames do (docs/tasks/0668)
+    context.NoteKeptScope(capture, {});
     if (link < context.GetScopesCount() - 1)
     {
         context.PushFrameView({}, link);
@@ -2995,11 +3033,11 @@ LookupResult RenderContext::FindSelf(const std::string& name)
     // the context, where a parent finds what its child set
     if (m_selfDepth > frame->baseDepth ? m_selfFromContext : frame->selfFromContext)
     {
-        if (auto value = FindValue(name); value || !frame->childSelf)
+        if (auto value = FindValue(name); value || !frame->ChildSelf())
         {
             return value;
         }
-        return LookupResult(*frame->childSelf);
+        return LookupResult(*frame->ChildSelf());
     }
     // The template's base scope is its own: a `set self` at its top level wins, except in a
     // block, which sets `self` from its own scope up
@@ -3218,6 +3256,7 @@ ClosureKept ClosureSite::Kept(const ClosureHome& home) const
         if (auto names = frame->names.lock())
         {
             kept.frames.push_back(std::move(names));
+            kept.captures.push_back(frame);
         }
     }
     return kept;
@@ -3369,6 +3408,7 @@ void RenderContext::CaptureClosuresImpl(const FrameEnd& end) // NOLINT(readabili
     const size_t count = end.count != 0 ? end.count : m_parentDepth + 1;
     // The `self` of an included template that ends, made before its blocks went (KeepEndedSelf)
     const auto endedSelf = end.count == 0 ? std::move(m_captures->endedSelf) : nullptr;
+    auto endedSelfCapture = end.count == 0 ? std::move(m_captures->endedSelfCapture) : nullptr;
     const auto blockSelf = std::move(m_captures->blockSelf);
     auto& sites = m_captures->sites;
     // Most frames end with one capture, or a few: no allocation on the macro call path
@@ -3389,6 +3429,8 @@ void RenderContext::CaptureClosuresImpl(const FrameEnd& end) // NOLINT(readabili
         ending.push_back(std::move(capture));
     }
     sites.resize(kept);
+    // Among `ending` now, where it is no holder from outside
+    endedSelfCapture.reset();
     // Something outside the frame holds one of its closures, or a capture of a frame above
     // it: those see what the frame held. The others are dropped with the frame
     if (ending.empty() || std::none_of(ending.begin(), ending.end(), [this](const auto& capture) { return CaptureEscapes(capture); }))
@@ -3413,10 +3455,27 @@ void RenderContext::CaptureClosuresImpl(const FrameEnd& end) // NOLINT(readabili
     }
     // One copy for the frame, holding its closures weakly
     std::shared_ptr<InternalValueMap> names;
+    // The names a scoped block's own scopes set, in a copy over that of its derived context, which holds none of them:
+    // an include in a closure kept past a loop in the block reads the context's (docs/tasks/0668)
+    std::shared_ptr<InternalValueMap> bodyNames;
+    // What the copy stands for (EnterCapturedScope)
+    auto kind = !end.copies                              ? CapturedFrame::Reset
+                : end.copyFrom != 0                      ? CapturedFrame::Locals
+                : (m_ownsDerivedCaptures || m_selfOwner) ? CapturedFrame::Derived
+                                                         : CapturedFrame::Context;
     if (end.copies)
     {
         names = std::allocate_shared<InternalValueMap>(CountedAllocator<InternalValueMap>());
-        CollectNamesDownTo(*names, end.copyFrom, ending, keeps.readsAll ? nullptr : &keeps);
+        const auto* const reads = keeps.readsAll ? nullptr : &keeps;
+        CollectNamesDownTo(*names, kind == CapturedFrame::Derived ? std::max<size_t>(m_derivedDepth, end.copyFrom) : end.copyFrom, ending, reads);
+        if (kind == CapturedFrame::Derived)
+        {
+            if (!names->empty())
+            {
+                bodyNames = std::exchange(names, std::allocate_shared<InternalValueMap>(CountedAllocator<InternalValueMap>()));
+            }
+            CollectNamesDownTo(*names, end.copyFrom, ending, reads, m_derivedDepth);
+        }
         // A render's own context that ends while its closures are stored in an outer render's globals
         // (SetEndsBeforeRender, docs/tasks/0491): they read its params too, below its names
         if (end.count == 0 && m_params && !m_parent)
@@ -3476,8 +3535,9 @@ void RenderContext::CaptureClosuresImpl(const FrameEnd& end) // NOLINT(readabili
         names = std::allocate_shared<InternalValueMap>(CountedAllocator<InternalValueMap>());
         HideNamesDownTo(*names, count - 1, keeps.readsAll ? nullptr : &keeps);
         // And those it stored before: a loop's body scope is emptied after each pass, a branch may not have run
-        // Then the context names it read (docs/tasks/0655), after a marker
-        bool inReads = false;
+        // Then the context names it read (docs/tasks/0655), after a marker. A closure that includes or imports with
+        // context keeps them too: the include passes over the reset to the frames below or the context, as over
+        // Jinja2's `missing` (EnterCapturedScope, docs/tasks/0663)
         for (const auto& name : end.resets)
         {
             // One Resolve blanked: a frame around reads the name, which the body aliased
@@ -3486,14 +3546,6 @@ void RenderContext::CaptureClosuresImpl(const FrameEnd& end) // NOLINT(readabili
                 continue;
             }
             if (name.hash == SlotName::ReadsMarker && Nodes().Text(name.name) == SlotName::ReadsMarkerName)
-            {
-                inReads = true;
-                continue;
-            }
-            // A closure that reads every name (an include or import with context in it) keeps them: Jinja2's
-            // `missing` the reset leaves reads undefined there, but an include passes over it to the context, which
-            // one scope of copies cannot show both of (docs/tasks/0663)
-            if (inReads && keeps.readsAll)
             {
                 continue;
             }
@@ -3509,14 +3561,31 @@ void RenderContext::CaptureClosuresImpl(const FrameEnd& end) // NOLINT(readabili
         }
     }
     // Made before the frame's captures leave the list: the frame below is another scope
-    const auto outer = CaptureOfScope(end.continuation);
+    auto outer = CaptureOfScope(end.continuation);
     if (outer)
     {
         outer->AddReads(keeps);
     }
+    if (bodyNames)
+    {
+        // The derived context as a frame of its own, ended too, below the block's
+        auto derived = std::allocate_shared<ClosureCapture>(CountedAllocator<ClosureCapture>());
+        derived->ended = true;
+        derived->kind = CapturedFrame::Derived;
+        derived->AddReads(keeps);
+        derived->outer = std::move(outer);
+        if (CycleCollector::KeepUntilEnd(names, derived, names.get()))
+        {
+            derived->names = names;
+        }
+        outer = std::move(derived);
+        names = std::move(bodyNames);
+        kind = CapturedFrame::Locals;
+    }
     for (auto& capture : ending)
     {
         capture->ended = true;
+        capture->kind = kind;
         capture->outer = outer;
         if (!names)
         {
@@ -3624,16 +3693,20 @@ void AddCollected(InternalValueMap& collected,
 }
 } // namespace
 
-void RenderContext::CollectNamesDownTo(InternalValueMap& collected, size_t lowest, Span<const std::shared_ptr<ClosureCapture>> captures, const ClosureCapture* keeps) const // NOLINT(readability-function-cognitive-complexity): score 29, kept whole (task 0600)
+void RenderContext::CollectNamesDownTo(InternalValueMap& collected, size_t lowest, Span<const std::shared_ptr<ClosureCapture>> captures, const ClosureCapture* keeps, size_t end) const // NOLINT(readability-function-cognitive-complexity): score 32, kept whole (task 0600)
 {
     const size_t entryPassDepth = m_entryPassDepth;
     MacroStatement::SelfCopies copies;
     VisitScopes(
         *this,
-        [&collected, &copies, lowest, entryPassDepth, captures, keeps](const InternalValueMap* scope, size_t depth) {
+        [this, &collected, &copies, lowest, end, entryPassDepth, captures, keeps](const InternalValueMap* scope, size_t depth) {
             if (depth < lowest)
             {
                 return true;
+            }
+            if (depth >= end)
+            {
+                return false;
             }
             for (const auto& [name, value] : *scope)
             {
@@ -3643,7 +3716,7 @@ void RenderContext::CollectNamesDownTo(InternalValueMap& collected, size_t lowes
                     continue;
                 }
                 // The names an include's context passes over (PassOverEntryBindings)
-                if (depth < entryPassDepth && IsEntryBinding(value, hash))
+                if (depth < entryPassDepth && IsPassedOverAt(depth, value, hash))
                 {
                     continue;
                 }
@@ -3651,7 +3724,11 @@ void RenderContext::CollectNamesDownTo(InternalValueMap& collected, size_t lowes
             }
             return false;
         },
-        [&collected, &copies, captures, keeps](const FrameView& view, size_t /*depth*/) {
+        [&collected, &copies, end, captures, keeps](const FrameView& view, size_t depth) {
+            if (depth >= end)
+            {
+                return false;
+            }
             for (size_t idx = 0; idx != view.names.size(); ++idx)
             {
                 if (!view.slots[idx].IsBound())
@@ -3717,22 +3794,243 @@ void RenderContext::HideNamesDownTo(InternalValueMap& hidden, size_t lowest, con
         });
 }
 
+namespace
+{
+// Whether `capture`'s copy stands for a context (ContextValueIn)
+bool IsContextCopy(const ClosureCapture& capture)
+{
+    return capture.kind == CapturedFrame::Context || capture.kind == CapturedFrame::Derived;
+}
+
+// What Jinja2's context holds for `name` in `names`, the copy of an ended frame `capture` stands for: a copy of a
+// template's top level holds its context, a copy of a scoped block call its derived context. Null for any other copy,
+// or when it does not hold the name
+const InternalValue* ContextValueIn(const InternalValueMap& names, const ClosureCapture& capture, const std::string& name)
+{
+    if (!IsContextCopy(capture))
+    {
+        return nullptr;
+    }
+    const auto found = names.find(name);
+    return found != names.end() ? &found->second : nullptr;
+}
+
+// ContextValueIn of the copies of the ended frames from `first` outwards; `isContext` is set when one of them stands
+// for a context, so that the caller looks no further than the render's params and globals
+const InternalValue* ContextValueInChain(const ClosureCapture* first, const std::string& name, bool& isContext)
+{
+    for (const auto* frame = first; frame && frame->ended; frame = frame->outer.get())
+    {
+        if (const auto names = frame->names.lock())
+        {
+            if (const auto* value = ContextValueIn(*names, *frame, name))
+            {
+                return value;
+            }
+            isContext = isContext || IsContextCopy(*frame);
+        }
+    }
+    return nullptr;
+}
+
+// Whether `value`, copied from a macro's frame under `name`, is one the frame bound at its entry, Jinja2's `missing`:
+// a name it stores later, or an alias of one that a frame around had reset (BindUndefinedStatement)
+bool IsMissingCopy(const std::string& name, const InternalValue& value)
+{
+    const auto* undefined = GetIf<UndefinedValue>(&value);
+    return undefined != nullptr && undefined->atEntry && undefined->entryHash == static_cast<std::uint32_t>(HashedName::Hash(name));
+}
+
+// The names of the frames a closure kept whose innermost copy is a reset (CapturedFrame::Reset) or IsMissingCopy
+SmallVector<const std::string*, 4> CapturedResetNames(const ClosureKept& kept)
+{
+    SmallVector<const std::string*, 4> names;
+    for (size_t idx = 0; idx != kept.frames.size(); ++idx)
+    {
+        const auto kind = kept.captures[idx]->kind;
+        if (IsContextCopy(*kept.captures[idx]))
+        {
+            continue;
+        }
+        for (const auto& entry : *kept.frames[idx])
+        {
+            if (kind != CapturedFrame::Reset && !IsMissingCopy(entry.first, entry.second))
+            {
+                continue;
+            }
+            // A frame inside that bound the name hides this reset
+            const auto* const end = kept.frames.begin() + static_cast<std::ptrdiff_t>(idx);
+            if (std::none_of(kept.frames.begin(), end, [&entry](const auto& inner) { return inner->find(entry.first) != inner->end(); }))
+            {
+                names.push_back(&entry.first);
+            }
+        }
+    }
+    return names;
+}
+} // namespace
+
+const RenderContext::ClosureCaptures::Kept* RenderContext::KeptScopeBelow(size_t link) const
+{
+    if (!m_captures || link <= m_parentDepth)
+    {
+        return nullptr;
+    }
+    const ClosureCaptures::Kept* found = nullptr;
+    for (const auto& kept : m_captures->kept)
+    {
+        if (kept.depth > m_parentDepth && kept.depth <= link && (!found || kept.depth > found->depth) && HasScopeBelow(kept.depth, kept.serial))
+        {
+            found = &kept;
+        }
+    }
+    return found;
+}
+
+namespace
+{
+// Gives `context` back the template frame it has now
+class FrameRestorer
+{
+public:
+    explicit FrameRestorer(RenderContext& context)
+        : m_context(context)
+        , m_frame(context.GetTemplateFrame())
+    {
+    }
+    ~FrameRestorer() { m_context.SetTemplateFrame(m_frame); }
+    FrameRestorer(const FrameRestorer&) = delete;
+    FrameRestorer(FrameRestorer&&) = delete;
+    FrameRestorer& operator=(const FrameRestorer&) = delete;
+    FrameRestorer& operator=(FrameRestorer&&) = delete;
+
+private:
+    RenderContext& m_context;
+    TemplateFrame* m_frame;
+};
+} // namespace
+
+const InternalValue* RenderContext::FindContextValue(const std::string& name, std::size_t hash, size_t link)
+{
+    // The template running may be one whose top level the closure does not see, an ended include's whose macro makes the
+    // call (EnterEndedTemplateFrame): the closure's own is the first one below its link (docs/tasks/0668)
+    const FrameRestorer restorer(*this);
+    while (m_templateFrame && m_templateFrame->baseDepth > link && m_templateFrame->outer)
+    {
+        m_templateFrame = m_templateFrame->outer;
+    }
+    // A call below the template's top level is its includer's, whose variables the template's context holds
+    const size_t topLevel = m_templateFrame ? m_templateFrame->baseDepth : 0;
+    // A closure called in a call of a kept closure has that one's context: what the outer call found for its own reset,
+    // in the scope below its copies, or what its copies hold for the context; when its copies end at the live frame of
+    // a call of another kept closure, that one's (EnterCapturedScope)
+    for (const auto* ctx = this; ctx; ctx = ctx->m_parent)
+    {
+        for (size_t below = link;;)
+        {
+            const auto* outer = ctx->KeptScopeBelow(below);
+            if (!outer || outer->depth < topLevel)
+            {
+                break;
+            }
+            if (std::binary_search(outer->resets.begin(), outer->resets.end(), hash) && outer->depth >= 2 + ctx->m_parentDepth)
+            {
+                if (const auto* p = FindIn(ctx->m_scopes[outer->depth - 2 - ctx->m_parentDepth], HashedName{ name, hash }))
+                {
+                    return &p->second;
+                }
+            }
+            bool isContext = false;
+            if (const auto* value = ContextValueInChain(outer->capture.lock().get(), name, isContext))
+            {
+                return value;
+            }
+            if (isContext)
+            {
+                return FindInOuterLevels(name);
+            }
+            below = outer->depth - 1;
+        }
+    }
+    if (const auto* value = FindTopLevelName(name))
+    {
+        return value;
+    }
+    return FindParentName(name);
+}
+
+InternalValue RenderContext::ResetContextValue(const ClosureKept& kept, const std::string& name, std::size_t hash, size_t link)
+{
+    bool isContext = false;
+    for (size_t idx = 0; idx != kept.frames.size(); ++idx)
+    {
+        if (const auto* copied = ContextValueIn(*kept.frames[idx], *kept.captures[idx], name))
+        {
+            return MacroStatement::StrengthenCapture(*copied);
+        }
+        isContext = isContext || IsContextCopy(*kept.captures[idx]);
+    }
+    const auto* live = isContext ? FindInOuterLevels(name) : FindContextValue(name, hash, link);
+    // A value of a copy holds its closures weakly
+    return live ? MacroStatement::StrengthenCapture(*live) : MakeUndefined(*this, name);
+}
+
+void RenderContext::NoteKeptScope(const std::shared_ptr<ClosureCapture>& capture, SmallVector<std::size_t, 4> resets)
+{
+    const auto depth = static_cast<uint32_t>(GetScopesCount());
+    const uint32_t serial = SerialBelow(depth);
+    if (!m_captures)
+    {
+        m_captures = std::make_unique<ClosureCaptures>();
+    }
+    m_captures->kept.push_back({ depth, serial, capture, std::move(resets) });
+}
+
 void RenderContext::EnterCapturedScope(const ClosureKept& kept, size_t link, const std::shared_ptr<ClosureCapture>& capture)
 {
-    auto scope = EnterScope();
-    CopyCaptured(scope, kept);
+    // The names a loop or `with` body around the closure reset read as undefined there, but an include or import with
+    // context passes over them, as over Jinja2's `missing`, to the context: not to frame locals around (docs/tasks/0663).
+    // A scope below the closure's holds what the include finds for them there: the copy of the template's top level the
+    // closure kept, once that has ended (an included template's), with the names it held for the template's context,
+    // else the context now (the top level, a scoped block's derived context, the render's params and globals), else
+    // undefined
+    // Only an include or import with context reads that scope, which makes the closures of the frame read every name
+    // (ClosureCapture::readsAll): the others pay nothing
+    const auto resets = capture && capture->readsAll ? CapturedResetNames(kept) : SmallVector<const std::string*, 4>{};
+    SmallVector<std::size_t, 4> hashes;
+    if (!resets.empty())
+    {
+        // Linked before the lookups, which see what the closure does, not what a link of the caller's scopes hides
+        auto lower = EnterScope();
+        if (link < GetScopesCount() - 1)
+        {
+            PushFrameView({}, link);
+        }
+        SmallVector<InternalValue, 4> values;
+        for (const auto* name : resets)
+        {
+            const auto hash = HashedName::Hash(*name);
+            values.push_back(ResetContextValue(kept, *name, hash, link));
+            hashes.push_back(hash);
+        }
+        for (size_t idx = 0; idx != resets.size(); ++idx)
+        {
+            lower[*resets[idx]] = std::move(values[idx]);
+        }
+        std::sort(hashes.begin(), hashes.end());
+        hashes.erase(std::unique(hashes.begin(), hashes.end()), hashes.end());
+        SetHasEntryBindings();
+    }
+    {
+        auto scope = EnterScope();
+        CopyCaptured(scope, kept);
+    }
     // A frame of the call that ends sees the closure's frames below it (CaptureOfScope)
     if (capture)
     {
-        const auto depth = static_cast<uint32_t>(GetScopesCount());
-        const uint32_t serial = SerialBelow(depth);
-        if (!m_captures)
-        {
-            m_captures = std::make_unique<ClosureCaptures>();
-        }
-        m_captures->kept.push_back({ depth, serial, capture });
+        NoteKeptScope(capture, std::move(hashes));
     }
-    if (link < GetScopesCount() - 1)
+    if (resets.empty() && link < GetScopesCount() - 1)
     {
         PushFrameView({}, link);
     }
@@ -3963,7 +4261,7 @@ void TemplateRenderer::RenderWithBlocks(OutStream& os, RenderContext& values, st
 
 void TemplateRenderer::RenderAsParent(OutStream& os, RenderContext& values, BlocksStack& stack, std::string_view childName)
 {
-    // The parent shares the child's top-level scope, but a `self` the child set there is not
+    // A `self` the child set at its top level is not
     // the parent's: in Jinja2 `self` is a local of each template's root function. It is still
     // in the context, for a parent with no `self` of its own, and the module's export when the
     // parent sets none
@@ -3977,8 +4275,23 @@ void TemplateRenderer::RenderAsParent(OutStream& os, RenderContext& values, Bloc
     // Its blocks are on the stack already: `extends` pushed them (ExtendsStatement::Render).
     // A grandparent sees the `self` the first template of the chain set
     const auto* frame = values.GetTemplateFrame();
-    const ParentRender asParent{ childSelf ? &*childSelf : (frame ? frame->childSelf : nullptr) };
+    // The parent's top level has a scope of its own above the child's, as Jinja2's root functions have locals of their
+    // own: what it stores is not what the child's macros read, and a name it stores later is undefined in a frame inside
+    // it until then, whatever the child set. What it does not store it reads from the child's scope, as Jinja2 reads the
+    // context they share. A child that set nothing leaves its scope to the parent. So does one in a module, whose names
+    // are those of one scope (ImportedModule::Names; docs/tasks/0672)
+    const bool ownScope = frame != nullptr && !scope.Map().empty() && !values.IsModuleContext();
+    if (ownScope)
+    {
+        values.EnterScope();
+    }
+    const ParentRender asParent{ childSelf ? &*childSelf : (frame ? frame->ChildSelf() : nullptr), (frame ? frame->ChildScopes() : 0) + (ownScope ? 1U : 0U) };
     RenderBody(os, values, &stack, childName, &asParent);
+    // Closures kept past the context's end keep the names of both scopes, which end with it (CaptureClosures)
+    if (ownScope && !values.KeepsClosures())
+    {
+        values.ExitScope();
+    }
     if (childSelf && scope.Map().find("self") == scope.Map().end())
     {
         scope["self"] = std::move(*childSelf);
@@ -4009,7 +4322,7 @@ void TemplateRenderer::RenderBody(OutStream& os, RenderContext& values, BlocksSt
     frame.baseDepth = values.GetScopesCount();
     frame.name = name;
     frame.selfFromContext = m_selfFromContext;
-    frame.childSelf = asParent ? asParent->childSelf : nullptr;
+    frame.asParent = asParent;
     TemplateFrameGuard frameGuard(values, &frame);
 
     // A template renders through a generator in Jinja2: a StopIteration out of an included, imported or extended
@@ -4085,7 +4398,8 @@ void TemplateRenderer::KeepEndedSelf(RenderContext& values, const TemplateFrame&
     // An included template whose closures something outside holds: they read `self` once it
     // has ended, as Jinja2's macros read the template's root function's (docs/tasks/0373)
     // One with no blocks too: its closures' `self` is its own, with none (docs/tasks/0607)
-    if (!frame.blocks || frame.baseDepth != values.GetScopesCount())
+    // The scopes of the parents it extends are still open above its own (RenderAsParent)
+    if (!frame.blocks || frame.baseDepth > values.GetScopesCount())
     {
         return;
     }
@@ -4095,7 +4409,7 @@ void TemplateRenderer::KeepEndedSelf(RenderContext& values, const TemplateFrame&
         if (values.ClosuresRead(frame.baseDepth, HashedName::Hash("self")))
         {
             ClosureSite site(values, frame.baseDepth);
-            values.KeepEndedSelf(MakeTemplateSelf(*frame.blocks, site, frame.name, values.GetRendererCallback(), false));
+            values.KeepEndedSelf(MakeTemplateSelf(*frame.blocks, site, frame.name, values.GetRendererCallback(), false), nullptr);
         }
         return;
     }
@@ -4103,9 +4417,10 @@ void TemplateRenderer::KeepEndedSelf(RenderContext& values, const TemplateFrame&
     // capture weakly, so that the copy does not keep itself
     ClosureSite site(values, frame.baseDepth);
     // The capture of the top level, shared with its closures and held by the frames above it
-    // that something outside holds; dropped here when none holds it
-    [[maybe_unused]] const auto capture = site.CaptureOnEnd(values, {}, true);
-    values.KeepEndedSelf(MakeTemplateSelf(*frame.blocks, site, frame.name, values.GetRendererCallback(), false));
+    // that something outside holds; the context's end drops it when nothing outside holds a closure
+    auto capture = site.CaptureOnEnd(values, {}, true);
+    auto self = MakeTemplateSelf(*frame.blocks, site, frame.name, values.GetRendererCallback(), false);
+    values.KeepEndedSelf(std::move(self), std::move(capture));
 }
 
 template<typename Result, typename Fn>
@@ -4372,6 +4687,26 @@ void IncludeStatement::Render(OutStream& os, RenderContext& values)
     RenderByNames(values, doRender);
 }
 
+namespace
+{
+// A name for the error, which outlives the render's data: a view of host text is copied
+InternalValue OwnedName(InternalValue name)
+{
+    if (IsStringView(name))
+    {
+        if (const auto text = AsStringView<char>(name))
+        {
+            return InternalValue(std::string(*text));
+        }
+        if (const auto text = AsStringView<wchar_t>(name))
+        {
+            return InternalValue(std::wstring(*text));
+        }
+    }
+    return name;
+}
+} // namespace
+
 JINJA2CPP_NOINLINE
 void IncludeStatement::RenderByNames(RenderContext& values, FunctionRef<bool(const IRendererCallback::LoadTemplateResult&)> doRender) const // NOLINT(readability-function-cognitive-complexity): score 31, kept whole (task 0600)
 {
@@ -4446,6 +4781,10 @@ void IncludeStatement::RenderByNames(RenderContext& values, FunctionRef<bool(con
         {
             // A list of names is Python's select_template, which raises TemplatesNotFound
             const auto count = tried.size();
+            for (auto& name : tried)
+            {
+                name = OwnedName(std::move(name));
+            }
             extraParams.push_back(IntValue2Value(ListAdapter::CreateAdapter(std::move(tried))));
             extraParams.emplace_back(std::string("list"));
             if (!undefinedMessages.empty())
@@ -4457,7 +4796,7 @@ void IncludeStatement::RenderByNames(RenderContext& values, FunctionRef<bool(con
         else
         {
             const auto* joined = callback->LastJoinedName();
-            files.push_back(joined ? InternalValue(*joined) : templateNames);
+            files.push_back(joined ? InternalValue(*joined) : OwnedName(templateNames));
             extraParams.push_back(IntValue2Value(ListAdapter::CreateAdapter(std::move(files))));
         }
 
@@ -5888,7 +6227,7 @@ void WithStatement::Render(OutStream& os, RenderContext& values)
     const auto& nodes = values.Nodes();
     for (const auto& var : nodes[m_scopeVars])
     {
-        scope.ForName({ nodes.Text(var.name), var.hash }) = nodes[var.value].Evaluate(values);
+        StoreName(scope.ForName({ nodes.Text(var.name), var.hash }), nodes[var.value].Evaluate(values));
     }
 
     RenderSoftBody(innerValues, [&] { values.Nodes()[m_mainBody].Render(os, innerValues); });
@@ -6014,6 +6353,11 @@ void OutputCheckStatement::Render(OutStream& os, RenderContext& values)
 void BindUndefinedStatement::Render(OutStream& /*os*/, RenderContext& values)
 {
     const auto& nodes = values.Nodes();
+    if (!nodes[m_aliases].empty())
+    {
+        auto scope = values.GetCurrentScope();
+        values.BindFromBelow(scope, nodes[m_aliases]);
+    }
     if (nodes[m_names].empty())
     {
         return;

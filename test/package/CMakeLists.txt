@@ -34,6 +34,16 @@ foreach (_comp IN LISTS JINJA2CPP_EXPECT_COMPONENTS)
     add_test(NAME component_${_comp} COMMAND component_${_comp})
 endforeach ()
 
+# The C API is a component with a library of its own, which a C program links without any C++ (docs/tasks/0618)
+option(JINJA2CPP_EXPECT_C_API "The package has the C API component" OFF)
+if (JINJA2CPP_EXPECT_C_API)
+    enable_language(C)
+    find_package(jinja2cpp ${JINJA2CPP_EXPECT_VERSION} REQUIRED COMPONENTS c)
+    add_executable(component_c c_consumer.c)
+    target_link_libraries(component_c PRIVATE jinja2cpp::c)
+    add_test(NAME component_c COMMAND component_c)
+endif ()
+
 # A program built against 1.x headers must fail to link with this library, not misbehave:
 # the inline namespace v2 is in every mangled name (docs/tasks/0076). abi_probe_v2 is the
 # positive control; abi_probe_v1 is built only by the test, which expects the link error.
@@ -76,6 +86,14 @@ if (JINJA2CPP_CHECK_PKGCONFIG AND PKG_CONFIG_FOUND AND NOT WIN32 AND (JINJA2CPP_
         target_link_libraries(consumer_pc PRIVATE ${J2C_STATIC_LDFLAGS})
     endif ()
     add_test(NAME consumer_pc COMMAND consumer_pc ${CMAKE_CURRENT_BINARY_DIR}/templates)
+    if (JINJA2CPP_EXPECT_C_API)
+        pkg_check_modules(J2C_C REQUIRED jinja2cpp-c)
+        add_executable(component_c_pc c_consumer.c)
+        target_compile_options(component_c_pc PRIVATE ${J2C_C_CFLAGS})
+        target_link_libraries(component_c_pc PRIVATE ${J2C_C_LDFLAGS})
+        set_target_properties(component_c_pc PROPERTIES BUILD_RPATH "${J2C_LIBDIR}")
+        add_test(NAME component_c_pc COMMAND component_c_pc)
+    endif ()
     # jinja2cpp-<component>.pc requires jinja2cpp and the component's library
     foreach (_comp IN LISTS JINJA2CPP_EXPECT_COMPONENTS)
         string(TOUPPER "${_comp}" _upper)

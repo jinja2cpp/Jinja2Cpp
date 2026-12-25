@@ -1,3 +1,4 @@
+#include "host_views.h"
 #include "internal_value.h"
 #include "public_host_object.h"
 #include "sandbox_policy.h"
@@ -109,12 +110,14 @@ public:
 
     [[nodiscard]] std::optional<InternalValue> NativeAttribute(const InternalValue& obj, const std::string& name) const override
     {
-        auto replacement = m_policy->NativeAttribute(PolicyValue(obj), name);
+        // Lives until the replacement, which may be a view into it, is converted
+        const auto asked = PolicyValue(obj);
+        auto replacement = m_policy->NativeAttribute(asked, name);
         if (!replacement)
         {
             return std::nullopt;
         }
-        return Value2IntValue(std::move(*replacement));
+        return HostResultToInternal(std::move(*replacement));
     }
 
     std::optional<InternalValue> Format(const InternalValue& self, bool formatMap, const CallParams& params, RenderContext& context) const override

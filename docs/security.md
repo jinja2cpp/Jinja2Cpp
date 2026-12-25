@@ -6,7 +6,9 @@ itself. It describes the 2.0 line. To report a vulnerability, see [SECURITY.md](
 
 Python Jinja2 needs a `SandboxedEnvironment` because a template can reach Python objects
 through attributes. A Jinja2C++ template reaches only the values, callables and loaders the
-host hands it, so there is no sandbox mode (see the Sandbox row in [parity.md](parity.md)).
+host hands it, so there is no sandbox mode to switch on (see the Sandbox row in
+[parity.md](parity.md)). A host that wants to narrow what templates may do with the engine's
+own values can set the optional `Settings::sandboxPolicy` (`jinja2cpp/sandbox_policy.h`).
 A template can still ask for CPU time and memory, call host code and load files. The rest of
 this page is about those.
 
@@ -43,7 +45,8 @@ apply to both tiers.
   limits report `RecursionLimitExceeded` (12). Load and Render report errors as a `Result`;
   only `std::bad_alloc` passes through, which the contract reserves for real system memory
   exhaustion: every operation that grows a string or list checks `maxSequenceSize` before it
-  allocates ([0263](tasks/0263-per-operation-size-checks.md)).
+  allocates ([0263](tasks/0263-per-operation-size-checks.md)). The memory contract is the README's
+  "Memory and threads" section and [api-2.0.md 3.9](api-2.0.md#39-memory-and-allocation).
 - Counted render work is bounded by `maxRenderSteps`; wall-clock time by `maxRenderTime`, when
   the host sets it. Both are checked between engine steps and are cooperative: a step is not a
   bounded amount of CPU (a filter over a long string is one step), and Load runs under neither.

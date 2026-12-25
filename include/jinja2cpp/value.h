@@ -56,6 +56,13 @@ using EmptyValue JINJA2CPP_DEPRECATED("jinja2cpp-2: NoneValue") = NoneValue;
  * presence is cheaper to check than the value is to build), or the 1.x pair \ref HasValue and \ref GetValueByName.
  * Each pair has defaults that call the other, so both kinds of implementation answer every lookup; an implementation
  * that overrides neither gets `std::logic_error` from its first lookup.
+ *
+ * A `std::string_view` or `std::wstring_view` a lookup returns, alone or in a \ref ValuesList or \ref ValuesMap, may be
+ * read without a copy, so it must point into data that lives, unchanged, as long as the accessor does: the accessor's own
+ * text or longer-lived data. A template that keeps the item keeps the accessor (docs/tasks/0670); C++ code that reads a
+ * \ref GenericMap keeps it itself. The name asked for is not such data: it is often a temporary of the caller. Where a
+ * template reads the item the engine copies a `std::string_view` that points into the name, but a \ref GenericMap read
+ * from C++ gives it as it is (docs/tasks/0665).
  */
 struct JINJA2CPP_EXPORT IMapItemAccessor : virtual IComparable
 {

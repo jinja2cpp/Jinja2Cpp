@@ -77,6 +77,10 @@ bool IsMutatingName(std::string_view name);
 void NoteContainerStore(const InternalValue& container, const InternalValue& item);
 // container[key] = value for a list or dict the template owns
 void StoreItem(const InternalValue& container, const InternalValue& key, InternalValue value);
+// slot[key] = value when `slot`, a value the render holds, is a dict: in place in a dict the template owns, else in a
+// copy put in `slot` (MakeMutable). Moves `value` in and returns true; false, with `value`
+// untouched, for any other `slot`
+bool StoreIntoDict(InternalValue& slot, std::string_view key, InternalValue& value);
 bool IsContainer(const InternalValue& value);
 // Python's KeyError for the missing `key` of a dict or a % or str.format mapping: the message `KeyError: <repr>`,
 // and the key itself for the Python module when it is a plain value (docs/tasks/0511)

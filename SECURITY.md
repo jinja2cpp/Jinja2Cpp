@@ -2,8 +2,9 @@
 
 ## Reporting a vulnerability
 
-Report vulnerabilities privately through GitHub: open the repository's **Security** tab and
-choose **Report a vulnerability**. Please do not open a public issue, pull request or
+Report vulnerabilities privately through GitHub: use
+<https://github.com/jinja2cpp/Jinja2Cpp/security/advisories/new> (the repository's **Security**
+tab, **Report a vulnerability**). Please do not open a public issue, pull request or
 discussion for a suspected vulnerability.
 
 Include the Jinja2C++ version or commit, the compiler and platform, the settings and loader
@@ -37,6 +38,22 @@ either tier, though a report that a known gap is worse than described is welcome
 | 2.x, latest minor release | yes |
 | older 2.x minor releases | no: upgrade to the latest minor |
 | 1.x | no |
+
+## Verifying a release
+
+From 2.0 on, a release carries the source archive, the SBOM (`sbom/jinja2cpp.cdx.json` and
+`.spdx.json`), `SHA256SUMS` and a signed SLSA build provenance attestation for each of them,
+made by `.github/workflows/release.yml`. Check a downloaded file with the GitHub CLI:
+
+```sh
+gh attestation verify jinja2cpp-<version>.tar.gz --repo jinja2cpp/Jinja2Cpp \
+    --signer-workflow jinja2cpp/Jinja2Cpp/.github/workflows/release.yml \
+    --source-ref refs/tags/v<version>
+```
+
+`--source-ref` matters: the workflow's dry runs attest files too, but never from a release tag.
+
+The "Source code" archives GitHub adds to a release by itself are not attested.
 
 ## Disclosure
 

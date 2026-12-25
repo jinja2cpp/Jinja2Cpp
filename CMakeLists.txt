@@ -81,13 +81,27 @@ option(JINJA2CPP_INSTALL "Add installation rules for JinjaCpp targets" ${JINJA2C
 # builds for the wheel. It uses the public API only (docs/tasks/0357); the wheel carries its own
 # static copy of the library, so the library is built static and position-independent
 option(JINJA2CPP_BUILD_PYTHON "Build the Python module (python/); pyproject.toml turns it on" OFF)
+# The stable C API (docs/api-2.0.md 3.11, docs/tasks/0618). The shared library carries the engine as
+# position-independent code: this build's own static library, which is then built and installed with
+# JINJA2CPP_PIC and the JINJA2CPP_TLS_INITIAL_EXEC default of a shared one, or a second compilation next to a
+# shared library
+option(JINJA2CPP_BUILD_C_API "Build and install the C API: the shared library jinja2cpp_c and jinja2cpp/c/jinja2cpp_c.h" OFF)
 if (DEFINED BUILD_SHARED_LIBS)
     set(JINJA2CPP_BUILD_SHARED ${BUILD_SHARED_LIBS})
 endif ()
 
 if (JINJA2CPP_BUILD_SHARED)
     set(JINJA2CPP_PIC ON)
+    # A DLL is built against the DLL runtime whatever was asked for (docs/tasks/0079)
+    if (MSVC AND "${JINJA2CPP_MSVC_RUNTIME_TYPE}" MATCHES "^/MTd?$")
+        message(WARNING "JINJA2CPP_MSVC_RUNTIME_TYPE=${JINJA2CPP_MSVC_RUNTIME_TYPE} is ignored: a shared build "
+                        "(JINJA2CPP_BUILD_SHARED or BUILD_SHARED_LIBS) uses the DLL runtime /MD")
+    endif ()
     set(JINJA2CPP_MSVC_RUNTIME_TYPE "/MD")
+endif ()
+
+if (JINJA2CPP_BUILD_C_API)
+    set(JINJA2CPP_PIC ON)
 endif ()
 
 # The library's thread-locals with the initial-exec TLS model (docs/tasks/0514). Position-independent
@@ -96,11 +110,13 @@ endif ()
 # library's thread-locals (about 660 bytes) in the static TLS block, which a library loaded with dlopen
 # takes from the loader's reserve; when another library has used that reserve up, the dlopen fails
 # with "cannot allocate memory in static TLS block", and this option set OFF is the fix.
-# On by default for a shared library with glibc, whose loader keeps that reserve; musl's refuses
+# On by default for a shared library with glibc (the C API is one too), whose loader keeps that reserve; musl's refuses
 # initial-exec TLS in a library loaded with dlopen at all, so elsewhere it stays opt-in.
 # JINJA2CPP_BUILD_PYTHON turns it on for the wheel's static copy, and a static library installed for
-# python/ built alone should set it
-if (JINJA2CPP_BUILD_SHARED AND UNIX AND NOT APPLE)
+# python/ built alone should set it.
+# Off by default with sanitizers: GCC's UBSan tests an initial-exec address for null with the flags of the `add` that
+# computes it, and in an executable the linker turns that `add` into a `lea`, which sets none, so the check misfires
+if ((JINJA2CPP_BUILD_SHARED OR JINJA2CPP_BUILD_C_API) AND UNIX AND NOT APPLE)
     include(CheckCXXSourceCompiles)
     check_cxx_source_compiles("#include <features.h>
 #ifndef __GLIBC__
@@ -108,7 +124,8 @@ if (JINJA2CPP_BUILD_SHARED AND UNIX AND NOT APPLE)
 #endif
 int main() { return 0; }" JINJA2CPP_GLIBC_TARGET)
 endif ()
-if (JINJA2CPP_BUILD_SHARED AND JINJA2CPP_GLIBC_TARGET)
+if ((JINJA2CPP_BUILD_SHARED OR JINJA2CPP_BUILD_C_API) AND JINJA2CPP_GLIBC_TARGET
+        AND JINJA2CPP_WITH_SANITIZERS STREQUAL "none")
     set(JINJA2CPP_TLS_INITIAL_EXEC_DEFAULT ON)
 else ()
     set(JINJA2CPP_TLS_INITIAL_EXEC_DEFAULT OFF)
@@ -233,10 +250,38 @@ else ()
     add_definitions(-DBOOST_ALL_NO_LIB)
     set(MSVC_CXX_FLAGS ${MSVC_CXX_FLAGS} /wd4503 /bigobj /Zc:__cplusplus)
 
+    # CMP0091 (on since cmake_minimum_required 3.23) makes CMake add the runtime flag from
+    # CMAKE_MSVC_RUNTIME_LIBRARY, /MD by default, so a /MT appended to the flags loses and the
+    # objects keep importing the DLL runtime (docs/tasks/0667). Map the option onto the variable,
+    # for this library and for the dependencies built below it, unless the caller (a Conan
+    # toolchain, a parent project) has chosen one. The variable's Debug part is a generator
+    # expression, so one value serves every configuration.
+    set(JINJA2CPP_MSVC_RUNTIME_LIBRARY "")
+    if (CMAKE_CXX_COMPILER_ID MATCHES "MSVC" AND JINJA2CPP_MSVC_RUNTIME_TYPE MATCHES "^/M[TD]$")
+        if (DEFINED CMAKE_MSVC_RUNTIME_LIBRARY)
+            set(JINJA2CPP_MSVC_RUNTIME_LIBRARY "${CMAKE_MSVC_RUNTIME_LIBRARY}")
+        else ()
+            if (JINJA2CPP_MSVC_RUNTIME_TYPE STREQUAL "/MT")
+                set(JINJA2CPP_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+            else ()
+                set(JINJA2CPP_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
+            endif ()
+            set(CMAKE_MSVC_RUNTIME_LIBRARY "${JINJA2CPP_MSVC_RUNTIME_LIBRARY}")
+        endif ()
+    endif ()
     if (CMAKE_BUILD_TYPE MATCHES "Debug" AND JINJA2CPP_MSVC_RUNTIME_TYPE)
         set(JINJA2CPP_MSVC_RUNTIME_TYPE "${JINJA2CPP_MSVC_RUNTIME_TYPE}d")
     endif ()
-    if (CMAKE_CXX_COMPILER_ID MATCHES "MSVC")
+    if (JINJA2CPP_MSVC_RUNTIME_LIBRARY)
+        # what the flag branches below also set
+        set(CMAKE_EXE_LINKER_FLAGS_RELWITHDEBINFO "/PROFILE")
+        if (CMAKE_BUILD_TYPE MATCHES "Debug" AND NOT JINJA2CPP_DEPS_MODE MATCHES "conan-build")
+            set(Boost_USE_DEBUG_RUNTIME ON)
+        else ()
+            set(Boost_USE_DEBUG_RUNTIME OFF)
+        endif ()
+        message(STATUS "Selected MSVC runtime for Jinja2C++ library: CMAKE_MSVC_RUNTIME_LIBRARY='${CMAKE_MSVC_RUNTIME_LIBRARY}'")
+    elseif (CMAKE_CXX_COMPILER_ID MATCHES "MSVC")
         if (JINJA2CPP_DEPS_MODE MATCHES "conan-build" OR CMAKE_BUILD_TYPE STREQUAL "")
             if (NOT JINJA2CPP_MSVC_RUNTIME_TYPE STREQUAL "")
                 set(MSVC_RUNTIME_DEBUG ${JINJA2CPP_MSVC_RUNTIME_TYPE})
@@ -277,6 +322,7 @@ set(JINJA2CPP_SOURCES
     src/confined_filesystem.cpp
     src/cycle_collector.cpp
     src/decimal_number.cpp
+    src/error_detail.cpp
     src/error_info.cpp
     src/big_int.cpp
     src/big_int_builtin.cpp
@@ -294,6 +340,7 @@ set(JINJA2CPP_SOURCES
     src/generic_list.cpp
     src/global_functions.cpp
     src/host_call_context.cpp
+    src/host_views.cpp
     src/host_object.cpp
     src/internal_value.cpp
     src/lexer.cpp
@@ -332,6 +379,9 @@ set(JINJA2CPP_SOURCES
 )
 
 CollectSources(PublicSources PublicHeaders ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/include)
+# The C API's header goes with its own library (cmake/c_api.cmake)
+set(JINJA2CPP_C_HEADERS include/jinja2cpp/c/jinja2cpp_c.h)
+list(REMOVE_ITEM PublicHeaders ${JINJA2CPP_C_HEADERS})
 # The chat-template preset is its header and one source file; what it switches on is in the core
 # either way, so the switch changes no other part of the library or its ABI (docs/tasks/0360)
 if (JINJA2CPP_WITH_CHAT_TEMPLATES)
@@ -800,6 +850,10 @@ if (JINJA2CPP_BUILD_TESTS)
 
 endif ()
 
+if (JINJA2CPP_BUILD_C_API)
+    include(cmake/c_api.cmake)
+endif ()
+
 if (JINJA2CPP_BUILD_BENCHMARKS)
     add_subdirectory(bench)
 endif ()
@@ -872,6 +926,17 @@ if(JINJA2CPP_INSTALL)
         set(JINJA2CPP_EXPORT_PRIVATE_DEPS TRUE)
     else ()
         set(JINJA2CPP_EXPORT_PRIVATE_DEPS FALSE)
+    endif ()
+    # The CRT kind the library was built for: static (/MT), dll (/MD) or empty (not MSVC, or not
+    # chosen through JINJA2CPP_MSVC_RUNTIME_TYPE); the package file refuses a consumer of the
+    # other kind at configure time (docs/tasks/0667)
+    set(JINJA2CPP_PACKAGE_MSVC_RUNTIME "")
+    if (JINJA2CPP_MSVC_RUNTIME_LIBRARY MATCHES "^MultiThreaded")
+        if (JINJA2CPP_MSVC_RUNTIME_LIBRARY MATCHES "DLL$")
+            set(JINJA2CPP_PACKAGE_MSVC_RUNTIME "dll")
+        else ()
+            set(JINJA2CPP_PACKAGE_MSVC_RUNTIME "static")
+        endif ()
     endif ()
     configure_package_config_file(
         cmake/public/jinja2cpp-config.cmake.in

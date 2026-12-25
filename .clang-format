@@ -11,6 +11,7 @@ ColumnLimit: 0
 AccessModifierOffset: -4
 ConstructorInitializerIndentWidth: 4
 NamespaceIndentation: None
+IndentExternBlock: NoIndent
 PointerAlignment: Left
 BreakBeforeBraces: Custom
 BraceWrapping:

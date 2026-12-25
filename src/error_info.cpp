@@ -2,6 +2,7 @@
 #include <jinja2cpp/exception.h>
 
 #include "decimal_number.h"
+#include "error_detail.h"
 #include "helpers.h"
 
 #include <jinja2cpp/big_int.h>
@@ -109,7 +110,8 @@ struct ValueRenderer
 
     void operator()(const jinja2::GenericMap& /*val*/) const {}
 
-    void operator()(const jinja2::GenericList& /*val*/) const {}
+    // The names of a TemplateNotFound, the one list the engine puts in an error
+    void operator()(const jinja2::GenericList& vals) const { this->operator()(jinja2::JoinNames(vals)); }
 
     void operator()(const jinja2::UserCallable& /*val*/) const {}
 
@@ -368,6 +370,10 @@ void RenderErrorInfo(std::basic_string<CharT>& result, const BasicErrorInfo<Char
         break;
     case ErrorCode::FileNotFound:
         fmt::format_to(std::back_inserter(out), UNIVERSAL_STR("File not found").GetValue<CharT>());
+        if (!errInfo.GetExtraParams().empty())
+        {
+            fmt::format_to(std::back_inserter(out), UNIVERSAL_STR(": {}").GetValue<CharT>(), ConvertString<std::basic_string<CharT>>(NameText(errInfo.GetExtraParams()[0])));
+        }
         break;
     case ErrorCode::ExpectedStringLiteral:
         fmt::format_to(std::back_inserter(out), UNIVERSAL_STR("String expected").GetValue<CharT>());

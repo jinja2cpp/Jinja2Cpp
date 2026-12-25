@@ -88,6 +88,17 @@ class CheckInstallTest(unittest.TestCase):
         (self.f.prefix / "include/jinja2cpp/binding/nlohmann_json.h").unlink()
         self.assertFails("include/jinja2cpp/binding/nlohmann_json.h", self.f.check())
 
+    def test_c_header_goes_with_its_library(self):
+        rel = "jinja2cpp/c/jinja2cpp_c.h"
+        write(self.f.src / "include" / rel, "c")
+        self.assertEqual([], self.f.check())
+        write(self.f.prefix / "lib/cmake/jinja2cpp/jinja2cpp-c-targets.cmake", "")
+        self.assertFails(f"public header not installed: include/{rel}", self.f.check())
+        write(self.f.prefix / "include" / rel, "c")
+        self.assertEqual([], self.f.check())
+        (self.f.prefix / "lib/cmake/jinja2cpp/jinja2cpp-c-targets.cmake").unlink()
+        self.assertFails(f"installed header not in the archive: include/{rel}", self.f.check())
+
     def test_stale_header(self):
         write(self.f.prefix / "include/jinja2cpp/value.h", "// older\n")
         self.assertFails("differs from the archive: include/jinja2cpp/value.h", self.f.check())

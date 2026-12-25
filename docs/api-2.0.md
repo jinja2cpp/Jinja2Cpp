@@ -544,7 +544,8 @@ section 2.1 (0250).
   last environment's converted globals and buffers. `bool ReleaseThreadCaches() noexcept`
   ([0275](tasks/0275-release-thread-caches.md)) frees them on the calling thread and returns
   `false`, freeing nothing, while a render runs there. No caller-passed workspace.
-- **User-facing text:** README "Memory and threads" and Doxygen notes
+- **User-facing text:** the README's "Memory and threads" section, the Doxygen notes on `RenderTo`,
+  `BasicOutputSink`, `ContainerSink` and `ReleaseThreadCaches`, and the review checks in REVIEW.md
   ([0276](tasks/0276-memory-contract-docs.md)).
 
 ### 3.10 Embedding lifecycle
@@ -629,7 +630,14 @@ render is running (the C++ rule for a member call). Both are undefined behaviour
    ([0318](tasks/0318-kept-globals-keep-their-snapshot.md)). `context` is valid during the call
    only.
 3. A value a callable returns is taken over by the library; borrowed host data inside it
-   follows item 1.
+   follows item 1. A string view in it, alone or in a `ValuesList` or `ValuesMap`, is copied when
+   the call returns, as it may point into the call's arguments
+   ([0661](tasks/0661-host-callable-string-view-into-own-params.md)). The same holds for what an
+   `IHostObject` and an `ISandboxPolicy` return, and for what the host passes to a lent callable
+   ([0665](tasks/0665-host-results-views-into-call-temporaries.md)). What an `IMapItemAccessor`
+   or a list returns may be read without a copy: a view there points into data that lives as long as
+   the accessor, its own text included, as a template that keeps the item keeps the accessor
+   ([0670](tasks/0670-view-into-a-map-a-callable-made.md)), never into the name asked for (a template's read copies such a view).
 4. A thrown exception becomes the error of 2.1; the environment, the template and the thread
    caches stay usable (3.9).
 5. `MetadataInfo::metadata` stays valid while the template is alive and not reloaded;
@@ -701,37 +709,51 @@ are the architect plan's recommendations, taken as given unless Ruslan overrules
   `JINJA2CPP_C_1`, `J2_API` dllexport on Windows, an exported-symbols list on macOS).
 - **Header** `include/jinja2cpp/c/jinja2cpp_c.h`: strict C89 (`<stddef.h>` only), `extern "C"`,
   prefix `j2_`/`J2_`. It declares opaque handles and function pointers only: no struct layouts, so
-  there are no size fields. `j2_abi_version()` returns `J2_ABI_VERSION`.
+  there are no size fields. Statuses, presets and codes are `int`, so that a compiler's choice of enum
+  size cannot change a signature. `j2_abi_version()` returns `J2_ABI_VERSION`.
 - **Surface.** `j2_env_new(preset, ...)` takes a required preset (default or `UntrustedSettings()`).
-  `j2_env_configure_json` takes one JSON object of settings, where an unknown key is an error.
-  Loaders: in-memory, a directory through `ConfinedFileSystem`, or a host callback. Functions,
+  `j2_env_configure_json` takes one JSON object of settings, where an unknown key is an error; the
+  keys are the member names of `Settings`, which the errors also use (`"maxRange"`). Not exposed:
+  `finalize`, the prompt escaper, the tokenizer, `filterPolicies`, `userCallablesAsFilters`.
+  Loaders: in-memory (`j2_env_add_template`, which a cached template follows, as Jinja2's `DictLoader`), a
+  directory through `ConfinedFileSystem`, or a host callback, whose templates stay cached until evicted
+  (Jinja2's `FunctionLoader` returning the source alone). A `prefix` limits a loader to the names that start
+  with it, which it sees without it. A callback answers found, not found (the next loader is asked) or an
+  error, which `ignore missing` does not hide. Functions,
   filters and tests are host callbacks taking `{"args": [...], "kwargs": {...}}` JSON. Globals
-  are JSON. A template comes from a string or from the env. `j2_render_json` returns a string;
+  are JSON. A template comes from a string or from the env; both need an env, since a
+  template without one would skip the choice of preset. `j2_render_json` returns a string;
   `j2_render_json_to` writes to a callback.
 - **Errors.** Errors are opaque `j2_error` handles. `J2_CODE_*` mirrors `ErrorCode` value for
   value, with a `static_assert` per value; the handle also carries the message, file, line,
-  column and detail. No exception crosses the boundary: `bad_alloc` maps to `J2_ENOMEM` and
-  everything else to `J2_ERROR`.
+  column and details (the strings of `ExtraParams`). No exception crosses the boundary: `bad_alloc`
+  maps to `J2_ENOMEM`, a wrong call or wrong settings to `J2_EINVAL`, and everything else to
+  `J2_ERROR`.
 - **Ownership and threads.**
   - Every returned `char*` is freed with `j2_string_free`.
   - Callback inputs are borrowed for the call only, and the `*_set` calls copy.
   - A template keeps its env alive.
-  - Each callback's `destroy(ud)` runs once, when its last owner goes away.
+  - Each callback's `destroy(ud)` runs once, in the call that frees the last of the env and its templates,
+    also for a function that another replaced. The handles own the data, not the engine's callable: a thread
+    keeps the globals of its last render until its next one.
   - The env is configured first. After that, renders of one template may run on many threads,
     and callbacks may run concurrently.
 - **JSON.** The core's own reader `src/json_reader.cpp` brings no new dependency, keeps its depth
   and size caps, and gets an exact-integer option for the C path: integers outside int64 become
-  `BigInt`, as Python `json` keeps them. A compact writer for callback arguments fails on NaN, Inf
-  and callables, writes undefined as null, and caps depth, cycles and size.
+  `BigInt`, as Python `json` keeps them, and one of more than 4300 digits is an error, as there. A
+  compact writer for callback arguments fails on NaN, Inf, callables, text that is not UTF-8 and
+  template objects such as a namespace, as `json.dumps` does. It writes undefined as null and any
+  sequence as an array, and caps depth (128, so cycles fail) and size (`maxSequenceSize`).
 - **Sandbox policies are not exposed in v1.** A 0412 change to `ISandboxPolicy` does not touch the
   C surface.
 - **Proof.**
-  - `test/c_api_test.c` in plain C; the header also compiles with `-std=c89 -pedantic-errors`.
+  - `test/c_api/c_api_test.c` in plain C; the header also compiles with `-std=c89 -pedantic-errors`.
   - An exported-symbol check, plus ASan/UBSan, TSan and MSVC rows.
-  - A `Context::CApi` mode of the parity corpus, with the same divergence list.
-  - `fuzz/fuzz_c_api.cpp`.
+  - The `ParityCApi` run of the parity corpus, held to the narrow result.
+  - `fuzz/fuzz_c_api.cpp`, and `test/c_api/alloc_failure_test.cpp`, which fails each allocation in turn.
   - A Go cgo sample in `bindings/go/`, built in CI against the installed package.
-  - An abidw baseline `abi/libjinja2cpp_c.so.1.abi` under 0285.
+  - An abidw baseline `abi/libjinja2cpp_c.so.1.abi` under 0285; until then CI reports the changes since the last
+    master build. The constants, which abidw does not see, are pinned in `test/c_api/c_api_test.c`.
 - **Phases** (about 8 PRs, two threads):
   1. This record.
   2. Target, header and core.

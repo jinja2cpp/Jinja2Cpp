@@ -2,6 +2,7 @@
 #   cmake -DBUILD_DIR=<build> -DPREFIX=<scratch prefix> [-DCONFIG=Release] [-DCONSUMER_STD=17]
 #         [-DEXPECT_SHARED=ON] [-DDEPS_PREFIX=<prefix of external deps>] [-DCONSUMER_ARGS=...]
 #         [-DCOMPONENTS=<components the consumer links; default nlohmann_json when the build has tests>]
+#         [-DCHECK_GO=ON: test bindings/go against the package, whose build has the C API]
 #         -P test/package/check_package.cmake
 foreach (_var BUILD_DIR PREFIX)
     if (NOT DEFINED ${_var})
@@ -39,6 +40,8 @@ string(REGEX REPLACE ".*=" "" _tests "${_tests}")
 # The package components are the directories of bindings/ (docs/tasks/0311)
 file(GLOB _components LIST_DIRECTORIES true RELATIVE "${_src}/../../bindings" "${_src}/../../bindings/*")
 list(FILTER _components EXCLUDE REGEX "\\.")
+# A Go module, not a component (docs/tasks/0618)
+list(REMOVE_ITEM _components go)
 
 run(${CMAKE_COMMAND} --install "${BUILD_DIR}" --prefix "${PREFIX}" --config ${CONFIG})
 file(TOUCH "${PREFIX}/.jinja2cpp-check-package")
@@ -82,6 +85,19 @@ foreach (_comp IN LISTS _components)
         endif ()
     endforeach ()
 endforeach ()
+# Each installed library looks for shared dependencies next to it, whichever this build has
+if (UNIX AND NOT APPLE)
+    file(GLOB _libs "${PREFIX}/lib*/libjinja2cpp*.so" "${PREFIX}/lib/*/libjinja2cpp*.so")
+    foreach (_lib IN LISTS _libs)
+        # READ_ELF leaves the variable of an entry that the file lacks as it was
+        unset(_rpath)
+        unset(_runpath)
+        file(READ_ELF "${_lib}" RPATH _rpath RUNPATH _runpath CAPTURE_ERROR _elf_error)
+        if (NOT "${_rpath}${_runpath}" STREQUAL "$ORIGIN")
+            message(FATAL_ERROR "${_lib}: the run path is '${_rpath}${_runpath}', not $ORIGIN ${_elf_error}")
+        endif ()
+    endforeach ()
+endif ()
 # The version file accepts the same major version and rejects the next and previous ones
 file(GLOB _verfile "${PREFIX}/*/cmake/jinja2cpp/jinja2cpp-config-version.cmake" "${PREFIX}/lib/*/cmake/jinja2cpp/jinja2cpp-config-version.cmake")
 string(REGEX MATCH "^[0-9]+" _major "${_ver}")
@@ -138,6 +154,15 @@ endif ()
 
 # A component without its dependency: REQUIRED fails and names what is missing, OPTIONAL
 # still gives the core target, and an unknown component fails (docs/tasks/0311)
+# A library built with /MT refuses a consumer of the DLL runtime at configure time (docs/tasks/0667), so
+# the consumer takes the runtime the build asked for; /MD is the default of both
+file(STRINGS "${BUILD_DIR}/CMakeCache.txt" _crt REGEX "^JINJA2CPP_MSVC_RUNTIME_TYPE:")
+string(REGEX REPLACE ".*=" "" _crt "${_crt}")
+set(_crt_args)
+if (_crt STREQUAL "/MT" AND CMAKE_HOST_WIN32)
+    set(_crt_args "-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded$<$<CONFIG:Debug>:Debug>")
+endif ()
+
 file(WRITE "${PREFIX}-probe/src/CMakeLists.txt" [=[
 cmake_minimum_required(VERSION 3.23)
 project(jinja2cpp_component_probe CXX)
@@ -157,7 +182,7 @@ foreach (_probe "nlohmann_json;FAIL;needs nlohmann_json::nlohmann_json" "optiona
     file(REMOVE_RECURSE "${PREFIX}-probe/build")
     execute_process(COMMAND ${CMAKE_COMMAND} -S "${PREFIX}-probe/src" -B "${PREFIX}-probe/build" -G Ninja
         "-DCMAKE_PREFIX_PATH=${PREFIX}" -DCMAKE_BUILD_TYPE=${CONFIG} -DPROBE=${_what}
-        -DCMAKE_DISABLE_FIND_PACKAGE_nlohmann_json=ON ${CONSUMER_ARGS}
+        -DCMAKE_DISABLE_FIND_PACKAGE_nlohmann_json=ON ${_crt_args} ${CONSUMER_ARGS}
         RESULT_VARIABLE _rc OUTPUT_VARIABLE _out ERROR_VARIABLE _out)
     if (_rc EQUAL 0)
         set(_got OK)
@@ -204,6 +229,13 @@ if (_tests AND NOT DEFINED COMPONENTS)
     endif ()
 endif ()
 
+# The C API (docs/tasks/0618), when the build has it: a C program against the installed component
+file(STRINGS "${BUILD_DIR}/CMakeCache.txt" _c_api REGEX "^JINJA2CPP_BUILD_C_API:")
+string(REGEX REPLACE ".*=" "" _c_api "${_c_api}")
+if (NOT _c_api)
+    set(_c_api OFF)
+endif ()
+
 # commas: run() would split a ';' list into separate arguments
 string(REPLACE ";" "," _expect_components "${_expect_components}")
 run(${CMAKE_COMMAND} -S "${_src}" -B "${PREFIX}-consumer" -G Ninja
@@ -211,7 +243,27 @@ run(${CMAKE_COMMAND} -S "${_src}" -B "${PREFIX}-consumer" -G Ninja
     -DCMAKE_CXX_STANDARD=${CONSUMER_STD} -DCMAKE_CXX_STANDARD_REQUIRED=ON
     -DJINJA2CPP_EXPECT_VERSION=${_ver} -DJINJA2CPP_EXPECT_SHARED=${EXPECT_SHARED}
     -DJINJA2CPP_EXPECT_BIGINT=${_bigint} "-DJINJA2CPP_EXPECT_COMPONENTS=${_expect_components}"
-    -DJINJA2CPP_CHECK_PKGCONFIG=ON
-    ${CONSUMER_ARGS})
+    -DJINJA2CPP_CHECK_PKGCONFIG=ON -DJINJA2CPP_EXPECT_C_API=${_c_api}
+    ${_crt_args} ${CONSUMER_ARGS})
 run(${CMAKE_COMMAND} --build "${PREFIX}-consumer" --config ${CONFIG})
 run(${CMAKE_CTEST_COMMAND} --test-dir "${PREFIX}-consumer" -C ${CONFIG} --output-on-failure)
+
+# The Go binding against the installed C API, which pkg-config finds (docs/tasks/0618). -count=1: Go would answer from its
+# cache, which does not see that the library changed
+if (CHECK_GO)
+    if (NOT _c_api)
+        message(FATAL_ERROR "CHECK_GO needs a build with JINJA2CPP_BUILD_C_API")
+    endif ()
+    find_program(_go go REQUIRED)
+    file(GLOB _c_libs "${PREFIX}/lib*/libjinja2cpp_c.*" "${PREFIX}/lib/*/libjinja2cpp_c.*")
+    list(GET _c_libs 0 _c_lib)
+    get_filename_component(_c_libdir "${_c_lib}" DIRECTORY)
+    set(ENV{CGO_LDFLAGS} "-Wl,-rpath,${_c_libdir}")
+    foreach (_command "vet" "test;-race;-count=1")
+        message(STATUS "> go ${_command}")
+        execute_process(COMMAND "${_go}" ${_command} ./... WORKING_DIRECTORY "${_src}/../../bindings/go" RESULT_VARIABLE _rc)
+        if (NOT _rc EQUAL 0)
+            message(FATAL_ERROR "failed (${_rc}): go ${_command}")
+        endif ()
+    endforeach ()
+endif ()

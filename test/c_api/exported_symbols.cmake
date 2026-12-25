@@ -1,0 +1,35 @@
+# Fails when the C library's dynamic symbols are not exactly the functions its header declares (docs/tasks/0618).
+#   cmake -DNM=<nm> -DLIBRARY=<libjinja2cpp_c.so|.dylib> -DHEADER=<jinja2cpp_c.h> -P test/c_api/exported_symbols.cmake
+file(STRINGS "${HEADER}" _lines REGEX "^J2_API ")
+set(_declared "")
+foreach (_line IN LISTS _lines)
+    string(REGEX MATCH "j2_[a-z0-9_]+\\(" _name "${_line}")
+    string(REPLACE "(" "" _name "${_name}")
+    list(APPEND _declared "${_name}")
+endforeach ()
+
+# Mach-O has no dynamic table of its own for nm -D; its external symbols are the exported ones
+if (CMAKE_HOST_APPLE)
+    set(_args -gU)
+else ()
+    set(_args -D --defined-only)
+endif ()
+execute_process(COMMAND "${NM}" ${_args} "${LIBRARY}" OUTPUT_VARIABLE _out ERROR_VARIABLE _err RESULT_VARIABLE _rc)
+if (NOT _rc EQUAL 0)
+    message(FATAL_ERROR "${NM} ${LIBRARY} failed (${_rc}): ${_err}")
+endif ()
+string(REGEX MATCHALL "[^\n]+" _symbols "${_out}")
+# "<address> <type> <name>[@@<version>]"; the version itself is an absolute symbol
+list(FILTER _symbols EXCLUDE REGEX " A JINJA2CPP_C_1")
+list(TRANSFORM _symbols REPLACE "^.* ([^ @]+)(@.*)?$" "\\1")
+if (CMAKE_HOST_APPLE)
+    list(TRANSFORM _symbols REPLACE "^_" "")
+endif ()
+
+list(SORT _declared)
+list(SORT _symbols)
+if (NOT _declared OR NOT _declared STREQUAL _symbols)
+    message(FATAL_ERROR "exported symbols differ from the header's functions\n  header:  ${_declared}\n  library: ${_symbols}")
+endif ()
+list(LENGTH _symbols _count)
+message(STATUS "${_count} exported functions, as in the header")

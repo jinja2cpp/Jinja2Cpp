@@ -19,6 +19,10 @@
 #include <jinja2cpp/template_env.h>
 #include <jinja2cpp/version.h>
 
+#ifdef JINJA2CPP_TEST_C_API
+#include <jinja2cpp/c/jinja2cpp_c.h>
+#endif
+
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
 
@@ -1257,6 +1261,145 @@ TEST_P(ParityReflectTest, MatchesCopy)
     CheckListed(id, outcome, Details(c, view.text) + "\n  copy:   " + Json(copy.text).dump());
 }
 
+#ifdef JINJA2CPP_TEST_C_API
+// The ParityCApi pass (docs/tasks/0618) renders every case through the C API: settings and context as JSON
+// text, templates through j2_env_add_template. The result must be the narrow one, so a divergence is
+// listed once
+using CEnv = std::unique_ptr<j2_env, decltype(&j2_env_free)>;
+using CTemplate = std::unique_ptr<j2_template, decltype(&j2_template_free)>;
+using CError = std::unique_ptr<j2_error, decltype(&j2_error_free)>;
+using CString = std::unique_ptr<char, decltype(&j2_string_free)>;
+
+// The case's Python options as j2_env_configure_json reads them; nullopt when one has no JSON form
+std::optional<Json> CSettings(const Json& env)
+{
+    static const std::map<std::string, std::string> names = { { "trim_blocks", "trimBlocks" },
+                                                              { "lstrip_blocks", "lstripBlocks" },
+                                                              { "keep_trailing_newline", "keepTrailingNewline" },
+                                                              { "newline_sequence", "newlineSequence" },
+                                                              { "variable_start_string", "variableStartString" },
+                                                              { "variable_end_string", "variableEndString" },
+                                                              { "block_start_string", "blockStartString" },
+                                                              { "block_end_string", "blockEndString" },
+                                                              { "comment_start_string", "commentStartString" },
+                                                              { "comment_end_string", "commentEndString" },
+                                                              { "line_statement_prefix", "lineStatementPrefix" },
+                                                              { "line_comment_prefix", "lineCommentPrefix" },
+                                                              { "undefined", "undefinedPolicy" } };
+    static const std::map<std::string, std::string> extensions = { { "do", "doStatement" }, { "loopcontrols", "loopControls" }, { "i18n", "i18n" } };
+    Json settings = Json::object();
+    for (const auto& [key, val] : env.items())
+    {
+        if (const auto name = names.find(key); name != names.end())
+        {
+            settings[name->second] = val;
+        }
+        else if (key == "autoescape" && val.is_boolean())
+        {
+            settings["autoescape"] = val;
+        }
+        else if (key == "autoescape" && val.is_array())
+        {
+            settings["autoescapeSelector"]["enabledExtensions"] = val;
+        }
+        else if (key == "extensions")
+        {
+            for (const auto& extension : val)
+            {
+                settings["extensions"][extensions.at(extension.get<std::string>())] = true;
+            }
+        }
+        else if (key == "newstyle_gettext")
+        {
+            settings["extensions"]["i18nNewstyle"] = val;
+        }
+        else
+        {
+            return std::nullopt;
+        }
+    }
+    return settings;
+}
+
+Result RenderC(const Json& c, const Json& settings)
+{
+    j2_env* newEnv = nullptr;
+    if (j2_env_new(J2_PRESET_DEFAULT, &newEnv) != J2_OK)
+    {
+        return { false, "j2_env_new" };
+    }
+    const CEnv env(newEnv, &j2_env_free);
+    j2_error* newError = nullptr;
+    const auto failure = [&newError](const char* what) -> Result {
+        const CError error(newError, &j2_error_free);
+        return { false, std::string(what) + ": " + j2_error_message(error.get()) };
+    };
+    const std::string settingsText = settings.dump();
+    if (j2_env_configure_json(env.get(), settingsText.data(), settingsText.size(), &newError) != J2_OK)
+    {
+        return failure("settings");
+    }
+    for (const auto& [name, text] : c["templates"].items())
+    {
+        const auto source = text.get<std::string>();
+        if (j2_env_add_template(env.get(), name.c_str(), source.data(), source.size()) != J2_OK)
+        {
+            return { false, "j2_env_add_template" };
+        }
+    }
+    const auto source = c["template"].get<std::string>();
+    j2_template* newTemplate = nullptr;
+    if (j2_template_from_string(env.get(), source.data(), source.size(), nullptr, &newTemplate, &newError) != J2_OK)
+    {
+        return failure("load");
+    }
+    const CTemplate tmpl(newTemplate, &j2_template_free);
+    const std::string context = c["context"].dump();
+    char* newOutput = nullptr;
+    std::size_t size = 0;
+    if (j2_render_json(tmpl.get(), context.data(), context.size(), &newOutput, &size, &newError) != J2_OK)
+    {
+        return failure("render");
+    }
+    const CString output(newOutput, &j2_string_free);
+    return { true, std::string(output.get(), size) };
+}
+
+class ParityCApiTest : public ::testing::TestWithParam<ParityCase>
+{
+};
+
+TEST_P(ParityCApiTest, MatchesNarrow)
+{
+    const auto& c = GetParam().data;
+    if (NeedsUnicodeNames(c))
+    {
+        GTEST_SKIP() << "built without the Unicode name table";
+    }
+    if (const auto* crash = ListedCrash(GetParam().id))
+    {
+        GTEST_SKIP() << "crashes Jinja2C++, task " << crash->task << ": " << crash->reason;
+    }
+    jinja2::Settings settings;
+    if (!ApplyEnv(c["env"], settings).empty())
+    {
+        return; // unsupported: reported by the narrow suite
+    }
+    const auto cSettings = CSettings(c["env"]);
+    if (!cSettings)
+    {
+        GTEST_SKIP() << "an option the settings JSON does not have";
+    }
+    const auto narrow = RenderCpp<char>(c, settings);
+    const auto viaC = RenderC(c, *cSettings);
+    EXPECT_EQ(narrow.ok, viaC.ok) << Details(c, viaC.text) << "\n  narrow: " << narrow.text;
+    if (narrow.ok && viaC.ok)
+    {
+        EXPECT_EQ(narrow.text, viaC.text) << Details(c, viaC.text);
+    }
+}
+#endif
+
 std::string CaseName(const ::testing::TestParamInfo<ParityCase>& info)
 {
     std::string name = info.param.id;
@@ -1266,6 +1409,9 @@ std::string CaseName(const ::testing::TestParamInfo<ParityCase>& info)
 
 INSTANTIATE_TEST_SUITE_P(Parity, ParityTest, ::testing::ValuesIn(LoadCases()), CaseName);
 INSTANTIATE_TEST_SUITE_P(ParityWide, ParityWideTest, ::testing::ValuesIn(LoadCases()), CaseName);
+#ifdef JINJA2CPP_TEST_C_API
+INSTANTIATE_TEST_SUITE_P(ParityCApi, ParityCApiTest, ::testing::ValuesIn(LoadCases()), CaseName);
+#endif
 INSTANTIATE_TEST_SUITE_P(ParityReflect, ParityReflectTest, ::testing::ValuesIn(ReflectCases()), CaseName);
 
 TEST(ParityRegistry, CorpusPresent)

@@ -749,8 +749,9 @@ private:
         item.hash = HashedName::Hash(name);
         if (withNamespace && m_lexer.EatIfEqual('.'))
         {
+            // Any of Jinja2's names, `true` and `none` among them
             auto attrTok = m_lexer.NextToken();
-            if (attrTok != Token::Identifier)
+            if (attrTok != Token::Identifier && attrTok != Token::True && attrTok != Token::False && attrTok != Token::None)
             {
                 return MakeParseError(ErrorCode::ExpectedIdentifier, attrTok);
             }
@@ -909,6 +910,20 @@ StatementsParser::ParseResult StatementsParser::ParseEndFor(LexScanner&, Stateme
     return ParseResult();
 }
 
+namespace
+{
+// The error of an `if` or `elif` whose condition failed to parse: a missing or malformed expression, but one nested
+// too deep is its own error, as in every other tag (docs/tasks/0666)
+nonstd::unexpected_type<ParseError> ConditionError(const ParseError& error, const Token& pivotTok)
+{
+    if (error.errorCode == ErrorCode::RecursionLimitExceeded)
+    {
+        return MakeUnexpected(error);
+    }
+    return MakeParseError(ErrorCode::ExpectedExpression, pivotTok);
+}
+} // namespace
+
 StatementsParser::ParseResult StatementsParser::ParseIf(LexScanner& lexer, StatementInfoList& statementsInfo, const Token& stmtTok)
 {
     const auto& pivotTok = lexer.PeekNextToken();
@@ -920,7 +935,7 @@ StatementsParser::ParseResult StatementsParser::ParseIf(LexScanner& lexer, State
     auto valueExpr = exprParser.ParseTupleOrExpression(lexer, false);
     if (!valueExpr)
     {
-        return MakeParseError(ErrorCode::ExpectedExpression, pivotTok);
+        return ConditionError(valueExpr.error(), pivotTok);
     }
 
     auto renderer = m_nodes.Make<IfStatement>(*valueExpr);
@@ -964,7 +979,7 @@ StatementsParser::ParseResult StatementsParser::ParseElIf(LexScanner& lexer, Sta
     auto valueExpr = exprParser.ParseTupleOrExpression(lexer, false);
     if (!valueExpr)
     {
-        return MakeParseError(ErrorCode::ExpectedExpression, pivotTok);
+        return ConditionError(valueExpr.error(), pivotTok);
     }
 
     auto renderer = m_nodes.Make<ElseBranchStatement>(*valueExpr);

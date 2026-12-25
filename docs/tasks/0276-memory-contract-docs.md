@@ -1,9 +1,10 @@
 ---
-status: open
+status: done
 priority: medium
 area: docs
 depends: [0256, 0257, 0275]
 touches: [README.md, docs/api-2.0.md, REVIEW.md]
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1134
 ---
 # User documentation for the memory contract
 

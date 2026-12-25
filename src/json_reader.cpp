@@ -3,7 +3,9 @@
 #include "decimal_number.h"
 #include "internal_value.h"
 #include "make_unexpected.h"
+#include "recursion_guard.h"
 
+#include <jinja2cpp/big_int.h>
 #include <jinja2cpp/value.h>
 
 #include <charconv>
@@ -20,7 +22,7 @@ inline namespace v2
 {
 namespace
 {
-// A recursive-descent reader. Recursion is bounded by JsonReadLimits::maxDepth, and every
+// A recursive-descent reader. Recursion is bounded by JsonReadLimits::maxDepth and the stack, and every
 // failure records its message and offset and unwinds through `false`.
 class JsonReader
 {
@@ -28,6 +30,7 @@ public:
     JsonReader(std::string_view text, const JsonReadLimits& limits)
         : m_text(text)
         , m_maxDepth(limits.maxDepth)
+        , m_exactIntegers(limits.exactIntegers)
         , m_maxItems(limits.maxSequenceSize == 0 || limits.maxSequenceSize > MaxSequenceSize ? MaxSequenceSize : static_cast<std::size_t>(limits.maxSequenceSize))
     {
     }
@@ -175,7 +178,8 @@ private:
 
     bool Enter(std::size_t depth)
     {
-        if (depth >= m_maxDepth)
+        // A host may read on a thread whose stack is too small for maxDepth, or from a callback deep in a render
+        if (depth >= m_maxDepth || StackNearlyExhausted())
         {
             return Fail("Nesting too deep", m_pos);
         }
@@ -339,50 +343,6 @@ private:
         }
     }
 
-    // The length of the well-formed UTF-8 sequence at m_pos (RFC 3629: no overlong forms,
-    // no surrogates, nothing past U+10FFFF), or 0
-    [[nodiscard]] std::size_t Utf8Length() const
-    {
-        const auto byte = [this](std::size_t i) { return m_pos + i < m_text.size() ? static_cast<unsigned char>(m_text[m_pos + i]) : 0U; };
-        const unsigned lead = byte(0);
-        std::size_t length = 0;
-        // The range of the second byte, narrower than 0x80-0xBF after E0, ED, F0 and F4
-        unsigned low = 0x80;
-        unsigned high = 0xBF;
-        if (lead >= 0xC2 && lead <= 0xDF)
-        {
-            length = 2;
-        }
-        else if (lead >= 0xE0 && lead <= 0xEF)
-        {
-            length = 3;
-            low = lead == 0xE0 ? 0xA0 : low;
-            high = lead == 0xED ? 0x9F : high;
-        }
-        else if (lead >= 0xF0 && lead <= 0xF4)
-        {
-            length = 4;
-            low = lead == 0xF0 ? 0x90 : low;
-            high = lead == 0xF4 ? 0x8F : high;
-        }
-        else
-        {
-            return 0;
-        }
-        if (byte(1) < low || byte(1) > high)
-        {
-            return 0;
-        }
-        for (std::size_t i = 2; i != length; ++i)
-        {
-            if ((byte(i) & 0xC0U) != 0x80U)
-            {
-                return 0;
-            }
-        }
-        return length;
-    }
-
     bool ReadString(std::string& out)
     {
         const std::size_t start = m_pos;
@@ -409,7 +369,7 @@ private:
             }
             if (static_cast<unsigned char>(ch) >= 0x80)
             {
-                const std::size_t length = Utf8Length();
+                const std::size_t length = Utf8SequenceLength(m_text, m_pos);
                 if (length == 0)
                 {
                     return Fail("Invalid UTF-8 at", m_pos);
@@ -570,6 +530,21 @@ private:
                 value = Value(result);
                 return true;
             }
+            if (m_exactIntegers)
+            {
+                if (number.size() - (number.front() == '-' ? 1U : 0U) > MaxIntStrDigits)
+                {
+                    m_pos = start;
+                    return Fail("Integer of more than 4300 digits", start);
+                }
+                BigInt exact;
+                if (!BigInt::TryParse(number, exact))
+                {
+                    throw std::bad_alloc(); // The digits are checked, so only memory can be missing
+                }
+                value = Value(std::move(exact));
+                return true;
+            }
         }
         value = Value(ToDouble(number));
         return true;
@@ -582,11 +557,54 @@ private:
     std::string_view m_text;
     std::size_t m_pos = 0;
     std::size_t m_maxDepth;
+    bool m_exactIntegers;
     std::size_t m_maxItems;
     std::string m_error;
     std::size_t m_errorPos = 0;
 };
 } // namespace
+
+std::size_t Utf8SequenceLength(std::string_view text, std::size_t pos) noexcept
+{
+    const auto byte = [text, pos](std::size_t i) { return pos + i < text.size() ? static_cast<unsigned char>(text[pos + i]) : 0U; };
+    const unsigned lead = byte(0);
+    std::size_t length = 0;
+    // The range of the second byte, narrower than 0x80-0xBF after E0, ED, F0 and F4
+    unsigned low = 0x80;
+    unsigned high = 0xBF;
+    if (lead >= 0xC2 && lead <= 0xDF)
+    {
+        length = 2;
+    }
+    else if (lead >= 0xE0 && lead <= 0xEF)
+    {
+        length = 3;
+        low = lead == 0xE0 ? 0xA0 : low;
+        high = lead == 0xED ? 0x9F : high;
+    }
+    else if (lead >= 0xF0 && lead <= 0xF4)
+    {
+        length = 4;
+        low = lead == 0xF0 ? 0x90 : low;
+        high = lead == 0xF4 ? 0x8F : high;
+    }
+    else
+    {
+        return 0;
+    }
+    if (byte(1) < low || byte(1) > high)
+    {
+        return 0;
+    }
+    for (std::size_t i = 2; i != length; ++i)
+    {
+        if ((byte(i) & 0xC0U) != 0x80U)
+        {
+            return 0;
+        }
+    }
+    return length;
+}
 
 nonstd::expected<ValuesMap, std::string> ReadJsonObject(std::string_view text, const JsonReadLimits& limits)
 {

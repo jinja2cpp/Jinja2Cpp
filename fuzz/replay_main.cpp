@@ -77,6 +77,9 @@ void RunMutants(const std::vector<char>& bytes, const std::vector<char>& next)
                 {
                     jinja2_fuzz::FuzzUntrusted(buffer.data(), size);
                     jinja2_fuzz::FuzzHostSurface(buffer.data(), size);
+#ifdef JINJA2CPP_FUZZ_C_API
+                    jinja2_fuzz::FuzzCApi(buffer.data(), size);
+#endif
                 }
             };
             const std::size_t size = std::min(bytes.size(), buffer.size());
@@ -169,6 +172,9 @@ void RunFile(const std::filesystem::path& path, const std::filesystem::path& nex
     jinja2_fuzz::FuzzUntrusted(data, bytes.size());
     jinja2_fuzz::FuzzHostSurface(data, bytes.size());
     jinja2_fuzz::FuzzLoader(data, bytes.size());
+#ifdef JINJA2CPP_FUZZ_C_API
+    jinja2_fuzz::FuzzCApi(data, bytes.size());
+#endif
 #endif
 }
 

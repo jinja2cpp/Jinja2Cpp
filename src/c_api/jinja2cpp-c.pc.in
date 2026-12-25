@@ -1,0 +1,10 @@
+prefix=${pcfiledir}/@JINJA2CPP_PC_PREFIX_REL@
+exec_prefix=${prefix}
+libdir=${prefix}/@CMAKE_INSTALL_LIBDIR@
+includedir=${prefix}/@CMAKE_INSTALL_INCLUDEDIR@
+
+Name: jinja2cpp-c
+Description: C API of the Jinja2C++ template engine
+Version: @PROJECT_VERSION@
+Libs: -L${libdir} -ljinja2cpp_c
+Cflags: -I${includedir}

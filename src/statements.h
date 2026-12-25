@@ -647,13 +647,6 @@ public:
     void PushBlocks(IRendererCallback& callback, const ArenaView& nodes, BlocksStack& stack) const;
 
 private:
-    // A render as a parent (RenderAsParent), in one argument of RenderBody: its seventh, which
-    // goes on the stack
-    struct ParentRender
-    {
-        // A `self` the child set at the top level the parent shares
-        const InternalValue* childSelf = nullptr;
-    };
     // `stack` is null for a template that defines no blocks and extends nothing
     // `name` is the one `self` prints (TemplateFrame::name)
     void RenderBody(OutStream& os, RenderContext& values, BlocksStack* stack, std::string_view name, const ParentRender* asParent = nullptr);
@@ -1256,19 +1249,26 @@ private:
 // undefined in the frame's scope as the frame starts, so that those reads do not find the
 // value outside, as Jinja2's idtracking binds them (docs/tasks/0168). The first statement of
 // the frame's body; NameResolver decides the names. A name the scope already holds (a parent
-// template shares its child's) is kept
+// template shares its child's) is kept. A macro's also copies the values outside of the names it
+// may store that the macros in it see, as Jinja2's alias of an outer variable does (docs/tasks/0668)
 class BindUndefinedStatement final : public Statement
 {
 public:
     static constexpr NodeKind Kind = NodeKind::BindUndefinedStmt;
-    void VisitRefs(detail::RefChecker& refs) const { detail::VisitSlotNameRefs(refs, m_names); }
+    void VisitRefs(detail::RefChecker& refs) const
+    {
+        detail::VisitSlotNameRefs(refs, m_names);
+        detail::VisitSlotNameRefs(refs, m_aliases);
+    }
 
     void SetNames(ArenaSpan<SlotName> names) { m_names = names; }
+    void SetAliases(ArenaSpan<SlotName> names) { m_aliases = names; }
 
     void Render(OutStream&, RenderContext&) override;
 
 private:
     ArenaSpan<SlotName> m_names;
+    ArenaSpan<SlotName> m_aliases;
 };
 
 // An output tag (text, `{{ }}`, `trans`) at a template's top level after an `extends` in an

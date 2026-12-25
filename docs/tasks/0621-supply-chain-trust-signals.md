@@ -1,5 +1,5 @@
 ---
-status: open
+status: in-progress
 priority: medium
 area: release
 touches: [.github/workflows/scorecard.yml, .github/workflows/release.yml]
@@ -26,3 +26,28 @@ Scorecard, no Best Practices badge, and release archives carry no attestation. R
 **Done when.** The Scorecard runs weekly with its badge in the README, a dry-run release on a
 test tag produces verifiable attestations (`gh attestation verify`), and the SBOM appears
 as a release asset.
+
+**State.** `scorecard.yml` (weekly, badge in the README), `release.yml` (source archive, SBOM,
+checksums, provenance; draft release on a tag; dry run on demand and on pull requests that
+change it), and top-level read permissions for CodeQL.
+
+**First Scorecard run** (2026-12-23, master c1ecd1f). The results are in the job log of the
+`scorecard` workflow (the SARIF is printed there), so no extra artifact is needed.
+
+| Finding | Score | Disposition |
+|---|---|---|
+| Vulnerabilities: RUSTSEC-2026-0649, -0650, -0659 (`serde_json`, dev-only bench) | 5 | fixed: `bench/rust/Cargo.lock` updated |
+| Vulnerabilities: PYSEC-2026-1845, GHSA-p9cj-vqc4-6qf6 (test-only Python pins) | | expected to be the two Dependabot alerts: PRs #807 and #1085 (merge steward) |
+| Security-Policy: no linked content | 4 | fixed: `SECURITY.md` links the report form |
+| Pinned-Dependencies: `pip install` without hashes, 13 places | 5 | open: needs hash-locked requirement files per job |
+| Dependency-Update-Tool: none | 0 | open: an update tool must also update `sbom/components.json` |
+| Branch-Protection: none on `master` and old release branches | 0 | Ruslan's repository setting; blocking force pushes and deletion of `master` is the first tier |
+| Code-Review: no approved changesets | 0 | accepted: one maintainer cannot approve their own pull requests |
+| CII-Best-Practices: no badge | 0 | Ruslan applies, see below |
+| SAST: 28 of 30 commits | 9 | accepted: docs-only changes skip CodeQL |
+
+**Next.**
+- Pinned pip installs and a dependency update tool (the two open rows above).
+- Ruslan applies for the Best Practices badge with
+  [openssf-best-practices.md](../openssf-best-practices.md), after #807 and #1085 merge.
+- 0619 adds its binaries to `release.yml`, so that they are attested with the archive.

@@ -9,6 +9,7 @@
 #include "generic_adapters.h"
 #include "host_call_context.h"
 #include "host_object.h"
+#include "host_views.h"
 #include "out_stream.h"
 #include "public_host_object.h"
 #include "intrusive_ptr.h"
@@ -235,6 +236,11 @@ bool NeedsParent(const detail::ValueStorage& imm, const ValueObject* inner)
     {
         return inner != str->object;
     }
+    // A view that has an object of its own is kept by it (ViewOwner, docs/tasks/0670)
+    if (std::holds_alternative<detail::StringView<char>>(imm) || std::holds_alternative<detail::StringView<wchar_t>>(imm))
+    {
+        return inner == nullptr;
+    }
     return true;
 }
 } // namespace
@@ -392,7 +398,10 @@ std::optional<Value> IMapItemAccessor::Find(std::string_view name) const
     {
         return std::nullopt;
     }
-    return GetValueByName(key);
+    auto value = GetValueByName(key);
+    // `key` dies here, and the implementation may have returned a view into it
+    OwnViewsInto(value, key);
+    return value;
 }
 
 bool IMapItemAccessor::Contains(std::string_view name) const
@@ -1618,12 +1627,62 @@ std::shared_ptr<const void> GenericOwner([[maybe_unused]] const Holder<T>& holde
     }
 }
 
+namespace detail
+{
+namespace
+{
+// What a lent item kept, waiting to be let go of. The nested accessor goes first: it may read the owner
+struct PendingRelease
+{
+    std::shared_ptr<const void> owner;
+    std::shared_ptr<const void> nested;
+    PendingRelease* next;
+};
+// Trivially destructible, as PendingDestroy. Empty at depth 0, and so at every Write of a suspendable render
+// (SuspensionMarks)
+struct PendingReleases
+{
+    unsigned depth;
+    PendingRelease* first;
+};
+thread_local PendingReleases t_pendingReleases{};
+
+// False when there is no memory for the list: the caller lets go at once
+JINJA2CPP_NOINLINE bool DeferRelease(PendingReleases& pending, std::shared_ptr<const void>& owner, std::shared_ptr<const void> nested) noexcept
+{
+    // NOLINTNEXTLINE(cppcoreguidelines-owning-memory): the list has no destructor, see PendingReleases
+    auto* item = new (std::nothrow) PendingRelease{ nullptr, nullptr, pending.first };
+    if (!item)
+    {
+        return false;
+    }
+    item->owner = std::move(owner);
+    item->nested = std::move(nested);
+    pending.first = item;
+    return true;
+}
+
+JINJA2CPP_NOINLINE void ReleasePending(PendingReleases& pending) noexcept
+{
+    // Each of these may defer more of its own
+    while (auto* item = pending.first)
+    {
+        pending.first = item->next;
+        delete item; // NOLINT(cppcoreguidelines-owning-memory): made by DeferRelease
+    }
+}
+} // namespace
+
+} // namespace detail
+
 // The holder is the deleter of a shared pointer that owns nothing: one allocation holds the owner and the
 // nested container whose accessor it lends, as make_shared would, and std::get_deleter finds the holder from
 // the item's aliasing accessor, so that a module's cell of the item asks the nested container whether the
 // host can lend it again (AccessorHasOtherOwners, docs/tasks/0572). The deleter lives as long as a weak
 // pointer to the item's accessor: it lets go of what it holds when the last owner goes, as an object
-// make_shared made would
+// make_shared made would. A template can walk a host's containers a level per loop step, and each level's owner is the
+// one above it: past MaxNestedDestroy levels the rest wait on the thread's list, as DestroyValueObject's do, so that a
+// long chain does not overflow the stack (docs/tasks/0670)
 template<typename Container>
 struct LentItemHolder
 {
@@ -1632,15 +1691,28 @@ struct LentItemHolder
 
     void operator()(const void* /*nothing*/) noexcept
     {
+        auto& pending = detail::t_pendingReleases;
+        if (pending.depth >= detail::MaxNestedDestroy && detail::DeferRelease(pending, owner, detail::GenericAccessorAccess::Get(nested)))
+        {
+            // The list holds the accessor now
+            nested = Container();
+            return;
+        }
+        ++pending.depth;
         nested = Container();
         owner.reset();
+        if (pending.depth == 1 && pending.first)
+        {
+            detail::ReleasePending(pending);
+        }
+        --pending.depth;
     }
 };
 
 // An item of a generic list or map: a nested container of reflected data reads its parent
 // through raw pointers (Reflect of a field or an element), so once the item escapes the
 // container (a loop target stored in a namespace, a sorted copy) its accessor must keep the
-// owned root alive (docs/tasks/0125). Strings are copied by the convertor either way
+// owned root alive (docs/tasks/0125), as must a string view (docs/tasks/0670)
 template<typename Container, typename Accessor>
 Container WithOwnerImpl(std::shared_ptr<const void> owner, Container nested)
 {
@@ -1659,6 +1731,54 @@ GenericMap WithOwner(std::shared_ptr<const void> owner, GenericMap&& nested)
     return WithOwnerImpl<GenericMap, IMapItemAccessor>(std::move(owner), std::move(nested));
 }
 
+// The object of a string view that keeps alive the list or map the text was read from
+class ViewOwner final : public ValueObject
+{
+public:
+    explicit ViewOwner(std::shared_ptr<const void> owner) noexcept
+        : m_owner(std::move(owner))
+    {
+    }
+
+private:
+    std::shared_ptr<const void> m_owner;
+};
+
+// A text the accessor of a generic list or map lent, which may go with the accessor: a short one is copied into the
+// value itself, a longer one stays a view and keeps `owner`, so that a large text is never copied (docs/tasks/0670)
+template<typename CharT>
+InternalValue LendText(const std::shared_ptr<const void>& owner, std::basic_string_view<CharT> text)
+{
+    if (text.size() <= detail::SmallString<CharT>::Capacity)
+    {
+        return InternalValue::FromText(text);
+    }
+    InternalValue result(text);
+    if (IsStringView(result))
+    {
+        detail::InternalValueAccess::ObjectPtr(result) = MakeRef<ViewOwner>(owner);
+    }
+    return result;
+}
+
+// Makes an item in a ValuesList or ValuesMap the accessor built outlive the accessor: a Value cannot keep the owner of
+// a view, so the text is copied
+void KeepNestedItem(const std::shared_ptr<const void>& owner, Value& item)
+{
+    if (auto* list = std::get_if<GenericList>(&item.GetData()); list && list->IsValid())
+    {
+        *list = WithOwner(owner, std::move(*list));
+    }
+    else if (auto* map = std::get_if<GenericMap>(&item.GetData()); map && map->GetAccessor() && !IsSelfOwningHostMap(*map->GetAccessor()))
+    {
+        *map = WithOwner(owner, std::move(*map));
+    }
+    else
+    {
+        OwnView(item);
+    }
+}
+
 InternalValue LendGenericItem(const std::shared_ptr<const void>& owner, Value&& item)
 {
     // A number is no container: no owner to lend, and no visit to find that out
@@ -1666,17 +1786,37 @@ InternalValue LendGenericItem(const std::shared_ptr<const void>& owner, Value&& 
     {
         return InternalValue(*number);
     }
-    if (owner)
+    if (!owner)
     {
-        // An invalid container stays invalid: a wrapper's provider would hand out a null accessor
-        if (auto* list = std::get_if<GenericList>(&item.GetData()); list && list->IsValid())
+        return Value2IntValue(std::move(item));
+    }
+    // One jump for all types: the item is read in every loop over reflected data
+    using Data = Value::ValueData;
+    switch (item.GetData().index())
+    {
+    // An invalid container stays invalid: a wrapper's provider would hand out a null accessor
+    case detail::AlternativeIndex<GenericList, Data>::value:
+        if (auto* list = std::get_if<GenericList>(&item.GetData()); list->IsValid())
         {
-            return Value2IntValue(Value(WithOwner(owner, std::move(*list))));
+            *list = WithOwner(owner, std::move(*list));
         }
-        if (auto* map = std::get_if<GenericMap>(&item.GetData()); map && map->GetAccessor() && !IsSelfOwningHostMap(*map->GetAccessor()))
+        break;
+    case detail::AlternativeIndex<GenericMap, Data>::value:
+        if (auto* map = std::get_if<GenericMap>(&item.GetData()); map->GetAccessor() && !IsSelfOwningHostMap(*map->GetAccessor()))
         {
-            return Value2IntValue(Value(WithOwner(owner, std::move(*map))));
+            *map = WithOwner(owner, std::move(*map));
         }
+        break;
+    case detail::AlternativeIndex<std::string_view, Data>::value:
+        return LendText(owner, *std::get_if<std::string_view>(&item.GetData()));
+    case detail::AlternativeIndex<std::wstring_view, Data>::value:
+        return LendText(owner, *std::get_if<std::wstring_view>(&item.GetData()));
+    case detail::AlternativeIndex<RecWrapper<ValuesList>, Data>::value:
+    case detail::AlternativeIndex<RecWrapper<ValuesMap>, Data>::value:
+        ForEachItem(item, [&owner](Value& nested) { KeepNestedItem(owner, nested); });
+        break;
+    default:
+        break;
     }
     return Value2IntValue(std::move(item));
 }
@@ -5209,6 +5349,8 @@ private:
         {
             return InternalValue();
         }
+        // The name is a temporary of the read (`m["n" ~ i]`), and the host may have returned a view into it (docs/tasks/0665)
+        OwnViewsInto(*val, name);
         if (val->IsNone())
         {
             const auto* accessor = m_values.Get().GetAccessor();
@@ -6366,11 +6508,23 @@ struct LentCallable
         {
             ThrowExpired();
         }
-        // Converted by value: the callable may keep an argument past the call (a namespace); what
-        // the host's call was handed comes back as itself
+        // Converted by value: the callable may keep an argument past the call (a namespace), so a view of the host's own
+        // buffer is copied; what the host's call was handed comes back as itself
         const auto& scope = *lease->scope;
         const auto& lentContext = *lease->context;
-        const auto own = [&](const Value& value) { return scope.ToInternal(value, lentContext); };
+        const auto own = [&scope, &lentContext](const Value& value) {
+            if (auto text = OwnedTextOfView(value))
+            {
+                return std::move(*text);
+            }
+            if (value.GetIf<ValuesList>() || value.GetIf<ValuesMap>())
+            {
+                Value copy(value);
+                OwnViews(copy);
+                return scope.ToInternal(std::move(copy), lentContext);
+            }
+            return scope.ToInternal(value, lentContext);
+        };
         CallParams callParams;
         for (const auto& [name, value] : params.args)
         {
@@ -6983,67 +7137,6 @@ struct PythonGlobalCall
 
 // The function of a callable converted from a jinja2::UserCallable, which Callable::IsSame
 // reads the identity of
-// A string view a host's call returns, alone or in a list or a map it built, owns its text: it may point into one of
-// the call's own arguments, which are freed when the call returns (docs/tasks/0661). Reflected data (GenericList,
-// GenericMap) is the host's own and stays borrowed. True for a list or a map, whose items are owned next
-bool OwnReturnedView(Value& value)
-{
-    // The copy is the engine's allocation, which the sequence cap bounds (several items may view one argument)
-    if (const auto* view = value.GetIf<std::string_view>())
-    {
-        CheckSequenceSize(view->size(), "a string a host's call returned");
-        value = std::string(*view);
-        return false;
-    }
-    if (const auto* wideView = value.GetIf<std::wstring_view>())
-    {
-        CheckSequenceSize(wideView->size(), "a string a host's call returned");
-        value = std::wstring(*wideView);
-        return false;
-    }
-    return value.GetIf<ValuesList>() != nullptr || value.GetIf<ValuesMap>() != nullptr;
-}
-
-// The items of `container`, a list or a map; those that are lists or maps themselves go to `pending`
-void OwnReturnedItems(Value& container, std::vector<Value*>& pending)
-{
-    const auto own = [&pending](Value& item) {
-        if (OwnReturnedView(item))
-        {
-            pending.push_back(&item);
-        }
-    };
-    if (auto* list = container.GetIf<ValuesList>())
-    {
-        std::for_each(list->begin(), list->end(), own);
-    }
-    else if (auto* map = container.GetIf<ValuesMap>())
-    {
-        for (auto& entry : *map)
-        {
-            own(entry.second);
-        }
-    }
-}
-
-// Iterative: the nesting of what the host built is unbounded. A result without a list or a map inside a list or a map
-// allocates nothing
-void OwnReturnedViews(Value& value)
-{
-    if (!OwnReturnedView(value))
-    {
-        return;
-    }
-    std::vector<Value*> pending;
-    OwnReturnedItems(value, pending);
-    while (!pending.empty())
-    {
-        auto* container = pending.back();
-        pending.pop_back();
-        OwnReturnedItems(*container, pending);
-    }
-}
-
 struct UserCallableBody
 {
     UserCallable val;
@@ -7067,19 +7160,13 @@ struct UserCallableBody
         auto returned = CallHost(ucParams);
         InternalValue result;
         // A string view is copied once, into the engine's text: it may point into the call's arguments
-        if (const auto* view = returned.GetIf<std::string_view>())
+        if (auto text = OwnedTextOfView(returned))
         {
-            CheckSequenceSize(view->size(), "a string a host's call returned");
-            result = InternalValue::FromText(*view);
-        }
-        else if (const auto* wideView = returned.GetIf<std::wstring_view>())
-        {
-            CheckSequenceSize(wideView->size(), "a string a host's call returned");
-            result = InternalValue::FromText(*wideView);
+            result = std::move(*text);
         }
         else
         {
-            OwnReturnedViews(returned);
+            OwnViews(returned);
             result = scope.ToInternal(std::move(returned), context);
         }
         AfterHostCall();
@@ -7337,6 +7424,7 @@ SuspensionMarks ValueSuspensionMarks() noexcept
     SuspensionMarks marks;
     marks.destroyDepth = t_pendingDestroy.depth;
     marks.pendingDestroy = t_pendingDestroy.size;
+    marks.releaseDepth = t_pendingReleases.depth;
     marks.bridgingAccessor = g_bridgingAccessor;
     marks.lendFrame = t_lendFrame;
     marks.keepUndefinedExport = t_keepUndefinedExport;

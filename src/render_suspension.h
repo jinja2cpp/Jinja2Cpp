@@ -25,6 +25,7 @@ struct SuspensionMarks
 {
     unsigned destroyDepth = 0;
     std::size_t pendingDestroy = 0;
+    unsigned releaseDepth = 0;
     const void* bridgingAccessor = nullptr;
     const void* lendFrame = nullptr;
     const void* callSite = nullptr;
@@ -33,8 +34,8 @@ struct SuspensionMarks
 
     [[nodiscard]] bool operator==(const SuspensionMarks& other) const noexcept
     {
-        return destroyDepth == other.destroyDepth && pendingDestroy == other.pendingDestroy && bridgingAccessor == other.bridgingAccessor
-               && lendFrame == other.lendFrame && callSite == other.callSite && keepUndefinedExport == other.keepUndefinedExport && renderFailure == other.renderFailure;
+        return destroyDepth == other.destroyDepth && pendingDestroy == other.pendingDestroy && releaseDepth == other.releaseDepth
+               && bridgingAccessor == other.bridgingAccessor && lendFrame == other.lendFrame && callSite == other.callSite && keepUndefinedExport == other.keepUndefinedExport && renderFailure == other.renderFailure;
     }
 };
 // internal_value.cpp and render_failure.cpp
@@ -51,8 +52,8 @@ bool HasPendingRenderFailure() noexcept;
 // (docs/design/0457-lazy-generate-plan.md, section 3.1):
 // - in here: the workspace's contents and its count of running renders, the render limits, the
 //   stack bounds, the host's poll, the render depth, the cycle collector, the parse limits;
-// - idle at every Write (SuspensionMarks): deferred destructions, a pending render failure, a
-//   bridging accessor, a lent frame, a call site, the export mode of undefined values;
+// - idle at every Write (SuspensionMarks): deferred destructions and releases of lent items, a pending
+//   render failure, a bridging accessor, a lent frame, a call site, the export mode of undefined values;
 // - shared: the lookup cache (its epochs never repeat), the HTML escape buffer (a sink's stream
 //   keeps no fragment in it), the JSON node type cache, the slot hash seed, the cell trace.
 struct RenderThreadState

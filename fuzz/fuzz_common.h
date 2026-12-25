@@ -324,6 +324,9 @@ void FuzzLoader(const std::uint8_t* data, std::size_t size);
 // and the environment and template render as before afterwards. Defined in alloc_failure_target.cpp, which replaces
 // the global operator new, so it is built only into its own executables
 void FuzzAllocFailure(const std::uint8_t* data, std::size_t size);
+// The C API (docs/tasks/0618): settings, templates, data and callback answers from the input, under FuzzLimits(). Defined in
+// c_api_target.cpp, which is built with the C API (JINJA2CPP_BUILD_C_API)
+void FuzzCApi(const std::uint8_t* data, std::size_t size);
 
 } // namespace jinja2_fuzz
 
