@@ -23,6 +23,7 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <set>
@@ -32,8 +33,69 @@
 #include <utility>
 #include <vector>
 
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
+
 namespace jinja2::cli
 {
+
+std::filesystem::path PathFromUtf8(const std::string& text)
+{
+#ifdef _WIN32
+    if (text.empty() || text.size() > static_cast<std::size_t>(std::numeric_limits<int>::max()))
+    {
+        return {};
+    }
+    const int length = static_cast<int>(text.size());
+    // Not valid UTF-8: keep the bytes in the ANSI code page, as before
+    const int count = ::MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(), length, nullptr, 0);
+    if (count <= 0)
+    {
+        return std::filesystem::path(text);
+    }
+    std::wstring wide(static_cast<std::size_t>(count), L'\0');
+    if (::MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(), length, wide.data(), count) != count)
+    {
+        return std::filesystem::path(text);
+    }
+    return std::filesystem::path(std::move(wide));
+#else
+    return std::filesystem::path(text);
+#endif
+}
+
+std::string PathToUtf8(const std::filesystem::path& path)
+{
+#ifdef _WIN32
+    const std::wstring wide = path.wstring();
+    if (wide.empty() || wide.size() > static_cast<std::size_t>(std::numeric_limits<int>::max()))
+    {
+        return {};
+    }
+    const int length = static_cast<int>(wide.size());
+    const int count = ::WideCharToMultiByte(CP_UTF8, 0, wide.data(), length, nullptr, 0, nullptr, nullptr);
+    if (count <= 0)
+    {
+        return path.string();
+    }
+    std::string text(static_cast<std::size_t>(count), '\0');
+    if (::WideCharToMultiByte(CP_UTF8, 0, wide.data(), length, text.data(), count, nullptr, nullptr) != count)
+    {
+        return path.string();
+    }
+    return text;
+#else
+    return path.string();
+#endif
+}
+
 namespace
 {
 
@@ -281,7 +343,7 @@ std::optional<std::string> ReadAll(const std::string& path, std::istream& in, st
     {
         return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
     }
-    const std::filesystem::path file_path(path);
+    const std::filesystem::path file_path = PathFromUtf8(path);
     std::error_code ec;
     std::ifstream file(file_path, std::ios::binary);
     if (!file || std::filesystem::is_directory(file_path, ec))
@@ -354,9 +416,9 @@ void ApplyExtensions(Settings& settings, const std::set<std::string>& extensions
 // The directory a template's includes are looked up in, and its name there
 std::pair<std::string, std::string> SplitPath(const std::string& path)
 {
-    const std::filesystem::path p = std::filesystem::path(path);
-    std::string dir = p.has_parent_path() ? p.parent_path().string() : std::string(".");
-    return { std::move(dir), p.filename().string() };
+    const std::filesystem::path p = PathFromUtf8(path);
+    std::string dir = p.has_parent_path() ? PathToUtf8(p.parent_path()) : std::string(".");
+    return { std::move(dir), PathToUtf8(p.filename()) };
 }
 
 // The params of a render: the --data file, the --chat file, then the --set strings. Prints the reason and gives nullopt
@@ -432,7 +494,7 @@ int WriteOutput(const Options& opts, const std::string& text, std::ostream& out,
         out.flush();
         return out ? ExitOk : ExitUsage;
     }
-    std::ofstream file(std::filesystem::path(opts.outputFile), std::ios::binary | std::ios::trunc);
+    std::ofstream file(PathFromUtf8(opts.outputFile), std::ios::binary | std::ios::trunc);
     file << text;
     file.close();
     if (!file)

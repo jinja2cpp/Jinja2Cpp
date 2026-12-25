@@ -14,6 +14,10 @@ set_target_properties(jinja2cpp_cli_lib PROPERTIES
 
 add_executable(jinja2cpp_cli main.cpp)
 target_link_libraries(jinja2cpp_cli PRIVATE jinja2cpp_cli_lib)
+if (WIN32)
+    # CommandLineToArgvW: the command line as UTF-16 (docs/tasks/0684)
+    target_link_libraries(jinja2cpp_cli PRIVATE shell32)
+endif ()
 target_compile_options(jinja2cpp_cli PRIVATE ${JINJA2CPP_TARGET_CXX_FLAGS})
 # The program is called `jinja2cpp`; the library of that name has its own file name and, with MSVC,
 # its own PDB

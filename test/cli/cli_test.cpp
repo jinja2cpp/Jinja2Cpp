@@ -64,19 +64,19 @@ protected:
 
     std::string Write(const std::string& name, const std::string& text)
     {
-        const fs::path path = m_dir / name;
+        const fs::path path = m_dir / jinja2::cli::PathFromUtf8(name);
         fs::create_directories(path.parent_path());
         std::ofstream(path, std::ios::binary) << text;
-        return path.string();
+        return jinja2::cli::PathToUtf8(path);
     }
 
     static std::string Read(const std::string& path)
     {
-        std::ifstream file(path, std::ios::binary);
+        std::ifstream file(jinja2::cli::PathFromUtf8(path), std::ios::binary);
         return std::string(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
     }
 
-    [[nodiscard]] std::string Path(const std::string& name) const { return (m_dir / name).string(); }
+    [[nodiscard]] std::string Path(const std::string& name) const { return jinja2::cli::PathToUtf8(m_dir / jinja2::cli::PathFromUtf8(name)); }
 
     fs::path m_dir;
 };
@@ -186,8 +186,8 @@ TEST_F(CliTest, DataFileProblems)
 {
     const auto tpl = Write("t.j2", "x");
     EXPECT_EQ(RunCli({ "render", tpl, "--data", Path("missing.json") }).code, 2);
-    EXPECT_EQ(RunCli({ "render", tpl, "--data", m_dir.string() }).code, 2); // a directory
-    EXPECT_EQ(RunCli({ "check", m_dir.string() }).code, 2);
+    EXPECT_EQ(RunCli({ "render", tpl, "--data", Path("") }).code, 2); // a directory
+    EXPECT_EQ(RunCli({ "check", Path("") }).code, 2);
     EXPECT_EQ(RunCli({ "render", tpl, "--data=" }).code, 2); // an empty value
     EXPECT_EQ(RunCli({ "render", tpl, "--data", Write("bad.json", "{") }).code, 2);
     EXPECT_EQ(RunCli({ "render", tpl, "--data", Write("list.json", "[1]") }).code, 2);
@@ -282,6 +282,24 @@ TEST_F(CliTest, CheckUnknownFilterAndTest)
     result = RunCli({ "check", test, "--var", "x" });
     EXPECT_EQ(result.code, 1) << result.out;
     EXPECT_NE(result.out.find("nosuchtest"), std::string::npos);
+}
+
+// Paths outside the ANSI code page: a template, data and output file, and an include, named in UTF-8
+// (docs/tasks/0684; on Windows main() converts the command line from UTF-16 to UTF-8)
+TEST_F(CliTest, NonAsciiPaths)
+{
+    const std::string dir = "d\xC3\xA9j\xC3\xA0/\xE6\x97\xA5\xE6\x9C\xAC";
+    const auto tpl = Write(dir + "/t\xC3\xA9mpl\xC3\xA2te.j2", "{% include 'inc\xC3\xA9.j2' %}{{ name }}\n");
+    Write(dir + "/inc\xC3\xA9.j2", "[inc]");
+    const auto data = Write(dir + "/d\xC3\xA1ta.json", R"({"name": "\u00e9\u65e5"})");
+    const auto out = Path(dir + "/\xC3\xB6ut.txt");
+    auto result = RunCli({ "render", tpl, "--data", data, "--output", out });
+    EXPECT_EQ(result.code, 0) << result.err;
+    EXPECT_EQ(Read(out), "[inc]\xC3\xA9\xE6\x97\xA5");
+
+    result = RunCli({ "check", tpl, "--data", data });
+    EXPECT_EQ(result.code, 0) << result.out << result.err;
+    EXPECT_EQ(result.out, "");
 }
 
 TEST_F(CliTest, CheckUnknownFilterAndTestInCondition)
