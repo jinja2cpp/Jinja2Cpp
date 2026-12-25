@@ -1,5 +1,6 @@
 ---
-status: open
+status: in-progress
+pr: https://github.com/jinja2cpp/jinja2cpp.github.io/pull/12
 priority: high
 area: docs
 depends: [0240]
@@ -43,3 +44,8 @@ beyond the list above:
 - `j2_compatibility.md`: the inja column and the undated performance table are stale too.
 - `download.md` stops at 1.2.1: 1.3.0-beta, 1.3.1 and 1.3.2 are missing (with 0240).
 - No page says which version it describes; 1.2.1 is named where 1.3.2 is the latest release.
+
+**Progress (2026-12-25).** Site PR jinja2cpp.github.io#12 writes every 2.x page, publishes the
+roadmap at `/docs/roadmap/` and adds a `2.x snippets` workflow that compiles and runs every C++
+example against the library commit pinned in the site's `_data/library.yml` (master until the
+RC exists). Left for the RC: move that pin to the RC, then to the tag; then this task is done.

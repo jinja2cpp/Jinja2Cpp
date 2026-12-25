@@ -550,6 +550,48 @@
       "comment": "role: optional; phases: dev; exposure: none; delivery: fetched; selected-by: JINJA2CPP_BENCH_WITH_OTHER_ENGINES (OFF); used-for: engines_bench comparison; why: Competitor benchmark; lighten: Dev-only"
     },
     {
+      "SPDXID": "SPDXRef-Package-llama-cpp-jinja",
+      "name": "llama.cpp (common/jinja)",
+      "versionInfo": "b7756",
+      "supplier": "Organization: The ggml authors",
+      "downloadLocation": "git+https://github.com/ggml-org/llama.cpp.git@c15395f73c42805d9609a55749a1d4b5b2251379",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/ggml-org/llama.cpp",
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "MIT",
+      "copyrightText": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:github/ggml-org/llama.cpp@c15395f73c42805d9609a55749a1d4b5b2251379"
+        }
+      ],
+      "primaryPackagePurpose": "LIBRARY",
+      "comment": "role: optional; phases: dev; exposure: none; delivery: fetched; selected-by: JINJA2CPP_BENCH_WITH_OTHER_ENGINES (OFF); used-for: engines_bench comparison and robustness_driver (only the six sources of common/jinja are compiled); why: Competitor benchmark; lighten: Dev-only"
+    },
+    {
+      "SPDXID": "SPDXRef-Package-jinja-cpp",
+      "name": "jinja.cpp",
+      "versionInfo": "a1d18d5979b3582a17883aac9c2bed2e26c7a578",
+      "supplier": "Organization: Zhaode Wang",
+      "downloadLocation": "git+https://github.com/wangzhaode/jinja.cpp.git@a1d18d5979b3582a17883aac9c2bed2e26c7a578",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/wangzhaode/jinja.cpp",
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "Apache-2.0",
+      "copyrightText": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:github/wangzhaode/jinja.cpp@a1d18d5979b3582a17883aac9c2bed2e26c7a578"
+        }
+      ],
+      "primaryPackagePurpose": "LIBRARY",
+      "comment": "role: optional; phases: dev; exposure: none; delivery: fetched; selected-by: JINJA2CPP_BENCH_WITH_OTHER_ENGINES (OFF); used-for: engines_bench comparison and robustness_driver; why: Competitor benchmark; lighten: Dev-only"
+    },
+    {
       "SPDXID": "SPDXRef-Package-minijinja",
       "name": "minijinja",
       "versionInfo": "2.24",
@@ -1286,6 +1328,16 @@
       "relatedSpdxElement": "SPDXRef-Package-jinja2cpp"
     },
     {
+      "spdxElementId": "SPDXRef-Package-llama-cpp-jinja",
+      "relationshipType": "OPTIONAL_DEPENDENCY_OF",
+      "relatedSpdxElement": "SPDXRef-Package-jinja2cpp"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-jinja-cpp",
+      "relationshipType": "OPTIONAL_DEPENDENCY_OF",
+      "relatedSpdxElement": "SPDXRef-Package-jinja2cpp"
+    },
+    {
       "spdxElementId": "SPDXRef-Package-minijinja",
       "relationshipType": "OPTIONAL_DEPENDENCY_OF",
       "relatedSpdxElement": "SPDXRef-Package-jinja2cpp"
@@ -1431,5 +1483,5 @@
       "relatedSpdxElement": "SPDXRef-Package-jinja2cpp"
     }
   ],
-  "documentNamespace": "https://github.com/jinja2cpp/Jinja2Cpp/sbom/jinja2cpp-2.0.0-full-103dd193176f6c7e"
+  "documentNamespace": "https://github.com/jinja2cpp/Jinja2Cpp/sbom/jinja2cpp-2.0.0-full-8641eee4c037154d"
 }

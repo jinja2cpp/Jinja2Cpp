@@ -2,7 +2,8 @@ name: benchmark
 
 # Builds the Google Benchmark suite (bench/, docs/tasks/0011). Two jobs:
 # - bench: checks that every case renders the same text as Python Jinja2 and runs both
-#   engines, plus inja and minja (bench/engines_bench.cpp) and MiniJinja and Tera
+#   engines, plus inja, minja, llama.cpp's engine and jinja.cpp (bench/engines_bench.cpp,
+#   docs/tasks/0613) and MiniJinja and Tera
 #   (bench/rust, cargo comes with the runner image) where they render the same text;
 #   the comparison table goes to the job summary and the numbers to an artifact.
 #   Shared runners vary by 5-15% between runs, so it reports and does not gate.
@@ -80,7 +81,7 @@ jobs:
           -DJINJA2CPP_BENCH_WITH_OTHER_ENGINES=ON -DJINJA2CPP_BENCH_WITH_RUST_ENGINES=ON
         cmake --build build --target jinja2cpp_bench engines_bench rust_engines_bench --parallel
 
-    # inja, minja (docs/tasks/0120), MiniJinja and Tera (0135) columns too, on the cases they
+    # inja, minja (docs/tasks/0120), llama.cpp and jinja.cpp (0613), MiniJinja and Tera (0135) columns too, on the cases they
     # render like Python
     - name: Run
       run: |

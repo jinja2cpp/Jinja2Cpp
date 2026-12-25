@@ -123,6 +123,11 @@ What was not added, and why:
 - MiniJinja `minijinja-py/benchmarks/bench.py`, `bench_render_metrics.rs`, `fuel_calibration.rs`: they measure the
   Python-to-Rust bridge (`dict_rows`, `obj_attrs`, `py_filter`, ...) and MiniJinja's fuel limit. The bridge cases belong to
   the `--python-module` column, not the engine comparison.
+- llama.cpp's engine (`common/jinja`, release b7756) has no benchmark either: `tests/test-jinja.cpp` is a unit suite of
+  language features and `tests/test-chat-template.cpp` renders the model templates of `models/templates/` (the source of
+  `test/chat_templates/templates/`) and compares them with expected prompts. jinja.cpp's `tests/test_main.cpp` times each
+  of the 31 chat-template cases in `tests/test_chat_template.json` (Qwen, Llama, Mistral, Gemma and DeepSeek families)
+  only to print the time; the `hf_*` cases cover the same templates. Nothing to add (docs/tasks/0613).
 - minja has no benchmark suite; its `tests/` hold chat-template renders, and the templates in
   `test/chat_templates/templates/` come from the same source (llama.cpp's model template list).
 - Jinja's `examples/bench.py` no longer exists in the repository (only `examples/basic`); `mitsuhiko_table` is the
@@ -137,11 +142,15 @@ Where Jinja2C++ is not ahead on these cases (median of 3 runs of 3, 2026-12-24):
 
 ## Other C++ engines
 
-`engines_bench` runs the same cases on [inja](https://github.com/pantor/inja) (v3.5.0) and
-[minja](https://github.com/ochafik/minja) (the Jinja subset written for LLM chat templates,
-used by llama.cpp; the author's maintained fork), the engines an embedder would weigh
-against Jinja2C++ (docs/tasks/0120). It is off by default; enabling it fetches both
-(header-only, pinned commits):
+`engines_bench` runs the same cases on [inja](https://github.com/pantor/inja) (v3.5.0),
+[minja](https://github.com/ochafik/minja) (the Jinja subset written for LLM chat templates;
+llama.cpp used it until release b7756, so it is **legacy**; the author's maintained fork),
+[llama.cpp's own engine](https://github.com/ggml-org/llama.cpp/tree/master/common/jinja)
+(`common/jinja`, release b7756, built from its six sources only; column `llama`) and
+[jinja.cpp](https://github.com/wangzhaode/jinja.cpp) (single header, C++11, written for LLM
+chat templates; MNN ships a copy; column `jinjacpp`), the engines an embedder would weigh
+against Jinja2C++ (docs/tasks/0120, 0613). It is off by default; enabling it fetches the four
+(pinned commits; llama.cpp is shallow-cloned and only `common/jinja` is compiled):
 
 ```bash
 cmake -S . -B build-rel -G Ninja -DCMAKE_BUILD_TYPE=Release -DJINJA2CPP_BUILD_BENCHMARKS=ON \
@@ -152,7 +161,13 @@ python3 bench/run.py --bench build-rel/bench/jinja2cpp_bench --engines build-rel
 
 Each engine gets the data in its own form, built once outside the timed loop, as
 `jinja2cpp_bench` builds its `ValuesMap` once: inja a `nlohmann::json`, minja a
-`minja::Value` (with keys sorted, so its `tojson` orders keys as Jinja2's does). `run.py`
+`minja::Value` (with keys sorted, so its `tojson` orders keys as Jinja2's does), llama.cpp a
+`jinja::context` filled by `global_from_json(..., mark_input=true)` (every render copies that
+scope, so Render pays for the input marking as llama.cpp's server does) and jinja.cpp a
+`ujson::json`. The drivers are in `bench/engines/`, one translation unit per engine (llama.cpp
+and jinja.cpp both use the namespace `jinja`; the jinja.cpp one is built as C++11, as its
+header needs). A case that makes an engine run out of memory (jinja.cpp does on
+`mitsuhiko_table`) is capped by `--memory-mb` (default 4096) and left out. `run.py`
 then keeps only the cases where an engine renders exactly what Python Jinja2 renders, with
 one allowance: Jinja2's `tojson` escapes `<`, `>`, `&` and `'` for HTML and minja's does not
 (neither does Hugging Face's), so those four escapes are undone before comparing. A case a
@@ -196,6 +211,134 @@ minja renders 13 of the 20 cases, including all three chat templates; it has no 
 `import` or `extends`, no `is even` test and no `title` or `format` filter. It falls far
 behind on loops that write many small values (26-31x on `mitsuhiko_table`, `many_tags` and
 `for_range`), so it is close to Jinja2C++ only on the chat templates it was written for.
+
+### llama.cpp's engine and jinja.cpp on the chat templates (docs/tasks/0613)
+
+Median of 3 runs of 0.05 s on master b44c3eb plus this change, Release, GCC 13, 4-core cloud
+container (expect 10-30% noise). In parentheses: how many times slower than Jinja2C++. Both
+engines render the same text as transformers on these cases (`run.py` checks it); minja and inja
+cannot run them (no `transformers` environment). llama.cpp's engine renders 11 of the 42 cases
+the same as Python, jinja.cpp 3: the rest use `include`/`import`/`extends` (neither has them),
+autoescape, filters or tests they lack, or give different text.
+
+| Benchmark | Jinja2C++ | llama.cpp (b7756) | jinja.cpp |
+|---|---:|---:|---:|
+| `Render/hf_deepseek_v31` | 12.7 µs | 299 µs (23.6x) | 58.5 µs (4.6x) |
+| `Load/hf_deepseek_v31` | 51.3 µs | 244 µs (4.8x) | 135 µs (2.6x) |
+| `Render/hf_qwen25` | 14 µs | 189 µs (13.5x) | 34.1 µs (2.4x) |
+| `Load/hf_qwen25` | 41.2 µs | 134 µs (3.2x) | 77.4 µs (1.9x) |
+| `Render/hf_qwen3` | 19.6 µs | 311 µs (15.9x) | 71.3 µs (3.6x) |
+| `Load/hf_qwen3` | 69.7 µs | 256 µs (3.7x) | 134 µs (1.9x) |
+| `Render/hf_smollm3` | 11.1 µs | 184 µs (16.6x) | |
+| `Load/hf_smollm3` | 39.8 µs | 129 µs (3.2x) | |
+
+0247's exit criterion (Render at least on par with the fastest rival, Load within 1.1x, or the
+exception recorded) holds against llama.cpp's engine on every chat-template case: it is slower
+than Jinja2C++ on all 22 rows it renders, 2.9x to 160x. The rows where Jinja2C++ is not ahead of every
+engine (`Load/plain_text` and the other tiny `Load` cases against inja, task 0131) do not involve it.
+
+## Robustness column (docs/tasks/0613)
+
+Speed is only half of what an embedder weighs. minja's README says its use is "at your own
+risk" and that it has "limited fuzzing tests"; Jinja2C++ fuzzes nine targets nightly and caps
+render memory, output size and recursion. `bench/robustness/run.py` puts a number on it: it
+replays three input sets through every engine, built with AddressSanitizer, under one memory cap
+and one time cap per input, and counts the outcomes.
+
+| Set | Inputs | What |
+|---|---:|---|
+| `regressions` | 47 | `fuzz/regressions/*.j2`, the inputs that once broke Jinja2C++, rendered with an empty context |
+| `parity` | 3835 | the cases of the parity corpus that need no loader files (`test/parity/expected/`), with their contexts |
+| `chat` | 864 | the 72 chat templates of `test/chat_templates/templates/` with each of the 12 conversations |
+
+```bash
+cmake -S . -B build-asan -G Ninja -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+  -DCMAKE_CXX_FLAGS="-fsanitize=address -fno-omit-frame-pointer" -DCMAKE_EXE_LINKER_FLAGS=-fsanitize=address \
+  -DJINJA2CPP_BUILD_BENCHMARKS=ON -DJINJA2CPP_BENCH_WITH_OTHER_ENGINES=ON
+cmake --build build-asan --target robustness_driver
+python3 bench/robustness/run.py --driver build-asan/bench/robustness/robustness_driver \
+  --out counts.json --expect-clean jinja2cpp
+```
+
+`robustness_driver` renders a stream of inputs with one engine and prints one line per input, so
+a crash costs one input and `run.py` restarts the driver after it (the method of 0624's
+differential check). The caps are 1 GiB resident (`ASAN_OPTIONS=hard_rss_limit_mb`, with
+`allocator_may_return_null=1` so a huge request is a `bad_alloc`; without a sanitizer the driver
+sets `RLIMIT_AS`) and 10 s per input (a watchdog thread). The engines are Jinja2C++ with its
+default limits (the chat-template preset for `chat`), inja, minja, llama.cpp's engine and
+jinja.cpp; the Rust engines are memory-safe by construction and their panics are not in this
+table. Outcomes:
+
+- **accepted**: parsed and rendered; **rejected**: the engine reported an error. Neither is a
+  quality grade: a template another dialect cannot parse is rejected, and an engine that accepts
+  almost everything (jinja.cpp rejects 142 of the 4746) is not more correct. Parity with
+  Python is what `run.py --engines` and the parity corpus measure.
+- **crash**: a signal, an ASan report or an abort (a stack overflow counts); **hang**: one input
+  ran past 10 s; **memory**: `bad_alloc` or the 1 GiB resident cap.
+
+Result on master b44c3eb plus this change, clang 18, 4746 inputs (8 minutes):
+
+| Engine | Accepted | Rejected | Crashes | Hangs | Memory blow-ups |
+|---|---:|---:|---:|---:|---:|
+| Jinja2C++ | 3329 | 1417 | 0 | 0 | 0 |
+| inja v3.5.0 | 196 | 4544 | 6 | 0 | 0 |
+| minja (2026-05-09) | 1749 | 2951 | 41 | 1 | 4 |
+| llama.cpp engine (b7756) | 1655 | 3033 | 53 | 2 | 3 |
+| jinja.cpp (2026-03-04) | 4493 | 142 | 4 | 3 | 104 |
+
+Per set, the counts and the hangs are in `counts.json` (`--out`). Only counts are published, never
+an input that takes a rival down; `--reproducers-dir` writes them locally for the engine's
+maintainers. `--expect-clean jinja2cpp` fails the run on any crash, hang or memory outcome of
+Jinja2C++, so a release candidate can use it as a gate. The caps are those of 0624's
+differential check (1 GiB); the time cap is shorter because the C++ side is faster than Python.
+Read the table with its limits in mind: the inputs are ours (the regressions are Jinja2C++'s own
+fuzz findings, the parity cases use Jinja2 syntax that inja does not speak), so a rival's count is a
+floor on what a template author or attacker can do, not a ranking of engines.
+
+## Injection safety (docs/tasks/0613)
+
+A chat server renders text from users into a prompt. If that text contains a model's special
+token (`<|im_start|>`), the model must not read it as one. Two designs:
+
+- **llama.cpp marks input.** Every value from the request is a string whose parts carry
+  `is_input`; the server tokenizes marked parts without parsing special tokens. The template's
+  own text stays unmarked.
+- **Jinja2C++ neutralizes.** In prompt mode (`AutoescapeMode::Prompt`, docs/cpp-only-filters.md)
+  every `{{ }}` that is not Markup gets a space after the first character of each special token
+  (`< |im_start|>`), so the output holds no token a tokenizer could parse as special; the
+  template's literals and the params named in `ChatTemplateOptions::promptSafeParams` (`bos_token`)
+  stay as they are.
+
+`injection_probe` compares them on the same chat cases: it renders each of the 72 templates with
+each of the 12 conversations, and again with 15 special tokens appended to the text of every
+message, and counts the occurrences the injection added (`<build>/bench/robustness/injection_probe
+--verbose`, from the repository root). For llama.cpp an extra occurrence inside marked text counts as safe, one outside it as a leak.
+
+| Engine | Renders | Leaky renders | Leaked tokens | Tokens left in marked text |
+|---|---:|---:|---:|---:|
+| Jinja2C++ prompt mode | 704 | 0 | 0 | n/a (none are written) |
+| llama.cpp (b7756) | 648 | 14 | 225 | 19620 |
+
+The 14 leaky llama.cpp renders (tool conversations, a system prompt, reasoning content) have one
+thing in common: the text passed through `tojson` and came out unmarked, so a server relying on
+the marks tokenizes it with special tokens parsed. That is a property of this release on these
+templates, not a statement about its design. Jinja2C++ leaked nothing on its 704 renders; the
+guarantee and its limits (a template that writes a fragment around a value) are in
+docs/cpp-only-filters.md.
+
+**Could a server built on llama.cpp's input marks move to Jinja2C++?** The recipe exists, the
+mechanism differs, one capability is missing:
+
+1. Read the model's special tokens (`examples/chat_template_specials.h` does it from
+   `tokenizer_config.json`), call `ConfigureForChatTemplates` with `promptSafeParams` naming
+   `bos_token` and `eos_token`, set `autoescape`, `autoescapeMode = Prompt` and a `PromptEscaper`.
+2. Tokenize the whole output with special tokens parsed: the escaper has already broken every
+   token that came from a value.
+3. The difference: llama.cpp keeps the user's text byte for byte and tokenizes it as plain text;
+   Jinja2C++ changes it (a space inside the token), so the model reads `< |im_start|>` where the user
+   typed `<|im_start|>`. A server that needs the verbatim text, or any other use of provenance,
+   needs per-part marks in the output. Jinja2C++ has none (`RenderOptions::generationSpans` marks
+   assistant output only); task 0678 records it.
 
 ## Rust engines
 
