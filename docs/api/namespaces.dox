@@ -1,0 +1,7 @@
+/*!
+ * \namespace jinja2
+ * \brief The Jinja2C++ public API: templates, environments, values and callables.
+ *
+ * Every public name lives in `jinja2::v2`, an inline namespace that tags the 2.x ABI
+ * (docs/tasks/0076), so `jinja2::Template` and `jinja2::v2::Template` are the same type.
+ */

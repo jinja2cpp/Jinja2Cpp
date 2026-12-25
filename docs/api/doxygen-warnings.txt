@@ -1,0 +1,453 @@
+# Doxygen warnings on the public headers that are known and not fixed yet (docs/tasks/0241).
+# Checked by scripts/check_doxygen_warnings.py in .github/workflows/docs.yml: a warning missing
+# here fails the job, and so does a line here that Doxygen no longer reports. Delete lines as
+# you fix them; never add one for a new name (document it instead). Doxygen version: see
+# scripts/install_doxygen.sh.
+include/jinja2cpp/big_int.h: Member BigInt(const BigInt &)=default (function) of class jinja2::v2::BigInt is not documented.
+include/jinja2cpp/big_int.h: Member operator!=(const BigInt &lhs, const BigInt &rhs) noexcept (friend) of class jinja2::v2::BigInt is not documented.
+include/jinja2cpp/big_int.h: Member operator<(const BigInt &lhs, const BigInt &rhs) noexcept (friend) of class jinja2::v2::BigInt is not documented.
+include/jinja2cpp/big_int.h: Member operator<=(const BigInt &lhs, const BigInt &rhs) noexcept (friend) of class jinja2::v2::BigInt is not documented.
+include/jinja2cpp/big_int.h: Member operator=(const BigInt &)=default (function) of class jinja2::v2::BigInt is not documented.
+include/jinja2cpp/big_int.h: Member operator>(const BigInt &lhs, const BigInt &rhs) noexcept (friend) of class jinja2::v2::BigInt is not documented.
+include/jinja2cpp/big_int.h: Member operator>=(const BigInt &lhs, const BigInt &rhs) noexcept (friend) of class jinja2::v2::BigInt is not documented.
+include/jinja2cpp/big_int_backend.h: Member add(const BigIntBackend *self, void *out, const void *a, const void *b) noexcept (variable) of struct jinja2::v2::BigIntBackend is not documented.
+include/jinja2cpp/big_int_backend.h: Member destroy(const BigIntBackend *self, void *obj) noexcept (variable) of struct jinja2::v2::BigIntBackend is not documented.
+include/jinja2cpp/big_int_backend.h: Member fromInt64(const BigIntBackend *self, void *out, int64_t value) noexcept (variable) of struct jinja2::v2::BigIntBackend is not documented.
+include/jinja2cpp/big_int_backend.h: Member multiply(const BigIntBackend *self, void *out, const void *a, const void *b) noexcept (variable) of struct jinja2::v2::BigIntBackend is not documented.
+include/jinja2cpp/big_int_backend.h: Member negate(const BigIntBackend *self, void *out, const void *x) noexcept (variable) of struct jinja2::v2::BigIntBackend is not documented.
+include/jinja2cpp/big_int_backend.h: Member subtract(const BigIntBackend *self, void *out, const void *a, const void *b) noexcept (variable) of struct jinja2::v2::BigIntBackend is not documented.
+include/jinja2cpp/chat_template.h: unable to resolve reference to 'ConfigureForChatTemplates' for \ref command
+include/jinja2cpp/chat_template.h: unable to resolve reference to 'JINJA2CPP_CHAT_TEMPLATES_TRANSFORMERS' for \ref command
+include/jinja2cpp/chat_template.h: unable to resolve reference to 'RenderOptions::generationSpans' for \ref command
+include/jinja2cpp/chat_template.h: unable to resolve reference to 'UntrustedLimits' for \ref command
+include/jinja2cpp/error_info.h: Compound jinja2::v2::BasicErrorInfo::Data is not documented.
+include/jinja2cpp/error_info.h: Member ErrorInfo (typedef) of namespace jinja2 is not documented.
+include/jinja2cpp/error_info.h: Member ErrorInfoTpl (typedef) of namespace jinja2 is not documented.
+include/jinja2cpp/error_info.h: Member ErrorInfoW (typedef) of namespace jinja2 is not documented.
+include/jinja2cpp/error_info.h: Member code (variable) of struct jinja2::v2::BasicErrorInfo::Data is not documented.
+include/jinja2cpp/error_info.h: Member extraParams (variable) of struct jinja2::v2::BasicErrorInfo::Data is not documented.
+include/jinja2cpp/error_info.h: Member locationDescr (variable) of struct jinja2::v2::BasicErrorInfo::Data is not documented.
+include/jinja2cpp/error_info.h: Member operator<<(std::ostream &os, const ErrorInfo &res) (function) of namespace jinja2 is not documented.
+include/jinja2cpp/error_info.h: Member operator<<(std::wostream &os, const ErrorInfoW &res) (function) of namespace jinja2 is not documented.
+include/jinja2cpp/error_info.h: Member relatedLocs (variable) of struct jinja2::v2::BasicErrorInfo::Data is not documented.
+include/jinja2cpp/error_info.h: Member srcLoc (variable) of struct jinja2::v2::BasicErrorInfo::Data is not documented.
+include/jinja2cpp/error_info.h: unable to resolve reference to 'ErrorCode:' for \ref command
+include/jinja2cpp/error_info.h: unable to resolve reference to 'ErrorInfo' for \ref command
+include/jinja2cpp/error_info.h: unable to resolve reference to 'ErrorInfoW' for \ref command
+include/jinja2cpp/error_info.h: unable to resolve reference to 'TemplateSyntaxError' for \ref command
+include/jinja2cpp/exception.h: Member Exception(Exception &&) noexcept=default (function) of class jinja2::v2::Exception is not documented.
+include/jinja2cpp/exception.h: Member Exception(const Exception &) noexcept=default (function) of class jinja2::v2::Exception is not documented.
+include/jinja2cpp/exception.h: Member HostTypeError(HostTypeError &&) noexcept=default (function) of class jinja2::v2::HostTypeError is not documented.
+include/jinja2cpp/exception.h: Member HostTypeError(const HostTypeError &)=default (function) of class jinja2::v2::HostTypeError is not documented.
+include/jinja2cpp/exception.h: Member StopIteration(StopIteration &&) noexcept=default (function) of class jinja2::v2::StopIteration is not documented.
+include/jinja2cpp/exception.h: Member StopIteration(const StopIteration &)=default (function) of class jinja2::v2::StopIteration is not documented.
+include/jinja2cpp/exception.h: Member operator=(Exception &&) noexcept=default (function) of class jinja2::v2::Exception is not documented.
+include/jinja2cpp/exception.h: Member operator=(HostTypeError &&) noexcept=default (function) of class jinja2::v2::HostTypeError is not documented.
+include/jinja2cpp/exception.h: Member operator=(StopIteration &&) noexcept=default (function) of class jinja2::v2::StopIteration is not documented.
+include/jinja2cpp/exception.h: Member operator=(const Exception &) noexcept=default (function) of class jinja2::v2::Exception is not documented.
+include/jinja2cpp/exception.h: Member operator=(const HostTypeError &)=default (function) of class jinja2::v2::HostTypeError is not documented.
+include/jinja2cpp/exception.h: Member operator=(const StopIteration &)=default (function) of class jinja2::v2::StopIteration is not documented.
+include/jinja2cpp/exception.h: unable to resolve reference to 'ErrorCode:' for \ref command
+include/jinja2cpp/filesystem_handler.h: Member CharFileStreamPtr (typedef) of namespace jinja2 is not documented.
+include/jinja2cpp/filesystem_handler.h: Member FileStreamPtr (typedef) of namespace jinja2 is not documented.
+include/jinja2cpp/filesystem_handler.h: Member FilesystemHandlerPtr (typedef) of namespace jinja2 is not documented.
+include/jinja2cpp/filesystem_handler.h: Member WCharFileStreamPtr (typedef) of namespace jinja2 is not documented.
+include/jinja2cpp/filesystem_handler.h: unable to resolve reference to 'CharFileStreamPtr' for \ref command
+include/jinja2cpp/filesystem_handler.h: unable to resolve reference to 'WCharFileStreamPtr' for \ref command
+include/jinja2cpp/fwd.h: Member ErrorInfo (typedef) of namespace jinja2 is not documented.
+include/jinja2cpp/fwd.h: Member ErrorInfoW (typedef) of namespace jinja2 is not documented.
+include/jinja2cpp/fwd.h: Member FilesystemHandlerPtr (typedef) of namespace jinja2 is not documented.
+include/jinja2cpp/fwd.h: Member OutputSink (typedef) of namespace jinja2 is not documented.
+include/jinja2cpp/fwd.h: Member OutputSinkW (typedef) of namespace jinja2 is not documented.
+include/jinja2cpp/fwd.h: Member Template (typedef) of namespace jinja2 is not documented.
+include/jinja2cpp/fwd.h: Member TemplateModule (typedef) of namespace jinja2 is not documented.
+include/jinja2cpp/fwd.h: Member TemplateModuleW (typedef) of namespace jinja2 is not documented.
+include/jinja2cpp/fwd.h: Member TemplateW (typedef) of namespace jinja2 is not documented.
+include/jinja2cpp/fwd.h: Member ValuesList (typedef) of namespace jinja2 is not documented.
+include/jinja2cpp/generic_list.h: Member ListEnumeratorPtr (typedef) of namespace jinja2 is not documented.
+include/jinja2cpp/generic_list.h: Member const_iterator (typedef) of class jinja2::v2::GenericList is not documented.
+include/jinja2cpp/generic_list.h: Member operator!=(const GenericList &lhs, const GenericList &rhs) (function) of namespace jinja2 is not documented.
+include/jinja2cpp/generic_list.h: Member operator==(const GenericList &lhs, const GenericList &rhs) (function) of namespace jinja2 is not documented.
+include/jinja2cpp/generic_list_impl.h: More #if's than #endif's found (might be in an included file).
+include/jinja2cpp/host_object.h: Member IHostObject(IHostObject &&)=default (function) of class jinja2::v2::IHostObject is not documented.
+include/jinja2cpp/host_object.h: Member IHostObject(const IHostObject &)=default (function) of class jinja2::v2::IHostObject is not documented.
+include/jinja2cpp/host_object.h: Member operator=(IHostObject &&)=default (function) of class jinja2::v2::IHostObject is not documented.
+include/jinja2cpp/host_object.h: Member operator=(const IHostObject &)=default (function) of class jinja2::v2::IHostObject is not documented.
+include/jinja2cpp/host_object.h: unable to resolve reference to 'GenericMap::AsHostObject' for \ref command
+include/jinja2cpp/host_object.h: unable to resolve reference to 'IHostObject::Identity' for \ref command
+include/jinja2cpp/host_object.h: unable to resolve reference to 'IHostObject::Operate' for \ref command
+include/jinja2cpp/host_object.h: unable to resolve reference to 'IHostObject::Operate' for \ref command
+include/jinja2cpp/host_object.h: unable to resolve reference to 'IsMapping:' for \ref command
+include/jinja2cpp/host_object.h: unable to resolve reference to 'Iterate:' for \ref command
+include/jinja2cpp/host_object.h: unable to resolve reference to 'UserCallable::keepUndefined' for \ref command
+include/jinja2cpp/host_object.h: unable to resolve reference to 'Value:' for \ref command
+include/jinja2cpp/host_object.h: unable to resolve reference to 'ValuesList' for \ref command
+include/jinja2cpp/host_object.h: unable to resolve reference to 'ValuesList' for \ref command
+include/jinja2cpp/json_adapter.h: Member IJsonNode(IJsonNode &&)=default (function) of struct jinja2::v2::IJsonNode is not documented.
+include/jinja2cpp/json_adapter.h: Member IJsonNode(const IJsonNode &)=default (function) of struct jinja2::v2::IJsonNode is not documented.
+include/jinja2cpp/json_adapter.h: Member Identity(Node n) (function) of struct jinja2::v2::DomJsonTraits is not documented.
+include/jinja2cpp/json_adapter.h: Member Node (typedef) of struct jinja2::v2::DomJsonTraits is not documented.
+include/jinja2cpp/json_adapter.h: Member Root(const Json &doc) (function) of struct jinja2::v2::DomJsonTraits is not documented.
+include/jinja2cpp/json_adapter.h: Member SameNode(Node a, Node b) (function) of struct jinja2::v2::DomJsonTraits is not documented.
+include/jinja2cpp/json_adapter.h: Member operator=(IJsonNode &&)=default (function) of struct jinja2::v2::IJsonNode is not documented.
+include/jinja2cpp/json_adapter.h: Member operator=(const IJsonNode &)=default (function) of struct jinja2::v2::IJsonNode is not documented.
+include/jinja2cpp/json_adapter.h: unable to resolve reference to 'Reflect' for \ref command
+include/jinja2cpp/json_adapter.h: unable to resolve reference to 'Reflect' for \ref command
+include/jinja2cpp/json_adapter.h: unable to resolve reference to 'Reflect' for \ref command
+include/jinja2cpp/json_adapter.h: unable to resolve reference to 'Reflect' for \ref command
+include/jinja2cpp/json_adapter.h: unable to resolve reference to 'Reflect' for \ref command
+include/jinja2cpp/json_adapter.h: unable to resolve reference to 'Reflect' for \ref command
+include/jinja2cpp/json_adapter.h: unable to resolve reference to 'ToValue' for \ref command
+include/jinja2cpp/json_adapter.h: unable to resolve reference to 'ToValue:' for \ref command
+include/jinja2cpp/json_adapter.h: unable to resolve reference to 'ValuesList' for \ref command
+include/jinja2cpp/json_adapter.h: unable to resolve reference to 'ValuesList' for \ref command
+include/jinja2cpp/make_generic_list.h: More #endif's than #if's found.
+include/jinja2cpp/make_generic_list.h: unable to resolve reference to 'MakeGenericList(ListGenerator)' for \ref command
+include/jinja2cpp/markup.h: @copybrief or @copydoc target 'Escape(std::string_view)' not found
+include/jinja2cpp/markup.h: @copydetails or @copydoc target 'Escape(std::string_view)' not found
+include/jinja2cpp/markup.h: Member begin() const noexcept (function) of class jinja2::v2::BasicMarkup is not documented.
+include/jinja2cpp/markup.h: Member c_str() const noexcept (function) of class jinja2::v2::BasicMarkup is not documented.
+include/jinja2cpp/markup.h: Member cbegin() const noexcept (function) of class jinja2::v2::BasicMarkup is not documented.
+include/jinja2cpp/markup.h: Member cend() const noexcept (function) of class jinja2::v2::BasicMarkup is not documented.
+include/jinja2cpp/markup.h: Member const_iterator (typedef) of class jinja2::v2::BasicMarkup is not documented.
+include/jinja2cpp/markup.h: Member data() const noexcept (function) of class jinja2::v2::BasicMarkup is not documented.
+include/jinja2cpp/markup.h: Member empty() const noexcept (function) of class jinja2::v2::BasicMarkup is not documented.
+include/jinja2cpp/markup.h: Member end() const noexcept (function) of class jinja2::v2::BasicMarkup is not documented.
+include/jinja2cpp/markup.h: Member iterator (typedef) of class jinja2::v2::BasicMarkup is not documented.
+include/jinja2cpp/markup.h: Member length() const noexcept (function) of class jinja2::v2::BasicMarkup is not documented.
+include/jinja2cpp/markup.h: Member operator!=(const BasicMarkup &lhs, const BasicMarkup &rhs) noexcept (friend) of class jinja2::v2::BasicMarkup is not documented.
+include/jinja2cpp/markup.h: Member operator!=(const BasicMarkup &lhs, view_type rhs) noexcept (friend) of class jinja2::v2::BasicMarkup is not documented.
+include/jinja2cpp/markup.h: Member operator!=(view_type lhs, const BasicMarkup &rhs) noexcept (friend) of class jinja2::v2::BasicMarkup is not documented.
+include/jinja2cpp/markup.h: Member operator<(const BasicMarkup &lhs, const BasicMarkup &rhs) noexcept (friend) of class jinja2::v2::BasicMarkup is not documented.
+include/jinja2cpp/markup.h: Member operator==(const BasicMarkup &lhs, const BasicMarkup &rhs) noexcept (friend) of class jinja2::v2::BasicMarkup is not documented.
+include/jinja2cpp/markup.h: Member operator==(const BasicMarkup &lhs, view_type rhs) noexcept (friend) of class jinja2::v2::BasicMarkup is not documented.
+include/jinja2cpp/markup.h: Member operator==(view_type lhs, const BasicMarkup &rhs) noexcept (friend) of class jinja2::v2::BasicMarkup is not documented.
+include/jinja2cpp/markup.h: Member operator[](size_type pos) const noexcept (function) of class jinja2::v2::BasicMarkup is not documented.
+include/jinja2cpp/markup.h: Member size() const noexcept (function) of class jinja2::v2::BasicMarkup is not documented.
+include/jinja2cpp/markup.h: Member size_type (typedef) of class jinja2::v2::BasicMarkup is not documented.
+include/jinja2cpp/markup.h: Member value_type (typedef) of class jinja2::v2::BasicMarkup is not documented.
+include/jinja2cpp/prompt.h: Member Neutralize(std::wstring_view text) const (function) of class jinja2::v2::PromptEscaper is not documented.
+include/jinja2cpp/prompt.h: Member operator!=(const PromptEscaper &lhs, const PromptEscaper &rhs) noexcept (friend) of class jinja2::v2::PromptEscaper is not documented.
+include/jinja2cpp/prompt.h: Member operator!=(const Tokenizer &lhs, const Tokenizer &rhs) noexcept (friend) of class jinja2::v2::Tokenizer is not documented.
+include/jinja2cpp/prompt.h: unable to resolve reference to 'Settings::autoescapeMode' for \ref command
+include/jinja2cpp/reflected_value.h: Compound jinja2::v2::ReflectedDataHolder< T, false > is not documented.
+include/jinja2cpp/reflected_value.h: Compound jinja2::v2::ReflectedDataHolder< T, true > is not documented.
+include/jinja2cpp/reflected_value.h: Compound jinja2::v2::ReflectedMapImpl is not documented.
+include/jinja2cpp/reflected_value.h: Compound jinja2::v2::ReflectedMapImplBase is not documented.
+include/jinja2cpp/reflected_value.h: Compound jinja2::v2::TypeReflected is not documented.
+include/jinja2cpp/reflected_value.h: Ending Inside a fenced code block. Maybe the end marker for the block is missing?
+include/jinja2cpp/reflected_value.h: Found end of C comment inside a '```' block without matching start of the comment! Maybe the end marker for the block is missing?
+include/jinja2cpp/reflected_value.h: Member FieldAccessor (typedef) of namespace jinja2 is not documented.
+include/jinja2cpp/reflected_value.h: Member FieldAccessor (typedef) of struct jinja2::v2::TypeReflected is not documented.
+include/jinja2cpp/reflected_value.h: Member GetAccessors() (function) of class jinja2::v2::ReflectedMapImpl is not documented.
+include/jinja2cpp/reflected_value.h: Member GetField(const Fn &accessor) const (function) of class jinja2::v2::ReflectedMapImpl is not documented.
+include/jinja2cpp/reflected_value.h: Member GetValue() const (function) of class jinja2::v2::ReflectedDataHolder< T, false > is not documented.
+include/jinja2cpp/reflected_value.h: Member GetValue() const (function) of class jinja2::v2::ReflectedDataHolder< T, true > is not documented.
+include/jinja2cpp/reflected_value.h: Member Reflect(T &&val) (function) of namespace jinja2 is not documented.
+include/jinja2cpp/reflected_value.h: Member ReflectedDataHolder(T val) (function) of class jinja2::v2::ReflectedDataHolder< T, true > is not documented.
+include/jinja2cpp/reflected_value.h: Member ReflectedDataHolder(const T *val) (function) of class jinja2::v2::ReflectedDataHolder< T, false > is not documented.
+include/jinja2cpp/reflected_value.h: Member ReflectedDataHolder(const T *val) (function) of class jinja2::v2::ReflectedDataHolder< T, true > is not documented.
+include/jinja2cpp/reflected_value.h: Member ThisType (typedef) of class jinja2::v2::ReflectedMapImpl is not documented.
+include/jinja2cpp/reflected_value.h: More #endif's than #if's found.
+include/jinja2cpp/reflected_value.h: More #if's than #endif's found (might be in an included file).
+include/jinja2cpp/reflected_value.h: unable to resolve reference to 'Reflect' for \ref command
+include/jinja2cpp/reflected_value.h: unable to resolve reference to 'Reflect' for \ref command
+include/jinja2cpp/reflected_value.h: unable to resolve reference to 'Value:' for \ref command
+include/jinja2cpp/sandbox_policy.h: unable to resolve reference to 'ValuesList' for \ref command
+include/jinja2cpp/string_helpers.h: @copybrief or @copydoc target 'ToString(std::string_view)' not found
+include/jinja2cpp/string_helpers.h: @copybrief or @copydoc target 'ToString(std::string_view)' not found
+include/jinja2cpp/string_helpers.h: @copybrief or @copydoc target 'ToString(std::string_view)' not found
+include/jinja2cpp/string_helpers.h: @copybrief or @copydoc target 'ToString(std::string_view)' not found
+include/jinja2cpp/string_helpers.h: @copybrief or @copydoc target 'ToString(std::string_view)' not found
+include/jinja2cpp/string_helpers.h: @copybrief or @copydoc target 'ToWString(std::wstring_view)' not found
+include/jinja2cpp/string_helpers.h: @copybrief or @copydoc target 'ToWString(std::wstring_view)' not found
+include/jinja2cpp/string_helpers.h: @copybrief or @copydoc target 'ToWString(std::wstring_view)' not found
+include/jinja2cpp/string_helpers.h: @copybrief or @copydoc target 'ToWString(std::wstring_view)' not found
+include/jinja2cpp/string_helpers.h: @copybrief or @copydoc target 'ToWString(std::wstring_view)' not found
+include/jinja2cpp/string_helpers.h: @copydetails or @copydoc target 'ToString(std::string_view)' not found
+include/jinja2cpp/string_helpers.h: @copydetails or @copydoc target 'ToString(std::string_view)' not found
+include/jinja2cpp/string_helpers.h: @copydetails or @copydoc target 'ToString(std::string_view)' not found
+include/jinja2cpp/string_helpers.h: @copydetails or @copydoc target 'ToString(std::string_view)' not found
+include/jinja2cpp/string_helpers.h: @copydetails or @copydoc target 'ToString(std::string_view)' not found
+include/jinja2cpp/string_helpers.h: @copydetails or @copydoc target 'ToWString(std::wstring_view)' not found
+include/jinja2cpp/string_helpers.h: @copydetails or @copydoc target 'ToWString(std::wstring_view)' not found
+include/jinja2cpp/string_helpers.h: @copydetails or @copydoc target 'ToWString(std::wstring_view)' not found
+include/jinja2cpp/string_helpers.h: @copydetails or @copydoc target 'ToWString(std::wstring_view)' not found
+include/jinja2cpp/string_helpers.h: @copydetails or @copydoc target 'ToWString(std::wstring_view)' not found
+include/jinja2cpp/string_helpers.h: Member AsString(const std::string &str) (function) of namespace jinja2 is not documented.
+include/jinja2cpp/string_helpers.h: Member AsString(const std::string_view &str) (function) of namespace jinja2 is not documented.
+include/jinja2cpp/string_helpers.h: Member AsString(const std::wstring &str) (function) of namespace jinja2 is not documented.
+include/jinja2cpp/string_helpers.h: Member AsString(const std::wstring_view &str) (function) of namespace jinja2 is not documented.
+include/jinja2cpp/string_helpers.h: Member AsWString(const std::string &str) (function) of namespace jinja2 is not documented.
+include/jinja2cpp/string_helpers.h: Member AsWString(const std::string_view &str) (function) of namespace jinja2 is not documented.
+include/jinja2cpp/string_helpers.h: Member AsWString(const std::wstring &str) (function) of namespace jinja2 is not documented.
+include/jinja2cpp/string_helpers.h: Member AsWString(const std::wstring_view &str) (function) of namespace jinja2 is not documented.
+include/jinja2cpp/string_helpers.h: unable to resolve reference to 'ConvertString' for \ref command
+include/jinja2cpp/string_helpers.h: unable to resolve reference to 'ConvertString' for \ref command
+include/jinja2cpp/template.h: Member BasicOutputSink(BasicOutputSink &&) noexcept=default (function) of class jinja2::v2::BasicOutputSink is not documented.
+include/jinja2cpp/template.h: Member BasicOutputSink(const BasicOutputSink &)=default (function) of class jinja2::v2::BasicOutputSink is not documented.
+include/jinja2cpp/template.h: Member CharType (typedef) of class jinja2::v2::BasicTemplate is not documented.
+include/jinja2cpp/template.h: Member ContainerSink(Container &out) noexcept (function) of class jinja2::v2::ContainerSink is not documented.
+include/jinja2cpp/template.h: Member IsEqual(const BasicTemplate &other) const (function) of class jinja2::v2::BasicTemplate is not documented.
+include/jinja2cpp/template.h: Member Result (typedef) of namespace jinja2 is not documented.
+include/jinja2cpp/template.h: Member ResultW (typedef) of namespace jinja2 is not documented.
+include/jinja2cpp/template.h: Member StringType (typedef) of class jinja2::v2::BasicTemplate is not documented.
+include/jinja2cpp/template.h: Member StringViewType (typedef) of class jinja2::v2::BasicTemplate is not documented.
+include/jinja2cpp/template.h: Member end (variable) of struct jinja2::v2::GenerationSpan is not documented.
+include/jinja2cpp/template.h: Member location (variable) of struct jinja2::v2::MetadataInfo is not documented.
+include/jinja2cpp/template.h: Member metadata (variable) of struct jinja2::v2::MetadataInfo is not documented.
+include/jinja2cpp/template.h: Member metadataType (variable) of struct jinja2::v2::MetadataInfo is not documented.
+include/jinja2cpp/template.h: Member operator!=(const BasicTemplate< CharT > &lhs, const BasicTemplate< CharT > &rhs) (function) of namespace jinja2 is not documented.
+include/jinja2cpp/template.h: Member operator!=(const FilterPolicies &lhs, const FilterPolicies &rhs) (function) of namespace jinja2 is not documented.
+include/jinja2cpp/template.h: Member operator=(BasicOutputSink &&) noexcept=default (function) of class jinja2::v2::BasicOutputSink is not documented.
+include/jinja2cpp/template.h: Member operator=(const BasicOutputSink &)=default (function) of class jinja2::v2::BasicOutputSink is not documented.
+include/jinja2cpp/template.h: Member operator==(const BasicTemplate< CharT > &lhs, const BasicTemplate< CharT > &rhs) (function) of namespace jinja2 is not documented.
+include/jinja2cpp/template.h: Member start (variable) of struct jinja2::v2::GenerationSpan is not documented.
+include/jinja2cpp/template.h: unable to resolve reference to 'BadResultAccess' for \ref command
+include/jinja2cpp/template.h: unable to resolve reference to 'BasicTemplate::MakeModule' for \ref command
+include/jinja2cpp/template.h: unable to resolve reference to 'BasicTemplate::MakeModule' for \ref command
+include/jinja2cpp/template.h: unable to resolve reference to 'BasicTemplate::RenderTo' for \ref command
+include/jinja2cpp/template.h: unable to resolve reference to 'BasicTemplate::RenderTo' for \ref command
+include/jinja2cpp/template.h: unable to resolve reference to 'BasicTemplateModule::exports' for \ref command
+include/jinja2cpp/template.h: unable to resolve reference to 'BasicTemplateModule::exports' for \ref command
+include/jinja2cpp/template.h: unable to resolve reference to 'CallModuleMacro' for \ref command
+include/jinja2cpp/template.h: unable to resolve reference to 'ContextView' for \ref command
+include/jinja2cpp/template.h: unable to resolve reference to 'DescribeLentCallable' for \ref command
+include/jinja2cpp/template.h: unable to resolve reference to 'ErrorInfo' for \ref command
+include/jinja2cpp/template.h: unable to resolve reference to 'LentCallableInfo::pythonModule' for \ref command
+include/jinja2cpp/template.h: unable to resolve reference to 'Reflect' for \ref command
+include/jinja2cpp/template.h: unable to resolve reference to 'Reflect' for \ref command
+include/jinja2cpp/template.h: unable to resolve reference to 'Reflect' for \ref command
+include/jinja2cpp/template.h: unable to resolve reference to 'Reflect' for \ref command
+include/jinja2cpp/template.h: unable to resolve reference to 'RenderOptions::filterPolicies' for \ref command
+include/jinja2cpp/template.h: unable to resolve reference to 'RenderOptions::generationSpans' for \ref command
+include/jinja2cpp/template.h: unable to resolve reference to 'RenderOptions::suspension' for \ref command
+include/jinja2cpp/template.h: unable to resolve reference to 'Settings::filterPolicies' for \ref command
+include/jinja2cpp/template.h: unable to resolve reference to 'Settings::filterPolicies:' for \ref command
+include/jinja2cpp/template.h: unable to resolve reference to 'UserCallableParams::context' for \ref command
+include/jinja2cpp/template.h: unable to resolve reference to 'ValuesList' for \ref command
+include/jinja2cpp/template.h: unable to resolve reference to 'ValuesList' for \ref command
+include/jinja2cpp/template_env.h: Compound jinja2::v2::Settings is not documented.
+include/jinja2cpp/template_env.h: Member AutoescapeSelector(Fn fn) (function) of class jinja2::v2::AutoescapeSelector is not documented.
+include/jinja2cpp/template_env.h: Member Function (typedef) of class jinja2::v2::AutoescapeSelector is not documented.
+include/jinja2cpp/template_env.h: Member blockEndString (variable) of struct jinja2::v2::Settings is not documented.
+include/jinja2cpp/template_env.h: Member blockStartString (variable) of struct jinja2::v2::Settings is not documented.
+include/jinja2cpp/template_env.h: Member commentEndString (variable) of struct jinja2::v2::Settings is not documented.
+include/jinja2cpp/template_env.h: Member commentStartString (variable) of struct jinja2::v2::Settings is not documented.
+include/jinja2cpp/template_env.h: Member operator!=(const AutoescapeSelector &lhs, const AutoescapeSelector &rhs) (friend) of class jinja2::v2::AutoescapeSelector is not documented.
+include/jinja2cpp/template_env.h: Member operator!=(const Settings &lhs, const Settings &rhs) (function) of namespace jinja2 is not documented.
+include/jinja2cpp/template_env.h: Member operator==(const AutoescapeSelector &lhs, const AutoescapeSelector &rhs) (friend) of class jinja2::v2::AutoescapeSelector is not documented.
+include/jinja2cpp/template_env.h: Member variableEndString (variable) of struct jinja2::v2::Settings is not documented.
+include/jinja2cpp/template_env.h: end of comment block while expecting command </tt> (Probable start 'include/jinja2cpp/template_env.h' at line N)
+include/jinja2cpp/template_env.h: found </tt> tag without matching <tt>
+include/jinja2cpp/template_env.h: unable to resolve reference to 'Settings::templateLookup' for \ref command
+include/jinja2cpp/template_env.h: unable to resolve reference to 'Template' for \ref command
+include/jinja2cpp/template_env.h: unable to resolve reference to 'TemplateEnv::InstallGettextCallables' for \ref command
+include/jinja2cpp/user_callable.h: Member MakeCallable(Fn &&f, ArgDescr &&... ad) -> std::enable_if_t< detail::ArgDescrHasType< ArgDescr... >::value, UserCallable > (function) of namespace jinja2 is not documented.
+include/jinja2cpp/user_callable.h: Member MakeCallable(R(*f)(Args...), ArgDescr &&... ad) -> UserCallable (function) of namespace jinja2 is not documented.
+include/jinja2cpp/user_callable.h: Member MakeCallable(R(T::*f)(Args...) const, const T *obj, ArgDescr &&... ad) -> UserCallable (function) of namespace jinja2 is not documented.
+include/jinja2cpp/user_callable.h: Member MakeCallable(R(T::*f)(Args...), T *obj, ArgDescr &&... ad) -> UserCallable (function) of namespace jinja2 is not documented.
+include/jinja2cpp/user_callable.h: unable to resolve reference to 'ArgInfo::Context' for \ref command
+include/jinja2cpp/user_callable.h: unable to resolve reference to 'ArgInfo::VarArgs' for \ref command
+include/jinja2cpp/user_callable.h: unable to resolve reference to 'ArgInfo::VarKwArgs' for \ref command
+include/jinja2cpp/user_callable.h: unable to resolve reference to 'MakeUndefined' for \ref command
+include/jinja2cpp/user_callable.h: unable to resolve reference to 'Markup' for \ref command
+include/jinja2cpp/user_callable.h: unable to resolve reference to 'UndefinedOf' for \ref command
+include/jinja2cpp/user_callable.h: unable to resolve reference to 'UserCallable::keepUndefined' for \ref command
+include/jinja2cpp/user_callable.h: unable to resolve reference to 'ValuesList' for \ref command
+include/jinja2cpp/utils/ordered_map.h: Compound jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member OrderedMap(InputIt first, InputIt last) (function) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member OrderedMap(OrderedMap &&other) noexcept(NothrowDefault) (function) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member OrderedMap(const OrderedMap &other) (function) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member OrderedMap(std::initializer_list< value_type > init) (function) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member at(const K &key) (function) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member at(const K &key) const (function) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member at(const std::string &key) (function) of class jinja2::v2::OrderedMap< std::string, Value > is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member begin() const noexcept (function) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member begin() noexcept (function) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member begin() noexcept (function) of class jinja2::v2::OrderedMap< std::string, Value > is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member cbegin() const noexcept (function) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member cbegin() const noexcept (function) of class jinja2::v2::OrderedMap< std::string, Value > is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member cend() const noexcept (function) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member cend() const noexcept (function) of class jinja2::v2::OrderedMap< std::string, Value > is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member clear() noexcept (function) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member clear() noexcept (function) of class jinja2::v2::OrderedMap< std::string, Value > is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member const_iterator (typedef) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member const_iterator (typedef) of class jinja2::v2::OrderedMap< std::string, Value > is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member const_reference (typedef) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member const_reference (typedef) of class jinja2::v2::OrderedMap< std::string, Value > is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member const_reverse_iterator (typedef) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member const_reverse_iterator (typedef) of class jinja2::v2::OrderedMap< std::string, Value > is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member contains(const K &key) const (function) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member contains(const std::string &key) const (function) of class jinja2::v2::OrderedMap< std::string, Value > is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member count(const K &key) const (function) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member count(const std::string &key) const (function) of class jinja2::v2::OrderedMap< std::string, Value > is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member difference_type (typedef) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member difference_type (typedef) of class jinja2::v2::OrderedMap< std::string, Value > is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member emplace(Args &&... args) (function) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member emplace(Args &&... args) (function) of class jinja2::v2::OrderedMap< std::string, Value > is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member emplace_hint(const_iterator, Args &&... args) (function) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member emplace_hint(const_iterator, Args &&... args) (function) of class jinja2::v2::OrderedMap< std::string, Value > is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member empty() const noexcept (function) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member empty() const noexcept (function) of class jinja2::v2::OrderedMap< std::string, Value > is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member end() const noexcept (function) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member end() noexcept (function) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member end() noexcept (function) of class jinja2::v2::OrderedMap< std::string, Value > is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member equal_range(const K &key) (function) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member equal_range(const K &key) const (function) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member equal_range(const std::string &key) (function) of class jinja2::v2::OrderedMap< std::string, Value > is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member erase(const K &key) (function) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member erase(const_iterator first, const_iterator last) (function) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member erase(const_iterator pos) (function) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member erase(const_iterator pos) (function) of class jinja2::v2::OrderedMap< std::string, Value > is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member erase(iterator pos) (function) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member find(Text key) const (function) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member find(const K &key) (function) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member find(const K &key) const (function) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member find(const std::string &key) (function) of class jinja2::v2::OrderedMap< std::string, Value > is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member hasher (typedef) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member hasher (typedef) of class jinja2::v2::OrderedMap< std::string, Value > is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member insert(InputIt first, InputIt last) (function) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member insert(P &&value) (function) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member insert(const value_type &value) (function) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member insert(const value_type &value) (function) of class jinja2::v2::OrderedMap< std::string, Value > is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member insert(const_iterator, P &&value) (function) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member insert(const_iterator, const value_type &value) (function) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member insert(std::initializer_list< value_type > init) (function) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member insert_or_assign(K &&key, M &&obj) (function) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member insert_or_assign(const K &key, M &&obj) (function) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member insert_or_assign(const std::string &key, M &&obj) (function) of class jinja2::v2::OrderedMap< std::string, Value > is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member iterator (typedef) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member iterator (typedef) of class jinja2::v2::OrderedMap< std::string, Value > is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member key_equal (typedef) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member key_equal (typedef) of class jinja2::v2::OrderedMap< std::string, Value > is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member key_type (typedef) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member key_type (typedef) of class jinja2::v2::OrderedMap< std::string, Value > is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member mapped_type (typedef) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member mapped_type (typedef) of class jinja2::v2::OrderedMap< std::string, Value > is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member max_size() const noexcept (function) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member max_size() const noexcept (function) of class jinja2::v2::OrderedMap< std::string, Value > is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member operator!=(const OrderedMap &lhs, const OrderedMap &rhs) (friend) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member operator=(OrderedMap &&other) noexcept(NothrowDefault) (function) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member operator=(const OrderedMap &other) (function) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member operator=(const OrderedMap &other) (function) of class jinja2::v2::OrderedMap< std::string, Value > is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member operator=(std::initializer_list< value_type > init) (function) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member operator==(const OrderedMap &lhs, const OrderedMap &rhs) (friend) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member operator[](K &&key) (function) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member operator[](const K &key) (function) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member operator[](const std::string &key) (function) of class jinja2::v2::OrderedMap< std::string, Value > is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member rbegin() const noexcept (function) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member rbegin() noexcept (function) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member rbegin() noexcept (function) of class jinja2::v2::OrderedMap< std::string, Value > is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member reference (typedef) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member reference (typedef) of class jinja2::v2::OrderedMap< std::string, Value > is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member rend() const noexcept (function) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member rend() noexcept (function) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member rend() noexcept (function) of class jinja2::v2::OrderedMap< std::string, Value > is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member reserve(size_type count) (function) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member reserve(size_type count) (function) of class jinja2::v2::OrderedMap< std::string, Value > is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member reverse_iterator (typedef) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member reverse_iterator (typedef) of class jinja2::v2::OrderedMap< std::string, Value > is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member size() const noexcept (function) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member size() const noexcept (function) of class jinja2::v2::OrderedMap< std::string, Value > is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member size_type (typedef) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member size_type (typedef) of class jinja2::v2::OrderedMap< std::string, Value > is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member swap(OrderedMap &lhs, OrderedMap &rhs) noexcept (friend) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member swap(OrderedMap &other) noexcept (function) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member swap(OrderedMap &other) noexcept (function) of class jinja2::v2::OrderedMap< std::string, Value > is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member try_emplace(K &&key, Args &&... args) (function) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member try_emplace(const K &key, Args &&... args) (function) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member try_emplace(const std::string &key, Args &&... args) (function) of class jinja2::v2::OrderedMap< std::string, Value > is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member try_emplace(const_iterator, K &&key, Args &&... args) (function) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member try_emplace(const_iterator, const K &key, Args &&... args) (function) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member value_type (typedef) of class jinja2::v2::OrderedMap is not documented.
+include/jinja2cpp/utils/ordered_map.h: Member value_type (typedef) of class jinja2::v2::OrderedMap< std::string, Value > is not documented.
+include/jinja2cpp/value.h: Compound jinja2::v2::ArgInfoT is not documented.
+include/jinja2cpp/value.h: Member ArgInfo(std::string name, bool isMandat=false, Value defVal=Value()) (function) of struct jinja2::v2::ArgInfo is not documented.
+include/jinja2cpp/value.h: Member ArgInfo(std::string name, bool isMandat=false, Value defVal=Value()) (function) of struct jinja2::v2::ArgInfoT is not documented.
+include/jinja2cpp/value.h: Member ArgInfoT(ArgInfo &&info) noexcept (function) of struct jinja2::v2::ArgInfoT is not documented.
+include/jinja2cpp/value.h: Member ArgInfoT(const ArgInfo &info) (function) of struct jinja2::v2::ArgInfoT is not documented.
+include/jinja2cpp/value.h: Member EmptyValue (typedef) of namespace jinja2 is not documented.
+include/jinja2cpp/value.h: Member IsEqual(const UserCallable &other) const (function) of struct jinja2::v2::UserCallable is not documented.
+include/jinja2cpp/value.h: Member IsEqual(const Value &rhs) const (function) of class jinja2::v2::Value is not documented.
+include/jinja2cpp/value.h: Member OrderedMap()=default (function) of struct jinja2::v2::ValuesMap is not documented.
+include/jinja2cpp/value.h: Member OrderedMap(InputIt first, InputIt last) (function) of struct jinja2::v2::ValuesMap is not documented.
+include/jinja2cpp/value.h: Member OrderedMap(OrderedMap &&other) noexcept(NothrowDefault) (function) of struct jinja2::v2::ValuesMap is not documented.
+include/jinja2cpp/value.h: Member OrderedMap(const OrderedMap &other) (function) of struct jinja2::v2::ValuesMap is not documented.
+include/jinja2cpp/value.h: Member OrderedMap(std::initializer_list< value_type > init) (function) of struct jinja2::v2::ValuesMap is not documented.
+include/jinja2cpp/value.h: Member UserCallable(Function fptr, const std::vector< ArgInfo > &argsInfos) (function) of struct jinja2::v2::UserCallable is not documented.
+include/jinja2cpp/value.h: Member UserCallable(UserCallable &&other) noexcept (function) of struct jinja2::v2::UserCallable is not documented.
+include/jinja2cpp/value.h: Member UserCallable(const UserCallable &other)=default (function) of struct jinja2::v2::UserCallable is not documented.
+include/jinja2cpp/value.h: Member UserCallableFunctionPtr (typedef) of struct jinja2::v2::UserCallable is not documented.
+include/jinja2cpp/value.h: Member ValueData (typedef) of class jinja2::v2::Value is not documented.
+include/jinja2cpp/value.h: Member ValuesList (typedef) of namespace jinja2 is not documented.
+include/jinja2cpp/value.h: Member asList() (function) of class jinja2::v2::Value is not documented.
+include/jinja2cpp/value.h: Member asList() const (function) of class jinja2::v2::Value is not documented.
+include/jinja2cpp/value.h: Member asMap() (function) of class jinja2::v2::Value is not documented.
+include/jinja2cpp/value.h: Member asMap() const (function) of class jinja2::v2::Value is not documented.
+include/jinja2cpp/value.h: Member asString() (function) of class jinja2::v2::Value is not documented.
+include/jinja2cpp/value.h: Member asString() const (function) of class jinja2::v2::Value is not documented.
+include/jinja2cpp/value.h: Member asWString() (function) of class jinja2::v2::Value is not documented.
+include/jinja2cpp/value.h: Member asWString() const (function) of class jinja2::v2::Value is not documented.
+include/jinja2cpp/value.h: Member const_iterator (typedef) of class jinja2::v2::GenericMap is not documented.
+include/jinja2cpp/value.h: Member data() (function) of class jinja2::v2::Value is not documented.
+include/jinja2cpp/value.h: Member data() const (function) of class jinja2::v2::Value is not documented.
+include/jinja2cpp/value.h: Member difference_type (typedef) of class jinja2::v2::GenericMap::Iterator is not documented.
+include/jinja2cpp/value.h: Member get() const (function) of class jinja2::v2::Value is not documented.
+include/jinja2cpp/value.h: Member getPtr() (function) of class jinja2::v2::Value is not documented.
+include/jinja2cpp/value.h: Member getPtr() const (function) of class jinja2::v2::Value is not documented.
+include/jinja2cpp/value.h: Member isEmpty() const (function) of class jinja2::v2::Value is not documented.
+include/jinja2cpp/value.h: Member isList() const (function) of class jinja2::v2::Value is not documented.
+include/jinja2cpp/value.h: Member isMap() const (function) of class jinja2::v2::Value is not documented.
+include/jinja2cpp/value.h: Member isString() const (function) of class jinja2::v2::Value is not documented.
+include/jinja2cpp/value.h: Member isWString() const (function) of class jinja2::v2::Value is not documented.
+include/jinja2cpp/value.h: Member iterator_category (typedef) of class jinja2::v2::GenericMap::Iterator is not documented.
+include/jinja2cpp/value.h: Member operator!=(const ArgInfo &lhs, const ArgInfo &rhs) (function) of namespace jinja2 is not documented.
+include/jinja2cpp/value.h: Member operator!=(const GenericMap &lhs, const GenericMap &rhs) (function) of namespace jinja2 is not documented.
+include/jinja2cpp/value.h: Member operator!=(const Iterator &other) const (function) of class jinja2::v2::GenericMap::Iterator is not documented.
+include/jinja2cpp/value.h: Member operator!=(const NoneValue &, const NoneValue &) noexcept (function) of namespace jinja2 is not documented.
+include/jinja2cpp/value.h: Member operator!=(const UserCallable &lhs, const UserCallable &rhs) (function) of namespace jinja2 is not documented.
+include/jinja2cpp/value.h: Member operator!=(const Value &lhs, const Value &rhs) (function) of namespace jinja2 is not documented.
+include/jinja2cpp/value.h: Member operator*() const (function) of class jinja2::v2::GenericMap::Iterator is not documented.
+include/jinja2cpp/value.h: Member operator++() (function) of class jinja2::v2::GenericMap::Iterator is not documented.
+include/jinja2cpp/value.h: Member operator++(int) (function) of class jinja2::v2::GenericMap::Iterator is not documented.
+include/jinja2cpp/value.h: Member operator->() const (function) of class jinja2::v2::GenericMap::Iterator is not documented.
+include/jinja2cpp/value.h: Member operator=(UserCallable &&other) noexcept (function) of struct jinja2::v2::UserCallable is not documented.
+include/jinja2cpp/value.h: Member operator=(const UserCallable &other) (function) of struct jinja2::v2::UserCallable is not documented.
+include/jinja2cpp/value.h: Member operator==(const ArgInfo &lhs, const ArgInfo &rhs) (function) of namespace jinja2 is not documented.
+include/jinja2cpp/value.h: Member operator==(const GenericMap &lhs, const GenericMap &rhs) (function) of namespace jinja2 is not documented.
+include/jinja2cpp/value.h: Member operator==(const Iterator &other) const (function) of class jinja2::v2::GenericMap::Iterator is not documented.
+include/jinja2cpp/value.h: Member operator==(const NoneValue &, const NoneValue &) noexcept (function) of namespace jinja2 is not documented.
+include/jinja2cpp/value.h: Member operator==(const UserCallable &lhs, const UserCallable &rhs) (function) of namespace jinja2 is not documented.
+include/jinja2cpp/value.h: Member operator==(const Value &lhs, const Value &rhs) (function) of namespace jinja2 is not documented.
+include/jinja2cpp/value.h: Member operator[](const std::string &paramName) const (function) of struct jinja2::v2::UserCallableParams is not documented.
+include/jinja2cpp/value.h: Member paramsParsed (variable) of struct jinja2::v2::UserCallableParams is not documented.
+include/jinja2cpp/value.h: Member pointer (typedef) of class jinja2::v2::GenericMap::Iterator is not documented.
+include/jinja2cpp/value.h: Member reference (typedef) of class jinja2::v2::GenericMap::Iterator is not documented.
+include/jinja2cpp/value.h: Member type (typedef) of struct jinja2::v2::ArgInfoT is not documented.
+include/jinja2cpp/value.h: Member value_type (typedef) of class jinja2::v2::GenericMap::Iterator is not documented.
+include/jinja2cpp/value.h: unable to resolve reference to 'DeepCopy:' for \ref command
+include/jinja2cpp/value.h: unable to resolve reference to 'DestroyDeep' for \ref command
+include/jinja2cpp/value.h: unable to resolve reference to 'RecWrapper' for \ref command
+include/jinja2cpp/value.h: unable to resolve reference to 'Value::ValueData' for \ref command
+include/jinja2cpp/value.h: unable to resolve reference to 'ValueData' for \ref command
+include/jinja2cpp/value.h: unable to resolve reference to 'ValueMaxSafeDepth' for \ref command
+include/jinja2cpp/value.h: unable to resolve reference to 'ValuesList' for \ref command
+include/jinja2cpp/value.h: unable to resolve reference to 'ValuesList' for \ref command
+include/jinja2cpp/value.h: unable to resolve reference to 'ValuesList' for \ref command
+include/jinja2cpp/value.h: unable to resolve reference to 'ValuesList' for \ref command
+include/jinja2cpp/value.h: unable to resolve reference to 'ValuesList' for \ref command
+include/jinja2cpp/value.h: unable to resolve reference to 'ValuesList' for \ref command
+include/jinja2cpp/value.h: unable to resolve reference to 'ValuesList' for \ref command
+include/jinja2cpp/value.h: unable to resolve reference to 'ValuesList' for \ref command
+include/jinja2cpp/value.h: unable to resolve reference to 'ValuesList' for \ref command
+include/jinja2cpp/value.h: unable to resolve reference to 'ValuesList' for \ref command
+include/jinja2cpp/value.h: unable to resolve reference to 'ValuesList' for \ref command
+include/jinja2cpp/value.h: unable to resolve reference to 'ValuesList' for \ref command
+include/jinja2cpp/value.h: unable to resolve reference to 'ValuesList' for \ref command
+include/jinja2cpp/value.h: unable to resolve reference to 'ValuesList' for \ref command
+include/jinja2cpp/value.h: unable to resolve reference to 'ValuesList' for \ref command
+include/jinja2cpp/value.h: unable to resolve reference to 'ValuesList' for \ref command
+include/jinja2cpp/value.h: unable to resolve reference to 'Visit:' for \ref command
+include/jinja2cpp/value.h: unable to resolve reference to 'jinja2::Visit' for \ref command
+include/jinja2cpp/value.h: unable to resolve reference to 'jinja2::Visit' for \ref command
