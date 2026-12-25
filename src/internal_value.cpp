@@ -1369,7 +1369,7 @@ InternalValue PairAsTuple(const InternalValue& val)
 {
     if (const auto* pair = GetIf<KeyValuePair>(&val))
     {
-        return InternalValue(ListAdapter::CreateAdapter(InternalValueList{ pair->key, pair->value }).MarkAsTuple());
+        return InternalValue(visitors::PairAsTuple(*pair));
     }
     return val;
 }

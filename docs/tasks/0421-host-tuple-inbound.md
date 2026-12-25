@@ -19,3 +19,8 @@ tuple the host builds itself is affected.
 and its accessor says it is one. Ask only on the generic-list path (one virtual call where a list is
 converted, none per item). Row in `test/public_host_object_test.cpp`: a callable returning a
 `GenericList` with `IsTuple()` true prints as `(1, 2)`, and one element as `(1,)`.
+
+**Outcome (batch 29 F).** Already done by 0610 (PR #1059): `ListAdapter::CreateAdapter(GenericList)` marks the adapter
+a tuple when the accessor says `IsTuple()`, on both the const and the rvalue overload, so `InputValueConvertor` needs
+no change. This task adds only the coverage the proposal asked for
+(`PublicHostObjectTest.AHostBuiltTupleStaysATuple`: returned, one item, nested, passed as a param, `__class__`).

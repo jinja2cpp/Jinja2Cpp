@@ -556,13 +556,16 @@ struct InputValueConvertor
         if (m_byValue)
         {
             GenericList newVals(vals);
-            return FromGenericList(std::move(newVals));
+            return result_t(InternalValue(ListAdapter::CreateAdapter(std::move(newVals))));
         }
 
-        return FromGenericList(vals);
+        return result_t(InternalValue(ListAdapter::CreateAdapter(vals)));
     }
 
-    result_t operator()(GenericList& vals) const { return FromGenericList(std::move(vals)); }
+    result_t operator()(GenericList& vals) const
+    {
+        return result_t(InternalValue(ListAdapter::CreateAdapter(std::move(vals))));
+    }
 
     result_t operator()(const ValuesMap& vals) const
     {
@@ -631,20 +634,6 @@ struct InputValueConvertor
     result_t operator()(const T& val) const
     {
         return result_t(InternalValue(val));
-    }
-
-    // A list the host built as a tuple (IListItemAccessor::IsTuple) is a tuple here too (docs/tasks/0421); asked once per
-    // converted list, not per item
-    template<typename L>
-    static result_t FromGenericList(L&& list)
-    {
-        const bool tuple = list.IsTuple();
-        auto adapter = ListAdapter::CreateAdapter(std::forward<L>(list));
-        if (tuple)
-        {
-            adapter.MarkAsTuple();
-        }
-        return result_t(InternalValue(std::move(adapter)));
     }
 
     static result_t ConvertUserCallable(const UserCallable& val);
