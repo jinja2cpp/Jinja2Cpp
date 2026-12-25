@@ -37,7 +37,7 @@ allocations (three an item); 1.22 ms against Python Jinja2's 1.10 ms on the same
 **Tried and dropped.** Making the item a `KeyValuePair` (dictsort's pair, one allocation, 946 Ir an item, 1.4x Python)
 broke the item as a tuple wherever a consumer asks `AsList`: `%` formatting, `truncate`, `startswith`, `urlencode`,
 lending a macro inside it to a host callable, and module exports (verifier round 1). Those gaps exist for dictsort pairs
-already and are filed as 0681.
+already and are filed as 0687.
 
 **Still open.** The three allocations are the tuple itself (`CreateValuesAdapter`: the adapter, its shared storage, the
 vector). A two-item tuple with its items inline would be one allocation, but it is a list accessor of its own that every

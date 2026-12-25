@@ -19,5 +19,5 @@ statements.block_in_macro_of_scoped_block_kept_past_include output 0675 a block 
 statements.block_in_macro_of_scoped_block_in_loop_includes output 0675 a block in a macro of a scoped block kept past the loop around it hands its include none of the names of the derived context
 statements.macro_of_with_called_in_next_pass output 0675 a closure kept past a `with` body reads the variables of the body as it runs again in Jinja2, whose frames share one Python local
 statements.super_in_kept_macro_after_other_holder_drops output 0677 a super() that a kept macro reads renders the parent block without the template's names once another holder of super lets go; Jinja2's keeps its context
-statements.for_host_dict_changed_during_walk accepts  0682 a walk over a host's dict reads its keys when it starts; one the template changes (a copy) is not checked for size
-statements.for_host_dict_items_value_changed output   0682 an items() walk over a host's dict gives the items read when it started, not a value the template set since
+statements.for_host_dict_changed_during_walk accepts  0688 a walk over a host's dict reads its keys when it starts; one the template changes (a copy) is not checked for size
+statements.for_host_dict_items_value_changed output   0688 an items() walk over a host's dict gives the items read when it started, not a value the template set since

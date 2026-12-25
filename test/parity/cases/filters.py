@@ -122,7 +122,7 @@ CASES = [
     ("reverse_list", "{% for i in l|reverse %}{{ i }},{% endfor %}"),
     ("reverse_string", "{{ s|reverse }}"),
     # The keys of dict.items() are plain strings, which reverse also turns into strings
-    # A dictsort pair is a tuple to the consumers that take one (docs/tasks/0681)
+    # A dictsort pair is a tuple to the consumers that take one (docs/tasks/0687)
     ("dictsort_pair_percent_format", "{% for p in {'a': 1}|dictsort %}{{ '%s=%s' % p }}{% endfor %}"),
     ("dictsort_pair_truncate", "{% for p in {'a': 1}|dictsort %}{{ p|truncate(3) }}{% endfor %}"),
     ("dictsort_pair_startswith", "{% for p in {'x': 'he'}|dictsort %}{{ 'hello'.startswith(p) }}{% endfor %}"),
