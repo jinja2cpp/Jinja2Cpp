@@ -235,7 +235,6 @@ private:
     bool m_isRecursive{};
     bool m_filterReadsLoop{};
     bool m_bodyReadsLoop{};
-    bool m_bodyReachesContext = true;
     // SetRecursiveBody's
     bool m_keepsLastPass{};
     NodeRef<IRendererBase> m_mainBody;
@@ -252,6 +251,8 @@ private:
     // filtered one reads any name, as its filter's reads are not recorded
     ArenaSpan<SlotName> m_resetsAtEnd;
     ArenaSpan<SlotName> m_elseResetsAtEnd;
+    // SetBodyReachesContext's; last, in what was the node's tail padding
+    bool m_bodyReachesContext = true;
 
     static uint64_t NewLoopId();
 };

@@ -828,7 +828,7 @@ TEST(ForLoopPairWalkTest, RendersAsTheWalkThatMakesPairs)
             const auto body = replace(bodyText, "D", dict);
             const std::string head = "{% set td = {'a': 1, 'b': 2, 'c': 3} %}{% set ns = namespace(last=none, keys=[], m=none) %}";
             const std::string tail = "{% else %}E{% endfor %}|{{ ns.last }}{{ ns.keys }}{{ ns.m() if ns.m else '' }}|{{ k }}";
-            const auto loop = [&head, &tail, &body](std::string header) {
+            const auto loop = [&head, &tail, &body](const std::string& header) {
                 std::string text = head;
                 text += header;
                 text += body;
