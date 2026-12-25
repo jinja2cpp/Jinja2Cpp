@@ -2,6 +2,40 @@
 
 ## Unreleased
 
+2.0 is the first release since 1.3.2. Moving a 1.x project: [MIGRATION.md](MIGRATION.md).
+
+### Highlights
+- **Python Jinja2 parity.** Templates render what Python Jinja2 3.1 renders and fail where it
+  fails, with its messages. A corpus of over 4,000 templates is rendered by both engines on
+  every pull request; [docs/parity.md](docs/parity.md) lists each remaining difference. New in
+  the language since 1.3.2: Python's methods on strings, lists and dicts, `break`/`continue`,
+  `namespace`, the `i18n` extension (`trans`, `gettext`), autoescape and `Markup`, `required`
+  and `scoped` blocks, `*args`/`**kwargs` in calls, slices, chained comparisons, and the missing
+  filters, tests and globals.
+- **Templates from untrusted users.** `Settings::limits` bounds render steps, time,
+  output, memory and value sizes (`UntrustedSettings()` is a starting point); `ConfinedFileSystem` never opens a file outside
+  its root; `Settings::sandboxPolicy` refuses attributes and operations the host chooses.
+  [docs/security.md](docs/security.md) states what is promised for each kind of template and data.
+- **LLM chat templates.** `ConfigureForChatTemplates` (`jinja2cpp/chat_template.h`) renders
+  Hugging Face chat templates as `transformers` does, with prompt filters (`neutralize`,
+  `fence`, `count_tokens`, `truncate_tokens`, `pack`) against special-token injection and
+  generation spans for assistant masks.
+- **One error contract.** Every load and render returns a `jinja2::Result`; exceptions from host
+  code, limits and template errors all arrive as an `ErrorInfo` with a stable code, the
+  `file:line:col` of the failing tag and the original exception. Only `std::bad_alloc` escapes.
+- **Embedding API.** Output to any container or sink (`RenderTo`, `ContainerSink`), modules from
+  C++ (`Template::MakeModule`), `FindUndeclaredVariables` and `FindReferencedTemplates`, custom
+  filters and tests, `TemplateEnv::FromString`, ownership-aware `Reflect`, objects with behaviour
+  (`IHostObject`), integers of any size (pluggable big-integer backends), and a stable C API
+  (`-DJINJA2CPP_BUILD_C_API=ON`) for other languages, with a sample Go binding.
+- **Speed.** Faster than Python Jinja2 on the benchmark cases of [bench/](bench/README.md); every
+  pull request is checked against an instruction-count gate.
+- **Leaner build.** C++17 floor (C++20, C++23 tested), no Boost in the core library, JSON
+  bindings (nlohmann, Boost.JSON) as optional package components, an SBOM installed with the
+  package, and hardening flags on by default.
+- **Python module.** `jinja2cpp` renders Jinja2's API subset with this engine and falls back to
+  Jinja2 for the rest ([docs/python.md](docs/python.md)); wheels are not published yet.
+
 ### Breaking changes
 - Values print the way Python Jinja2 prints them (`str()`): booleans as `True`/`False`,
   floats in shortest round-trip form with `.0` on whole numbers (`2.0`, `0.30000000000000004`,
