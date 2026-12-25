@@ -1,0 +1,33 @@
+name: conan-pins-online
+
+# Compares the Conan pins with what ConanCenter has now (scripts/check_conan_pins.py --online, docs/tasks/0006).
+# A ConanCenter release is news, not a failure of the commit that happens to be on master: this runs weekly instead
+# of on every push. A red run is reported by scheduled-health.yml as a `nightly-red` issue (docs/tasks/0690).
+# The offline comparison of conanfile.txt with the internal pins stays in conan-build.yml and format-check.yml.
+
+on:
+  schedule:
+    - cron: '23 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pins:
+    name: pins against ConanCenter
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+    - name: Install Conan
+      run: pipx install "conan>=2.0,<3"
+
+    - name: Conan profile
+      run: conan profile detect --force
+
+    # `conan list` reads ConanCenter's index only; nothing is installed
+    - name: Pins against ConanCenter
+      run: python3 scripts/check_conan_pins.py --online

@@ -47,9 +47,10 @@ package does not satisfy the published-package part of Done when.
   pins (`internal_deps.cmake`, `thirdparty-internal.cmake`). A difference needs an entry in its
   `CONANCENTER_NEWEST` table, which must equal the pin and lie below the internal version; an entry
   whose package is aligned again fails as stale. It runs offline in `format-check.yml` (job `sbom`,
-  unit tests in `test/release/test_check_conan_pins.py`) and, after a merge and on demand, with
-  `--online` in `conan-build.yml`, which asks ConanCenter for the newest versions. The `--online`
-  path has not run: ConanCenter is blocked in the cloud sandbox.
+  unit tests in `test/release/test_check_conan_pins.py`) and, weekly and on demand, with
+  `--online` in `conan-pins-online.yml` (0690), which asks ConanCenter for the newest versions; a
+  red run becomes a `nightly-red` issue. `conan-build.yml` runs the offline check only. The `--online`
+  path has not run in the cloud sandbox: ConanCenter is blocked there.
 - Installed-package consumer: the `Installed package` step (`test/package/check_package.cmake`,
   the consumer built through the Conan toolchain) exists since 0068; the job is now a matrix of
   static and shared linkage with the nlohmann_json component, and static linkage with

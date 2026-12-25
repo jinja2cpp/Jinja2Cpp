@@ -96,10 +96,10 @@ jobs:
         path: ~/.conan2/p
         key: conan-${{ runner.os }}-gcc-14-cxx17-${{ matrix.build-config }}-boost-header-only-${{ matrix.boost-header-only }}-${{ hashFiles('conanfile.txt') }}
 
-    # conanfile.txt against internal mode's pins; after a merge and on demand also against what
-    # ConanCenter has now, so a new ConanCenter release does not turn open PRs red
+    # conanfile.txt against internal mode's pins; what ConanCenter has now is checked weekly by
+    # conan-pins-online.yml, so a new ConanCenter release does not turn master red (docs/tasks/0690)
     - name: Pins match internal mode
-      run: python3 scripts/check_conan_pins.py ${{ github.event_name != 'pull_request' && '--online' || '' }}
+      run: python3 scripts/check_conan_pins.py
 
     - name: Install dependencies
       run: |
