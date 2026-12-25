@@ -35,6 +35,9 @@ allocations (three an item); 1.22 ms against Python Jinja2's 1.10 ms on the same
   `AssignTo` reads a plain list's items without making an enumerator (`PlainListItems`): one allocation and about
   1,000 Ir an item fewer, for every `for a, b` and `set a, b` over a template's own list or tuple.
 
+- Found on the way (the Python module's corpus run): `truncate` of a host sequence (a Python tuple, a deque, the
+  pair of a Python dict's `items()`) raised "has no len()"; it reads the host's `len()` now, as `length` does.
+
 **Tried and dropped.** Making the item a `KeyValuePair` (dictsort's pair, one allocation, 946 Ir an item, 1.4x Python)
 broke the item as a tuple wherever a consumer asks `AsList`: `%` formatting, `truncate`, `startswith`, `urlencode`,
 lending a macro inside it to a host callable, and module exports (verifier round 1). Those gaps exist for dictsort pairs

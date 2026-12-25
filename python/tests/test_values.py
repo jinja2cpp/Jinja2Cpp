@@ -209,6 +209,9 @@ CASES = [
     # a StopIteration of an operator is Jinja2's RuntimeError, not the end of an iteration (PEP 479)
     ("{{ s + 1 }}", {"s": Stops()}),
     ("{% for x in [1] %}{{ s + x }}{% endfor %}", {"s": Stops()}),
+    # truncate of a short host sequence gives it back, its len() being the host's (task 0673)
+    ("{{ t|truncate(3) }}|{{ dq|truncate(3) }}|{% for p in d.items() %}{{ p|truncate(3) }}{% endfor %}",
+     {"t": ("a", 1), "dq": collections.deque([1]), "d": {"a": 1}}),
 ]
 
 
