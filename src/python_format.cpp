@@ -558,7 +558,14 @@ public:
             m_map.reset();
         }
         auto list = AsList(values);
-        if (list && list->IsTuple())
+        if (const auto* pair = GetIf<KeyValuePair>(&values))
+        {
+            // A dictsort pair is a two-item tuple (docs/tasks/0689)
+            m_owned = { pair->key, pair->value };
+            m_args = m_owned.data();
+            m_count = m_owned.size();
+        }
+        else if (list && list->IsTuple())
         {
             // A tuple is read item by item; a list of unknown size is copied once
             if (auto size = list->GetSize())
