@@ -225,7 +225,13 @@ private:
     {
         const std::string_view word = WordAt(i);
         const std::size_t next = i + word.size();
-        const bool attribute = i > 0 && m_src[i - 1] == '.';
+        // `q. is` is the attribute too: look back over white space for the dot
+        std::size_t before = i;
+        while (before > 0 && IsSpace(m_src[before - 1]))
+        {
+            --before;
+        }
+        const bool attribute = before > 0 && m_src[before - 1] == '.';
         if (word != "is" || attribute)
         {
             return next;

@@ -22,6 +22,8 @@ inline constexpr std::size_t kYamlMaxNodes = 1'000'000;
 //! The deepest nesting a document may have (the library's JSON reader stops at 128 levels)
 //! The largest file read, in bytes: yaml-cpp builds the whole tree before the node cap applies
 inline constexpr std::size_t kYamlMaxBytes = 16u * 1024u * 1024u;
+//! The most scalar bytes (keys and strings, after aliases are expanded) a document may have: an alias of a big string is a copy of it
+inline constexpr std::size_t kYamlMaxExpandedBytes = 64u * 1024u * 1024u;
 inline constexpr std::size_t kYamlMaxDepth = 100;
 
 /*!

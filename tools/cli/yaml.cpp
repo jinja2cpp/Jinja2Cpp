@@ -427,6 +427,15 @@ private:
         throw YamlError{ message, node.Mark() };
     }
 
+    void ChargeBytes(std::size_t count, const YAML::Node& node)
+    {
+        m_bytes += count;
+        if (m_bytes > kYamlMaxExpandedBytes)
+        {
+            Fail("the document expands to more than " + std::to_string(kYamlMaxExpandedBytes) + " bytes of text (aliases count at each use)", node);
+        }
+    }
+
     // Only the default tags: a plain or quoted scalar, and !!str; PyYAML's safe_load rejects the other tags it has no constructor for
     static void CheckTag(const YAML::Node& node, bool scalar)
     {
@@ -450,6 +459,7 @@ private:
     {
         CheckTag(node, true);
         const std::string& text = node.Scalar();
+        ChargeBytes(text.size(), node);
         // yaml-cpp marks a quoted scalar with the tag "!", an explicit !!str with its full name: both are strings
         if (node.Tag() == "!" || node.Tag() == "tag:yaml.org,2002:str")
         {
@@ -505,6 +515,7 @@ private:
         }
         for (std::size_t i = 0; i < own.size(); i += 2)
         {
+            ChargeBytes(own[i].IsScalar() ? own[i].Scalar().size() : 0, own[i]);
             Put(entries, index, KeyOf(own[i]), own[i + 1]);
         }
     }
@@ -543,6 +554,7 @@ private:
     }
 
     std::size_t m_nodes = 0;
+    std::size_t m_bytes = 0;
 };
 
 } // namespace

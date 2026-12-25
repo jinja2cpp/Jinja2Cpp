@@ -421,6 +421,19 @@ TEST_F(CliTest, YamlLimitsAndErrors)
     EXPECT_EQ(result.code, 2);
     EXPECT_NE(result.err.find("expands to more than"), std::string::npos) << result.err;
 
+    // One big string, many aliases: the nodes are few, the bytes are not
+    {
+        std::string big = "big: &b \"" + std::string(1024 * 1024, 'x') + "\"\nlist: [";
+        for (int i = 0; i < 100; ++i)
+        {
+            big += std::string(i ? ", " : "") + "*b";
+        }
+        big += "]\n";
+        result = RunCli({ "render", probe, "--data", Write("bytes.yaml", big) });
+        EXPECT_EQ(result.code, 2);
+        EXPECT_NE(result.err.find("bytes of text"), std::string::npos) << result.err;
+    }
+
     // An anchor that contains itself
     result = RunCli({ "render", probe, "--data", Write("cycle.yaml", "a: &a [*a]\n") });
     EXPECT_EQ(result.code, 2);
@@ -474,6 +487,9 @@ TEST_F(CliTest, CheckUnknownFilterAndTestInCondition)
 
     // Known names, names in strings, comments and raw blocks, and attributes called `is` are not findings,
     // and neither is a test with arguments
+    // The attribute `is`, with white space before the name
+    EXPECT_EQ(RunCli({ "check", Write("attr.j2", "{{ q. is if c else 0 }}"), "--var", "q", "--var", "c", "--strict" }).code, 0);
+
     const auto clean = Write("ok.j2", "{% if q|length is divisibleby 2 and q is not none %}{{ 'a|nosuch is nosuch' }}{% endif %}"
                                       "{# {{ q|nosuch }} #}{% raw %}{{ q|nosuch }}{% endraw %}{{ q.is }}{{ {'a': 1}|tojson }}");
     auto result = RunCli({ "check", clean, "--var", "q" });
