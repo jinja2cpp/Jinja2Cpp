@@ -4246,7 +4246,9 @@ void TemplateRenderer::PushBlocks(IRendererCallback& callback, const ArenaView& 
         return;
     }
     const auto tpl = callback.Templates().Add(nodes);
-    for (const auto block : nodes[m_blocks])
+    const auto blocks = nodes[m_blocks];
+    stack.blocks.reserve(stack.blocks.size() + blocks.size());
+    for (const auto block : blocks)
     {
         stack.blocks[nodes[block].GetName(nodes)].push_back({ tpl, block });
     }

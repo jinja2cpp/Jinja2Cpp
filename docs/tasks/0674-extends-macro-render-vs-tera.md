@@ -1,5 +1,5 @@
 ---
-status: open
+status: done
 priority: low
 area: perf
 depends: [0247]
@@ -26,3 +26,16 @@ flat template does not (the per-render setup of `RenderAsParent`, block lookups,
 cheapest pieces first; each phase must hold the instruction-count gate.
 
 **Done when.** `Render/tera_realistic` is within 3% of Tera, or this file records the cost as a design limit.
+
+## Outcome
+
+`Render/tera_realistic` went from 53.9 k to 43.3 k instructions and from 32 to 22 allocations; 3.12 µs against Tera's
+3.25 µs on one machine (median of 5, `rust_engines_bench`; it was 3.85 µs, 0.84x, on the same machine before).
+- 10 k of the 54 k was escaping `{{ loop.index }}` under autoescape: an int went through `MarkupEscape`, which made its
+  `str()`, escaped it into a second string and wrote that. `WriteEscaped` now writes a bool, an int or a float as it is
+  (outside prompt mode), as their text has nothing to escape. `html_autoescape` -4.8%, `minijinja_all_elements` -21%.
+- `BlocksStack::blocks` is a flat map (ankerl, keyed `HashName`) with the chains inline (`SmallVector<Entry, 2>`),
+  reserved per template: the node and vector per block name took 14 allocations a render of a page that extends.
+  `inheritance` -0.6% and 6 allocations fewer.
+- `Render/tera_teams` stays at 0.94x-0.99x Tera (700 ns against 659 ns here): its cost is spread over the loop and the
+  host map's lookups (`team.name` through `ValuesMapAdapter::GetItem`), with no single piece to take.

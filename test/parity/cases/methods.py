@@ -41,6 +41,14 @@ CASES = [
     ("dict_get", "{{ d.get('a') }}|{{ d.get('z', 'dflt') }}|{{ d.get('z') }}"),
     ("dict_update_do", "{% do d.update({'c': 3}) %}{{ d|length }}", {"env": {"extensions": ["do"]}}),
     ("dict_items_loop", "{% for k, v in d.items() %}{{ k }}={{ v }};{% endfor %}"),
+    # An item of items() is a tuple wherever it goes, over the host's dict and a template's own (docs/tasks/0673)
+    ("dict_items_pairs", "{% for p in d.items() %}{{ p }}|{{ p[0] }}{{ p[-1] }}|{{ p|list }}|{{ p is sequence }}|{{ p|length }}|{{ p == (p[0], p[1]) }}|{{ p.index(p[1]) }}|{{ p[:1] }};{% endfor %}"),
+    ("dict_items_first_last", "{{ d.items()|first }}|{{ d.items()|last }}|{{ d.items()|map('last')|list }}|{{ d.items()|list|tojson }}|{{ d.items()|sort(reverse=true) }}"),
+    ("dict_literal_items_pairs", "{% set x = {'a': 1, 'b': [2]} %}{% for p in x.items() %}{{ p }}{{ p + (3,) }}{{ p * 2 }}{{ p in x.items() }}{{ p|pprint }};{% endfor %}"),
+    ("dict_items_pair_key", "{% set p = d.items()|first %}{{ {p: 1}[p] }}|{{ [p, ('a', 1)]|unique|list }}|{{ p in [('a', 1)] }}"),
+    ("dict_items_unpack_other", "{% for k, v in d.items() %}{% set a, b = (v, k) %}{{ a }}{{ b }}{% endfor %}|{% for p in d.items() %}{% set k, v = p %}{{ k }}{{ v }}{% endfor %}"),
+    ("dict_items_pair_no_attrs", "{% for p in d.items() %}{{ p.key is defined }}{{ p.value is defined }}{{ p|tojson }}{% endfor %}"),
+    ("dict_items_loop_peek", "{% for k, v in d.items() %}{{ loop.previtem }}/{{ loop.nextitem }}/{{ k }}{{ v }};{% endfor %}"),
     ("dict_setdefault", "{{ d.setdefault('z', 9) }}"),
     ("int_method", "{{ (255).bit_length() }}"),
     # A huge int (past 14285 bits) from a string in the context, so nothing folds it: bit

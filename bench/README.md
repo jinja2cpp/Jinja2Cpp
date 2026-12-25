@@ -131,9 +131,11 @@ What was not added, and why:
   everything with filters or `autoescape`. MiniJinja escapes `/` (`&#x2f;`) under autoescape, so its autoescape rows
   differ from Python's text and `run.py` leaves them out. minja sorts the keys of `minijinja_map_items`.
 
-Where Jinja2C++ is not ahead on these cases (median of 3 runs of 3, 2026-12-24): `Render/minijinja_map_items` 3.07 ms,
+Where Jinja2C++ was not ahead on these cases (median of 3 runs of 3, 2026-12-24): `Render/minijinja_map_items` 3.07 ms,
 0.45x Python Jinja2 and level with MiniJinja (task 0673); `Render/tera_realistic` 0.89x Tera and `Render/tera_teams`
-0.99x (task 0674). Everywhere else it is ahead of every engine that renders the case, 1.08x to 67x.
+0.99x (task 0674). Everywhere else it is ahead of every engine that renders the case, 1.08x to 67x. Since 0673 and 0674
+(2026-12-25, one machine): `minijinja_map_items` 0.78 ms, 1.4x Python Jinja2; `tera_realistic` 3.12 µs, 1.04x Tera;
+`tera_teams` 0.94x-0.99x Tera, within the spread of runs.
 
 ## Other C++ engines
 
