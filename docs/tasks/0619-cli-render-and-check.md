@@ -1,8 +1,9 @@
 ---
-status: in-progress
+status: done
 priority: medium
 area: build
 issues: [https://github.com/jinja2cpp/Jinja2Cpp/issues/32]
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1142
 touches: [tools/cli/, test/cli/, docs/cli.md, .github/workflows/release.yml]
 shares: [CMakeLists.txt, thirdparty/, sbom/components.json, README.md]
 ---
