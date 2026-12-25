@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:cfebea49-0744-5c73-9944-302321771c65",
+  "serialNumber": "urn:uuid:15d96a69-8efd-515c-b8cc-21c9caf5c36b",
   "version": 1,
   "metadata": {
     "timestamp": "2026-10-18T00:00:00Z",
@@ -2385,6 +2385,142 @@
     },
     {
       "type": "application",
+      "bom-ref": "doxygen",
+      "name": "Doxygen (conda-forge build)",
+      "version": "1.18.0",
+      "supplier": {
+        "name": "Dimitri van Heesch"
+      },
+      "scope": "excluded",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "e56d0e9b37c276c07b8819dfd48ac4cea9aa01dcd7d9fe009c2b12dafaef0deb"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "GPL-2.0-only"
+          }
+        }
+      ],
+      "purl": "pkg:conda/conda-forge/doxygen@1.18.0",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://www.doxygen.nl/"
+        },
+        {
+          "type": "distribution",
+          "url": "https://conda.anaconda.org/conda-forge/linux-64/doxygen-1.18.0-py312h1e2287b_0.conda"
+        }
+      ],
+      "properties": [
+        {
+          "name": "jinja2cpp:role",
+          "value": "tooling"
+        },
+        {
+          "name": "jinja2cpp:phases",
+          "value": "dev,ci"
+        },
+        {
+          "name": "jinja2cpp:exposure",
+          "value": "none"
+        },
+        {
+          "name": "jinja2cpp:delivery",
+          "value": "system"
+        },
+        {
+          "name": "jinja2cpp:selected-by",
+          "value": "scripts/install_doxygen.sh (docs workflow, cmake/doxygen.cmake)"
+        },
+        {
+          "name": "jinja2cpp:used-for",
+          "value": "API reference generation and its warning gate (docs/tasks/0241)"
+        },
+        {
+          "name": "jinja2cpp:why",
+          "value": "Documentation"
+        },
+        {
+          "name": "jinja2cpp:lighten",
+          "value": "Not part of any build; output only"
+        }
+      ]
+    },
+    {
+      "type": "application",
+      "bom-ref": "libiconv-doxygen",
+      "name": "GNU libiconv (conda-forge build, Doxygen runtime)",
+      "version": "1.18",
+      "supplier": {
+        "name": "GNU Project"
+      },
+      "scope": "excluded",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "f943117edb9cd4d9c61cc972eee5a34291dc55ea7a6e9e38da104995841cbcb6"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "LGPL-2.1-or-later"
+          }
+        }
+      ],
+      "purl": "pkg:conda/conda-forge/libiconv@1.18",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://www.gnu.org/software/libiconv/"
+        },
+        {
+          "type": "distribution",
+          "url": "https://conda.anaconda.org/conda-forge/linux-64/libiconv-1.18-h0cb94f2_3.conda"
+        }
+      ],
+      "properties": [
+        {
+          "name": "jinja2cpp:role",
+          "value": "tooling"
+        },
+        {
+          "name": "jinja2cpp:phases",
+          "value": "dev,ci"
+        },
+        {
+          "name": "jinja2cpp:exposure",
+          "value": "none"
+        },
+        {
+          "name": "jinja2cpp:delivery",
+          "value": "system"
+        },
+        {
+          "name": "jinja2cpp:selected-by",
+          "value": "scripts/install_doxygen.sh (the conda-forge Doxygen links libiconv.so.2)"
+        },
+        {
+          "name": "jinja2cpp:used-for",
+          "value": "Runtime library of the pinned Doxygen"
+        },
+        {
+          "name": "jinja2cpp:why",
+          "value": "Documentation"
+        },
+        {
+          "name": "jinja2cpp:lighten",
+          "value": "Not part of any build"
+        }
+      ]
+    },
+    {
+      "type": "application",
       "bom-ref": "pyyaml",
       "name": "PyYAML",
       "supplier": {
@@ -3330,6 +3466,8 @@
         "python-huggingface-hub",
         "python",
         "clang-tidy",
+        "doxygen",
+        "libiconv-doxygen",
         "pyyaml",
         "clang-format",
         "libabigail",

@@ -1,8 +1,9 @@
 ---
-status: open
+status: done
 priority: medium
 area: robustness
 touches: [.github/workflows/fuzz.yml, fuzz/merge_corpus.py, fuzz/README.md]
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1087
 ---
 # The nightly corpus merge never finishes in its 20 minutes, so the fuzz corpora only grow
 

@@ -37,6 +37,9 @@ struct NoneValue
 {
 };
 
+//! \name Comparison of None: all values of NoneValue are equal
+///@{
+//! Comparison of None: all values of NoneValue are equal
 inline bool operator==(const NoneValue& /*lhs*/, const NoneValue& /*rhs*/) noexcept
 {
     return true;
@@ -46,7 +49,9 @@ inline bool operator!=(const NoneValue& /*lhs*/, const NoneValue& /*rhs*/) noexc
 {
     return false;
 }
+///@}
 
+//! 1.x name of \ref NoneValue
 using EmptyValue JINJA2CPP_DEPRECATED("jinja2cpp-2: NoneValue") = NoneValue;
 
 /*!
@@ -175,6 +180,7 @@ public:
     class Iterator;
     //! Input iterator over the `(key, value)` pairs, see \ref begin
     using iterator = Iterator;
+    //! Same as \ref iterator; the items are read-only
     using const_iterator = Iterator;
 
     //! Default constructor
@@ -323,9 +329,14 @@ private:
     std::shared_ptr<const IMapItemAccessor> m_accessor;
 };
 
+//! \name Comparison of maps
+///@{
+//! Comparison of maps
 JINJA2CPP_EXPORT bool operator==(const GenericMap& lhs, const GenericMap& rhs);
 JINJA2CPP_EXPORT bool operator!=(const GenericMap& lhs, const GenericMap& rhs);
+///@}
 
+//! A list of values, as a \ref Value holds it
 using ValuesList = std::vector<Value>;
 
 //! Holds the recursive alternatives of \ref Value (\ref ValuesList, \ref ValuesMap, \ref UserCallable) by value
@@ -412,6 +423,7 @@ Data ToStoredInt(T val) noexcept(!CanExceedInt64<T>)
 class Value
 {
 public:
+    //! The variant a Value stores; the alternatives are listed in the class description
     using ValueData = std::variant<
         NoneValue,
         bool,
@@ -849,10 +861,12 @@ public:
      */
     JINJA2CPP_EXPORT std::to_chars_result ToChars(char* first, char* last) const noexcept;
 
+    //! Whether this value equals `rhs`, as `operator==` says
     [[nodiscard]] JINJA2CPP_EXPORT bool IsEqual(const Value& rhs) const;
 
-    // 1.x names, kept as one-line forwards until 3.0 (docs/api-2.0.md 5.1)
-
+    //! \name 1.x names, kept until 3.0 (docs/api-2.0.md 5.1); each forwards to the 2.0 member its deprecation message names
+    ///@{
+    //! 1.x names, kept until 3.0 (docs/api-2.0.md 5.1); each forwards to the 2.0 member its deprecation message names
     JINJA2CPP_DEPRECATED("jinja2cpp-2: GetData")
     [[nodiscard]] const ValueData& data() const { return m_data; }
     JINJA2CPP_DEPRECATED("jinja2cpp-2: GetData")
@@ -896,6 +910,7 @@ public:
     [[nodiscard]] auto getPtr() const { return GetRaw<T>(); }
     JINJA2CPP_DEPRECATED("jinja2cpp-2: IsNone")
     [[nodiscard]] bool isEmpty() const { return IsNone(); }
+    ///@}
 
 private:
     // ValuesList, ValuesMap and UserCallable are stored in a RecWrapper; As and GetIf unwrap it
@@ -1010,8 +1025,12 @@ private:
     ValueData m_data;
 };
 
+//! \name Comparison of values
+///@{
+//! Comparison of values
 JINJA2CPP_EXPORT bool operator==(const Value& lhs, const Value& rhs);
 JINJA2CPP_EXPORT bool operator!=(const Value& lhs, const Value& rhs);
+///@}
 
 /*!
  * \brief Simple map of values, keyed by name
@@ -1022,11 +1041,12 @@ JINJA2CPP_EXPORT bool operator!=(const Value& lhs, const Value& rhs);
  */
 struct ValuesMap : OrderedMap<std::string, Value>
 {
+    //! The constructors of \ref OrderedMap
     using OrderedMap::OrderedMap;
 };
 
 /*!
- * \brief The default nesting bound of \ref DeepCopy: a Value nested this deep is copied and destroyed by `Value`'s
+ * \brief The default nesting bound of \ref DeepCopy; a Value nested this deep is copied and destroyed by `Value`'s
  * own copy constructor and destructor well inside a 1 MB thread stack, as \ref JsonMaxCopyDepth for JSON documents
  */
 inline constexpr std::size_t ValueMaxSafeDepth = 512;
@@ -1103,8 +1123,10 @@ struct UserCallableParams
     Value context;
     //! Where the call is made from; set only when \ref UserCallable::argsInfo has \ref ArgInfo::Context, default otherwise; valid during the call only
     CallSite site;
+    //! Set by the engine: false when a mandatory argument is missing from the call; the arguments above are then left empty
     bool paramsParsed = false;
 
+    //! The value of the parameter `paramName` in \ref args, or an empty Value when there is none
     Value operator[](const std::string& paramName) const
     {
         auto p = args.find(paramName);
@@ -1139,6 +1161,7 @@ struct ArgInfo
     //! Default value for the argument
     Value defValue;
 
+    //! Describes the parameter `name`; converts from a name alone, so that a list of names describes parameters
     ArgInfo(std::string name, bool isMandat = false, Value defVal = Value()) // NOLINT(google-explicit-constructor)
         : paramName(std::move(name))
         , isMandatory(isMandat)
@@ -1146,6 +1169,9 @@ struct ArgInfo
     {}
 };
 
+//! \name Comparison of argument descriptions, field by field
+///@{
+//! Comparison of argument descriptions, field by field
 inline bool operator==(const ArgInfo& lhs, const ArgInfo& rhs)
 {
     if (lhs.paramName != rhs.paramName)
@@ -1163,13 +1189,19 @@ inline bool operator!=(const ArgInfo& lhs, const ArgInfo& rhs)
 {
     return !(lhs == rhs);
 }
+///@}
 
+//! An \ref ArgInfo that also names the C++ type the argument is converted to, for \ref MakeCallable
 template<typename T>
 struct ArgInfoT : public ArgInfo
 {
+    //! The parameter type
     using type = T;
 
     using ArgInfo::ArgInfo;
+    //! \name Construction from an untyped description
+    ///@{
+    //! Construction from an untyped description
     ArgInfoT(const ArgInfo& info) // NOLINT(google-explicit-constructor)
         : ArgInfo(info)
     {
@@ -1178,6 +1210,7 @@ struct ArgInfoT : public ArgInfo
         : ArgInfo(std::move(info))
     {
     }
+    ///@}
 };
 
 /*!
@@ -1227,8 +1260,12 @@ struct JINJA2CPP_EXPORT UserCallable
 {
     //! Type of the functional object which handles the call
     using Function = std::function<Value(const UserCallableParams&)>;
+    //! 1.x name of \ref Function
     using UserCallableFunctionPtr JINJA2CPP_DEPRECATED("jinja2cpp-2: UserCallable::Function") = Function;
 
+    //! \name Construction and assignment: a copy or move keeps the identity that \ref IsEqual compares
+    ///@{
+    //! Construction and assignment: a copy or move keeps the identity that \ref IsEqual compares
     UserCallable()
         : m_counter(++m_gen) {}
     UserCallable(Function fptr, const std::vector<ArgInfo>& argsInfos)
@@ -1272,8 +1309,10 @@ struct JINJA2CPP_EXPORT UserCallable
 
         return *this;
     }
+    ///@}
     ~UserCallable() = default;
 
+    //! Whether both are copies of one callable; the functions themselves are not compared
     [[nodiscard]] bool IsEqual(const UserCallable& other) const
     {
         return m_counter == other.m_counter;
@@ -1301,8 +1340,12 @@ private:
     uint64_t m_counter{};
 };
 
+//! \name Comparison of callables
+///@{
+//! Comparison of callables
 JINJA2CPP_EXPORT bool operator==(const UserCallable& lhs, const UserCallable& rhs);
 JINJA2CPP_EXPORT bool operator!=(const UserCallable& lhs, const UserCallable& rhs);
+///@}
 
 
 inline Value::Value(const UserCallable& callable)
@@ -1338,14 +1381,22 @@ inline Value GenericMap::operator[](std::string_view name) const
 class GenericMap::Iterator
 {
 public:
+    //! \name Standard iterator types
+    ///@{
+    //! Standard iterator types
     using iterator_category = std::input_iterator_tag;
     using value_type = std::pair<std::string, Value>;
     using difference_type = std::ptrdiff_t;
     using reference = const value_type&;
     using pointer = const value_type*;
+    ///@}
 
+    //! The end iterator
     Iterator() = default;
 
+    //! \name Access and increment, as for any input iterator
+    ///@{
+    //! Access and increment, as for any input iterator
     reference operator*() const { return m_current; }
     pointer operator->() const { return &m_current; }
 
@@ -1361,6 +1412,11 @@ public:
         ++*this;
         return result;
     }
+    ///@}
+
+    //! \name Comparison
+    ///@{
+    //! Comparison
 
     bool operator==(const Iterator& other) const
     {
@@ -1371,6 +1427,7 @@ public:
         return m_keys == other.m_keys && m_idx == other.m_idx;
     }
     bool operator!=(const Iterator& other) const { return !(*this == other); }
+    ///@}
 
 private:
     friend class GenericMap;
@@ -1560,7 +1617,7 @@ decltype(auto) Visit(Fn&& fn, const Value& val)
     return detail::VisitUnwrapped(std::forward<Fn>(fn), val.GetData());
 }
 
-//! Mutable \ref Visit: `fn` receives non-const references
+//! Mutable \ref Visit; `fn` receives non-const references
 template<typename Fn>
 decltype(auto) Visit(Fn&& fn, Value& val)
 {

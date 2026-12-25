@@ -9,7 +9,7 @@ must be exactly that version, and below the internal one. An allowance whose pac
 aligned again, or whose internal pin ConanCenter now has, fails: delete it or bump the pin.
 
     scripts/check_conan_pins.py             offline: files against each other
-    scripts/check_conan_pins.py --online    also asks ConanCenter (`conan list`) for the newest versions
+    scripts/check_conan_pins.py --online    also asks ConanCenter (`conan list`) for the newest versions; run weekly by conan-pins-online.yml
 
 Exit status is 1 when a pin is misaligned.
 """

@@ -53,10 +53,14 @@ public:
     using string_type = std::basic_string<CharT>;
     //! The text view type
     using view_type = std::basic_string_view<CharT>;
+    //! \name Member types, as in std::basic_string; both iterators are read-only
+    ///@{
+    //! Member types, as in std::basic_string; both iterators are read-only
     using value_type = CharT;
     using size_type = typename string_type::size_type;
     using const_iterator = typename string_type::const_iterator;
     using iterator = const_iterator;
+    ///@}
 
     //! Empty markup
     BasicMarkup() = default;
@@ -91,6 +95,9 @@ public:
     //! A view of the text
     operator view_type() const noexcept { return view_type(m_text); }
 
+    //! \name Read access, as the same members of std::basic_string
+    ///@{
+    //! Read access, as the same members of std::basic_string
     [[nodiscard]] size_type size() const noexcept { return m_text.size(); }
     [[nodiscard]] size_type length() const noexcept { return m_text.length(); }
     [[nodiscard]] bool empty() const noexcept { return m_text.empty(); }
@@ -101,8 +108,12 @@ public:
     [[nodiscard]] const_iterator cbegin() const noexcept { return m_text.cbegin(); }
     [[nodiscard]] const_iterator cend() const noexcept { return m_text.cend(); }
     [[nodiscard]] const CharT& operator[](size_type pos) const noexcept { return m_text[pos]; }
+    ///@}
     // NOLINTEND(readability-identifier-naming, google-explicit-constructor)
 
+    //! \name Comparison of the text
+    ///@{
+    //! Comparison of the text
     friend bool operator==(const BasicMarkup& lhs, const BasicMarkup& rhs) noexcept { return lhs.m_text == rhs.m_text; }
     friend bool operator==(const BasicMarkup& lhs, view_type rhs) noexcept { return view_type(lhs.m_text) == rhs; }
 #ifndef __cpp_impl_three_way_comparison
@@ -112,6 +123,7 @@ public:
     friend bool operator!=(view_type lhs, const BasicMarkup& rhs) noexcept { return !(lhs == rhs); }
 #endif
     friend bool operator<(const BasicMarkup& lhs, const BasicMarkup& rhs) noexcept { return lhs.m_text < rhs.m_text; }
+    ///@}
 
     //! Writes the text
     template<typename Traits>
@@ -141,7 +153,7 @@ using WMarkup = BasicMarkup<wchar_t>;
  * and 2^26 characters outside one.
  */
 JINJA2CPP_EXPORT Markup Escape(std::string_view text);
-//! \copydoc Escape(std::string_view)
+//! Wide \ref Escape
 JINJA2CPP_EXPORT WMarkup Escape(std::wstring_view text);
 //! A Markup is already safe: returned unchanged, as `markupsafe.escape(markup)` returns it
 inline Markup Escape(const Markup& text)

@@ -1,10 +1,11 @@
 ---
-status: in-progress
+status: done
 priority: high
 area: perf
 depends: [0624]
 touches: [bench/engines_bench.cpp, bench/engine_runner.h, bench/engines/, bench/CMakeLists.txt, bench/README.md, bench/robustness/]
 shares: [docs/tasks/0246-public-comparison-report.md, docs/tasks/0247-rival-benchmark-coverage.md]
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1140
 ---
 # Compare with today's rivals, including llama.cpp's own engine, and add a robustness column
 

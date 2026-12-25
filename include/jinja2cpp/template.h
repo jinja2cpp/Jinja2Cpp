@@ -41,8 +41,10 @@ class TemplateImpl;
 // Result<T> is expected-lite's nonstd::expected at every C++ standard. Use only what
 // std::expected also offers (operator bool, value(), error(), operator*, ->): a later
 // release may back Result<T> with std::expected.
+//! What Load and Render return: the value, or the \ref BasicErrorInfo of the failure
 template<typename U, typename CharT = char>
 using Result = nonstd::expected<U, BasicErrorInfo<CharT>>;
+//! \ref Result of a wide template
 template<typename U>
 using ResultW = Result<U, wchar_t>;
 //! What `Result::value()` throws on an error; the spelling survives a switch of Result to std::expected
@@ -50,19 +52,21 @@ template<typename CharT = char>
 using BadResultAccess = nonstd::bad_expected_access<BasicErrorInfo<CharT>>;
 
 /*!
- * \brief Where the output of one `{% generation %}` block lies (\ref RenderOptions::generationSpans)
+ * \brief Where the output of one `{% generation %}` block lies (\ref jinja2::v2::RenderOptions::generationSpans "RenderOptions::generationSpans")
  *
  * The half-open range `[start, end)` of the block's text in the output, in the units of the
  * output: bytes of UTF-8 for a narrow template, `wchar_t` units for a wide one.
  */
 struct GenerationSpan
 {
+    //! Offset of the first unit of the block
     std::size_t start = 0;
+    //! Offset one past the last unit of the block
     std::size_t end = 0;
 };
 
 /*!
- * \brief The stack a render to a sink runs on, whose sink may switch the thread away (\ref RenderOptions::suspension)
+ * \brief The stack a render to a sink runs on, whose sink may switch the thread away (\ref jinja2::v2::RenderOptions::suspension "RenderOptions::suspension")
  *
  * A host that runs a render on a stack of its own (a fiber) and switches back to its own code
  * inside `Write`, to resume the render later, gives the render that stack's bounds here
@@ -77,11 +81,11 @@ struct RenderSuspension
 };
 
 /*!
- * \brief Defaults of the filters Jinja2 reads from `Environment.policies` (\ref Settings::filterPolicies, \ref RenderOptions::filterPolicies)
+ * \brief Defaults of the filters Jinja2 reads from `Environment.policies` (\ref jinja2::v2::Settings::filterPolicies "Settings::filterPolicies", \ref jinja2::v2::RenderOptions::filterPolicies "RenderOptions::filterPolicies")
  *
  * Each field is what a filter uses when its own argument is not given (or is None). They are read
  * when the filter runs, not when the template is loaded, so a render may replace them
- * (\ref RenderOptions::filterPolicies). Jinja2's `compiler.ascii_str` has no counterpart.
+ * (\ref jinja2::v2::RenderOptions::filterPolicies "RenderOptions::filterPolicies"). Jinja2's `compiler.ascii_str` has no counterpart.
  */
 struct FilterPolicies
 {
@@ -118,13 +122,14 @@ struct FilterPolicies
 
 //! Field by field; two unset \ref FilterPolicies::jsonDumps callables are equal
 JINJA2CPP_EXPORT bool operator==(const FilterPolicies& lhs, const FilterPolicies& rhs);
+//! Negation of `==`
 inline bool operator!=(const FilterPolicies& lhs, const FilterPolicies& rhs)
 {
     return !(lhs == rhs);
 }
 
 /*!
- * \brief What a render takes besides its params (\ref BasicTemplate::RenderTo)
+ * \brief What a render takes besides its params (\ref jinja2::v2::BasicTemplate::RenderTo "BasicTemplate::RenderTo")
  *
  * ```cpp
  * jinja2::RenderOptions options;
@@ -220,7 +225,7 @@ struct RenderOptions
      */
     const RenderSuspension* suspension = nullptr;
     /*!
-     * The filter policies of this render instead of \ref Settings::filterPolicies: the template and every template it
+     * The filter policies of this render instead of \ref jinja2::v2::Settings::filterPolicies "Settings::filterPolicies"; the template and every template it
      * includes, imports or extends use these. Null, the default, keeps the template's. Shared, as a callable
      * (\ref FilterPolicies::jsonDumps) that a value keeps stays valid after the render.
      */
@@ -236,13 +241,16 @@ struct RenderOptions
 template<typename CharT>
 struct MetadataInfo
 {
+    //! The type of the metadata, "json" by default
     std::string metadataType;
+    //! The text between the tags
     std::basic_string_view<CharT> metadata;
+    //! Where the block is in the template
     SourceLocation location;
 };
 
 /*!
- * \brief Receives the output of a render in order (\ref BasicTemplate::RenderTo)
+ * \brief Receives the output of a render in order (\ref jinja2::v2::BasicTemplate::RenderTo "BasicTemplate::RenderTo")
  *
  * Implemented by the host and not owned by the library. `Write` is called on the rendering thread
  * with the output in chunks: up to 512 characters gathered from the template, or a long fragment of
@@ -261,11 +269,15 @@ public:
     virtual void Write(std::basic_string_view<CharT> text) = 0;
 
 protected:
+    //! \name Construction and assignment, for implementations only
+    ///@{
+    //! Construction and assignment, for implementations only
     BasicOutputSink() = default;
     BasicOutputSink(const BasicOutputSink&) = default;
     BasicOutputSink(BasicOutputSink&&) noexcept = default;
     BasicOutputSink& operator=(const BasicOutputSink&) = default;
     BasicOutputSink& operator=(BasicOutputSink&&) noexcept = default;
+    ///@}
     //! Never deleted through the base
     ~BasicOutputSink() = default;
 };
@@ -301,6 +313,7 @@ template<typename Container, typename CharT>
 class ContainerSink final : public BasicOutputSink<CharT>
 {
 public:
+    //! Appends to `out`
     explicit ContainerSink(Container& out) noexcept
         : m_out(out)
     {
@@ -325,7 +338,7 @@ private:
 };
 
 /*!
- * \brief What a template exports, as Python Jinja2's `Template.module` (\ref BasicTemplate::MakeModule)
+ * \brief What a template exports, as Python Jinja2's `Template.module` (\ref jinja2::v2::BasicTemplate::MakeModule "BasicTemplate::MakeModule")
  *
  * `exports` holds the names the template's top level sets (`set`, `set` blocks, macros, and those
  * of the templates it extends), but not the ones that start with an underscore, the ones set in a
@@ -380,7 +393,7 @@ JINJA2CPP_EXPORT ValuesMap MacroAttributes(const UserCallable& callable);
  */
 enum class ModuleExports
 {
-    //! The default: values the host can copy, as \ref BasicTemplate::MakeModule "MakeModule" gives without options. An
+    //! The default: values the host can copy, as \ref jinja2::v2::BasicTemplate::MakeModule "BasicTemplate::MakeModule" "MakeModule" gives without options. An
     //! undefined value is an empty value, a tuple a list, a dictsort pair a map of `key` and `value`, and a dict with
     //! keys that are not strings a map with their str() spelling
     Copies,
@@ -401,7 +414,7 @@ enum class ModuleExports
 };
 
 /*!
- * \brief What \ref BasicTemplate::MakeModule "MakeModule" changes in how a module's exports reach the host
+ * \brief What \ref jinja2::v2::BasicTemplate::MakeModule "BasicTemplate::MakeModule" "MakeModule" changes in how a module's exports reach the host
  */
 struct ModuleOptions
 {
@@ -430,8 +443,8 @@ struct ModuleOptions
 struct ModuleCallOptions
 {
     /*!
-     * The filter policies of this call instead of the module's: those of \ref RenderOptions::filterPolicies given to
-     * \ref BasicTemplate::MakeModule "MakeModule", else the template's \ref Settings::filterPolicies. The macro and every
+     * The filter policies of this call instead of the module's: those of \ref jinja2::v2::RenderOptions::filterPolicies "RenderOptions::filterPolicies" given to
+     * \ref jinja2::v2::BasicTemplate::MakeModule "BasicTemplate::MakeModule" "MakeModule", else the template's \ref jinja2::v2::Settings::filterPolicies "Settings::filterPolicies". The macro and every
      * template it includes, imports or extends use these, as a render does. Null, the default, keeps the module's. The call
      * shares them until it returns: Python Jinja2 reads `Environment.policies` each time a filter runs, so a host that
      * mirrors a changed policy passes the current one to each call
@@ -567,8 +580,11 @@ template<typename CharT>
 class BasicTemplate // NOLINT(cppcoreguidelines-special-member-functions): no move operations on purpose, a move copies (see the copy assignment)
 {
 public:
+    //! Character type of the source and the output
     using CharType = CharT;
+    //! String type of the source and the output
     using StringType = std::basic_string<CharT>;
+    //! View of \ref StringType
     using StringViewType = std::basic_string_view<CharT>;
 
     /*!
@@ -833,7 +849,7 @@ public:
      */
     [[nodiscard]] Result<BasicTemplateModule<CharT>, CharT> MakeModule(const ValuesMap& params, const RenderOptions& options, const ModuleOptions& module) const;
 
-    /* !
+    /*!
      * \brief compares to an other object of the same type
      *
      * @return true if equal
@@ -852,6 +868,9 @@ private:
     friend class TemplateImpl<CharT>;
 };
 
+//! \name Comparison of templates, as \ref BasicTemplate::IsEqual
+///@{
+//! Comparison of templates, as \ref BasicTemplate::IsEqual
 template<typename CharT>
 bool operator==(const BasicTemplate<CharT>& lhs, const BasicTemplate<CharT>& rhs)
 {
@@ -863,6 +882,7 @@ bool operator!=(const BasicTemplate<CharT>& lhs, const BasicTemplate<CharT>& rhs
 {
     return !lhs.IsEqual(rhs);
 }
+///@}
 
 // Both instantiations are compiled into the library. MSVC rejects `extern` together with
 // dllexport (C4910), so there the declarations are visible to users of the library only.

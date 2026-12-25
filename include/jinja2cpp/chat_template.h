@@ -42,7 +42,7 @@ struct ChatTemplateOptions
 /*!
  * \brief Configures `env` as transformers' `apply_chat_template` configures its Jinja2 environment
  *
- * Tracks transformers \ref JINJA2CPP_CHAT_TEMPLATES_TRANSFORMERS. Templates loaded in `env` afterwards (call it before
+ * Tracks transformers `JINJA2CPP_CHAT_TEMPLATES_TRANSFORMERS`. Templates loaded in `env` afterwards (call it before
  * loading any) get:
  * - the settings `trimBlocks`, `lstripBlocks` and `extensions.loopControls` on, `autoescape` off, and
  *   `limits.maxRange` at most 100000 (the sandbox's `MAX_RANGE`); the other settings stay as they are;

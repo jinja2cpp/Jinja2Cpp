@@ -781,6 +781,7 @@ struct ArgDescrHasType<ArgInfoT<T>...> : std::true_type
 } // namespace detail
 #endif // JINJA2CPP_NO_DOXYGEN
 
+///@{
 /*!
  * \brief Create user-defined callable from the specified function
  *
@@ -903,6 +904,7 @@ auto MakeCallable(R (T::*f)(Args...) const, const T* obj, ArgDescr&&... ad) -> U
         { ArgInfoT<Args>(std::forward<ArgDescr>(ad))... }
     };
 }
+///@}
 
 /*!
  * \brief Create user-callable from the function with no params.
