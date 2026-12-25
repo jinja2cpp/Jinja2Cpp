@@ -4,9 +4,9 @@
 
 option(JINJA2CPP_CLI_STATIC "Link the jinja2cpp tool without shared libraries: fully static on Linux (the release binary); on Windows use JINJA2CPP_MSVC_RUNTIME_TYPE=/MT" OFF)
 
-add_library(jinja2cpp_cli_lib STATIC cli.cpp cli.h lint.cpp lint.h)
+add_library(jinja2cpp_cli_lib STATIC cli.cpp cli.h lint.cpp lint.h yaml.cpp yaml.h)
 target_include_directories(jinja2cpp_cli_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(jinja2cpp_cli_lib PUBLIC ${LIB_TARGET_NAME} jinja2cpp::nlohmann_json)
+target_link_libraries(jinja2cpp_cli_lib PUBLIC ${LIB_TARGET_NAME} jinja2cpp::nlohmann_json yaml-cpp::yaml-cpp)
 target_compile_options(jinja2cpp_cli_lib PRIVATE ${JINJA2CPP_TARGET_CXX_FLAGS})
 set_target_properties(jinja2cpp_cli_lib PROPERTIES
     CXX_STANDARD ${JINJA2CPP_CXX_STANDARD}
@@ -26,6 +26,11 @@ set_target_properties(jinja2cpp_cli PROPERTIES
     PDB_NAME jinja2cpp_cli
     CXX_STANDARD ${JINJA2CPP_CXX_STANDARD}
     CXX_STANDARD_REQUIRED ON)
+if (MSVC)
+    # yaml-cpp parses nested YAML recursively, down to its own limit of 2000 levels: room for that on the
+    # 1 MiB default stack of Windows (docs/tasks/0682)
+    target_link_options(jinja2cpp_cli PRIVATE /STACK:8388608)
+endif ()
 if (JINJA2CPP_CLI_STATIC AND UNIX AND NOT APPLE)
     target_link_options(jinja2cpp_cli PRIVATE -static)
 endif ()

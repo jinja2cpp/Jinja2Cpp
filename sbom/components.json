@@ -193,6 +193,29 @@
       "lighten": "Header-only, no link cost; tests and adapter only"
     },
     {
+      "id": "yaml-cpp",
+      "name": "yaml-cpp",
+      "version": "0.9.0",
+      "license": "MIT",
+      "supplier": "Jesse Beder and yaml-cpp contributors",
+      "url": "https://github.com/jbeder/yaml-cpp",
+      "purl": "pkg:github/jbeder/yaml-cpp@yaml-cpp-0.9.0",
+      "delivery": "fetched",
+      "source": {"url": "https://github.com/jbeder/yaml-cpp/archive/refs/tags/yaml-cpp-0.9.0.tar.gz", "sha256": "25cb043240f828a8c51beb830569634bc7ac603978e0f69d6b63558dadefd49a"},
+      "role": "tooling",
+      "phases": ["build"],
+      "exposure": "internal",
+      "selected_by": "fetched whenever JINJA2CPP_BUILD_CLI is ON (default with JINJA2CPP_BUILD_TESTS); the tool's own static library links it, the Jinja2C++ library and its package never do",
+      "conan": "yaml-cpp/0.9.0",
+      "used_for": "The YAML reader of `jinja2cpp render --data FILE.yaml` (tools/cli/yaml.cpp, docs/tasks/0682): the document is parsed here, then converted to params with PyYAML's scalar rules, a node budget and a depth cap",
+      "why": "Small (about 6 000 lines, no dependencies), MIT, a depth guard in the parser, ConanCenter and system packages carry it; rapidyaml needs submodules that a source archive lacks",
+      "lighten": "Tool only: a command-line tool built without JINJA2CPP_BUILD_CLI does not fetch it",
+      "evidence": [
+        {"file": "thirdparty/internal_deps.cmake", "contains": ["jbeder/yaml-cpp/archive/refs/tags/yaml-cpp-0.9.0.tar.gz", "25cb043240f828a8c51beb830569634bc7ac603978e0f69d6b63558dadefd49a"]},
+        {"file": "conanfile.txt", "contains": ["yaml-cpp/0.9.0"]}
+      ]
+    },
+    {
       "id": "unordered_dense",
       "name": "unordered_dense",
       "version": "5.3.3",

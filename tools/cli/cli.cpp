@@ -1,5 +1,6 @@
 #include "cli.h"
 #include "lint.h"
+#include "yaml.h"
 
 #include <jinja2cpp/config.h>
 #if JINJA2CPP_HAS_CHAT_TEMPLATES
@@ -106,8 +107,8 @@ constexpr std::string_view kUsage =
   jinja2cpp --help | --version
 
 render: renders TEMPLATE ('-' reads it from standard input) and writes the output.
-  --data FILE        Top-level params from a JSON file ('-' is standard input). YAML is not read:
-                     convert it to JSON first
+  --data FILE        Top-level params from a JSON file ('-' is standard input), or from a YAML
+                     file named *.yaml or *.yml (PyYAML's rules, see docs/cli.md)
   --set KEY=VALUE    A string param; given after --data it wins; may be repeated
   -o, --output FILE  Write the output to FILE instead of standard output
   --chat FILE        Chat template mode (Hugging Face chat templates, see docs/chat-templates.md):
@@ -360,18 +361,24 @@ bool HasSuffixNoCase(std::string text, std::string_view suffix)
     return text.size() >= suffix.size() && text.compare(text.size() - suffix.size(), suffix.size(), suffix) == 0;
 }
 
-// A JSON file as a document; prints the reason and gives nullopt when it cannot be had
+// A JSON file as a document (a YAML file, by its name, is read as the JSON it converts to); prints the
+// reason and gives nullopt when it cannot be had
 std::optional<nlohmann::ordered_json> ReadJson(const std::string& path, std::istream& in, std::ostream& err)
 {
-    if (HasSuffixNoCase(path, ".yaml") || HasSuffixNoCase(path, ".yml"))
-    {
-        err << "jinja2cpp: '" << path << "' is YAML, which is not read: convert it to JSON (for example `yq -o=json`)\n";
-        return std::nullopt;
-    }
     auto text = ReadAll(path, in, err);
     if (!text)
     {
         return std::nullopt;
+    }
+    if (HasSuffixNoCase(path, ".yaml") || HasSuffixNoCase(path, ".yml"))
+    {
+        std::string reason;
+        auto doc = ParseYaml(*text, reason);
+        if (!doc)
+        {
+            err << "jinja2cpp: " << path << ": " << reason << '\n';
+        }
+        return doc;
     }
     try
     {

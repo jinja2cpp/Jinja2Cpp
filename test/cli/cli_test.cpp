@@ -18,6 +18,7 @@
 #include <set>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <vector>
 
@@ -191,10 +192,11 @@ TEST_F(CliTest, DataFileProblems)
     EXPECT_EQ(RunCli({ "render", tpl, "--data=" }).code, 2); // an empty value
     EXPECT_EQ(RunCli({ "render", tpl, "--data", Write("bad.json", "{") }).code, 2);
     EXPECT_EQ(RunCli({ "render", tpl, "--data", Write("list.json", "[1]") }).code, 2);
-    auto yaml = RunCli({ "render", tpl, "--data", Write("d.yaml", "a: 1\n") });
+    auto yaml = RunCli({ "render", tpl, "--data", Write("bad.yaml", "a: [1\n") });
     EXPECT_EQ(yaml.code, 2);
-    EXPECT_NE(yaml.err.find("YAML"), std::string::npos);
-    EXPECT_EQ(RunCli({ "check", tpl, "--data", Write("d.yml", "a: 1\n") }).code, 2);
+    EXPECT_NE(yaml.err.find("bad.yaml"), std::string::npos) << yaml.err;
+    EXPECT_NE(yaml.err.find("line"), std::string::npos) << yaml.err;
+    EXPECT_EQ(RunCli({ "check", tpl, "--data", Write("bad.yml", "- 1\n") }).code, 2); // not an object
 }
 
 TEST_F(CliTest, UntrustedLimitsAndExtensions)
@@ -300,6 +302,125 @@ TEST_F(CliTest, NonAsciiPaths)
     result = RunCli({ "check", tpl, "--data", data });
     EXPECT_EQ(result.code, 0) << result.out << result.err;
     EXPECT_EQ(result.out, "");
+}
+
+// `--data FILE.yaml` (docs/tasks/0682): PyYAML's safe_load rules, so the expected texts below are what
+// Python Jinja2 renders from yaml.safe_load of the same document
+TEST_F(CliTest, YamlDataMatchesPyYaml)
+{
+    const auto yaml = Write("d.yaml", R"(
+s: hello
+i: 42
+neg: -7
+oct: 0755
+hexa: 0xFF
+bina: 0b1010
+under: 1_000
+sexa: 1:30
+f: 1.5
+f2: .5
+fnoexp: 1e3
+inf: .inf
+t: true
+y: yes
+n: no
+off: Off
+yn: y
+nul: null
+empty:
+q: "42"
+str: !!str 42
+ver: 1.2.3
+badoct: 09
+list: [1, [2, 3, {a: b}], {x: 1}]
+)");
+    const auto json = Write("d.json", R"({"s": "hello", "i": 42, "list": [1, [2, 3, {"a": "b"}], {"x": 1}]})");
+
+    const char* const expected[][2] = {
+        { "s", "\"hello\"" },  { "i", "42" },       { "neg", "-7" },        { "oct", "493" },          { "hexa", "255" },  { "bina", "10" },    { "under", "1000" },
+        { "sexa", "90" },      { "f", "1.5" },      { "f2", "0.5" },        { "fnoexp", "\"1e3\"" },   { "inf", "Infinity" }, { "t", "true" },  { "y", "true" },
+        { "n", "false" },      { "off", "false" },  { "yn", "\"y\"" },      { "nul", "null" },         { "empty", "null" }, { "q", "\"42\"" },  { "str", "\"42\"" },
+        { "ver", "\"1.2.3\"" }, { "badoct", "\"09\"" }, { "list", "[1, [2, 3, {\"a\": \"b\"}], {\"x\": 1}]" },
+    };
+    for (const auto& row : expected)
+    {
+        const auto probe = Write("p.j2", std::string("{{ ") + row[0] + "|tojson }}");
+        const auto result = RunCli({ "render", probe, "--data", yaml });
+        EXPECT_EQ(result.code, 0) << row[0] << result.err;
+        EXPECT_EQ(result.out, row[1]) << row[0];
+    }
+
+    // The same document as JSON and as YAML gives the same output
+    const auto probe = Write("same.j2", "{{ s }} {{ i }} {{ list|tojson }}");
+    EXPECT_EQ(RunCli({ "render", probe, "--data", yaml }).out, RunCli({ "render", probe, "--data", json }).out);
+}
+
+TEST_F(CliTest, YamlAnchorsAndMergeKeys)
+{
+    const auto yaml = Write("a.yml", R"(
+base: &base
+  a: 1
+  b: 2
+derived:
+  <<: *base
+  b: 3
+  c: 4
+multi:
+  <<: [*base, {a: 9, z: 0}]
+  q: 1
+override_first:
+  a: 5
+  <<: *base
+list: &l [1, 2]
+again: *l
+)");
+    const auto probe = Write("p.j2", "{{ base|tojson }} {{ derived|tojson }} {{ multi|tojson }} {{ override_first|tojson }} {{ again|tojson }}");
+    const auto result = RunCli({ "render", probe, "--data", yaml });
+    EXPECT_EQ(result.code, 0) << result.err;
+    // The merge leaves the anchored mapping as it was
+    EXPECT_EQ(result.out,
+              "{\"a\": 1, \"b\": 2} {\"a\": 1, \"b\": 3, \"c\": 4} {\"a\": 1, \"b\": 2, \"q\": 1, \"z\": 0} {\"a\": 5, \"b\": 2} [1, 2]");
+}
+
+TEST_F(CliTest, YamlLimitsAndErrors)
+{
+    const auto probe = Write("p.j2", "x");
+
+    // "Billion laughs": every level holds nine aliases of the one before
+    std::string laughs = "a0: &a0 [x, x, x, x, x, x, x, x, x]\n";
+    for (int i = 1; i <= 9; ++i)
+    {
+        laughs += "a" + std::to_string(i) + ": &a" + std::to_string(i) + " [";
+        for (int j = 0; j < 9; ++j)
+        {
+            laughs += std::string(j ? ", " : "") + "*a" + std::to_string(i - 1);
+        }
+        laughs += "]\n";
+    }
+    auto result = RunCli({ "render", probe, "--data", Write("laughs.yaml", laughs) });
+    EXPECT_EQ(result.code, 2);
+    EXPECT_NE(result.err.find("expands to more than"), std::string::npos) << result.err;
+
+    // An anchor that contains itself
+    result = RunCli({ "render", probe, "--data", Write("cycle.yaml", "a: &a [*a]\n") });
+    EXPECT_EQ(result.code, 2);
+
+    // Deep nesting is an error, not a crash: past the tool's cap, and past the parser's own
+    result = RunCli({ "render", probe, "--data", Write("deep.yaml", "a: " + std::string(300, '[') + std::string(300, ']') + "\n") });
+    EXPECT_EQ(result.code, 2);
+    EXPECT_NE(result.err.find("deeper"), std::string::npos) << result.err;
+    result = RunCli({ "render", probe, "--data", Write("deeper.yaml", "a: " + std::string(100000, '[') + "\n") });
+    EXPECT_EQ(result.code, 2);
+
+    // Several documents, an unknown tag, a merge of a scalar, a top-level list
+    EXPECT_EQ(RunCli({ "render", probe, "--data", Write("multi.yaml", "a: 1\n---\nb: 2\n") }).code, 2);
+    EXPECT_EQ(RunCli({ "render", probe, "--data", Write("tag.yaml", "a: !!binary aGk=\n") }).code, 2);
+    EXPECT_EQ(RunCli({ "render", probe, "--data", Write("merge.yaml", "a:\n  <<: 1\n") }).code, 2);
+    EXPECT_EQ(RunCli({ "render", probe, "--data", Write("list.yaml", "- 1\n") }).code, 2);
+    // An empty file is a null document, not an object
+    EXPECT_EQ(RunCli({ "render", probe, "--data", Write("empty.yaml", "") }).code, 2);
+    // `check` reads it too, and declares its keys
+    EXPECT_EQ(RunCli({ "check", Write("c.j2", "{{ name }}"), "--data", Write("n.yaml", "name: x\n"), "--strict" }).code, 0);
 }
 
 TEST_F(CliTest, CheckUnknownFilterAndTestInCondition)

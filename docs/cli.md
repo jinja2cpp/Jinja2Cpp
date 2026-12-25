@@ -31,8 +31,19 @@ jinja2cpp render TEMPLATE [--data FILE.json|-] [--set KEY=VALUE]... [-o FILE]
   `{% extends %}` load names from under the template's directory only (`ConfinedFileSystem`,
   docs/tasks/0266): `../` and links that leave it fail, as in a sandboxed host.
 - `--data` gives the top-level params as a JSON object, in document order, as `json.loads`
-  does for Python. YAML is not read: no YAML parser is bundled (docs/tasks/0682), so convert
-  it (`yq -o=json`). `--set` gives string params and wins over `--data`.
+  does for Python, or as a YAML mapping when the file is named `*.yaml` or `*.yml` (standard
+  input is JSON). `--set` gives string params and wins over `--data`.
+- YAML is parsed by yaml-cpp and converted with the rules of PyYAML's `safe_load`, which is what
+  j2cli and Ansible users have: plain scalars are YAML 1.1 (`yes`, `on` and `Off` are booleans,
+  `0755` is octal, `0xFF`, `0b11`, `1_000` and `1:30` are numbers, `1e3` without a sign in the
+  exponent is a string, `.inf` and `.nan` are floats), quoted scalars and `!!str` are strings,
+  and anchors, aliases and `<<` merge keys work. A file is one document. Deliberate differences:
+  a timestamp (`2001-12-14`) is a string, an integer beyond 64 bits is a float (as in the JSON
+  reader), a mapping key that is not a string is its text (`1: a` is the key `"1"`, as
+  `yq -o=json` writes it), and a tag other than `!!str` is an error. An alias is expanded where
+  it is used, so a document is capped at 1 000 000 nodes (aliases and merges counted at each
+  use) and 200 levels of nesting: a "billion laughs" document, or an anchor that contains
+  itself, is rejected with the line and column.
 - `TEMPLATE` itself is opened through that loader too, so a symlink that leaves its directory is
   not followed (`check` does follow it). Paths are UTF-8: on Windows the
   tool takes the command line as UTF-16 and opens paths through UTF-16, so non-ASCII file names work.
