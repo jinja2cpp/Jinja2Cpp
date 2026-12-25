@@ -73,6 +73,11 @@ jobs:
     - name: Check and validate the SBOM
       run: python3 scripts/sbom.py --check --validate
 
+    # conanfile.txt pins against internal mode's, with the ConanCenter allowances (docs/tasks/0006);
+    # the conan-build workflow repeats it against ConanCenter itself
+    - name: Conan pins
+      run: python3 scripts/check_conan_pins.py
+
     # The release artifact check's install checks (missing header, wrong version, missing
     # notice) on fabricated trees; the build itself runs in the platform workflows (docs/tasks/0225)
     - name: Release artifact check, unit tests

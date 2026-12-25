@@ -141,7 +141,7 @@ enum class HostOperandSide : unsigned char
 };
 
 /*!
- * \brief Which built-in container's `repr` an object prints with, for \ref IHostObject::ReprKind
+ * \brief Which built-in container's `repr` an object prints with, for \ref jinja2::v2::IHostObject::ReprKind "IHostObject::ReprKind"
  *
  * Append-only: a value is never reused or renumbered (docs/tasks/0453)
  */
@@ -373,7 +373,7 @@ public:
      *
      * Python's `pprint` lays out a list, tuple or dict itself (one item a line past 80 columns, dict keys sorted) when
      * the type kept the `repr` of `list`, `tuple` or `dict`, and prints any other object as its `repr`. The default,
-     * \ref HostReprKind::Own, prints \ref Repr: an object that hides its items there must answer it. The other answers
+     * \ref HostReprKind::Own, prints `Repr`: an object that hides its items there must answer it. The other answers
      * make `pprint` read the items (\ref Iterate, and \ref GetItem of each key of a dict) and never \ref Repr. One that
      * the object contradicts counts as Own: List needs \ref IsSequence without \ref IsTuple, Tuple needs both, Dict
      * needs \ref IsMapping and \ref IsDict.

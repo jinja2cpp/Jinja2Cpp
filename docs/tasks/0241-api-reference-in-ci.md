@@ -1,9 +1,9 @@
 ---
-status: open
+status: in-progress
 priority: high
 area: docs
 depends: [0239]
-touches: [Doxyfile.in, .github/workflows/docs.yml, "site:docs/reference/"]
+touches: [docs/Doxyfile.in, docs/api/, cmake/doxygen.cmake, scripts/install_doxygen.sh, scripts/check_doxygen_warnings.py, .github/workflows/docs.yml, "include/jinja2cpp/", "site:docs/reference/", "site:.github/workflows/pages.yml"]
 ---
 # API reference generated in CI from the library headers
 
@@ -23,3 +23,11 @@ The site workflow (0239) checks out the library tag and generates `reference/<ve
 **Done when.** The 2.0 reference is generated from the tag in CI, the library's docs job
 fails on undocumented or broken references in public headers, and no generated HTML is
 committed to the site.
+
+**Progress (2026-12-25).** Library side: `docs/Doxyfile.in`, `cmake/doxygen.cmake` (also documents
+another checkout, such as tag 1.3.2), Doxygen 1.18.0 pinned by checksum in
+`scripts/install_doxygen.sh`, and `.github/workflows/docs.yml`, which fails on any warning not in
+`docs/api/doxygen-warnings.txt` and on baseline lines that no longer occur. The public headers'
+comments were fixed from 448 warnings to 9; the 9 left are in `host_object.h`, which batch 27 A
+was editing at the time. Site side: the site workflow generates `/docs/reference/` (2.x, pinned
+master commit) and `/1.x/docs/reference/` (tag 1.3.2) and the committed 1.0 tree is deleted.

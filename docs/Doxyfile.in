@@ -1,0 +1,73 @@
+# Doxygen configuration of the public API reference (docs/tasks/0241).
+#
+# Generate it with the pinned Doxygen (scripts/install_doxygen.sh) from the repository root:
+#   cmake -P cmake/doxygen.cmake
+# which writes build-docs/Doxyfile from this file and runs Doxygen there. The @VARIABLES@ are filled
+# in by cmake/doxygen.cmake; paths are relative to the source tree being documented, so the website
+# can run the same configuration on an older tag. Only values that differ from Doxygen's defaults
+# are listed.
+
+PROJECT_NAME           = "Jinja2C++"
+PROJECT_NUMBER         = @JINJA2CPP_DOC_VERSION@
+PROJECT_BRIEF          = "Jinja2 template engine for C++"
+OUTPUT_DIRECTORY       = @JINJA2CPP_DOC_OUTPUT@
+CREATE_SUBDIRS         = NO
+
+# The public headers. polymorphic_value/ is a vendored implementation detail of value.h.
+INPUT                  = @JINJA2CPP_DOC_INPUT@
+USE_MDFILE_AS_MAINPAGE = @JINJA2CPP_DOC_MAINPAGE@
+FILE_PATTERNS          = *.h *.md *.dox
+RECURSIVE              = YES
+EXCLUDE_PATTERNS       = */polymorphic_value/*
+EXCLUDE_SYMBOLS        = detail detail::* *::detail::* nonstd nonstd::*
+STRIP_FROM_PATH        = @JINJA2CPP_DOC_SOURCE@/include @JINJA2CPP_DOC_SOURCE@
+STRIP_FROM_INC_PATH    = @JINJA2CPP_DOC_SOURCE@/include
+FULL_PATH_NAMES        = YES
+
+JAVADOC_AUTOBRIEF      = YES
+QT_AUTOBRIEF           = YES
+MARKDOWN_SUPPORT       = YES
+BUILTIN_STL_SUPPORT    = YES
+INLINE_INHERITED_MEMB  = NO
+DISTRIBUTE_GROUP_DOC   = YES
+SORT_MEMBER_DOCS       = NO
+EXTRACT_ALL            = NO
+EXTRACT_STATIC         = YES
+EXTRACT_PRIVATE        = NO
+HIDE_UNDOC_CLASSES     = NO
+HIDE_UNDOC_MEMBERS     = NO
+SHOW_USED_FILES        = NO
+
+# JINJA2CPP_NO_DOXYGEN hides metaprogramming helpers from the reference.
+ENABLE_PREPROCESSING   = YES
+MACRO_EXPANSION        = YES
+EXPAND_ONLY_PREDEF     = NO
+SEARCH_INCLUDES        = NO
+PREDEFINED             = JINJA2CPP_DOXYGEN=1 \
+                         JINJA2CPP_NO_DOXYGEN=1 \
+                         JINJA2CPP_EXPORT= \
+                         JINJA2CPP_NO_EXPORT= \
+                         JINJA2CPP_DEPRECATED(x)=
+
+# Warnings: undocumented public names and broken \ref targets are reported; the docs workflow
+# compares the log with docs/api/doxygen-warnings.txt (scripts/check_doxygen_warnings.py).
+QUIET                  = YES
+WARNINGS               = YES
+WARN_IF_UNDOCUMENTED   = YES
+WARN_IF_DOC_ERROR      = YES
+WARN_IF_INCOMPLETE_DOC = NO
+WARN_NO_PARAMDOC       = NO
+WARN_AS_ERROR          = NO
+WARN_LOGFILE           = @JINJA2CPP_DOC_OUTPUT@/warnings.log
+
+GENERATE_HTML          = YES
+HTML_OUTPUT            = html
+HTML_DYNAMIC_SECTIONS  = YES
+HTML_COLORSTYLE        = AUTO_LIGHT
+GENERATE_TREEVIEW      = YES
+FULL_SIDEBAR           = NO
+SEARCHENGINE           = YES
+SERVER_BASED_SEARCH    = NO
+TIMESTAMP              = NO
+GENERATE_LATEX         = NO
+HAVE_DOT               = NO

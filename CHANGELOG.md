@@ -2,7 +2,68 @@
 
 ## Unreleased
 
+2.0 is the first release since 1.3.2. Moving a 1.x project: [MIGRATION.md](MIGRATION.md).
+
+### Highlights
+- **Python Jinja2 parity.** Templates render what Python Jinja2 3.1 renders and fail where it
+  fails, with its messages. A corpus of over 4,000 templates is rendered by both engines on
+  every pull request; [docs/parity.md](docs/parity.md) lists each remaining difference. New in
+  the language since 1.3.2: Python's methods on strings, lists and dicts, `break`/`continue`,
+  `namespace`, the `i18n` extension (`trans`, `gettext`), autoescape and `Markup`, `required`
+  and `scoped` blocks, `*args`/`**kwargs` in calls, slices, chained comparisons, and the missing
+  filters, tests and globals.
+- **Templates from untrusted users.** `Settings::limits` bounds render steps, time,
+  output, memory and value sizes (`UntrustedSettings()` is a starting point); `ConfinedFileSystem` never opens a file outside
+  its root; `Settings::sandboxPolicy` refuses attributes and operations the host chooses.
+  [docs/security.md](docs/security.md) states what is promised for each kind of template and data.
+- **LLM chat templates.** `ConfigureForChatTemplates` (`jinja2cpp/chat_template.h`) renders
+  Hugging Face chat templates as `transformers` does, with prompt filters (`neutralize`,
+  `fence`, `count_tokens`, `truncate_tokens`, `pack`) against special-token injection and
+  generation spans for assistant masks.
+- **One error contract.** Every load and render returns a `jinja2::Result`; exceptions from host
+  code, limits and template errors all arrive as an `ErrorInfo` with a stable code, the
+  `file:line:col` of the failing tag and the original exception. Only `std::bad_alloc` escapes.
+- **Embedding API.** Output to any container or sink (`RenderTo`, `ContainerSink`), modules from
+  C++ (`Template::MakeModule`), `FindUndeclaredVariables` and `FindReferencedTemplates`, custom
+  filters and tests, `TemplateEnv::FromString`, ownership-aware `Reflect`, objects with behaviour
+  (`IHostObject`), and a stable C API for other languages (opt-in, `-DJINJA2CPP_BUILD_C_API=ON`),
+  with a sample Go binding.
+- **Integers of any size, opt-in.** Templates print, compare and convert integers of any size;
+  arithmetic whose result leaves `int64_t` needs a big-integer backend, otherwise it fails with
+  `IntegerOutOfRange`. The library's backend uses Boost.Multiprecision (`-DJINJA2CPP_WITH_BIGINT=boost`,
+  header-only, compiled in), and `jinja2cpp/big_int/boost_cpp_int.h` or your own backend plugs into
+  any build (`TemplateEnv::SetBigIntBackend`).
+- **Speed.** Faster than Python Jinja2 on the benchmark cases of [bench/](bench/README.md); every
+  pull request is checked against an instruction-count gate.
+- **Leaner build.** C++17 floor (C++20, C++23 tested), no Boost in the core library (only the
+  big-integer backend and the Boost.JSON binding use it, both opt-in), JSON
+  bindings (nlohmann, Boost.JSON) as optional package components, an SBOM installed with the
+  package, and hardening flags on by default.
+- **Python module.** `jinja2cpp` renders Jinja2's API subset with this engine and falls back to
+  Jinja2 for the rest ([docs/python.md](docs/python.md)). It needs CPython 3.12 or later and is
+  built from source: wheels are not published yet.
+
 ### Breaking changes
+[MIGRATION.md](MIGRATION.md) has each change with the fix; `scripts/jinja2cpp_migrate.py` renames
+the deprecated names. In short, besides the entries below:
+- **Template syntax Jinja2 rejects fails to load**: `{'a' = 1}`, `{% macro m %}` without
+  parentheses, positional arguments after keyword ones, `{{ x +}}`.
+- **Unknown filters and tests fail at load** (`ErrorCode::UnknownFilter`, `UnknownTest`); a
+  `UserCallable` passed as a parameter no longer acts as a filter: register it with `AddFilter`
+  (or set `Settings::userCallablesAsFilters`).
+- **Lazy filter results are not lists**: `map`, `select`, `reject`, `batch` and the like return
+  generators, as in Python, so `|last`, `|length` or a subscript of one is an error; add `|list`.
+- **`format` is printf-style only**, as in Python.
+- **`Load` and `Render` results are `[[nodiscard]]`**, and failures arrive only as a
+  `jinja2::Result`; out of memory is `std::bad_alloc`.
+- **ABI**: everything is in the inline namespace `jinja2::v2`, the SOVERSION is 2, and the install
+  layout changed (`lib/cmake/jinja2cpp`, `lib`, `lib/pkgconfig`); 1.x headers and 2.x libraries
+  fail to link together. Forward-declare with `<jinja2cpp/fwd.h>`.
+- **Renamed API**: `Value::isString()` and the like become `IsString()`, `asString()` becomes
+  `AsString()`, `EmptyValue` becomes `NoneValue`; the 1.x names compile, deprecated, until 3.0.
+  `error_handler.h`, `polymorphic_value.h`, the RapidJSON binding and the `toxml` filter are gone,
+  and the public headers no longer include `<iostream>` or the -lite libraries.
+
 - Values print the way Python Jinja2 prints them (`str()`): booleans as `True`/`False`,
   floats in shortest round-trip form with `.0` on whole numbers (`2.0`, `0.30000000000000004`,
   `1e+16`), lists, tuples and dicts as `[1, 'a']`, `(1, 2)`, `{'a': 1}` instead of nothing,

@@ -50,7 +50,7 @@ the 1.3.2 package could not be installed in its default mode), all fixed.
 
 | Route | Last change | Class | Notes |
 |---|---|---|---|
-| Website [jinja2cpp.github.io](https://jinja2cpp.github.io) | 2026-10-13 | historical (1.x) now; redirected to the 2.0 docs once tasks 0239-0243 land | The build guide still lists C++14 compilers, git submodules, `jinja2cpp/1.2.1` on Conan, `find_package(jinja2cpp REQUIRED)`, a Bintray link and examples-build. The README now says the website describes 1.x. Changes there belong to 0239 (pinned build, CI deploy, link check) and 0240-0243 (content), not to this task |
+| Website [jinja2cpp.github.io](https://jinja2cpp.github.io) | 2026-12-25 | supported for 2.x at the root, with examples compiled against a pinned library commit by the site's CI; historical (1.x) under `/1.x/` | 1.x and 2.x are served side by side (0240). The 2.x pages are written (0242, site PR 12); the pin moves to the RC and then the tag. The API reference is generated (0241) |
 | [examples-build](https://github.com/jinja2cpp/examples-build) | 2020-03-07 | candidate for archive | 1.x dependency-mode samples (submodules, `external_boost`). For 2.0 the in-tree consumers replace it: `test/package/` (find_package, pkg-config, components), `test/migration/downstream/` (a 1.x application and its 2.0 upgrade), the README's FetchContent block |
 | [examples-boost.beast](https://github.com/jinja2cpp/examples-boost.beast) | 2020-03-12 | candidate for archive | Links Ws2_32/Mswsock unconditionally, so it does not build on Linux as is; advertising it would need a portability fix first |
 | [tools-cli](https://github.com/jinja2cpp/tools-cli) | 2019-10-09 | candidate for archive | No runnable implementation |

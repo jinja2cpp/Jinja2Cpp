@@ -1,0 +1,14 @@
+# Doxygen warnings on the public headers that are known and not fixed yet (docs/tasks/0241).
+# Checked by scripts/check_doxygen_warnings.py in .github/workflows/docs.yml: a warning missing
+# here fails the job, and so does a line here that Doxygen no longer reports. Delete lines as
+# you fix them; never add one for a new name (document it instead). Doxygen version: see
+# scripts/install_doxygen.sh.
+include/jinja2cpp/host_object.h: Member IHostObject(IHostObject &&)=default (function) of class jinja2::v2::IHostObject is not documented.
+include/jinja2cpp/host_object.h: Member IHostObject(const IHostObject &)=default (function) of class jinja2::v2::IHostObject is not documented.
+include/jinja2cpp/host_object.h: Member operator=(IHostObject &&)=default (function) of class jinja2::v2::IHostObject is not documented.
+include/jinja2cpp/host_object.h: Member operator=(const IHostObject &)=default (function) of class jinja2::v2::IHostObject is not documented.
+include/jinja2cpp/host_object.h: unable to resolve reference to 'IHostObject::Operate' for \ref command
+include/jinja2cpp/host_object.h: unable to resolve reference to 'IHostObject::Operate' for \ref command
+include/jinja2cpp/host_object.h: unable to resolve reference to 'IsMapping:' for \ref command
+include/jinja2cpp/host_object.h: unable to resolve reference to 'Iterate:' for \ref command
+include/jinja2cpp/host_object.h: unable to resolve reference to 'Value:' for \ref command

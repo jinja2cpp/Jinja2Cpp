@@ -89,6 +89,7 @@ struct JINJA2CPP_EXPORT IIndexBasedAccessor : virtual IComparable
 };
 
 struct IListEnumerator;
+//! Owns an \ref IListEnumerator
 using ListEnumeratorPtr = types::ValuePtr<IListEnumerator>;
 
 /*!
@@ -276,6 +277,7 @@ class JINJA2CPP_EXPORT GenericList
 public:
     //! Input iterator over the list items, defined in `jinja2cpp/generic_list_iterator.h`
     using iterator = detail::GenericListIterator;
+    //! Same as \ref iterator; the items are read-only
     using const_iterator = detail::GenericListIterator;
 
     //! Default constructor
@@ -405,8 +407,12 @@ private:
     std::shared_ptr<const IListItemAccessor> m_accessor;
 };
 
+//! \name Comparison of lists
+///@{
+//! Comparison of lists
 JINJA2CPP_EXPORT bool operator==(const GenericList& lhs, const GenericList& rhs);
 JINJA2CPP_EXPORT bool operator!=(const GenericList& lhs, const GenericList& rhs);
+///@}
 
 template<typename T, typename... Args>
 inline ListEnumeratorPtr IListItemAccessor::MakeEnumerator(Args&&... args)

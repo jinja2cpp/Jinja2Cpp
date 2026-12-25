@@ -46,7 +46,7 @@ enum class UndefinedPolicy
     Debug,     //!< As Default, but prints as `{{ name }}` (Jinja2 `DebugUndefined`)
 };
 
-//! The style of the gettext globals of an environment (\ref TemplateEnv::InstallGettextCallables, docs/tasks/0509)
+//! The style of the gettext globals of an environment (\ref jinja2::v2::TemplateEnv::InstallGettextCallables "TemplateEnv::InstallGettextCallables", docs/tasks/0509)
 enum class GettextStyle : unsigned char
 {
     //! Each template's globals take the style it was loaded with (\ref Settings::Extensions::i18nNewstyle)
@@ -57,7 +57,7 @@ enum class GettextStyle : unsigned char
     Newstyle
 };
 
-//! When `include`, `extends` and `import` look up the template they name (\ref Settings::templateLookup)
+//! When `include`, `extends` and `import` look up the template they name (\ref jinja2::v2::Settings::templateLookup "Settings::templateLookup")
 enum class TemplateLookup
 {
     OncePerRender, //!< The first use of a name in a render looks it up; later uses in the same render reuse it
@@ -70,9 +70,12 @@ enum class TemplateLookup
 class AutoescapeSelector
 {
 public:
+    //! The stored callable
     using Function = std::function<bool(const std::string& templateName)>;
 
+    //! No callable set
     AutoescapeSelector() = default;
+    //! Stores `fn`, which tells by the template name whether to escape
     template<typename Fn, typename = std::enable_if_t<std::is_invocable_r_v<bool, const Fn&, const std::string&>>>
     AutoescapeSelector(Fn fn) // NOLINT(google-explicit-constructor): assigned from a lambda, as Jinja2 takes a callable
         : m_fn(std::make_shared<const Function>(std::move(fn)))
@@ -91,14 +94,18 @@ public:
         return (*m_fn)(templateName);
     }
 
+    //! \name Comparison of the shared callable's identity
+    ///@{
+    //! Comparison of the shared callable's identity
     friend bool operator==(const AutoescapeSelector& lhs, const AutoescapeSelector& rhs) { return lhs.m_fn == rhs.m_fn; }
     friend bool operator!=(const AutoescapeSelector& lhs, const AutoescapeSelector& rhs) { return !(lhs == rhs); }
+    ///@}
 
 private:
     std::shared_ptr<const Function> m_fn;
 };
 
-//! Jinja2 `select_autoescape`: a template whose name ends with `.` and one of `enabledExtensions` escapes, one with one of
+//! Jinja2 `select_autoescape`: a template whose name ends with a dot and one of `enabledExtensions` escapes, one with one of
 //! `disabledExtensions` does not, ignoring the case of ASCII letters; any other named template takes `defaultValue`, and a template loaded from a
 //! string without a name `defaultForString`
 JINJA2CPP_EXPORT AutoescapeSelector SelectAutoescape(std::vector<std::string> enabledExtensions = { "html", "htm", "xml" },
@@ -106,9 +113,9 @@ JINJA2CPP_EXPORT AutoescapeSelector SelectAutoescape(std::vector<std::string> en
                                                      bool defaultForString = true,
                                                      bool defaultValue = false);
 
-//! Global template environment settings
 class ISandboxPolicy;
 
+//! Global template environment settings
 struct Settings
 {
     /// Extensions set which should be supported
@@ -117,7 +124,7 @@ struct Settings
         bool doStatement = false;  //!< Enable use of `do` statement (Jinja2 `jinja2.ext.do`)
         bool loopControls = false; //!< Enable use of `break` and `continue` statements in loops (Jinja2 `jinja2.ext.loopcontrols`)
         //! Enable `{% trans %}` blocks and the `_`, `gettext`, `ngettext`, `pgettext` and `npgettext` globals (Jinja2 `jinja2.ext.i18n`).
-        //! Messages are not translated unless \ref TemplateEnv::InstallGettextCallables provides the translations
+        //! Messages are not translated unless \ref jinja2::v2::TemplateEnv::InstallGettextCallables "TemplateEnv::InstallGettextCallables" provides the translations
         bool i18n = false;
         //! Newstyle gettext (Jinja2 `Environment.newstyle_gettext = True`, the default here): the gettext globals format the
         //! translation with their keyword arguments, and a `{% trans %}` block passes its variables to them. Off is Jinja2's
@@ -149,6 +156,7 @@ struct Settings
     bool keepTrailingNewline = false;
     //! Sequence that starts a new line in the output (Jinja2 `newline_sequence`): "\n" (default), "\r\n" or "\r". Newlines in template text and string literals are converted to it; other values are used as given
     std::string newlineSequence = "\n";
+    ///@{
     //! Delimiters of expressions, statements and comments (Jinja2 `variable_start_string`, `variable_end_string`,
     //! `block_start_string`, `block_end_string`, `comment_start_string`, `comment_end_string`). An empty one keeps its default
     std::string variableStartString = "{{";
@@ -157,6 +165,7 @@ struct Settings
     std::string blockEndString = "%}";
     std::string commentStartString = "{#";
     std::string commentEndString = "#}";
+    ///@}
     //! Prefix of line statements (Jinja2 `line_statement_prefix`): a line that starts with it, after optional spaces, is a statement. Empty disables them
     std::string lineStatementPrefix;
     //! Prefix of line comments (Jinja2 `line_comment_prefix`): the rest of the line after it is ignored. Empty disables them
@@ -295,6 +304,7 @@ inline Settings UntrustedSettings()
 
 //! Field by field, \ref Settings::Limits included; two unset \ref Settings::finalize callables are equal
 JINJA2CPP_EXPORT bool operator==(const Settings& lhs, const Settings& rhs);
+//! Negation of `==`
 inline bool operator!=(const Settings& lhs, const Settings& rhs)
 {
     return !(lhs == rhs);
