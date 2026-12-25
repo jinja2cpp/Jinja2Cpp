@@ -223,6 +223,13 @@ TEST_F(CliTest, ChatMode)
     result = RunCli({ "render", tpl, "--chat", messages });
     EXPECT_EQ(result.out, "<|user|>hi\n<|assistant|>hello\n");
 
+    // Escaping asked for on the command line survives the preset
+    const auto html = Write("html.j2", "{{ messages[0].content }}");
+    const auto script = Write("s.json", R"([{"role": "user", "content": "<b>"}])");
+    EXPECT_EQ(RunCli({ "render", html, "--chat", script }).out, "<b>");
+    EXPECT_EQ(RunCli({ "render", html, "--chat", script, "--autoescape" }).out, "&lt;b&gt;");
+    EXPECT_EQ(RunCli({ "render", html, "--chat", script, "--untrusted" }).out, "&lt;b&gt;");
+
     // The preset is on: raise_exception exists, and the object form carries other params
     const auto raising = Write("raise.j2", "{{ raise_exception('stop: ' ~ topic) }}");
     result = RunCli({ "render", raising, "--chat", Write("o.json", R"({"topic": "x"})") });
@@ -306,6 +313,9 @@ TEST_F(CliTest, CheckStdinAndChat)
     result = RunCli({ "check", "-" }, "{% if %}");
     EXPECT_EQ(result.code, 1);
     EXPECT_NE(result.out.find("<stdin>"), std::string::npos);
+
+    EXPECT_EQ(RunCli({ "check", "-", "--data", "-" }, "{}").code, 2);
+    EXPECT_EQ(RunCli({ "check", "-", "-" }, "x").code, 2);
 
     const auto chat = Write("c.j2", "{% for m in messages %}{{ m.content }}{% generation %}{{ eos_token }}{% endgeneration %}{% endfor %}{{ raise_exception('x') }}");
     EXPECT_EQ(RunCli({ "check", chat }).code, 1); // `generation` is a tag of the chat preset only

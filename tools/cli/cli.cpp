@@ -457,6 +457,13 @@ int RunRender(const Options& opts, std::istream& in, std::ostream& out, std::ost
     if (opts.chat)
     {
         ConfigureForChatTemplates(env);
+        if (opts.autoescape || opts.untrusted)
+        {
+            // The preset turns escaping off; what the command line asked for wins
+            Settings configured = std::as_const(env).GetSettings();
+            configured.autoescape = true;
+            env.SetSettings(configured);
+        }
     }
     const auto [dir, name] = stdinTemplate ? std::pair<std::string, std::string>{ ".", "" } : SplitPath(templatePath);
     env.AddFilesystemHandler(std::string(), std::make_shared<ConfinedFileSystem>(dir));
@@ -671,6 +678,13 @@ int RunCheck(const Options& opts, std::istream& in, std::ostream& out, std::ostr
         {
             declared.insert(it.key());
         }
+    }
+
+    const auto stdinReaders = static_cast<std::size_t>(std::count(opts.templates.begin(), opts.templates.end(), "-")) + (opts.dataFile == "-" ? 1U : 0U);
+    if (stdinReaders > 1)
+    {
+        err << "jinja2cpp: standard input can be read once: by one template or --data\n";
+        return ExitUsage;
     }
 
     std::vector<FileReport> reports;
