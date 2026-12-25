@@ -1921,6 +1921,11 @@ InternalValue StringConverter::TruncateNonString(const InternalValue& baseVal, R
         // A generator has no len() (docs/tasks/0401), a dict view has (docs/tasks/0489)
         size = list->GetSize();
     }
+    else if (const auto* host = GetHostObject(baseVal))
+    {
+        // len() of an object of the host language is its own, as the length filter reads it
+        size = static_cast<size_t>(host::Len(*host));
+    }
     if (!size)
     {
         throw TemplateRuntimeError("object of type '"s + Apply<visitors::PythonTypeNameGetter>(baseVal) + "' has no len()");
