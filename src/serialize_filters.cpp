@@ -281,7 +281,7 @@ struct PrettyPrinter : visitors::BaseVisitor<std::string>
         }
         if (const auto* pair = GetIf<KeyValuePair>(&val))
         {
-            return InternalValue(KeyValuePair{ ReadOnce(pair->key), ReadOnce(pair->value), pair->isTuple });
+            return InternalValue(KeyValuePair{ ReadOnce(pair->key), ReadOnce(pair->value) });
         }
         return val;
     }

@@ -170,6 +170,18 @@ static_assert(!detail::NeedsNoContext(NodeKind::SetLineStmt) && !detail::NeedsNo
 // them in turn, so a dict gives its keys. A host object (a reflected struct or another
 // user-provided map, which Python could not unpack) is the exception: a tuple of names
 // takes its values by name (`set first, last = person`), as Jinja2C++ always has
+// The items of a plain list or tuple the template owns, which a walk would give in this order; null for anything else
+// (a set, a view, a host's list, a generator)
+const InternalValueList* PlainListItems(const InternalValue& value)
+{
+    const auto list = AsList(value);
+    if (!list || list->GetIteratorKind() != IteratorKind::None || !list->HasMutableItems())
+    {
+        return nullptr;
+    }
+    return list->GetMutableItems();
+}
+
 template<typename Sink>
 void AssignTo(TargetNodes target, InternalValue value, Sink& sink, RenderContext& values) // NOLINT(readability-function-cognitive-complexity): score 32, kept whole (task 0600)
 {
@@ -243,6 +255,13 @@ void AssignTo(TargetNodes target, InternalValue value, Sink& sink, RenderContext
     {
         items.push_back(pair->key);
         items.push_back(pair->value);
+    }
+    else if (const auto* own = PlainListItems(value))
+    {
+        // A list or a tuple the template made (an item of dict.items() too): its items read in place, with no
+        // enumerator made to walk them (docs/tasks/0673)
+        const auto taken = std::min(own->size(), count + 1);
+        items.assign(own->begin(), std::next(own->begin(), static_cast<std::ptrdiff_t>(taken)));
     }
     else
     {
@@ -2223,6 +2242,12 @@ void ForStatement::RenderLoopInSlots(const InternalValue& loopVal, OutStream& os
                 // `for k, v in d|dictsort` (or d.items()): no list of items to unpack through
                 values.BindSlot(slots[target[1].slot.value], target[1].hash, pair->key);
                 values.BindSlot(slots[target[2].slot.value], target[2].hash, pair->value);
+            }
+            else if (const auto* own = isPair ? PlainListItems(curValue) : nullptr; own && own->size() == 2)
+            {
+                // A tuple of two the template made, as an item of dict.items() is (docs/tasks/0673)
+                values.BindSlot(slots[target[1].slot.value], target[1].hash, (*own)[0]);
+                values.BindSlot(slots[target[2].slot.value], target[2].hash, (*own)[1]);
             }
             else
             {

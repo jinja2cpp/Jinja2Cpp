@@ -34,5 +34,5 @@ case's origin and what was not added and why. Ten rival cases (`minijinja_*`, `t
 more verbatim Hugging Face templates (`hf_qwen25`, `hf_hermes2pro`, `hf_smollm3`, `hf_mistral_nemo`) were added; every one
 renders the same text as Python Jinja2 in Jinja2C++. Step 3 is open: the new rows put two gaps on record, filed as 0673
 (`dict.items()` loop, 0.45x Python) and 0674 (`extends` + macros 0.89x Tera). Perf work is not part of this task's PR.
-Batch 28 P closed both: `minijinja_map_items` 1.4x Python, `tera_realistic` 1.04x Tera; `tera_teams` 0.94x-0.99x Tera
+Batch 28 P: `tera_realistic` 1.04x Tera (0674 done); `minijinja_map_items` 0.45x to 0.90x Python (0673 stays open); `tera_teams` 0.94x-0.99x Tera
 is recorded in 0674 as within the spread of runs.

@@ -23,7 +23,6 @@
 #include <memory>
 #include <new>
 #include <string>
-#include <tuple>
 #include <utility>
 
 #include "hash_map.h"
@@ -2134,41 +2133,6 @@ struct KeyValuePair
 {
     InternalValue key;
     InternalValue value;
-    // An item of dict.items() (docs/tasks/0673): the host gets it as the 2-tuple it was before, not as dictsort's
-    // {'key', 'value'} map, and it has no `key` or `value` attribute, as a tuple has none
-    bool isTuple = false;
-
-    // `auto& [key, value] = pair` binds the key and the value, the flag aside (std::tuple_size below)
-    template<std::size_t I>
-    [[nodiscard]] auto& get() & noexcept
-    {
-        return Member<I>(*this);
-    }
-    template<std::size_t I>
-    [[nodiscard]] const auto& get() const& noexcept
-    {
-        return Member<I>(*this);
-    }
-    template<std::size_t I>
-    [[nodiscard]] auto&& get() && noexcept
-    {
-        return std::move(Member<I>(*this));
-    }
-
-private:
-    template<std::size_t I, typename Self>
-    static auto& Member(Self& self) noexcept
-    {
-        static_assert(I < 2, "a pair has a key and a value");
-        if constexpr (I == 0)
-        {
-            return self.key;
-        }
-        else
-        {
-            return self.value;
-        }
-    }
 };
 
 inline InternalValue::InternalValue(KeyValuePair&& val)
@@ -2725,16 +2689,5 @@ Value MakeOwnedKeyedMap(ValuesMap snapshot, std::vector<std::pair<Value, Value>>
 
 } // namespace v2
 } // namespace jinja2
-
-// A pair decomposes into its key and its value (KeyValuePair::get)
-template<>
-struct std::tuple_size<jinja2::KeyValuePair> : std::integral_constant<std::size_t, 2>
-{
-};
-template<std::size_t I>
-struct std::tuple_element<I, jinja2::KeyValuePair>
-{
-    using type = jinja2::InternalValue;
-};
 
 #endif // JINJA2CPP_SRC_INTERNAL_VALUE_H

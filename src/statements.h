@@ -542,7 +542,7 @@ struct BlocksStack
     ~BlocksStack();
 
     // A block name's hash: the library's keyed one, as names from template text take (HashName)
-    struct NameHash
+    struct BlockNameHash
     {
         using is_avalanching = void;
         std::size_t operator()(std::string_view name) const noexcept { return HashedName::Hash(name); }
@@ -553,7 +553,7 @@ struct BlocksStack
     // The names are the blocks' own, in the trees the render keeps alive: a stack must not
     // outlive the render that made it, and what may (`self`) copies them. A flat map with the chains inline: a node and
     // a vector for each name took two allocations a block on every render of a page that extends (docs/tasks/0674)
-    detail::FlatMap<std::string_view, Chain, NameHash> blocks;
+    detail::FlatMap<std::string_view, Chain, BlockNameHash> blocks;
     // What `self` made of these blocks renders, made with the first one (MakeTemplateSelf)
     mutable std::shared_ptr<SelfBlocks> self;
     // The table the blocks of an ended stack resolve in, when it is not that of the render calling them: a render that

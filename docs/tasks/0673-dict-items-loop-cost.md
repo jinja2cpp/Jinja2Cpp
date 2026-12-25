@@ -1,5 +1,5 @@
 ---
-status: done
+status: in-progress
 priority: medium
 area: perf
 depends: [0247]
@@ -23,18 +23,22 @@ Keep the lifetime rules for items lent from a host dict (0572, 0573).
 **Done when.** `Render/minijinja_map_items` is at least level with Python Jinja2 and under 1,000 Ir per item, with no
 more than one allocation per item, and the instruction-count gate shows no other row above its bar.
 
-## Outcome
 
-`Render/minijinja_map_items` went from 32.7 M to 9.46 M instructions (946 Ir an item) and from 40,005 to 10,004
-allocations (one an item); 0.78 ms against Python Jinja2's 1.11 ms on the same machine (1.4x; it was 0.45x).
-- An item of `items()` (`DictView::Item`) is a `KeyValuePair` marked `isTuple`, one boxed allocation where a two-item
-  list took three (adapter, shared storage, vector), and the loop's existing pair path binds both names without the
-  list enumerator `AssignTo` made. The mark keeps it a tuple to the host (`IntValue2Value`, module exports) and drops
-  dictsort's `key`/`value` attributes, which a tuple has not; `std::tuple_size` keeps `auto& [key, value]` over pairs.
+## Progress (batch 28 P)
+
+`Render/minijinja_map_items` went from 32.7 M to 16.4 M instructions (1,640 Ir an item) and from 40,005 to 30,004
+allocations (three an item); 1.22 ms against Python Jinja2's 1.10 ms on the same machine (0.90x; it was 0.45x).
 - A walk over a host mapping reads its entries once and makes each item when it reaches it, instead of making every
-  tuple up front, and no longer asks the host for its size and storage at each step (a host's dict cannot change in a
-  render). Peak memory of the case: 2.97 MB to 0.81 MB.
-- Pinned by `methods.dict_items_pairs`, `_first_last`, `_pair_key`, `_pair_no_attrs`, `_unpack_other`, `_loop_peek`,
-  `dict_literal_items_pairs`, and `UserCallableTestSingle.DictItemsPairReachesTheHostAsATuple`.
-- `Render/minijinja_tuple_ops` (a literal tuple per item) is unchanged apart from layout: a literal tuple is a list,
-  which this change does not touch.
+  tuple up front (peak memory of the case 2.97 MB to 0.81 MB).
+- A two-name target over a tuple of two the template made binds both items in place (`RenderLoopInSlots`), and
+  `AssignTo` reads a plain list's items without making an enumerator (`PlainListItems`): one allocation and about
+  1,000 Ir an item fewer, for every `for a, b` and `set a, b` over a template's own list or tuple.
+
+**Tried and dropped.** Making the item a `KeyValuePair` (dictsort's pair, one allocation, 946 Ir an item, 1.4x Python)
+broke the item as a tuple wherever a consumer asks `AsList`: `%` formatting, `truncate`, `startswith`, `urlencode`,
+lending a macro inside it to a host callable, and module exports (verifier round 1). Those gaps exist for dictsort pairs
+already and are filed as 0681.
+
+**Still open.** The three allocations are the tuple itself (`CreateValuesAdapter`: the adapter, its shared storage, the
+vector). A two-item tuple with its items inline would be one allocation, but it is a list accessor of its own that every
+`GetMutableItems` reader would have to accept: a value-model change for a design review, not this perf round.

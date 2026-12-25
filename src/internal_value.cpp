@@ -748,10 +748,6 @@ struct SubscriptionVisitor : public visitors::BaseVisitor<>
     [[nodiscard]] static InternalValue SubscriptKvPair(const KeyValuePair& values, const std::string& field)
     {
         // std::cout << "operator() (const KeyValuePair& values, const std::string& field)" << ": field = " << field << std::endl;
-        if (values.isTuple)
-        {
-            return InternalValue();
-        }
         if (field == "key")
         {
             return InternalValue(values.key);
@@ -2298,7 +2294,7 @@ Value CallExportItem(const CallExports& exports, const InternalValue& item)
     {
         // A dictsort or items() pair: its key and value are the module's data too (docs/tasks/0347),
         // spelled as IntValue2Value spells a pair
-        if (t_keepUndefinedExport || pair->isTuple)
+        if (t_keepUndefinedExport)
         {
             return CallExportItem(exports, InternalValue(visitors::PairAsTuple(*pair)));
         }
@@ -3890,9 +3886,7 @@ public:
         }
         return result;
     }
-    // The item of the entry key: value, as the view's kind makes it. An item of items() is a pair, the tuple dictsort
-    // and an engine's dict_items give too: one allocation where a list of two took two, and a `for k, v` over it binds
-    // both names without unpacking a list (docs/tasks/0673)
+    // The item of the entry key: value, as the view's kind makes it
     [[nodiscard]] InternalValue Item(InternalValue key, InternalValue value) const
     {
         switch (GetIteratorKind())
@@ -3902,7 +3896,7 @@ public:
         case IteratorKind::DictValues:
             return value;
         default:
-            return InternalValue(KeyValuePair{ std::move(key), std::move(value), true });
+            return ListAdapter::CreateAdapter(InternalValueList{ std::move(key), std::move(value) }).MarkAsTuple();
         }
     }
     [[nodiscard]] size_t LiveSize() const
@@ -3984,17 +3978,6 @@ public:
         {
             return false;
         }
-        // A walk that started over a host mapping stays on its entries: a template that changes the host's dict
-        // changes a copy it made of it (docs/tasks/0538), so the host's size cannot change either
-        if (!m_live && m_pos != InvalidPos)
-        {
-            if (m_done)
-            {
-                return false;
-            }
-            ++m_pos;
-            return TakeEntry();
-        }
         const auto* dict = m_view->OwnDict();
         if (m_pos == InvalidPos)
         {
@@ -4017,11 +4000,12 @@ public:
         {
             throw TemplateRuntimeError("dictionary changed size during iteration");
         }
-        if (!dict)
+        // A walk that started over a host mapping stays on its entries: a template that changes the host's dict
+        // changes a copy it made of it (docs/tasks/0538)
+        if (!m_live || !dict)
         {
-            m_current = InternalValue();
-            m_done = true;
-            return false;
+            ++m_pos;
+            return TakeEntry();
         }
         const auto& entries = dict->Items();
         const auto at = entries.find(m_token);
@@ -4084,21 +4068,8 @@ private:
             m_done = true;
             return false;
         }
-        // The entry is the item's box as it is: a pair moves in whole
         auto& entry = m_entries[m_pos];
-        switch (m_view->GetIteratorKind())
-        {
-        case IteratorKind::DictKeys:
-            m_current = std::move(entry.key);
-            break;
-        case IteratorKind::DictValues:
-            m_current = std::move(entry.value);
-            break;
-        default:
-            entry.isTuple = true;
-            m_current = InternalValue(std::move(entry));
-            break;
-        }
+        m_current = m_view->Item(std::move(entry.key), std::move(entry.value));
         return true;
     }
 
@@ -6280,7 +6251,7 @@ struct OutputValueConvertor
     result_t operator()(const ValueRef& ref) const { return ref.get(); }
     result_t operator()(const KeyValuePair& pair) const
     {
-        if (t_keepUndefinedExport || pair.isTuple)
+        if (t_keepUndefinedExport)
         {
             return IntValue2Value(InternalValue(visitors::PairAsTuple(pair)));
         }
