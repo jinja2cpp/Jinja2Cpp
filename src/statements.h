@@ -2,6 +2,7 @@
 #define JINJA2CPP_SRC_STATEMENTS_H
 
 #include "expression_evaluator.h"
+#include "hash_map.h"
 #include "internal_value.h"
 #include "node_arena.h"
 #include "out_stream.h"
@@ -21,7 +22,6 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <unordered_map>
 #include <utility>
 #include <vector>
 
