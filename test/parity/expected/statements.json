@@ -32082,6 +32082,131 @@
    "output": "<2>"
   },
   {
+   "id": "statements.block_in_macro_of_scoped_block_in_ended_include_includes",
+   "template": "{% set ns = namespace() %}{% set q = 'O' %}{% include 'l' %}{{ ns.f() }}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "l": "{% for z in [3] %}{% block a scoped %}{% set w = 4 %}{% macro m() %}<{% block b %}{{ q }}{{ z }}{{ w }}|{% include 'i' %}{% endblock %}>{% endmacro %}{% set ns.f = m %}{% endblock %}{% endfor %}",
+    "i": "[{{ q }}{{ z }}{{ w }}]"
+   },
+   "output": "<O3|[O3]>"
+  },
+  {
+   "id": "statements.block_in_macro_of_scoped_block_called_in_other_loop",
+   "template": "{% set ns = namespace() %}{% for z in [1, 2] %}{% block a scoped %}{% macro m() %}{% block b %}<{{ z }}>{% endblock %}{% endmacro %}{% set ns.f = m %}{% endblock %}{% endfor %}{% for z in [9] %}{{ ns.f() }}{% endfor %}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {},
+   "output": "<2>"
+  },
+  {
+   "id": "statements.block_in_macro_of_scoped_block_child_overrides",
+   "template": "{% extends 'base' %}{% block b %}C{{ z }}{{ super() }}{% endblock %}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "base": "{% set ns = namespace() %}{% for z in [6] %}{% block a scoped %}{% macro m() %}<{% block b %}B{{ z }}{% endblock %}>{% endmacro %}{% set ns.f = m %}{% endblock %}{% endfor %}{{ ns.f() }}"
+   },
+   "output": "<C6B6>"
+  },
+  {
    "id": "statements.super_in_kept_macro_after_other_holder_drops",
    "template": "{% extends 'base' %}{% block b %}{% set ns.s = super %}{% macro m() %}<{{ super() }}>{% endmacro %}{% set ns.f = m %}{% endblock %}",
    "context": {
@@ -32122,6 +32247,48 @@
     "base": "{% set ns = namespace() %}{% set t = 'T' %}{% for z in [1] %}{% block b scoped %}{{ t }}{{ z }}{% endblock %}{% endfor %}{% set ns.s = 0 %}|{{ ns.f() }}"
    },
    "output": "|<T1>"
+  },
+  {
+   "id": "statements.super_in_kept_macro_after_other_holder_drops_each_pass",
+   "template": "{% extends 'base' %}{% block b %}{% set ns.s = super %}{% macro m() %}{% macro k() %}[{{ super() }}]{% endmacro %}{% set ns.k = k %}<{{ super() }}>{% endmacro %}{% set ns.f = m %}{% endblock %}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "base": "{% set ns = namespace() %}{% set t = 'T' %}{% for z in [1, 2] %}{% block b scoped %}{{ t }}{{ z }}{% endblock %}{% set ns.s = 0 %}{% endfor %}|{{ ns.f() }}{% set ns.f = 0 %}{{ ns.k() }}"
+   },
+   "output": "|<T2>[T2]"
   },
   {
    "id": "statements.entry_binding_stored_back_from_namespace_includes",

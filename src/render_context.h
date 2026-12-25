@@ -1739,6 +1739,10 @@ private:
     // one of the closures that keep `capture`: else no call can read the copy. Defined in
     // statements.cpp
     [[nodiscard]] bool CaptureEscapes(const std::shared_ptr<ClosureCapture>& capture) const;
+    // The `self` of the template running a scoped block call that ends, for the capture of its derived context
+    // (ClosureCapture::endedSelf), where a block in a closure kept past the call finds the template's blocks; empty
+    // for a template with none. Throws std::bad_alloc
+    [[nodiscard]] InternalValue EndedSelfOfDerived();
     // The serial of scope `depth - 1` (ScopeStack::Stamp), when it is one of this context's
     // own; 0 otherwise
     uint32_t SerialBelow(size_t depth)

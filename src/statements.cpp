@@ -2957,12 +2957,13 @@ void EnterEndedTemplateFrame(RenderContext& context, std::shared_ptr<ClosureCapt
     {
         // Callables, as SelfBlocksOfValue checked
         const auto* block = GetIf<Callable>(&items->begin()->second)->GetStatementCallable().target<SelfBlockCall>();
-        // The template is still running (a `self` kept past a frame of it that ended): its frame is in place
-        if (!block || block->owner->live)
+        // The template is still running (a `self` kept past a frame of it that ended): its frame is in place. But a
+        // block in a closure of a scoped block call sees the call's derived context, as there (docs/tasks/0675)
+        if (!block || (block->owner->live && capture->kind != CapturedFrame::Derived))
         {
             return;
         }
-        blocks = &block->owner->ended;
+        blocks = block->owner->live ? block->owner->live : &block->owner->ended;
         templateName = block->templateName;
     }
     else if (const auto map = AsMap(capture->endedSelf); !map || !ObjectItemsOf(*map))
@@ -3592,6 +3593,10 @@ void RenderContext::CaptureClosuresImpl(const FrameEnd& end) // NOLINT(readabili
         derived->kind = CapturedFrame::Derived;
         derived->AddReads(keeps);
         derived->outer = std::move(outer);
+        // A block in a closure kept past the call renders from the template's blocks once the template has ended, as
+        // one in a closure of an ended include's top level does (EnterEndedTemplateFrame, docs/tasks/0552), seeing the
+        // derived context, with which Jinja2's block function called it (docs/tasks/0675)
+        derived->endedSelf = EndedSelfOfDerived();
         if (CycleCollector::KeepUntilEnd(names, derived, names.get()))
         {
             derived->names = names;
@@ -3618,6 +3623,19 @@ void RenderContext::CaptureClosuresImpl(const FrameEnd& end) // NOLINT(readabili
             capture->names = names;
         }
     }
+}
+
+InternalValue RenderContext::EndedSelfOfDerived()
+{
+    const auto* frame = GetTemplateFrame();
+    if (!frame || !frame->blocks || frame->blocks->blocks.empty())
+    {
+        return {};
+    }
+    auto* home = SelfHome(frame->baseDepth);
+    // Its blocks keep no capture, as those of the `self` of an ended include's top level (TemplateRenderer::KeepEndedSelf)
+    const ClosureSite site(*home, frame->baseDepth);
+    return MakeTemplateSelf(*frame->blocks, site, frame->name, GetRendererCallback(), false);
 }
 
 bool RenderContext::CaptureEscapes(const std::shared_ptr<ClosureCapture>& capture) const

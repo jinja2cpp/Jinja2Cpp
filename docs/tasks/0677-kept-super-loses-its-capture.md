@@ -26,3 +26,6 @@ ResetContextValue), with its site moved to that one. Holding the captures throug
 the render's end releases (0542).
 
 **Done when.** The divergence line is gone, and the memory tests of 0529 and 0542 pass unchanged.
+
+**Resolution.** As in the approach: MacroStatement::StrengthenCapture takes the capture a copy is read through
+(ClosureKept::head) and gives it to a closure whose own capture has gone (ClosureSite::AdoptCapture).

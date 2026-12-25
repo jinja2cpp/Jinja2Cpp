@@ -25,3 +25,8 @@ shares: [test/parity/cases/statements.py, test/parity/divergences/statements.txt
 (ClosureCapture::endedSelf), as the top level's capture does, and give the block that context's names.
 
 **Done when.** The first two divergence lines are gone, and the third is gone or marked deliberate.
+
+**Resolution.** The capture of a scoped block call's derived context keeps the template's `self`
+(RenderContext::EndedSelfOfDerived), and a call of a closure that sees it enters a frame of the template whose top level
+is the derived context's copy (EnterEndedTemplateFrame), also while the template runs. A frame that runs again: listed
+as deliberate, as 0165 lists a loop's names, since Jinja2's behaviour comes from a shared generated Python local.
