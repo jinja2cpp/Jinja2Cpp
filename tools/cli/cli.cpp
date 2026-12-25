@@ -1,4 +1,5 @@
 #include "cli.h"
+#include "lint.h"
 
 #include <jinja2cpp/config.h>
 #if JINJA2CPP_HAS_CHAT_TEMPLATES
@@ -557,6 +558,39 @@ Finding FromError(const ErrorInfo& error)
     return f;
 }
 
+// An unknown filter or test is an error at load, except in a condition: Jinja2 and Jinja2C++ load
+// `{% if x|nosuch %}` and fail only if the condition is evaluated. The names of the source are
+// probed one by one in a template of their own, where each is outside any condition.
+void LintFilterAndTestNames(const std::string& source, const Options& opts, TemplateEnv& env, FileReport& report)
+{
+    std::set<std::pair<bool, std::string>> unknown;
+    std::set<std::pair<bool, std::string>> known;
+    for (const NameUse& use : ScanFilterAndTestNames(source))
+    {
+        const auto key = std::make_pair(use.isTest, use.name);
+        const ErrorCode missing = use.isTest ? ErrorCode::UnknownTest : ErrorCode::UnknownFilter;
+        if (known.count(key) == 0 && unknown.count(key) == 0)
+        {
+            Template probe(&env);
+            const std::string text = use.isTest ? "{% set probe = 1 is " + use.name + " %}" : "{% set probe = 1|" + use.name + " %}";
+            const auto loaded = probe.Load(text, "<probe>");
+            (!loaded && loaded.error().GetCode() == missing ? unknown : known).insert(key);
+        }
+        if (unknown.count(key) != 0)
+        {
+            Finding f;
+            f.severity = opts.strict ? "error" : "warning";
+            f.kind = "unknown_filter_or_test";
+            f.name = use.name;
+            f.message = std::string("no ") + (use.isTest ? "test" : "filter") + " named '" + use.name + "' (it fails when its condition is evaluated)";
+            f.line = use.line;
+            f.column = use.column;
+            f.code = static_cast<int>(missing);
+            report.findings.push_back(std::move(f));
+        }
+    }
+}
+
 FileReport CheckFile(const std::string& path, const Options& opts, const std::set<std::string>& declared, std::istream& in, std::ostream& err, bool& readFailed)
 {
     FileReport report;
@@ -582,6 +616,7 @@ FileReport CheckFile(const std::string& path, const Options& opts, const std::se
         report.findings.push_back(FromError(loaded.error()));
         return report;
     }
+    LintFilterAndTestNames(*source, opts, env, report);
     if (auto undeclared = tpl.FindUndeclaredVariables())
     {
         for (const std::string& var : *undeclared)

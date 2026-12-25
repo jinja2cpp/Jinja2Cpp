@@ -284,6 +284,47 @@ TEST_F(CliTest, CheckUnknownFilterAndTest)
     EXPECT_NE(result.out.find("nosuchtest"), std::string::npos);
 }
 
+TEST_F(CliTest, CheckUnknownFilterAndTestInCondition)
+{
+    // Python Jinja2 and Jinja2C++ load these and fail only when the condition runs (docs/tasks/0683)
+    const char* const templates[] = {
+        "{% if q|nosuch %}a{% endif %}",
+        "{% if q is nosuch %}a{% endif %}",
+        "{% if 0 %}{% elif q is not nosuch %}a{% endif %}",
+        "{{ 1 if q is nosuch else 2 }}",
+        "{{ 1 if q|nosuch(2, 'x') else 2 }}",
+    };
+    for (const char* text : templates)
+    {
+        const auto path = Write("c.j2", text);
+        auto result = RunCli({ "check", path, "--var", "q", "--format", "json" });
+        EXPECT_EQ(result.code, 0) << text << result.out; // a warning
+        const auto report = nlohmann::json::parse(result.out);
+        ASSERT_EQ(report["files"][0]["findings"].size(), 1u) << text << result.out;
+        const auto& finding = report["files"][0]["findings"][0];
+        EXPECT_EQ(finding["kind"], "unknown_filter_or_test");
+        EXPECT_EQ(finding["severity"], "warning");
+        EXPECT_EQ(finding["name"], "nosuch");
+        EXPECT_EQ(finding["line"], 1);
+        EXPECT_GT(finding["column"].get<unsigned>(), 1u);
+        EXPECT_EQ(RunCli({ "check", path, "--var", "q", "--strict" }).code, 1) << text;
+    }
+
+    // Known names, names in strings, comments and raw blocks, and attributes called `is` are not findings,
+    // and neither is a test with arguments
+    const auto clean = Write("ok.j2", "{% if q|length is divisibleby 2 and q is not none %}{{ 'a|nosuch is nosuch' }}{% endif %}"
+                                      "{# {{ q|nosuch }} #}{% raw %}{{ q|nosuch }}{% endraw %}{{ q.is }}{{ {'a': 1}|tojson }}");
+    auto result = RunCli({ "check", clean, "--var", "q" });
+    EXPECT_EQ(result.code, 0) << result.out;
+    EXPECT_EQ(result.out, "");
+
+    // The line and column are those of the name; one finding for each use
+    const auto lines = Write("l.j2", "x\n  {% if a|nosuch %}{% endif %}\n{% if b|nosuch %}{% endif %}");
+    result = RunCli({ "check", lines, "--var", "a", "--var", "b" });
+    EXPECT_NE(result.out.find("l.j2:2:11: warning"), std::string::npos) << result.out;
+    EXPECT_NE(result.out.find("l.j2:3:9: warning"), std::string::npos) << result.out;
+}
+
 TEST_F(CliTest, CheckUndeclaredVariablesAndIncludes)
 {
     const auto tpl = Write("u.j2", "{{ a }}{{ b.c }}{% set d = 1 %}{{ d }}{% include 'gone.j2' %}{% include 'here.j2' %}");

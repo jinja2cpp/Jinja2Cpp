@@ -62,17 +62,20 @@ Each template is parsed, and the report has, per file:
 | `syntax` | error | the template does not parse, or names a filter or test that does not exist (except in a condition, below); `line` and `column` say where |
 | `load` | error | a failure with no place in the text |
 | `undeclared_variable` | warning (error with `--strict`) | a name the template reads from its params (`FindUndeclaredVariables`, as `jinja2.meta.find_undeclared_variables`); the keys of `--data`, each `--var` and, with `--chat`, `messages`, `tools`, `documents`, `add_generation_prompt`, `bos_token` and `eos_token` are declared |
+| `unknown_filter_or_test` | warning (error with `--strict`) | a filter or test that does not exist, named where the template loads anyway (a condition, below) |
 | `missing_template` | warning | an `include`, `import`, `extends` or `from` with a literal name that is not a file next to the template |
 
 The text format is `FILE:LINE:COL: error: message`. `--format json` prints one document,
 `{"ok": bool, "files": [{"file", "ok", "findings": [{"severity", "kind", "message", "name"?,
 "line"?, "column"?, "code"?}]}]}`; `code` is the `jinja2::ErrorCode` number.
 
-Known gap: `check` reports an unknown filter or test where Jinja2C++ rejects it at load. As Jinja2
-does, Jinja2C++ loads a template whose unknown filter or test is in the condition of an `if` or
-`elif`, or of an `a if cond else b` expression, and fails only when the condition is evaluated;
-Jinja2 3.1.6 does the same, so `check` does not see these (docs/tasks/0683 proposes a lint for
-them).
+An unknown filter or test is an error at load, except in the condition of an `if`, an `elif` or an
+`a if cond else b` expression: Jinja2 3.1.6 and Jinja2C++ both load such a template and fail only
+when the condition is evaluated, so a branch that does not run hides the error. `check` therefore
+scans the template's text for the names after `|` and `is [not]` (it skips comments, `raw` blocks
+and string literals, and assumes the default delimiters), tries each name in a template of its own
+and reports one `unknown_filter_or_test` warning (an error with `--strict`) at each use of an
+unknown name, with its line and column (docs/tasks/0683).
 
 ## Exit status
 

@@ -4,7 +4,7 @@
 
 option(JINJA2CPP_CLI_STATIC "Link the jinja2cpp tool without shared libraries: fully static on Linux (the release binary); on Windows use JINJA2CPP_MSVC_RUNTIME_TYPE=/MT" OFF)
 
-add_library(jinja2cpp_cli_lib STATIC cli.cpp cli.h)
+add_library(jinja2cpp_cli_lib STATIC cli.cpp cli.h lint.cpp lint.h)
 target_include_directories(jinja2cpp_cli_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(jinja2cpp_cli_lib PUBLIC ${LIB_TARGET_NAME} jinja2cpp::nlohmann_json)
 target_compile_options(jinja2cpp_cli_lib PRIVATE ${JINJA2CPP_TARGET_CXX_FLAGS})
