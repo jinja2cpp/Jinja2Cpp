@@ -26,3 +26,5 @@ statements.block_in_macro_of_scoped_block_in_ended_include_includes output 0675 
 statements.block_in_macro_of_with_in_scoped_block_kept_past_include output 0675 as block_in_macro_of_scoped_block_kept_past_include, with a `with` between the block and the macro
 statements.block_in_macro_of_loop_in_scoped_block_kept_past_include output 0675 as block_in_macro_of_scoped_block_kept_past_include, with a loop between the block and the macro
 statements.include_scoped_macro_block_reads_self_block output 0675 as block_in_macro_of_scoped_block_kept_past_include: the block in the kept macro, which reads self.c(), renders nothing
+statements.for_host_dict_changed_during_walk accepts  0688 a walk over a host's dict reads its keys when it starts; one the template changes (a copy) is not checked for size
+statements.for_host_dict_items_value_changed output   0688 an items() walk over a host's dict gives the items read when it started, not a value the template set since

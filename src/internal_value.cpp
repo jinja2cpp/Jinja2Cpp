@@ -3843,6 +3843,27 @@ public:
         SetIteratorKind(kind);
     }
 
+    // The entries now, in the dict's order; a keys view reads no values
+    [[nodiscard]] std::vector<KeyValuePair> Entries() const
+    {
+        const auto map = AsMap(m_mapping);
+        if (!map)
+        {
+            return {};
+        }
+        if (GetIteratorKind() != IteratorKind::DictKeys)
+        {
+            return map->GetEntries();
+        }
+        // Sized up front, not appended: a second caller of the pair vector's append outlined it from every GetEntries
+        auto keys = map->GetKeyValues();
+        std::vector<KeyValuePair> result(keys.size());
+        for (size_t idx = 0; idx < keys.size(); ++idx)
+        {
+            result[idx].key = std::move(keys[idx]);
+        }
+        return result;
+    }
     // The items now, in the dict's order
     [[nodiscard]] InternalValueList Items() const
     {
@@ -3861,14 +3882,7 @@ public:
         result.reserve(entries.size());
         for (auto& entry : entries)
         {
-            if (kind == IteratorKind::DictValues)
-            {
-                result.push_back(std::move(entry.value));
-            }
-            else
-            {
-                result.emplace_back(ListAdapter::CreateAdapter(InternalValueList{ std::move(entry.key), std::move(entry.value) }).MarkAsTuple());
-            }
+            result.push_back(Item(std::move(entry.key), std::move(entry.value)));
         }
         return result;
     }
@@ -3973,9 +3987,8 @@ public:
             m_live = dict != nullptr;
             if (!dict)
             {
-                m_items = m_view->Items();
-                m_done = m_items.empty();
-                return !m_done;
+                m_entries = m_view->Entries();
+                return TakeEntry();
             }
             return Take(*dict, dict->Items().begin());
         }
@@ -3987,13 +4000,12 @@ public:
         {
             throw TemplateRuntimeError("dictionary changed size during iteration");
         }
-        // A walk that started over a host mapping stays on its items: a template that changes the host's dict
+        // A walk that started over a host mapping stays on its entries: a template that changes the host's dict
         // changes a copy it made of it (docs/tasks/0538)
         if (!m_live || !dict)
         {
             ++m_pos;
-            m_done = m_pos >= m_items.size();
-            return !m_done;
+            return TakeEntry();
         }
         const auto& entries = dict->Items();
         const auto at = entries.find(m_token);
@@ -4005,14 +4017,7 @@ public:
         ++m_pos;
         return Take(*dict, std::next(at));
     }
-    [[nodiscard]] InternalValue GetCurrent() const override
-    {
-        if (m_live)
-        {
-            return m_current;
-        }
-        return m_pos < m_items.size() ? m_items[m_pos] : InternalValue();
-    }
+    [[nodiscard]] InternalValue GetCurrent() const override { return m_current; }
     [[nodiscard]] std::optional<ListAccessorEnumeratorPtr> Clone() const override
     {
         return std::make_optional<ListAccessorEnumeratorPtr>(types::in_place_type_t<DictViewEnumerator>{}, *this);
@@ -4036,7 +4041,7 @@ public:
         // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast): typeid above says list is a DictView
         m_view = static_cast<const DictView*>(list);
         m_pos = InvalidPos;
-        m_items.clear();
+        m_entries.clear();
         m_token.clear();
         m_current = InternalValue();
         return true;
@@ -4053,6 +4058,20 @@ private:
     // The entry's address, kept as a number: it tells whether the entry found by the token is the one the walk
     // stopped at, and is never used to reach an entry
     static std::uintptr_t NodeId(const InternalDict::value_type& entry) noexcept { return reinterpret_cast<std::uintptr_t>(&entry); } // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast)
+
+    // Stops at the host entry m_pos, or ends the walk after the last one
+    bool TakeEntry()
+    {
+        if (m_pos >= m_entries.size())
+        {
+            m_current = InternalValue();
+            m_done = true;
+            return false;
+        }
+        auto& entry = m_entries[m_pos];
+        m_current = m_view->Item(std::move(entry.key), std::move(entry.value));
+        return true;
+    }
 
     // Stops at `at`, or ends the walk at the end of the dict. Python gives at most as many entries as the dict had
     // when the walk started, and fails when it finds one more (a key replaced by another)
@@ -4076,8 +4095,8 @@ private:
     }
 
     const DictView* m_view;
-    // A host mapping's items, read when the walk started
-    InternalValueList m_items;
+    // A host mapping's entries, read when the walk started; each item is made when the walk reaches it
+    std::vector<KeyValuePair> m_entries;
     // The entry of a template's dict the walk stopped at: its token, its address, the dict's erase epoch then
     // (docs/tasks/0553) and its item
     std::string m_token;
