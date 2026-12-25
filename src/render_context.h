@@ -102,6 +102,12 @@ struct TemplateFrame
     // `self` is a stored self's cached one (ClosureCapture::frameSelf), whose blocks keep nothing: a name reading it gets
     // one whose blocks keep the capture, so a block stored from it outlives the callable that ran (docs/tasks/0639)
     bool selfKeepsNothing = false;
+    // Entered by a call of a kept closure for the template it was defined in, over the caller's scopes it hides
+    // (EnterEndedTemplateFrame): not the frame a super() runs in (SuperBlockCall, docs/tasks/0675)
+    bool entersKept = false;
+    // The `self` the captures of its scoped block calls' derived contexts keep (RenderContext::EndedSelfOfDerived), made
+    // with the first: one per run of the template, not one per call
+    std::optional<InternalValue> derivedEndedSelf;
     // The name `self` prints (Jinja2's context name): the template's own, the first of an
     // inheritance chain's for its parents; empty for a template loaded from a string. In the
     // tree of that template, which the render keeps
@@ -1740,8 +1746,8 @@ private:
     // statements.cpp
     [[nodiscard]] bool CaptureEscapes(const std::shared_ptr<ClosureCapture>& capture) const;
     // The `self` of the template running a scoped block call that ends, for the capture of its derived context
-    // (ClosureCapture::endedSelf), where a block in a closure kept past the call finds the template's blocks; empty
-    // for a template with none. Throws std::bad_alloc
+    // (ClosureCapture::endedSelf), where a block in a closure kept past the call finds the template's blocks once it
+    // has ended; empty for a template with none or one that does not end before the render. Throws std::bad_alloc
     [[nodiscard]] InternalValue EndedSelfOfDerived();
     // The serial of scope `depth - 1` (ScopeStack::Stamp), when it is one of this context's
     // own; 0 otherwise

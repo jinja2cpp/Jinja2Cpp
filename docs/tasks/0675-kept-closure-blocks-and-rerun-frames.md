@@ -26,7 +26,10 @@ shares: [test/parity/cases/statements.py, test/parity/divergences/statements.txt
 
 **Done when.** The first two divergence lines are gone, and the third is gone or marked deliberate.
 
-**Resolution.** The capture of a scoped block call's derived context keeps the template's `self`
-(RenderContext::EndedSelfOfDerived), and a call of a closure that sees it enters a frame of the template whose top level
-is the derived context's copy (EnterEndedTemplateFrame), also while the template runs. A frame that runs again: listed
-as deliberate, as 0165 lists a loop's names, since Jinja2's behaviour comes from a shared generated Python local.
+**Resolution.** The captures of a scoped block call's derived context keep the template's `self` when the template ends
+before the render (RenderContext::EndedSelfOfDerived, one per template run), so a call of a closure that sees them once
+the include has ended enters a frame of the template whose top level is the derived context's copy
+(EnterEndedTemplateFrame); super() passes over such a frame (TemplateFrame::entersKept). This fixes the first item, also
+with a `with` or a loop between the block and the macro. The second item, in a template that still runs, moved to 0682
+(what was tried is there). The third is listed as deliberate, as 0165 lists a loop's names: Jinja2's behaviour comes from
+a shared generated Python local.
