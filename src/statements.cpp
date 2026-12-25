@@ -2698,17 +2698,35 @@ Callable WithKeepAlive(Callable&& callable, std::shared_ptr<const void> keepAliv
     return std::move(callable);
 }
 
+// The capture of frame `idx` of `kept`, in the chain the call read it through; null when `kept` names none
+const std::shared_ptr<ClosureCapture>* CaptureOfKept(const ClosureKept& kept, size_t idx)
+{
+    if (idx >= kept.captures.size())
+    {
+        return nullptr;
+    }
+    for (const auto* frame = &kept.head; *frame; frame = &(*frame)->outer)
+    {
+        if (frame->get() == kept.captures[idx])
+        {
+            return frame;
+        }
+    }
+    return nullptr;
+}
+
 // What `kept` holds of the frames a closure was defined in, into `scope`, each closure keeping
 // its capture again (StrengthenCapture)
 void CopyCaptured(ScopeRef& scope, const ClosureKept& kept)
 {
     // An inner frame's names hide those of the frames below it
     MacroStatement::SelfCopies copies;
-    for (auto frame = kept.frames.rbegin(); frame != kept.frames.rend(); ++frame)
+    for (size_t idx = kept.frames.size(); idx-- != 0;)
     {
-        for (const auto& [name, value] : **frame)
+        const MacroStatement::ReadThrough through{ &kept, idx };
+        for (const auto& [name, value] : *kept.frames[idx])
         {
-            scope[name] = MacroStatement::StrengthenCapture(value, &copies);
+            scope[name] = MacroStatement::StrengthenCapture(value, &copies, through);
         }
     }
 }
@@ -3262,9 +3280,9 @@ ClosureKept ClosureSite::Kept(const ClosureHome& home) const
     {
         return kept;
     }
-    const auto capture = m_capture.lock();
+    kept.head = m_capture.lock();
     // The copies of the ended frames, down to the first one still there (ResolveKept)
-    for (const auto* frame = capture.get(); frame; frame = frame->outer.get())
+    for (const auto* frame = kept.head.get(); frame; frame = frame->outer.get())
     {
         if (LiveHome(*frame))
         {
@@ -3589,7 +3607,8 @@ void RenderContext::CaptureClosuresImpl(const FrameEnd& end) // NOLINT(readabili
         // block's own scopes, the block's super(), homed below its body, stands for it: Jinja2 renders the parent block
         // with the derived context, never with the names the child block set (docs/tasks/0687). The captures of the
         // body's closures hold it as their frame below, so a super() a kept macro reads keeps its own copy; that copy
-        // holds no closure of the body, so no cycle (0542)
+        // holds no closure of the body, so no cycle (0542). Other frames (a block rendered through super()) share one
+        // copy, and a closure whose capture went takes its copy's (StrengthenCapture, docs/tasks/0677)
         const auto seesBody = [this](const auto& capture) { return capture->depth > m_derivedDepth + 1; };
         auto* const firstBelow = std::partition(ending.begin(), ending.end(), seesBody);
         std::shared_ptr<ClosureCapture> derived;
@@ -4009,7 +4028,7 @@ InternalValue RenderContext::ResetContextValue(const ClosureKept& kept, const st
     {
         if (const auto* copied = ContextValueIn(*kept.frames[idx], *kept.captures[idx], name))
         {
-            return MacroStatement::StrengthenCapture(*copied);
+            return MacroStatement::StrengthenCapture(*copied, nullptr, MacroStatement::ReadThrough{ &kept, idx });
         }
         isContext = isContext || IsContextCopy(*kept.captures[idx]);
     }
@@ -5721,7 +5740,7 @@ std::optional<InternalValue> MacroStatement::WeakenCapture(const InternalValue& 
     return InternalValue(std::move(weakened));
 }
 
-InternalValue MacroStatement::StrengthenCapture(const InternalValue& value, SelfCopies* copies)
+InternalValue MacroStatement::StrengthenCapture(const InternalValue& value, SelfCopies* copies, ReadThrough through)
 {
     const auto* site = ClosureSiteOf<CallableBody>(value);
     if (!site)
@@ -5762,7 +5781,18 @@ InternalValue MacroStatement::StrengthenCapture(const InternalValue& value, Self
     auto capture = site->Capture();
     if (!capture)
     {
-        return value;
+        // The captures that ended with one frame share its copy, frame below and kind: a closure the copy holds, whose
+        // own capture another holder let go, reads the frame through the capture it was read through (docs/tasks/0677).
+        // Holding the captures through each other instead would be a cycle that only the render's end releases (0542).
+        // A scoped block's frame whose body set names holds super()'s capture from the body's (CaptureClosuresImpl,
+        // docs/tasks/0687); a block rendered through super() has no such split and needs this. Looked for only then: the walk is rare
+        const auto* const shared = through.kept && site->CaptureExpired() ? CaptureOfKept(*through.kept, through.frame) : nullptr;
+        if (!shared || !*shared)
+        {
+            return value;
+        }
+        site->AdoptCapture(*shared);
+        capture = *shared;
     }
     Callable strong = callable;
     strong.SetKeepAlive(std::move(capture));

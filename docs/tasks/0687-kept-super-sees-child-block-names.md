@@ -26,8 +26,9 @@ block's own scopes, so no cycle), instead of 0677's adoption.
 `bodyNames` split of 0668), a capture whose site sees none of the block's own scopes (depth at most the derived depth
 plus the block context's first scope: the block's super()) now stands for the derived context itself: it takes the copy
 of the scopes below the block, and the captures of the body's closures take it as their frame below, instead of a new
-capture made for that frame. A kept macro of the block therefore holds super()'s capture, so 0677's adoption
-(`ClosureSite::AdoptCapture`, `ClosureKept::head`, `MacroStatement::ReadThrough`) is gone: its cases pass without it.
-No cycle: the derived copy holds no closure of the body. Both divergence lines are removed; seven more corpus cases
-guard the shapes around it (drop orders, an unscoped block in a scoped body, two passes). 0675 items 1-2 did not fall
+capture made for that frame. A kept macro of the block therefore holds super()'s capture. No cycle: the derived copy
+holds no closure of the body. 0677's adoption stays: a block rendered through super() has no derived split (verifier:
+taking adoption out brought 0677 back there, now pinned by three `*_reached_by_super` cases). Both divergence lines are
+removed; ten more corpus cases guard the shapes around it (drop orders, an unscoped block in a scoped body, two passes,
+blocks reached through super()). Two shapes, the same on master, are filed as 0693. 0675 items 1-2 did not fall
 out of this split and stay open.
