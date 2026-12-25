@@ -2704,21 +2704,12 @@ void CopyCaptured(ScopeRef& scope, const ClosureKept& kept)
 {
     // An inner frame's names hide those of the frames below it
     MacroStatement::SelfCopies copies;
-    // The capture of each frame, found in one walk of the chain: `captures` are in its order (ClosureSite::Kept)
-    SmallVector<const std::shared_ptr<ClosureCapture>*, 4> throughs(kept.frames.size(), nullptr);
-    size_t found = 0;
-    for (const auto* frame = &kept.head; *frame && found < kept.captures.size() && found < throughs.size(); frame = &(*frame)->outer)
-    {
-        if (frame->get() == kept.captures[found])
-        {
-            throughs[found++] = frame;
-        }
-    }
     for (size_t idx = kept.frames.size(); idx-- != 0;)
     {
+        const MacroStatement::ReadThrough through{ &kept, idx };
         for (const auto& [name, value] : *kept.frames[idx])
         {
-            scope[name] = MacroStatement::StrengthenCapture(value, &copies, throughs[idx]);
+            scope[name] = MacroStatement::StrengthenCapture(value, &copies, through);
         }
     }
 }
@@ -3993,7 +3984,7 @@ InternalValue RenderContext::ResetContextValue(const ClosureKept& kept, const st
     {
         if (const auto* copied = ContextValueIn(*kept.frames[idx], *kept.captures[idx], name))
         {
-            return MacroStatement::StrengthenCapture(*copied, nullptr, CaptureOfKept(kept, idx));
+            return MacroStatement::StrengthenCapture(*copied, nullptr, MacroStatement::ReadThrough{ &kept, idx });
         }
         isContext = isContext || IsContextCopy(*kept.captures[idx]);
     }
@@ -5705,7 +5696,7 @@ std::optional<InternalValue> MacroStatement::WeakenCapture(const InternalValue& 
     return InternalValue(std::move(weakened));
 }
 
-InternalValue MacroStatement::StrengthenCapture(const InternalValue& value, SelfCopies* copies, const std::shared_ptr<ClosureCapture>* through)
+InternalValue MacroStatement::StrengthenCapture(const InternalValue& value, SelfCopies* copies, ReadThrough through)
 {
     const auto* site = ClosureSiteOf<CallableBody>(value);
     if (!site)
@@ -5749,12 +5740,14 @@ InternalValue MacroStatement::StrengthenCapture(const InternalValue& value, Self
         // The captures that ended with one frame share its copy, frame below and kind: a closure the copy holds, whose
         // own capture another holder let go, reads the frame through the capture it was read through (docs/tasks/0677).
         // Holding the captures through each other instead would be a cycle that only the render's end releases (0542)
-        if (!through || !*through || !site->CaptureExpired())
+        // Looked for only then: the walk is rare
+        const auto* const shared = through.kept && site->CaptureExpired() ? CaptureOfKept(*through.kept, through.frame) : nullptr;
+        if (!shared || !*shared)
         {
             return value;
         }
-        site->AdoptCapture(*through);
-        capture = *through;
+        site->AdoptCapture(*shared);
+        capture = *shared;
     }
     Callable strong = callable;
     strong.SetKeepAlive(std::move(capture));
