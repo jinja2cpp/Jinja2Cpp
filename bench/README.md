@@ -178,39 +178,46 @@ case may carry `main.inja`, the same template written for inja; `mitsuhiko_table
 
 ### Where the engines stand
 
-Median of three runs on master 698f881, Release, GCC 13, in a 4-core cloud container (expect
-10-30% noise). In parentheses: how many times faster Jinja2C++ is.
+Median of three runs on master 8ebe1ea (2026-12-22), Release, GCC 13, in a 4-core cloud container
+(expect 10-30% noise; the first run after a build is an outlier on several `Load` rows, the median
+drops it). In parentheses: how many times faster Jinja2C++ is. A blank cell is an engine that does
+not render that case the way Python does.
 
 | Benchmark | Jinja2C++ | Python Jinja2 | inja | minja |
 |---|---:|---:|---:|---:|
-| `Render/chat_llama` | 63.3 µs | 246 µs (3.9x) | | 174 µs (2.7x) |
-| `Render/chat_mistral` | 102 µs | 339 µs (3.3x) | | 310 µs (3.0x) |
-| `Render/chat_qwen` | 52.8 µs | 187 µs (3.5x) | | 156 µs (3.0x) |
-| `Render/dict_ops` | 40.1 µs | 76.6 µs (1.9x) | | 356 µs (8.9x) |
-| `Render/for_filter_if` | 51 µs | 262 µs (5.1x) | | 251 µs (4.9x) |
-| `Render/for_loop_vars` | 74.2 µs | 250 µs (3.4x) | | 348 µs (4.7x) |
-| `Render/for_range` | 4.47 µs | 28.3 µs (6.3x) | 23.8 µs (5.3x) | 131 µs (29x) |
-| `Render/large_static` | 3.26 µs | 13.7 µs (4.2x) | 9.93 µs (3.0x) | 14.3 µs (4.4x) |
-| `Render/macros` | 117 µs | 796 µs (6.8x) | | 770 µs (6.6x) |
-| `Render/many_tags` | 167 µs | 642 µs (3.8x) | | 5.19 ms (31x) |
-| `Render/mitsuhiko_table` | 715 µs | 1.37 ms (1.9x) | 5.2 ms (7.3x) | 18.5 ms (26x) |
-| `Render/plain_text` | 224 ns | 7.97 µs (36x) | 411 ns (1.8x) | 256 ns (1.1x) |
-| `Render/substitute` | 418 ns | 8.71 µs (21x) | 762 ns (1.8x) | 812 ns (1.9x) |
-| `Load/chat_llama` | 140 µs | 10.9 ms (78x) | | 477 µs (3.4x) |
-| `Load/many_tags` | 2.69 ms | 286 ms (106x) | | 9.38 ms (3.5x) |
-| `Load/mitsuhiko_table` | 14.4 µs | 1.71 ms (119x) | 8.97 µs (0.62x) | 88.7 µs (6.2x) |
-| `Load/large_static` | 67.1 µs | 6.91 ms (103x) | 147 µs (2.2x) | 1.3 ms (19x) |
-| `Load/plain_text` | 942 ns | 191 µs (203x) | 249 ns (0.26x) | 1.34 µs (1.4x) |
-| `Load/substitute` | 2.32 µs | 447 µs (193x) | 907 ns (0.39x) | 8.24 µs (3.6x) |
+| `Render/chat_llama` | 28.5 µs | 103 µs (3.6x) |  | 139 µs (4.9x) |
+| `Render/chat_mistral` | 50.6 µs | 201 µs (4.0x) |  |  |
+| `Render/chat_qwen` | 27.1 µs | 124 µs (4.6x) |  | 133 µs (4.9x) |
+| `Render/dict_ops` | 23.5 µs | 60.1 µs (2.6x) |  | 294 µs (13x) |
+| `Render/for_filter_if` | 26.6 µs | 175 µs (6.6x) |  | 209 µs (7.9x) |
+| `Render/for_loop_vars` | 12.7 µs | 187 µs (15x) |  | 280 µs (22x) |
+| `Render/for_range` | 2.52 µs | 15.6 µs (6.2x) | 19.2 µs (7.6x) | 108 µs (43x) |
+| `Render/large_static` | 1.78 µs | 10 µs (5.6x) | 7.92 µs (4.4x) | 9.85 µs (5.5x) |
+| `Render/macros` | 50.6 µs | 554 µs (11x) |  | 614 µs (12x) |
+| `Render/many_tags` | 57.5 µs | 487 µs (8.5x) |  | 2.45 ms (43x) |
+| `Render/mitsuhiko_table` | 440 µs | 1.27 ms (2.9x) | 4.47 ms (10x) | 13.5 ms (31x) |
+| `Render/plain_text` | 73.4 ns | 5.34 µs (73x) | 311 ns (4.2x) | 200 ns (2.7x) |
+| `Render/substitute` | 112 ns | 5.71 µs (51x) | 501 ns (4.5x) | 648 ns (5.8x) |
+| `Load/chat_llama` | 28.4 µs | 7.86 ms (277x) |  | 351 µs (12x) |
+| `Load/many_tags` | 821 µs | 202 ms (246x) |  | 7.64 ms (9.3x) |
+| `Load/mitsuhiko_table` | 3.41 µs | 1.29 ms (377x) | 8.28 µs (2.4x) | 51.6 µs (15x) |
+| `Load/large_static` | 8.28 µs | 4.99 ms (602x) | 65.8 µs (8.0x) | 891 µs (108x) |
+| `Load/plain_text` | 213 ns | 134 µs (628x) | 203 ns (0.95x) | 1.08 µs (5.1x) |
+| `Load/substitute` | 504 ns | 264 µs (525x) | 721 ns (1.43x) | 5.58 µs (11x) |
 
-Jinja2C++ renders every shared case faster than the other C++ engines, by 1.1x to 31x. inja parses small templates
-two to four times faster than Jinja2C++ (a fixed cost per `Load`, docs/tasks/0131) and
-renders only five cases, none with filters: its dialect is too far from Jinja's for the
-rest, and with `nlohmann::ordered_json` as its data type v3.5.0 crashes in `range`.
-minja renders 13 of the 20 cases, including all three chat templates; it has no `include`,
-`import` or `extends`, no `is even` test and no `title` or `format` filter. It falls far
-behind on loops that write many small values (26-31x on `mitsuhiko_table`, `many_tags` and
-`for_range`), so it is close to Jinja2C++ only on the chat templates it was written for.
+Jinja2C++ renders every shared case faster than the other C++ engines, by 2.7x to 43x. On `Load`
+it is ahead of minja everywhere (5.1x to 108x) and level with inja on the smallest templates:
+`Load/plain_text` is 0.95x (203 ns against 213 ns, per run 0.96x, 1.23x and 0.89x with a CV of
+12%, so neither is clearly ahead) and `Load/substitute` 1.4x in Jinja2C++'s favour; it was 0.26x
+and 0.39x in October (task 0131; the fixed cost per `Load` fell by about a fifth in
+instructions, 0515 and 0164). inja renders only five cases, none with filters: its dialect is
+too far from Jinja's for the rest, and with `nlohmann::ordered_json` as its data type v3.5.0
+crashes in `range`. minja renders 13 of the 20 cases, including two of the three chat
+templates here (`chat_mistral` differs from Python); it has no `include`, `import` or
+`extends`, no `is even` test and no `title` or `format` filter. It falls far behind on loops that
+write many small values (31-43x on `mitsuhiko_table`, `many_tags` and `for_range`), so it is
+closest to Jinja2C++ only on the chat templates it was written for (4.9x). No row is clearly
+lost to another C++ engine.
 
 ### llama.cpp's engine and jinja.cpp on the chat templates (docs/tasks/0613)
 
@@ -289,7 +296,9 @@ Result on master b44c3eb plus this change, clang 18, 4746 inputs (8 minutes):
 Per set, the counts and the hangs are in `counts.json` (`--out`). Only counts are published, never
 an input that takes a rival down; `--reproducers-dir` writes them locally for the engine's
 maintainers. `--expect-clean jinja2cpp` fails the run on any crash, hang or memory outcome of
-Jinja2C++, so a release candidate can use it as a gate. The caps are those of 0624's
+Jinja2C++, so a release candidate can use it as a gate. The `robustness` workflow (`.github/workflows/robustness.yml`, docs/tasks/0679)
+runs it weekly and on demand with the commands above, writes the table to the job summary and
+uploads `counts.json`; release gate G13 cites a green run on the candidate. The caps are those of 0624's
 differential check (1 GiB); the time cap is shorter because the C++ side is faster than Python.
 Read the table with its limits in mind: the inputs are ours (the regressions are Jinja2C++'s own
 fuzz findings, the parity cases use Jinja2 syntax that inja does not speak), so a rival's count is a
@@ -388,56 +397,55 @@ default release profile (no LTO), as Jinja2C++ is built without it.
 
 ### Where the Rust engines stand
 
-Median of three `run.py` runs on master 50dec81 (after the parse-tree arena and name slots
-of 0117/0118), Release, GCC 13 and rustc 1.97, in a 4-core cloud container (expect 10-30%
-noise; docs/tasks/0136 compares them with the first table, on faea865). In parentheses: the
-engine's time over Jinja2C++'s, so above 1 means Jinja2C++ is faster. minja is in the
-table for reference; inja's rows are in the previous section.
+Median of three `run.py` runs on master 8ebe1ea (2026-12-22), Release, GCC 13, MiniJinja 2.24 and
+Tera 2.4, in a 4-core cloud container (expect 10-30% noise; docs/tasks/0136 compares an earlier
+state with the first table, on faea865). In parentheses: the engine's time over Jinja2C++'s, so
+above 1 means Jinja2C++ is faster. minja is in the table for reference; inja's rows are in the
+previous section.
 
 | Benchmark | Jinja2C++ | Python Jinja2 | MiniJinja | Tera | minja |
 |---|---:|---:|---:|---:|---:|
-| `Render/chat_llama` | 51.3 µs | 144 µs (2.8x) | 52.4 µs (1.0x) | | 193 µs (3.8x) |
-| `Render/chat_mistral` | 97.8 µs | 326 µs (3.3x) | 96.9 µs (0.99x) | | 306 µs (3.1x) |
-| `Render/chat_qwen` | 49.5 µs | 184 µs (3.7x) | 45.2 µs (0.91x) | | 156 µs (3.2x) |
-| `Render/config_file` | 264 µs | 1.47 ms (5.6x) | 335 µs (1.3x) | | |
-| `Render/dict_ops` | 42 µs | 103 µs (2.5x) | 70.9 µs (1.7x) | 46.6 µs (1.1x) | 343 µs (8.2x) |
-| `Render/expressions` | 46.2 µs | 106 µs (2.3x) | 203 µs (4.4x) | 128 µs (2.8x) | |
-| `Render/for_filter_if` | 44.7 µs | 353 µs (7.9x) | 101 µs (2.3x) | 31.8 µs (0.71x) | 256 µs (5.7x) |
-| `Render/for_loop_vars` | 25.5 µs | 366 µs (14x) | 52.8 µs (2.1x) | 27.2 µs (1.1x) | 390 µs (15x) |
-| `Render/for_range` | 4.27 µs | 19.3 µs (4.5x) | 15 µs (3.5x) | 12.9 µs (3.0x) | 125 µs (29x) |
-| `Render/inheritance` | 23.2 µs | 360 µs (16x) | 35.3 µs (1.5x) | 17.2 µs (0.74x) | |
-| `Render/large_static` | 2.46 µs | 12.9 µs (5.3x) | 4.31 µs (1.8x) | 3.65 µs (1.5x) | 12.4 µs (5.1x) |
-| `Render/macros` | 116 µs | 836 µs (7.2x) | 338 µs (2.9x) | | 813 µs (7.0x) |
-| `Render/many_tags` | 134 µs | 871 µs (6.5x) | 250 µs (1.9x) | 214 µs (1.6x) | 3.54 ms (26x) |
-| `Render/mitsuhiko_table` | 636 µs | 1.53 ms (2.4x) | 2 ms (3.1x) | 764 µs (1.2x) | 17.7 ms (28x) |
-| `Render/plain_text` | 94.3 ns | 6.53 µs (69x) | 333 ns (3.5x) | 115 ns (1.2x) | 240 ns (2.5x) |
-| `Render/strings` | 102 µs | 422 µs (4.1x) | 213 µs (2.1x) | | |
-| `Render/substitute` | 270 ns | 8 µs (30x) | 459 ns (1.7x) | 192 ns (0.71x) | 847 ns (3.1x) |
-| `Load/chat_llama` | 77.4 µs | 11 ms (143x) | 44.9 µs (0.58x) | | 465 µs (6.0x) |
-| `Load/config_file` | 19.9 µs | 3.6 ms (181x) | 11.4 µs (0.58x) | | |
-| `Load/for_range` | 2.69 µs | 647 µs (240x) | 1.56 µs (0.58x) | 3.73 µs (1.4x) | 12.2 µs (4.5x) |
-| `Load/inheritance` | 4.18 µs | 1.04 ms (248x) | 3.05 µs (0.73x) | 10.5 µs (2.5x) | |
-| `Load/large_static` | 19.7 µs | 7.38 ms (374x) | 57.1 µs (2.9x) | 105 µs (5.3x) | 1.18 ms (60x) |
-| `Load/many_tags` | 2.06 ms | 281 ms (137x) | 1.19 ms (0.58x) | 2.82 ms (1.4x) | 10.1 ms (4.9x) |
-| `Load/mitsuhiko_table` | 9.36 µs | 1.79 ms (191x) | 6.54 µs (0.70x) | 11.5 µs (1.2x) | 70.3 µs (7.5x) |
-| `Load/plain_text` | 397 ns | 179 µs (452x) | 364 ns (0.92x) | 1.58 µs (4.0x) | 1.41 µs (3.6x) |
-| `Load/substitute` | 1.25 µs | 392 µs (313x) | 893 ns (0.71x) | 2.45 µs (2.0x) | 7.58 µs (6.1x) |
+| `Render/chat_llama` | 28.5 µs | 103 µs (3.6x) | 52.9 µs (1.9x) |  | 139 µs (4.9x) |
+| `Render/chat_mistral` | 50.6 µs | 201 µs (4.0x) | 90.6 µs (1.8x) |  |  |
+| `Render/chat_qwen` | 27.1 µs | 124 µs (4.6x) | 49.4 µs (1.8x) |  | 133 µs (4.9x) |
+| `Render/config_file` | 126 µs | 1.09 ms (8.7x) | 247 µs (1.9x) |  |  |
+| `Render/dict_ops` | 23.5 µs | 60.1 µs (2.6x) | 92.1 µs (3.9x) | 35.3 µs (1.5x) | 294 µs (13x) |
+| `Render/expressions` | 29.9 µs | 61.2 µs (2.0x) | 178 µs (5.9x) | 112 µs (3.7x) |  |
+| `Render/for_filter_if` | 26.6 µs | 175 µs (6.6x) | 91.2 µs (3.4x) | 27.9 µs (1.05x) | 209 µs (7.9x) |
+| `Render/for_loop_vars` | 12.7 µs | 187 µs (15x) | 46.9 µs (3.7x) | 21.6 µs (1.7x) | 280 µs (22x) |
+| `Render/for_range` | 2.52 µs | 15.6 µs (6.2x) | 13 µs (5.2x) | 10.7 µs (4.2x) | 108 µs (43x) |
+| `Render/inheritance` | 11.1 µs | 266 µs (24x) | 28.2 µs (2.5x) | 14.3 µs (1.29x) |  |
+| `Render/large_static` | 1.78 µs | 10 µs (5.6x) | 3.63 µs (2.0x) | 2.6 µs (1.46x) | 9.85 µs (5.5x) |
+| `Render/macros` | 50.6 µs | 554 µs (11x) | 266 µs (5.2x) |  | 614 µs (12x) |
+| `Render/many_tags` | 57.5 µs | 487 µs (8.5x) | 174 µs (3.0x) | 158 µs (2.8x) | 2.45 ms (43x) |
+| `Render/mitsuhiko_table` | 440 µs | 1.27 ms (2.9x) | 1.7 ms (3.9x) | 621 µs (1.41x) | 13.5 ms (31x) |
+| `Render/plain_text` | 73.4 ns | 5.34 µs (73x) | 315 ns (4.3x) | 93.2 ns (1.27x) | 200 ns (2.7x) |
+| `Render/strings` | 42.8 µs | 250 µs (5.9x) | 159 µs (3.7x) |  |  |
+| `Render/substitute` | 112 ns | 5.71 µs (51x) | 404 ns (3.6x) | 132 ns (1.18x) | 648 ns (5.8x) |
+| `Load/chat_llama` | 28.4 µs | 7.86 ms (277x) | 35.7 µs (1.26x) |  | 351 µs (12x) |
+| `Load/config_file` | 7.46 µs | 2.78 ms (372x) | 8.08 µs (1.08x) |  |  |
+| `Load/for_range` | 977 ns | 436 µs (446x) | 1.07 µs (1.10x) | 3 µs (3.1x) | 9.15 µs (9.4x) |
+| `Load/inheritance` | 1.61 µs | 755 µs (469x) | 2.27 µs (1.41x) | 8.76 µs (5.5x) |  |
+| `Load/large_static` | 8.28 µs | 4.99 ms (602x) | 48.9 µs (5.9x) | 74.8 µs (9.0x) | 891 µs (108x) |
+| `Load/many_tags` | 821 µs | 202 ms (246x) | 841 µs (1.02x) | 2.36 ms (2.9x) | 7.64 ms (9.3x) |
+| `Load/mitsuhiko_table` | 3.41 µs | 1.29 ms (377x) | 5.13 µs (1.5x) | 10 µs (2.9x) | 51.6 µs (15x) |
+| `Load/plain_text` | 213 ns | 134 µs (628x) | 288 ns (1.35x) | 1.17 µs (5.5x) | 1.08 µs (5.1x) |
+| `Load/substitute` | 504 ns | 264 µs (525x) | 597 ns (1.19x) | 1.88 µs (3.7x) | 5.58 µs (11x) |
 
-Unlike the C++ engines, the Rust ones are still faster than Jinja2C++ in places
-(docs/tasks/0136 explains each gap and names the task that owns it):
+Against the Rust engines no row is clearly lost any more (docs/tasks/0136 explains the October
+gaps; the shrinkage since then is in `perf-track/2026-12-22-engines.md`, checked by instruction
+counts, not wall clock):
 
-- **MiniJinja parses 1.4-1.7x as fast** on every template but `large_static` and
-  `plain_text` (was about 2x on faea865): two passes over the source, the per-node
-  relocation at `Seal` and the descent through every precedence level (0142, 0118, 0152).
-  Renders are level on the chat templates (0.91-1.0x, within the noise; slicing strings is
-  8.6% of `chat_mistral`, 0153) and Jinja2C++ is ahead everywhere else: `config_file`
-  1.3x, `for_loop_vars` 2.1x, `mitsuhiko_table` 3.1x, `expressions` 4.4x, `macros` 2.9x.
-- **Tera is faster on three renders**: `for_filter_if` 0.71x, `inheritance` 0.74x and
-  `substitute` 0.71x (converting the render parameters, 0117 P4; attribute reads,
-  filtered loops and per-`include` setup, 0154). Jinja2C++ now leads on `for_loop_vars`
-  (1.1x) and the fixed cost of a render (`plain_text` 94 ns against 115 ns), and on
-  `mitsuhiko_table` (1.2x), `many_tags` (1.6x) and arithmetic (`expressions` 2.8x,
-  `for_range` 3.0x).
+- **MiniJinja's `Load` is level** on the small templates: 1.02x to 1.2x in Jinja2C++'s favour on
+  `many_tags`, `for_filter_if`, `dict_ops`, `strings`, `config_file` and `for_range` (it parsed 1.4-1.7x
+  as fast in October, and the CV of those cells is 10-30%, so read them as level), and 1.3-1.6x
+  ahead on the chat templates, `inheritance` and `mitsuhiko_table`. `large_static` is 5.9x. Renders
+  are 1.8x to 5.9x ahead on every row.
+- **Tera**: Jinja2C++ is ahead on every render it shares, from 1.05x on `for_filter_if` (level;
+  per run 1.09x, 0.92x, 1.05x) and 1.18x on `substitute` (it was 0.71x in October) to 4.2x on `for_range`;
+  `Load` is 2.9x to 9x ahead. Tera has no parse-only step, so its `Load` includes relinking.
+- Python Jinja2 is slower on every row: renders by 1.3x (`big_int_radix`, bound by arithmetic) to
+  73x, loads by 170x to 630x.
 
 ## Instruction counts
 

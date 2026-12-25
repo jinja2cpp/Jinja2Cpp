@@ -1,5 +1,5 @@
 ---
-status: open
+status: done
 priority: low
 area: perf
 depends: []
@@ -21,3 +21,5 @@ master commit and the noise caveat as now. Docs only; no engine change.
 
 **Done when.** Both tables name master 8ebe1ea or later, every ratio matches a `run.py` run with
 `--engines` on the cited commit, and the prose says no row is clearly lost to another engine.
+
+**Landed.** Both tables now carry the 2026-12-22 medians (master 8ebe1ea) from `perf-track/2026-12-22-engines.md`, the same rows, and the prose says no row is clearly lost to another engine (Load/plain_text against inja is level, 0.95x with a CV of 12%).
