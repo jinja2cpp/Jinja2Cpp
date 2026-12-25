@@ -31,11 +31,11 @@ jinja2cpp render TEMPLATE [--data FILE.json|-] [--set KEY=VALUE]... [-o FILE]
   `{% extends %}` load names from under the template's directory only (`ConfinedFileSystem`,
   docs/tasks/0266): `../` and links that leave it fail, as in a sandboxed host.
 - `--data` gives the top-level params as a JSON object, in document order, as `json.loads`
-  does for Python. YAML is not read: no YAML parser is bundled (docs/tasks/0678), so convert
+  does for Python. YAML is not read: no YAML parser is bundled (docs/tasks/0682), so convert
   it (`yq -o=json`). `--set` gives string params and wins over `--data`.
 - `TEMPLATE` itself is opened through that loader too, so a symlink that leaves its directory is
   not followed (`check` does follow it). Paths are read as the platform's narrow encoding; on
-  Windows non-ASCII paths are not supported yet.
+  Windows non-ASCII paths are not supported yet (docs/tasks/0684).
 - The output goes to standard output, or to `-o FILE` once the render has succeeded: a
   failed render leaves no file.
 - `--strict` is Jinja2's `StrictUndefined`; `--autoescape` escapes HTML; `--extension` turns on
@@ -71,7 +71,7 @@ The text format is `FILE:LINE:COL: error: message`. `--format json` prints one d
 Known gap: `check` reports an unknown filter or test where Jinja2C++ rejects it at load. As Jinja2
 does, Jinja2C++ loads a template whose unknown filter or test is in the condition of an `if` or
 `elif`, or of an `a if cond else b` expression, and fails only when the condition is evaluated;
-Jinja2 3.1.6 does the same, so `check` does not see these (docs/tasks/0679 proposes a lint for
+Jinja2 3.1.6 does the same, so `check` does not see these (docs/tasks/0683 proposes a lint for
 them).
 
 ## Exit status

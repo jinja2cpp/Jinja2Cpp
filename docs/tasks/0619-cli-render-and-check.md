@@ -32,6 +32,6 @@ so that they are attested and attached with the source archive.
 
 **As built.** `tools/cli/` (`jinja2cpp_cli_lib`, the program `jinja2cpp`), `docs/cli.md`, `test/cli/cli_test.cpp`
 (in the main test binary, with a slice of the parity corpus held to Python's output) and the release workflow's
-`cli` jobs. Left out, as tasks: YAML data (0678, no parser is bundled) and unknown filters and tests in `if`
-conditions, which `check` cannot see (0679, as Jinja2 loads them too). The language server stays
+`cli` jobs. Left out, as tasks: YAML data (0682, no parser is bundled) and unknown filters and tests in `if`
+conditions, which `check` cannot see (0683, as Jinja2 loads them too). The language server stays
 a later task.
