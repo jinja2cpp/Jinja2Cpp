@@ -360,9 +360,6 @@ struct ClosureKept
     SmallVector<std::shared_ptr<const InternalValueMap>, 2> frames;
     // The capture of each of `frames`, which the call's capture holds while it enters them (EnterCapturedScope)
     SmallVector<const ClosureCapture*, 2> captures;
-    // The capture the call read them through, whose chain (ClosureCapture::outer) holds each of `captures`: a closure
-    // of a copy whose own capture has gone takes the one of its copy (MacroStatement::StrengthenCapture, docs/tasks/0677)
-    std::shared_ptr<ClosureCapture> head;
 };
 // How a frame that may hold closures ends (RenderContext::CaptureClosures)
 struct FrameEnd
@@ -2865,16 +2862,6 @@ public:
     [[nodiscard]] bool OutlivesItsFrames(const RenderContext& context) const { return (m_state & TopLevel) == 0 || context.m_endsBeforeRender; }
     // The capture CaptureOnEnd gave the closure, while a copy of the closure keeps it
     [[nodiscard]] std::shared_ptr<ClosureCapture> Capture() const { return m_capture.lock(); }
-    // Whether the capture CaptureOnEnd gave the closure has gone: no callable keeps it any more
-    [[nodiscard]] bool CaptureExpired() const
-    {
-        // A site never given one shares no control block with an empty reference
-        return m_capture.expired() && (m_capture.owner_before(std::weak_ptr<ClosureCapture>()) || std::weak_ptr<ClosureCapture>().owner_before(m_capture));
-    }
-    // Makes the closure, whose capture has gone (CaptureExpired), read its frames through `capture`, which ended with
-    // its own and has the same copy, frame below and kind (RenderContext::CaptureClosures, docs/tasks/0677). The
-    // copies of the site share it, as they would the capture
-    void AdoptCapture(const std::shared_ptr<ClosureCapture>& capture) const { m_capture = capture; }
     // Resolve for a call made once the closure's scope has ended, when it has a capture: the
     // first scope of its frames still there, and what it kept of the ended ones. Defined in
     // statements.cpp
@@ -2963,9 +2950,8 @@ private:
     mutable uint8_t m_state = 0;
     // Defined in a module that ends with the host's call that made it (RenderContext::SetEndsWithCall)
     bool m_endsWithCall = false;
-    // Set by CaptureOnEnd, shared by the copies of the site; kept by the callables (CaptureOnEnd). Mutable: a site
-    // whose capture has gone takes another of the same frame (AdoptCapture)
-    mutable std::weak_ptr<ClosureCapture> m_capture;
+    // Set by CaptureOnEnd, shared by the copies of the site; kept by the callables (CaptureOnEnd)
+    std::weak_ptr<ClosureCapture> m_capture;
 };
 
 // What a HomeCall that switches the home saves; at namespace scope, as Clang does not take

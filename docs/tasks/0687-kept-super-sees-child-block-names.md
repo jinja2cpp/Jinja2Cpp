@@ -1,5 +1,5 @@
 ---
-status: open
+status: done
 priority: medium
 area: parity
 depends: []
@@ -21,3 +21,13 @@ only when it escapes), and let the captures of the block's closures hold it (one
 block's own scopes, so no cycle), instead of 0677's adoption.
 
 **Done when.** Both divergence lines are gone and the memory tests of 0529 and 0542 pass unchanged.
+
+**Resolution.** In `RenderContext::CaptureClosuresImpl`, when a scoped block's frame ends with names of its own (the
+`bodyNames` split of 0668), a capture whose site sees none of the block's own scopes (depth at most the derived depth
+plus the block context's first scope: the block's super()) now stands for the derived context itself: it takes the copy
+of the scopes below the block, and the captures of the body's closures take it as their frame below, instead of a new
+capture made for that frame. A kept macro of the block therefore holds super()'s capture, so 0677's adoption
+(`ClosureSite::AdoptCapture`, `ClosureKept::head`, `MacroStatement::ReadThrough`) is gone: its cases pass without it.
+No cycle: the derived copy holds no closure of the body. Both divergence lines are removed; seven more corpus cases
+guard the shapes around it (drop orders, an unscoped block in a scoped body, two passes). 0675 items 1-2 did not fall
+out of this split and stay open.

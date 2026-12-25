@@ -32799,6 +32799,300 @@
    "output": "|[]"
   },
   {
+   "id": "statements.super_stored_reads_loop_target_not_child_names",
+   "template": "{% extends 'base' %}{% block b %}{% set ns.s = super %}{% set z = 'L' %}{% endblock %}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "base": "{% set ns = namespace() %}{% for q in [1] %}{% block b scoped %}[{{ q }}{{ z }}]{% endblock %}{% endfor %}|{{ ns.s() }}"
+   },
+   "output": "|[1]"
+  },
+  {
+   "id": "statements.kept_macro_reads_child_names_and_super",
+   "template": "{% extends 'base' %}{% block b %}{% set z = 'L' %}{% macro m() %}<{{ z }}{{ super() }}>{% endmacro %}{% set ns.h = m %}{% endblock %}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "base": "{% set ns = namespace() %}{% for q in [1] %}{% block b scoped %}[{{ q }}{{ z }}]{% endblock %}{% endfor %}|{{ ns.h() }}"
+   },
+   "output": "|<L[1]>"
+  },
+  {
+   "id": "statements.super_and_kept_macro_drop_super_first",
+   "template": "{% extends 'base' %}{% block b %}{% set ns.s = super %}{% set z = 'L' %}{% macro m() %}<{{ z }}{{ super() }}>{% endmacro %}{% set ns.h = m %}{% endblock %}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "base": "{% set ns = namespace() %}{% for q in [1] %}{% block b scoped %}[{{ q }}{{ z }}]{% endblock %}{% endfor %}{% set ns.s = 0 %}|{{ ns.h() }}{% set ns.h = 0 %}"
+   },
+   "output": "|<L[1]>"
+  },
+  {
+   "id": "statements.super_and_kept_macro_drop_macro_first",
+   "template": "{% extends 'base' %}{% block b %}{% set ns.s = super %}{% set z = 'L' %}{% macro m() %}<{{ z }}{{ super() }}>{% endmacro %}{% set ns.h = m %}{% endblock %}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "base": "{% set ns = namespace() %}{% for q in [1] %}{% block b scoped %}[{{ q }}{{ z }}]{% endblock %}{% endfor %}{% set ns.h = 0 %}|{{ ns.s() }}"
+   },
+   "output": "|[1]"
+  },
+  {
+   "id": "statements.super_called_in_block_after_child_set",
+   "template": "{% extends 'base' %}{% block b %}{% set z = 'L' %}{{ super() }}{{ z }}{% endblock %}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "base": "{% set ns = namespace() %}{% for q in [1] %}{% block b scoped %}[{{ q }}{{ z }}]{% endblock %}{% endfor %}"
+   },
+   "output": "[1]L"
+  },
+  {
+   "id": "statements.super_of_unscoped_block_in_scoped_body_stored",
+   "template": "{% extends 'base' %}{% block b %}{% set ns.s = super %}{% set z = 'L' %}{% endblock %}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "base": "{% set ns = namespace() %}{% for q in [1] %}{% block o scoped %}{% set y = 'Y' %}{% block b %}[{{ q }}{{ y }}{{ z }}]{% endblock %}{% endblock %}{% endfor %}|{{ ns.s() }}"
+   },
+   "output": "|[1]"
+  },
+  {
+   "id": "statements.super_stored_in_scoped_block_with_two_passes",
+   "template": "{% extends 'base' %}{% block b %}{% set ns.s = ns.s ~ super() %}{% set ns.f = super %}{% set z = q * 10 %}{% endblock %}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "base": "{% set ns = namespace(s='') %}{% for q in [1, 2] %}{% block b scoped %}[{{ q }}{{ z }}]{% endblock %}{% endfor %}|{{ ns.s }}|{{ ns.f() }}"
+   },
+   "output": "|[1][2]|[2]"
+  },
+  {
    "id": "statements.entry_binding_stored_back_from_namespace_includes",
    "template": "{% set ns = namespace() %}{% macro g() %}{% set ns.x = x %}{% endmacro %}{{ g() }}{% set x = ns.x %}{% include 'i' %}",
    "context": {

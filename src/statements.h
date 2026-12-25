@@ -974,17 +974,10 @@ public:
     // made of: two names holding one `self` hold one copy of it, which stays `sameas` itself (docs/tasks/0529)
     using SelfCopies = std::vector<std::pair<const void*, InternalValue>>;
     [[nodiscard]] static std::optional<InternalValue> WeakenCapture(const InternalValue& value, Span<const std::shared_ptr<ClosureCapture>> captures, SelfCopies* copies = nullptr);
-    // The frame of a kept call's frames (ClosureKept) a value was read from, whose capture a macro whose own capture has
-    // gone takes (docs/tasks/0677); none for a value read elsewhere
-    struct ReadThrough
-    {
-        const ClosureKept* kept;
-        size_t frame;
-    };
     // `value` as a call reads it out of a copy of the frames: a macro WeakenCapture made keeps
     // its capture again, so that what the call stores elsewhere keeps it; else `value`. Throws
     // std::bad_alloc
-    [[nodiscard]] static InternalValue StrengthenCapture(const InternalValue& value, SelfCopies* copies = nullptr, ReadThrough through = { nullptr, 0 });
+    [[nodiscard]] static InternalValue StrengthenCapture(const InternalValue& value, SelfCopies* copies = nullptr);
     // The owner of the tree `value` runs in when it is a macro of a module that frees replaced trees
     // (RenderContext::TreeOwner), else null; `body` gets the callable's body, which holds it (docs/tasks/0528)
     [[nodiscard]] static const void* TreeOwnerOf(const InternalValue& value, const void*& body) noexcept;
