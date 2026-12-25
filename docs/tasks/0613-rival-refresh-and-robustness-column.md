@@ -1,10 +1,10 @@
 ---
-status: open
+status: in-progress
 priority: high
 area: perf
 depends: [0624]
-touches: [bench/engines_bench.cpp, bench/CMakeLists.txt, bench/README.md, bench/robustness/]
-shares: [bench/run.py, docs/tasks/0246-public-comparison-report.md, docs/tasks/0247-rival-benchmark-coverage.md]
+touches: [bench/engines_bench.cpp, bench/engine_runner.h, bench/engines/, bench/CMakeLists.txt, bench/README.md, bench/robustness/]
+shares: [docs/tasks/0246-public-comparison-report.md, docs/tasks/0247-rival-benchmark-coverage.md]
 ---
 # Compare with today's rivals, including llama.cpp's own engine, and add a robustness column
 
@@ -40,3 +40,16 @@ recursion.
 **Done when.** `bench/run.py --engines` runs both new engines. The robustness counts for
 every engine come from one command, 0246's report has the column, and the comparison of
 injection protection is written up in `bench/README.md`.
+
+**Result (batch 28 R).** `engines_bench` drives four engines from `bench/engines/` (one translation unit each, so llama.cpp's and
+jinja.cpp's `jinja::` namespaces never meet): inja, minja (legacy), llama.cpp's `common/jinja` at release b7756 (its six
+sources only) and wangzhaode/jinja.cpp; `bench/run.py --engines` picks them up as the columns `llama` and `jinjacpp`.
+llama.cpp's engine is slower than Jinja2C++ on every row it renders (2.9x to 160x), so 0247's exit criterion holds
+against it on the chat templates. `bench/robustness/run.py` replays the fuzz regressions, the parity corpus and the chat
+templates (4746 inputs) through every engine under ASan, a 1 GiB cap and 10 s per input: Jinja2C++ 0 crashes, hangs or
+memory blow-ups; the rivals 4 to 53 crashes each (`--expect-clean jinja2cpp` is the gate). `injection_probe` compares
+prompt autoescape with llama.cpp's input marking on the chat cases: 0 leaks against 14 leaky renders in which the mark was
+lost through `tojson`. All of it, with the recipe for a server that moves from marks to neutralizing, is in
+`bench/README.md` ("Other C++ engines", "Robustness column", "Injection safety"). 0246 owns the report generator, so the
+column goes into its report (its task file now says so); 0678 records the one thing a llama.cpp server would miss
+(provenance spans). Rust engines are not in the robustness table (memory-safe; a panic is not comparable).

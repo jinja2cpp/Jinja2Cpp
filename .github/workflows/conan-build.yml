@@ -40,15 +40,35 @@ concurrency:
 
 jobs:
   conan-build:
-    name: Conan (gcc-14 C++17 ${{ matrix.build-config }})
+    name: Conan (gcc-14 C++17 ${{ matrix.name }})
     runs-on: ubuntu-24.04
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     timeout-minutes: 60
 
     strategy:
       fail-fast: false
+      # The package routes the docs advertise (docs/tasks/0006): static and shared linkage with the
+      # default nlohmann_json binding, and the Boost.JSON binding, which needs a compiled Boost
       matrix:
-        build-config: [Release]
+        include:
+        - name: static nlohmann_json
+          build-config: Release
+          shared: 'OFF'
+          bindings: nlohmann_json
+          components: nlohmann_json
+          boost-header-only: 'True'
+        - name: shared nlohmann_json
+          build-config: Release
+          shared: 'ON'
+          bindings: nlohmann_json
+          components: nlohmann_json
+          boost-header-only: 'True'
+        - name: static nlohmann_json+boost_json
+          build-config: Release
+          shared: 'OFF'
+          bindings: nlohmann_json;boost_json
+          components: nlohmann_json;boost_json
+          boost-header-only: 'False'
 
     steps:
     - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -60,7 +80,7 @@ jobs:
 
     - uses: ./.github/actions/setup-ccache
       with:
-        key: conan-gcc-14-${{ matrix.build-config }}
+        key: conan-gcc-14-${{ matrix.build-config }}-${{ matrix.shared }}-${{ matrix.boost-header-only }}
 
     - name: Install Conan
       run: pipx install "conan>=2.0,<3"
@@ -74,12 +94,19 @@ jobs:
       uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
       with:
         path: ~/.conan2/p
-        key: conan-${{ runner.os }}-gcc-14-cxx17-${{ matrix.build-config }}-${{ hashFiles('conanfile.txt') }}
+        key: conan-${{ runner.os }}-gcc-14-cxx17-${{ matrix.build-config }}-boost-header-only-${{ matrix.boost-header-only }}-${{ hashFiles('conanfile.txt') }}
+
+    # conanfile.txt against internal mode's pins; after a merge and on demand also against what
+    # ConanCenter has now, so a new ConanCenter release does not turn open PRs red
+    - name: Pins match internal mode
+      run: python3 scripts/check_conan_pins.py ${{ github.event_name != 'pull_request' && '--online' || '' }}
 
     - name: Install dependencies
       run: |
         conan install . --output-folder=.conan --build=missing \
-          -s build_type=${{ matrix.build-config }} -s compiler.cppstd=17
+          -s build_type=${{ matrix.build-config }} -s compiler.cppstd=17 \
+          -o "boost/*:header_only=${{ matrix.boost-header-only }}" \
+          -g PkgConfigDeps
 
     - name: Configure
       run: |
@@ -88,6 +115,8 @@ jobs:
           -DCMAKE_BUILD_TYPE=${{ matrix.build-config }} \
           -DJINJA2CPP_DEPS_MODE=conan-build \
           -DJINJA2CPP_CXX_STANDARD=17 \
+          -DJINJA2CPP_BUILD_SHARED=${{ matrix.shared }} \
+          "-DJINJA2CPP_TEST_BINDINGS=${{ matrix.bindings }}" \
           -DJINJA2CPP_STRICT_WARNINGS=ON \
           -DCMAKE_CXX_FLAGS=-Wno-error=maybe-uninitialized
 
@@ -97,11 +126,17 @@ jobs:
     - name: Test
       run: ctest --test-dir .build --output-on-failure
 
+    # The shared package's pkg-config files need the dependencies' own .pc files (PkgConfigDeps)
     # The installed package finds fmt through the consumer's own Conan toolchain
     # (docs/tasks/0068)
     - name: Installed package
       run: |
+        # jinja2cpp.pc does not name expected-lite, whose header the package's own does not carry
+        # in this mode: the pkg-config consumer is given the include path (docs/tasks/0680)
+        export CPLUS_INCLUDE_PATH="$(PKG_CONFIG_PATH=$PWD/.conan pkg-config --cflags-only-I expected-lite | sed 's/^-I//; s/ .*//')"
+        echo "CPLUS_INCLUDE_PATH=$CPLUS_INCLUDE_PATH"
         cmake -DBUILD_DIR=.build -DPREFIX="$RUNNER_TEMP/jinja2cpp" -DCONFIG=${{ matrix.build-config }} \
-          -DCONSUMER_STD=17 -DEXPECT_SHARED=OFF \
+          -DCONSUMER_STD=17 -DEXPECT_SHARED=${{ matrix.shared }} \
+          "-DCOMPONENTS=${{ matrix.components }}" "-DDEPS_PKG_CONFIG_PATH=$PWD/.conan" \
           "-DCONSUMER_ARGS=-DCMAKE_TOOLCHAIN_FILE=$PWD/.conan/conan_toolchain.cmake" \
           -P test/package/check_package.cmake
