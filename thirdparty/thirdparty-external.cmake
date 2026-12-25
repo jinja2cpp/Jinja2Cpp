@@ -5,8 +5,8 @@ find_package(expected-lite CONFIG REQUIRED)
 find_package(fmt CONFIG REQUIRED)
 find_package(FastFloat CONFIG REQUIRED)
 
-# The JSON libraries are for the tests only: the library reads {% meta %} itself (0230 D6)
-if (JINJA2CPP_BUILD_TESTS)
+# The JSON libraries are for the tests and the command-line tool only: the library reads {% meta %} itself (0230 D6)
+if (JINJA2CPP_BUILD_TESTS OR JINJA2CPP_BUILD_CLI)
     find_package(nlohmann_json 3 CONFIG REQUIRED)
 endif ()
 

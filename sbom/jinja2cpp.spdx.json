@@ -185,7 +185,7 @@
         }
       ],
       "primaryPackagePurpose": "LIBRARY",
-      "comment": "role: alternative; phases: build,test; exposure: public-optional; delivery: fetched; selected-by: component jinja2cpp::nlohmann_json, found when a consumer requests it; fetched whenever JINJA2CPP_BUILD_TESTS is ON (the default JINJA2CPP_TEST_BINDINGS, tests, parity corpus and bench read JSON with it); also-roles: test; used-for: Opt-in component jinja2cpp::nlohmann_json (bindings/nlohmann_json/include/jinja2cpp/binding/nlohmann_json.h); test data (tojson, metadata, parity corpus) and bench case files; why: Header-only JSON binding, the one the default CI jobs test; the test suite's JSON reader; lighten: Header-only, no link cost; tests and adapter only; conan: nlohmann_json/3.12.0"
+      "comment": "role: alternative; phases: build,test; exposure: public-optional; delivery: fetched; selected-by: component jinja2cpp::nlohmann_json, found when a consumer requests it; fetched whenever JINJA2CPP_BUILD_TESTS or JINJA2CPP_BUILD_CLI is ON (the default JINJA2CPP_TEST_BINDINGS, tests, parity corpus, bench and the jinja2cpp command-line tool read JSON with it); also-roles: test; used-for: Opt-in component jinja2cpp::nlohmann_json (bindings/nlohmann_json/include/jinja2cpp/binding/nlohmann_json.h); test data (tojson, metadata, parity corpus), bench case files, and the data and report of the jinja2cpp command-line tool (tools/cli, docs/tasks/0619); why: Header-only JSON binding, the one the default CI jobs test; the test suite's JSON reader; lighten: Header-only, no link cost; tests and adapter only; conan: nlohmann_json/3.12.0"
     },
     {
       "SPDXID": "SPDXRef-Package-unordered-dense",
@@ -366,5 +366,5 @@
       "relatedSpdxElement": "SPDXRef-Package-html-entities"
     }
   ],
-  "documentNamespace": "https://github.com/jinja2cpp/Jinja2Cpp/sbom/jinja2cpp-2.0.0-library-93fa32944d7666a1"
+  "documentNamespace": "https://github.com/jinja2cpp/Jinja2Cpp/sbom/jinja2cpp-2.0.0-library-c6e6216cd3421007"
 }

@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:5e5225b5-0e2f-59e7-9900-4acfd17e25dd",
+  "serialNumber": "urn:uuid:15d96a69-8efd-515c-b8cc-21c9caf5c36b",
   "version": 1,
   "metadata": {
     "timestamp": "2026-10-18T00:00:00Z",
@@ -704,7 +704,7 @@
         },
         {
           "name": "jinja2cpp:selected-by",
-          "value": "component jinja2cpp::nlohmann_json, found when a consumer requests it; fetched whenever JINJA2CPP_BUILD_TESTS is ON (the default JINJA2CPP_TEST_BINDINGS, tests, parity corpus and bench read JSON with it)"
+          "value": "component jinja2cpp::nlohmann_json, found when a consumer requests it; fetched whenever JINJA2CPP_BUILD_TESTS or JINJA2CPP_BUILD_CLI is ON (the default JINJA2CPP_TEST_BINDINGS, tests, parity corpus, bench and the jinja2cpp command-line tool read JSON with it)"
         },
         {
           "name": "jinja2cpp:also-roles",
@@ -712,7 +712,7 @@
         },
         {
           "name": "jinja2cpp:used-for",
-          "value": "Opt-in component jinja2cpp::nlohmann_json (bindings/nlohmann_json/include/jinja2cpp/binding/nlohmann_json.h); test data (tojson, metadata, parity corpus) and bench case files"
+          "value": "Opt-in component jinja2cpp::nlohmann_json (bindings/nlohmann_json/include/jinja2cpp/binding/nlohmann_json.h); test data (tojson, metadata, parity corpus), bench case files, and the data and report of the jinja2cpp command-line tool (tools/cli, docs/tasks/0619)"
         },
         {
           "name": "jinja2cpp:why",

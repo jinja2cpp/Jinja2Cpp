@@ -35,8 +35,8 @@ FetchContent_Declare(
 FetchContent_MakeAvailable(fast_float)
 jinja2cpp_mark_system("${fast_float_SOURCE_DIR}")
 
-# The JSON libraries are for the tests only: the library reads {% meta %} itself (0230 D6)
-if (JINJA2CPP_BUILD_TESTS)
+# The JSON libraries are for the tests and the command-line tool only: the library reads {% meta %} itself (0230 D6)
+if (JINJA2CPP_BUILD_TESTS OR JINJA2CPP_BUILD_CLI)
     set (JSON_BuildTests OFF CACHE BOOL "" FORCE)
     set (JSON_Install OFF CACHE BOOL "" FORCE)
     set (JSON_MultipleHeaders ON CACHE BOOL "" FORCE)

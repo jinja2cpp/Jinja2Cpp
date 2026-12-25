@@ -186,9 +186,9 @@
       "also_roles": ["test"],
       "phases": ["build", "test"],
       "exposure": "public-optional",
-      "selected_by": "component jinja2cpp::nlohmann_json, found when a consumer requests it; fetched whenever JINJA2CPP_BUILD_TESTS is ON (the default JINJA2CPP_TEST_BINDINGS, tests, parity corpus and bench read JSON with it)",
+      "selected_by": "component jinja2cpp::nlohmann_json, found when a consumer requests it; fetched whenever JINJA2CPP_BUILD_TESTS or JINJA2CPP_BUILD_CLI is ON (the default JINJA2CPP_TEST_BINDINGS, tests, parity corpus, bench and the jinja2cpp command-line tool read JSON with it)",
       "conan": "nlohmann_json/3.12.0",
-      "used_for": "Opt-in component jinja2cpp::nlohmann_json (bindings/nlohmann_json/include/jinja2cpp/binding/nlohmann_json.h); test data (tojson, metadata, parity corpus) and bench case files",
+      "used_for": "Opt-in component jinja2cpp::nlohmann_json (bindings/nlohmann_json/include/jinja2cpp/binding/nlohmann_json.h); test data (tojson, metadata, parity corpus), bench case files, and the data and report of the jinja2cpp command-line tool (tools/cli, docs/tasks/0619)",
       "why": "Header-only JSON binding, the one the default CI jobs test; the test suite's JSON reader",
       "lighten": "Header-only, no link cost; tests and adapter only"
     },

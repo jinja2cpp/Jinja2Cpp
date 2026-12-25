@@ -1,10 +1,11 @@
 ---
-status: open
+status: done
 priority: medium
 area: build
 issues: [https://github.com/jinja2cpp/Jinja2Cpp/issues/32]
-touches: [tools/cli/, test/cli/]
-shares: [CMakeLists.txt]
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1142
+touches: [tools/cli/, test/cli/, docs/cli.md, .github/workflows/release.yml]
+shares: [CMakeLists.txt, thirdparty/, sbom/components.json, README.md]
 ---
 # A command-line tool: `jinja2cpp render` and `jinja2cpp check`
 
@@ -28,3 +29,9 @@ the binaries, and the README shows a one-line example.
 
 The release workflow is `.github/workflows/release.yml` (0621): add the binaries to its `dist/`
 so that they are attested and attached with the source archive.
+
+**As built.** `tools/cli/` (`jinja2cpp_cli_lib`, the program `jinja2cpp`), `docs/cli.md`, `test/cli/cli_test.cpp`
+(in the main test binary, with a slice of the parity corpus held to Python's output) and the release workflow's
+`cli` jobs. Left out, as tasks: YAML data (0682, no parser is bundled) and unknown filters and tests in `if`
+conditions, which `check` cannot see (0683, as Jinja2 loads them too). The language server stays
+a later task.
