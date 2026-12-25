@@ -25,3 +25,26 @@ shares: [test/parity/cases/statements.py, test/parity/divergences/statements.txt
 (ClosureCapture::endedSelf), as the top level's capture does, and give the block that context's names.
 
 **Done when.** The first two divergence lines are gone, and the third is gone or marked deliberate.
+
+**Status after batch 28 C.** The third item is listed as deliberate, as 0165 lists a loop's names: Jinja2's behaviour
+comes from one generated Python local the runs share. The first two stay open, pinned by eight lines (the two above, the
+same with a `with` or a loop between the block and the macro, an unscoped block's include in an ended include, a block
+that reads `self.c()`, a caller in another loop, a child that overrides the block).
+
+**What was tried (and why it was taken out).** Giving the captures of the derived context the template's `self`
+(ClosureCapture::endedSelf, made once per template run) so that EnterEndedTemplateFrame enters a frame of the template
+with the derived copy as its top level, also while the template runs (`blocks = owner->live`), and SuperBlockCall passing
+over such frames. It fixed seven of them, but two verifier rounds with random comparison found shapes master renders right
+that it broke, now guarded by corpus cases (`statements.include_scoped_macro_*`,
+`statements.kept_super_of_include_in_kept_macro_reads_stored_self`, `statements.kept_super_macro_then_parent_*`):
+- the frame the call enters is the context's frame for the whole call, so closures the caller defined and the call runs
+  (a macro passed in, a `caller()` body) render their blocks and `self` in the include's frame;
+- the `self` needs a site with a capture (KeepEndedSelf calls CaptureOnEnd first), or `self.x()` sees no names;
+- HomeCall::Enter copies the TemplateFrame, so a cache on it is made again on every such call (600 blocks x 2000 calls:
+  563 MB);
+- the frame of a live template breaks super() and `self.c()` lookups (passing over the frame fixed some, broke another);
+- each call copies the derived context again: +39% instructions for such kept calls.
+
+**Approach for next time.** Not a frame on the context: give the kept call's own body (its unscoped blocks, includes and
+`self`, not the closures it calls) the derived context, as RenderContext::InDerivedBlock does for a live scoped block,
+with the template's blocks found from the capture only where the call renders a block statement of its own body.

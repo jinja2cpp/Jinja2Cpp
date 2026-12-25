@@ -843,6 +843,60 @@
       "comment": "role: tooling; phases: dev; exposure: none; delivery: system; selected-by: clang-tidy CI job and scripts/preflight.sh; used-for: Static analysis gate (docs/tasks/0054); why: Code quality; lighten: Not part of any build"
     },
     {
+      "SPDXID": "SPDXRef-Package-doxygen",
+      "name": "Doxygen (conda-forge build)",
+      "versionInfo": "1.18.0",
+      "supplier": "Organization: Dimitri van Heesch",
+      "downloadLocation": "https://conda.anaconda.org/conda-forge/linux-64/doxygen-1.18.0-py312h1e2287b_0.conda",
+      "filesAnalyzed": false,
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "e56d0e9b37c276c07b8819dfd48ac4cea9aa01dcd7d9fe009c2b12dafaef0deb"
+        }
+      ],
+      "homepage": "https://www.doxygen.nl/",
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "GPL-2.0-only",
+      "copyrightText": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:conda/conda-forge/doxygen@1.18.0"
+        }
+      ],
+      "primaryPackagePurpose": "APPLICATION",
+      "comment": "role: tooling; phases: dev,ci; exposure: none; delivery: system; selected-by: scripts/install_doxygen.sh (docs workflow, cmake/doxygen.cmake); used-for: API reference generation and its warning gate (docs/tasks/0241); why: Documentation; lighten: Not part of any build; output only"
+    },
+    {
+      "SPDXID": "SPDXRef-Package-libiconv-doxygen",
+      "name": "GNU libiconv (conda-forge build, Doxygen runtime)",
+      "versionInfo": "1.18",
+      "supplier": "Organization: GNU Project",
+      "downloadLocation": "https://conda.anaconda.org/conda-forge/linux-64/libiconv-1.18-h0cb94f2_3.conda",
+      "filesAnalyzed": false,
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "f943117edb9cd4d9c61cc972eee5a34291dc55ea7a6e9e38da104995841cbcb6"
+        }
+      ],
+      "homepage": "https://www.gnu.org/software/libiconv/",
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "LGPL-2.1-or-later",
+      "copyrightText": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:conda/conda-forge/libiconv@1.18"
+        }
+      ],
+      "primaryPackagePurpose": "APPLICATION",
+      "comment": "role: tooling; phases: dev,ci; exposure: none; delivery: system; selected-by: scripts/install_doxygen.sh (the conda-forge Doxygen links libiconv.so.2); used-for: Runtime library of the pinned Doxygen; why: Documentation; lighten: Not part of any build"
+    },
+    {
       "SPDXID": "SPDXRef-Package-pyyaml",
       "name": "PyYAML",
       "supplier": "Organization: PyYAML contributors",
@@ -1344,6 +1398,16 @@
       "relatedSpdxElement": "SPDXRef-Package-jinja2cpp"
     },
     {
+      "spdxElementId": "SPDXRef-Package-doxygen",
+      "relationshipType": "DEV_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-Package-jinja2cpp"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-libiconv-doxygen",
+      "relationshipType": "DEV_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-Package-jinja2cpp"
+    },
+    {
       "spdxElementId": "SPDXRef-Package-pyyaml",
       "relationshipType": "DEV_TOOL_OF",
       "relatedSpdxElement": "SPDXRef-Package-jinja2cpp"
@@ -1419,5 +1483,5 @@
       "relatedSpdxElement": "SPDXRef-Package-jinja2cpp"
     }
   ],
-  "documentNamespace": "https://github.com/jinja2cpp/Jinja2Cpp/sbom/jinja2cpp-2.0.0-full-ea91c45d6b4c3bb1"
+  "documentNamespace": "https://github.com/jinja2cpp/Jinja2Cpp/sbom/jinja2cpp-2.0.0-full-8641eee4c037154d"
 }

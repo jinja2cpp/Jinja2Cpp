@@ -18,7 +18,7 @@ enum class ErrorCode;
  * \brief The exception type of Jinja2C++ (docs/api-2.0.md, 2.1)
  *
  * Host code (user callables, reflectors, accessors, filesystem handlers, allocators) throws it to report a specific
- * \ref ErrorCode: Load and Render then return that code in their `Result`, with the exception kept in
+ * \ref ErrorCode; Load and Render then return that code in their `Result`, with the exception kept in
  * `ErrorInfo::GetException()`.
  *
  * It also records the C++ origin of the throw: the file and line of the expression that constructed it.
@@ -49,10 +49,14 @@ public:
         , m_line(line)
     {
     }
+    //! \name Copy and move
+    ///@{
+    //! Copy and move
     Exception(const Exception&) noexcept = default;
     Exception& operator=(const Exception&) noexcept = default;
     Exception(Exception&&) noexcept = default;
     Exception& operator=(Exception&&) noexcept = default;
+    ///@}
     // Out of line: the key function, so that the type has one typeinfo across shared libraries
     ~Exception() override;
 
@@ -85,10 +89,14 @@ public:
 
 protected:
     StopIteration() = default;
+    //! \name Copy and move
+    ///@{
+    //! Copy and move
     StopIteration(const StopIteration&) = default;
     StopIteration(StopIteration&&) noexcept = default;
     StopIteration& operator=(const StopIteration&) = default;
     StopIteration& operator=(StopIteration&&) noexcept = default;
+    ///@}
 };
 
 /*!
@@ -108,10 +116,14 @@ public:
 
 protected:
     HostTypeError() = default;
+    //! \name Copy and move
+    ///@{
+    //! Copy and move
     HostTypeError(const HostTypeError&) = default;
     HostTypeError(HostTypeError&&) noexcept = default;
     HostTypeError& operator=(const HostTypeError&) = default;
     HostTypeError& operator=(HostTypeError&&) noexcept = default;
+    ///@}
 };
 } // namespace v2
 } // namespace jinja2

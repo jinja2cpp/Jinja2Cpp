@@ -10,8 +10,10 @@
 #include <memory>
 #include <vector>
 
+//! The public API of Jinja2C++
 namespace jinja2
 {
+//! The ABI version of the public types (docs/tasks/0076); inline, so names are used as `jinja2::X`
 inline namespace v2
 {
 class Value;
@@ -67,6 +69,9 @@ enum class ErrorCode;
 enum class UndefinedPolicy;
 enum class TemplateLookup;
 
+//! \name Narrow and wide aliases of the public templates, and common types
+///@{
+//! Narrow and wide aliases of the public templates, and common types
 using Template = BasicTemplate<char>;
 using TemplateW = BasicTemplate<wchar_t>;
 using ErrorInfo = BasicErrorInfo<char>;
@@ -77,6 +82,7 @@ using TemplateModule = BasicTemplateModule<char>;
 using TemplateModuleW = BasicTemplateModule<wchar_t>;
 using ValuesList = std::vector<Value>;
 using FilesystemHandlerPtr = std::shared_ptr<IFilesystemHandler>;
+///@}
 } // namespace v2
 } // namespace jinja2
 

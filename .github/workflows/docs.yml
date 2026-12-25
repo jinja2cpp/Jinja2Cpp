@@ -1,0 +1,64 @@
+name: docs
+
+# The API reference (docs/tasks/0241): runs the pinned Doxygen on the public headers and fails on
+# any warning not in docs/api/doxygen-warnings.txt (an undocumented public name, a broken \ref, a
+# malformed comment) and on baseline lines that no longer occur. The website builds its published
+# reference with the same cmake/doxygen.cmake from a pinned commit of this repository.
+
+on:
+  pull_request:
+    branches: [master, main]
+    paths:
+      - 'include/**'
+      - 'docs/Doxyfile.in'
+      - 'docs/api/**'
+      - 'cmake/doxygen.cmake'
+      - 'scripts/install_doxygen.sh'
+      - 'scripts/check_doxygen_warnings.py'
+      - '.github/workflows/docs.yml'
+  push:
+    branches: [master]
+    paths:
+      - 'include/**'
+      - 'docs/Doxyfile.in'
+      - 'docs/api/**'
+      - 'cmake/doxygen.cmake'
+      - 'scripts/install_doxygen.sh'
+      - 'scripts/check_doxygen_warnings.py'
+      - '.github/workflows/docs.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  api-reference:
+    name: API reference (Doxygen)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      with:
+        persist-credentials: false
+
+    - name: Install the pinned Doxygen
+      run: echo "DOXYGEN=$(scripts/install_doxygen.sh "$RUNNER_TEMP/doxygen")" >> "$GITHUB_ENV"
+
+    - name: Generate the reference
+      run: cmake -DDOXYGEN_EXECUTABLE="$DOXYGEN" -DJINJA2CPP_DOC_OUTPUT=build-docs -P cmake/doxygen.cmake
+
+    - name: Compare the warnings with the baseline
+      run: python3 scripts/check_doxygen_warnings.py build-docs/warnings.log
+
+    - name: Upload the HTML
+      if: always()
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      with:
+        name: api-reference-html
+        path: build-docs/html
+        retention-days: 7
+        if-no-files-found: ignore

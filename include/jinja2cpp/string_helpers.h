@@ -225,6 +225,7 @@ Dst ConvertString(const Src& from)
     return detail::StringConverter<src_t, std::decay_t<Dst>>::DoConvert(std::basic_string_view<typename src_t::value_type>(from));
 }
 
+///@{
 /*!
  * \brief Narrow copy of a string of either character type
  *
@@ -234,32 +235,29 @@ inline std::string ToString(std::string_view str)
 {
     return std::string(str);
 }
-//! \copydoc ToString(std::string_view)
 inline std::string ToString(std::wstring_view str)
 {
     return ConvertString<std::string>(str);
 }
-//! \copydoc ToString(std::string_view)
 inline std::string ToString(const std::string& str)
 {
     return str;
 }
-//! \copydoc ToString(std::string_view)
 inline std::string ToString(const std::wstring& str)
 {
     return ConvertString<std::string>(str);
 }
-//! \copydoc ToString(std::string_view)
 inline std::string ToString(const char* str)
 {
     return std::string(str);
 }
-//! \copydoc ToString(std::string_view)
 inline std::string ToString(const wchar_t* str)
 {
     return ConvertString<std::string>(std::wstring_view(str));
 }
+///@}
 
+///@{
 /*!
  * \brief Wide copy of a string of either character type
  *
@@ -269,31 +267,27 @@ inline std::wstring ToWString(std::wstring_view str)
 {
     return std::wstring(str);
 }
-//! \copydoc ToWString(std::wstring_view)
 inline std::wstring ToWString(std::string_view str)
 {
     return ConvertString<std::wstring>(str);
 }
-//! \copydoc ToWString(std::wstring_view)
 inline std::wstring ToWString(const std::wstring& str)
 {
     return str;
 }
-//! \copydoc ToWString(std::wstring_view)
 inline std::wstring ToWString(const std::string& str)
 {
     return ConvertString<std::wstring>(str);
 }
-//! \copydoc ToWString(std::wstring_view)
 inline std::wstring ToWString(const wchar_t* str)
 {
     return std::wstring(str);
 }
-//! \copydoc ToWString(std::wstring_view)
 inline std::wstring ToWString(const char* str)
 {
     return ConvertString<std::wstring>(std::string_view(str));
 }
+///@}
 
 namespace detail
 {
@@ -352,8 +346,9 @@ struct WStringGetter
 };
 } // namespace detail
 
-// 1.x names, kept as one-line forwards until 3.0 (docs/api-2.0.md 5.1)
-
+//! \name 1.x string conversions, kept until 3.0 (docs/api-2.0.md 5.1); use ToString or ToWString
+///@{
+//! 1.x string conversions, kept until 3.0 (docs/api-2.0.md 5.1); use ToString or ToWString
 JINJA2CPP_DEPRECATED("jinja2cpp-2: ToString")
 inline std::string AsString(const std::string& str) { return ToString(str); }
 JINJA2CPP_DEPRECATED("jinja2cpp-2: ToString")
@@ -370,6 +365,7 @@ JINJA2CPP_DEPRECATED("jinja2cpp-2: ToWString")
 inline std::wstring AsWString(const std::wstring_view& str) { return ToWString(str); }
 JINJA2CPP_DEPRECATED("jinja2cpp-2: ToWString")
 inline std::wstring AsWString(const std::string_view& str) { return ToWString(str); }
+///@}
 //! The stored string, converted if needed, or an empty string for any other value, as in 1.x; \ref ToString prints every value
 JINJA2CPP_DEPRECATED("jinja2cpp-2: ToString")
 inline std::string AsString(const Value& val) { return std::visit(detail::StringGetter(), val.GetData()); }

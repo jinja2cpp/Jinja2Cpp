@@ -1,9 +1,10 @@
 ---
-status: open
+status: done
 priority: medium
 area: parity
 depends: []
 touches: [src/statements.cpp#CaptureClosuresImpl, src/statements.cpp#StrengthenCapture, src/cycle_collector.cpp#KeptObjects]
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1147
 shares: [test/parity/cases/statements.py, test/parity/divergences/statements.txt]
 ---
 # A `super()` read by a kept macro loses its context once another holder of `super` lets go
@@ -26,3 +27,6 @@ ResetContextValue), with its site moved to that one. Holding the captures throug
 the render's end releases (0542).
 
 **Done when.** The divergence line is gone, and the memory tests of 0529 and 0542 pass unchanged.
+
+**Resolution.** As in the approach: MacroStatement::StrengthenCapture takes the capture a copy is read through
+(ClosureKept::head) and gives it to a closure whose own capture has gone (ClosureSite::AdoptCapture).

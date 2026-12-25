@@ -310,10 +310,10 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0236](0236-meta-find-undeclared-variables.md) | Template introspection: `meta.find_undeclared_variables`, `Template.module` | api | low | done |
 | [0237](0237-python-bindings.md) | Python bindings, so Jinja2's own test suite can run against Jinja2C++ | parity | low | dropped |
 | [0238](0238-msvc-static-debug-info.md) | Installed MSVC static Debug library has no usable debug information | build | low | open |
-| [0239](0239-site-build-and-deploy.md) | Website: pinned build, CI deploy and link check | docs | high | open |
-| [0240](0240-site-versioned-docs.md) | Website: 1.x and 2.x documentation side by side | docs | high | open |
-| [0241](0241-api-reference-in-ci.md) | API reference generated in CI from the library headers | docs | high | open |
-| [0242](0242-site-content-refresh.md) | Website: 2.0 content refresh and compiled snippets | docs | high | open |
+| [0239](0239-site-build-and-deploy.md) | Website: pinned build, CI deploy and link check | docs | high | done |
+| [0240](0240-site-versioned-docs.md) | Website: 1.x and 2.x documentation side by side | docs | high | done |
+| [0241](0241-api-reference-in-ci.md) | API reference generated in CI from the library headers | docs | high | in-progress |
+| [0242](0242-site-content-refresh.md) | Website: 2.0 content refresh and compiled snippets | docs | high | in-progress |
 | [0243](0243-site-reference-pages.md) | Website: reference pages for 2.0 features | docs | medium | open |
 | [0244](0244-wasm-playground.md) | A browser playground built with WebAssembly | docs | low | open |
 | [0245](0245-bazel-build.md) | Bazel build and Bazel Central Registry module | release | medium | open |
@@ -671,7 +671,7 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0610](0610-module-object-method-in-another-render.md) | A module object's method read in another render prints empty, and a cycler's items is a list | parity | low | done |
 | [0611](0611-render-globals-snapshot-without-copy.md) | A render reads the thread's globals snapshot without a shared_ptr copy | perf | low | done |
 | [0612](0612-scheduled-fuzz-health-and-alerts.md) | Triage the nightly fuzz findings and alert on red scheduled runs | robustness | high | done |
-| [0613](0613-rival-refresh-and-robustness-column.md) | Compare with today's rivals, including llama.cpp's own engine, and add a robustness column | perf | high | open |
+| [0613](0613-rival-refresh-and-robustness-column.md) | Compare with today's rivals, including llama.cpp's own engine, and add a robustness column | perf | high | done |
 | [0614](0614-hub-chat-template-sweep.md) | Sweep the chat templates of the most-used Hugging Face models | parity | high | done |
 | [0615](0615-footprint-and-portability-report.md) | Measure footprint and portability against the rivals | build | medium | open |
 | [0616](0616-count-based-linearity-tests.md) | Check linearity by counting work instead of timing it | ci | medium | done |
@@ -706,7 +706,7 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0645](0645-stored-super-reads-parent-top-level-undefined.md) | A stored `super` called later reads the parent's top-level names as undefined | parity | low | done |
 | [0646](0646-nested-render-frees-credit-outer-budget.md) | What a nested render's collector frees at its end credits the outer render's memory budget | robustness | medium | done |
 | [0647](0647-nightly-fuzz-oom-inner-strings.md) | Nightly fuzzing red since 2026-12-06: inner render strings pass the limits, ASan keeps freed memory, the differential check outgrows its cap | robustness | high | done |
-| [0648](0648-nightly-corpus-merge-never-finishes.md) | The nightly corpus merge never finishes in its 20 minutes, so the fuzz corpora only grow | robustness | medium | open |
+| [0648](0648-nightly-corpus-merge-never-finishes.md) | The nightly corpus merge never finishes in its 20 minutes, so the fuzz corpora only grow | robustness | medium | done |
 | [0649](0649-module-collector-ends-after-its-limits.md) | A template module's call collector ends after its limits, crediting the budget in place then | robustness | low | done |
 | [0650](0650-scoped-block-closure-of-include-reads-later-top-level-set.md) | A macro a scoped block of an include defines reads a name the include's top level sets after the block | parity | low | done |
 | [0651](0651-recursive-loop-inner-level-closure-loses-outer-names.md) | A macro an inner level of a recursive loop defines loses the names outside the loop once stored | parity | low | done |
@@ -735,4 +735,10 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0674](0674-extends-macro-render-vs-tera.md) | Small `extends` + macro pages render 1-13% behind Tera | perf | low | open |
 | [0675](0675-kept-closure-blocks-and-rerun-frames.md) | Kept closures: a block in a macro of a scoped block, and a frame that runs again | parity | low | open |
 | [0676](0676-entry-binding-load-time-quadratic.md) | Load time of entry bindings grows with reads times nesting, and with parameters times stores | perf | low | open |
-| [0677](0677-kept-super-loses-its-capture.md) | A `super()` read by a kept macro loses its context once another holder of `super` lets go | parity | medium | open |
+| [0677](0677-kept-super-loses-its-capture.md) | A `super()` read by a kept macro loses its context once another holder of `super` lets go | parity | medium | done |
+| [0678](0678-output-provenance-spans.md) | Tell the host which parts of a rendered prompt came from untrusted values | perf | low | open |
+| [0679](0679-robustness-column-in-ci.md) | Run the robustness column on a schedule and on the release candidate | ci | low | open |
+| [0680](0680-pkgconfig-external-deps-miss-expected-lite.md) | jinja2cpp.pc of an external-deps build does not find expected-lite | release | medium | open |
+| [0681](0681-gcc-15-release-strict-warnings.md) | Release build fails with GCC 15 under the default strict warnings | build | high | open |
+| [0687](0687-kept-super-sees-child-block-names.md) | A `super()` kept past its block sees the names the child block set | parity | medium | open |
+| [0690](0690-conan-online-pin-check-red-on-master.md) | The `--online` Conan pin check is red on master | ci | medium | done |
