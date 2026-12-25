@@ -310,8 +310,8 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0236](0236-meta-find-undeclared-variables.md) | Template introspection: `meta.find_undeclared_variables`, `Template.module` | api | low | done |
 | [0237](0237-python-bindings.md) | Python bindings, so Jinja2's own test suite can run against Jinja2C++ | parity | low | dropped |
 | [0238](0238-msvc-static-debug-info.md) | Installed MSVC static Debug library has no usable debug information | build | low | open |
-| [0239](0239-site-build-and-deploy.md) | Website: pinned build, CI deploy and link check | docs | high | open |
-| [0240](0240-site-versioned-docs.md) | Website: 1.x and 2.x documentation side by side | docs | high | open |
+| [0239](0239-site-build-and-deploy.md) | Website: pinned build, CI deploy and link check | docs | high | done |
+| [0240](0240-site-versioned-docs.md) | Website: 1.x and 2.x documentation side by side | docs | high | done |
 | [0241](0241-api-reference-in-ci.md) | API reference generated in CI from the library headers | docs | high | open |
 | [0242](0242-site-content-refresh.md) | Website: 2.0 content refresh and compiled snippets | docs | high | open |
 | [0243](0243-site-reference-pages.md) | Website: reference pages for 2.0 features | docs | medium | open |
@@ -671,7 +671,7 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0610](0610-module-object-method-in-another-render.md) | A module object's method read in another render prints empty, and a cycler's items is a list | parity | low | done |
 | [0611](0611-render-globals-snapshot-without-copy.md) | A render reads the thread's globals snapshot without a shared_ptr copy | perf | low | done |
 | [0612](0612-scheduled-fuzz-health-and-alerts.md) | Triage the nightly fuzz findings and alert on red scheduled runs | robustness | high | done |
-| [0613](0613-rival-refresh-and-robustness-column.md) | Compare with today's rivals, including llama.cpp's own engine, and add a robustness column | perf | high | open |
+| [0613](0613-rival-refresh-and-robustness-column.md) | Compare with today's rivals, including llama.cpp's own engine, and add a robustness column | perf | high | done |
 | [0614](0614-hub-chat-template-sweep.md) | Sweep the chat templates of the most-used Hugging Face models | parity | high | done |
 | [0615](0615-footprint-and-portability-report.md) | Measure footprint and portability against the rivals | build | medium | open |
 | [0616](0616-count-based-linearity-tests.md) | Check linearity by counting work instead of timing it | ci | medium | done |
@@ -736,3 +736,6 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0675](0675-kept-closure-blocks-and-rerun-frames.md) | Kept closures: a block in a macro of a scoped block, and a frame that runs again | parity | low | open |
 | [0676](0676-entry-binding-load-time-quadratic.md) | Load time of entry bindings grows with reads times nesting, and with parameters times stores | perf | low | open |
 | [0677](0677-kept-super-loses-its-capture.md) | A `super()` read by a kept macro loses its context once another holder of `super` lets go | parity | medium | open |
+| [0678](0678-output-provenance-spans.md) | Tell the host which parts of a rendered prompt came from untrusted values | perf | low | open |
+| [0679](0679-robustness-column-in-ci.md) | Run the robustness column on a schedule and on the release candidate | ci | low | open |
+| [0680](0680-pkgconfig-external-deps-miss-expected-lite.md) | jinja2cpp.pc of an external-deps build does not find expected-lite | release | medium | open |
