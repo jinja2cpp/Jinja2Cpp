@@ -42,8 +42,12 @@ class BigInt
 public:
     //! Zero
     BigInt() = default;
+    //! \name Copy
+    ///@{
+    //! Copy
     BigInt(const BigInt&) = default;
     BigInt& operator=(const BigInt&) = default;
+    ///@}
     //! Leaves `other` zero, so that a moved-from BigInt still holds a canonical number
     BigInt(BigInt&& other) noexcept
         : m_decimal(std::move(other.m_decimal))
@@ -184,13 +188,16 @@ public:
     //! Stores the value in `out` and returns `true` when it fits `uint64_t`; returns `false` otherwise
     bool ToUInt64(uint64_t& out) const noexcept { return Sign() >= 0 && Load(out); }
 
-    //! Compares by value
+    //! \name Comparison by value
+    ///@{
+    //! Comparison by value
     friend bool operator==(const BigInt& lhs, const BigInt& rhs) noexcept { return lhs.m_decimal == rhs.m_decimal; }
     friend bool operator!=(const BigInt& lhs, const BigInt& rhs) noexcept { return !(lhs == rhs); }
     friend bool operator<(const BigInt& lhs, const BigInt& rhs) noexcept { return Compare(lhs, rhs) < 0; }
     friend bool operator<=(const BigInt& lhs, const BigInt& rhs) noexcept { return Compare(lhs, rhs) <= 0; }
     friend bool operator>(const BigInt& lhs, const BigInt& rhs) noexcept { return Compare(lhs, rhs) > 0; }
     friend bool operator>=(const BigInt& lhs, const BigInt& rhs) noexcept { return Compare(lhs, rhs) >= 0; }
+    ///@}
 
 private:
     template<typename T>

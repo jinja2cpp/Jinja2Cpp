@@ -53,7 +53,9 @@ struct BigIntBackend
     //! The alignment of an object: a power of two, at most 16
     uint32_t objectAlign;
 
+    //! Destroys an object
     void (*destroy)(const BigIntBackend* self, void* obj) noexcept;
+    //! Makes an object holding `value`
     BigIntStatus (*fromInt64)(const BigIntBackend* self, void* out, int64_t value) noexcept;
     //! `digits` is canonical: an optional `-` and decimal digits without leading zeros, not `-0`; not null-terminated
     BigIntStatus (*fromDecimal)(const BigIntBackend* self, void* out, const char* digits, size_t size) noexcept;
@@ -67,10 +69,14 @@ struct BigIntBackend
     int (*compare)(const BigIntBackend* self, const void* a, const void* b) noexcept;
     //! The bits of |x|: Python's `int.bit_length()`
     size_t (*bitLength)(const BigIntBackend* self, const void* obj) noexcept;
+    //! \name Arithmetic: `out` is -x, a + b, a - b and a * b
+    ///@{
+    //! Arithmetic: `out` is -x, a + b, a - b and a * b
     BigIntStatus (*negate)(const BigIntBackend* self, void* out, const void* x) noexcept;
     BigIntStatus (*add)(const BigIntBackend* self, void* out, const void* a, const void* b) noexcept;
     BigIntStatus (*subtract)(const BigIntBackend* self, void* out, const void* a, const void* b) noexcept;
     BigIntStatus (*multiply)(const BigIntBackend* self, void* out, const void* a, const void* b) noexcept;
+    ///@}
     //! Truncating division, as C++ divides: the quotient rounds toward zero and the remainder takes the sign of `a`.
     //! Either output may be null, and then is not made
     BigIntStatus (*divideTruncated)(const BigIntBackend* self, void* quotient, void* remainder, const void* a, const void* b) noexcept;

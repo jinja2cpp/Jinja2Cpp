@@ -24,7 +24,7 @@ class TokenizerImpl;
 struct TokenizerAccess;
 } // namespace detail
 
-//! What autoescape escapes for (\ref Settings::autoescapeMode). Jinja2 has Html only
+//! What autoescape escapes for (\ref jinja2::v2::Settings::autoescapeMode "Settings::autoescapeMode"). Jinja2 has Html only
 enum class AutoescapeMode : unsigned char
 {
     //! HTML entities, as Jinja2 and MarkupSafe write them
@@ -83,13 +83,18 @@ public:
     //! What the escaper was made with (empty options with the default separator for a default escaper)
     [[nodiscard]] const PromptEscapeOptions& Options() const noexcept;
 
+    ///@{
     //! The `neutralize` filter for host code: the text with every match broken by the separator
     [[nodiscard]] std::string Neutralize(std::string_view text) const;
     [[nodiscard]] std::wstring Neutralize(std::wstring_view text) const;
+    ///@}
 
+    //! \name Whether both share their compiled patterns
+    ///@{
     //! Whether both share their compiled patterns
     friend bool operator==(const PromptEscaper& lhs, const PromptEscaper& rhs) noexcept { return lhs.m_impl == rhs.m_impl; }
     friend bool operator!=(const PromptEscaper& lhs, const PromptEscaper& rhs) noexcept { return lhs.m_impl != rhs.m_impl; }
+    ///@}
 
 private:
     friend struct detail::PromptEscaperAccess;
@@ -151,6 +156,8 @@ public:
     //! is thrown as it is
     [[nodiscard]] std::size_t Count(std::string_view text) const;
 
+    //! \name Whether both share their callbacks
+    ///@{
     //! Whether both share their callbacks
     friend bool operator==(const Tokenizer& lhs, const Tokenizer& rhs) noexcept { return lhs.m_impl == rhs.m_impl; }
     friend bool operator!=(const Tokenizer& lhs, const Tokenizer& rhs) noexcept { return lhs.m_impl != rhs.m_impl; }

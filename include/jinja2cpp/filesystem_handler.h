@@ -22,9 +22,12 @@ namespace jinja2
 inline namespace v2
 {
 
+//! An input stream of a template source, with the function that deletes it
 template<typename CharT>
 using FileStreamPtr = std::unique_ptr<std::basic_istream<CharT>, void (*)(std::basic_istream<CharT>*)>;
+//! Narrow \ref FileStreamPtr
 using CharFileStreamPtr = FileStreamPtr<char>;
+//! Wide \ref FileStreamPtr
 using WCharFileStreamPtr = FileStreamPtr<wchar_t>;
 
 /*!
@@ -76,6 +79,7 @@ public:
     [[nodiscard]] virtual std::optional<std::chrono::system_clock::time_point> GetLastModificationDate(const std::string& name) const = 0;
 };
 
+//! Shared handler, as \ref TemplateEnv takes it
 using FilesystemHandlerPtr = std::shared_ptr<IFilesystemHandler>;
 
 /*!

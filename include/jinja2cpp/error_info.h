@@ -73,10 +73,10 @@ enum class ErrorCode
     UnexpectedMetaBegin = 1021,    //!< Unexpected meta block begin {% meta %}
     UnexpectedMetaEnd = 1022,      //!< Unexpected meta block end {% endmeta %}
     TemplateSyntaxError = 1023,    //!< A construct Jinja2 rejects with a message of its own (Jinja2's TemplateSyntaxError). ExtraParams[0] contains Jinja2's message
-    TemplateAssertionError = 1024, //!< Like \ref TemplateSyntaxError, for Jinja2's TemplateAssertionError, the compile-time checks. ExtraParams[0] contains Jinja2's message
+    TemplateAssertionError = 1024, //!< Like \ref ErrorCode::TemplateSyntaxError, for Jinja2's TemplateAssertionError, the compile-time checks. ExtraParams[0] contains Jinja2's message
 };
 
-//! The `std::error_category` of \ref ErrorCode: `std::error_code ec = ErrorCode::TemplateNotFound;` compares equal to
+//! The `std::error_category` of \ref ErrorCode; `std::error_code ec = ErrorCode::TemplateNotFound;` compares equal to
 //! `std::errc::no_such_file_or_directory`
 JINJA2CPP_EXPORT const std::error_category& error_category() noexcept; // NOLINT(readability-identifier-naming): spelled as std::generic_category
 
@@ -118,12 +118,18 @@ template<typename CharT>
 class BasicErrorInfo
 {
 public:
+    //! The description of an error, as the constructor takes it
     struct Data
     {
+        //! The error code, \ref GetCode
         ErrorCode code = ErrorCode::Unspecified;
+        //! Where the error is, \ref GetErrorLocation
         SourceLocation srcLoc;
+        //! \ref GetRelatedLocations
         std::vector<SourceLocation> relatedLocs;
+        //! \ref GetExtraParams
         std::vector<Value> extraParams;
+        //! \ref GetLocationDescr
         std::basic_string<CharT> locationDescr;
         //! The exception the error began as, when the engine did not raise it (docs/api-2.0.md, 2.1)
         std::exception_ptr exception;
@@ -261,15 +267,22 @@ private:
     Payload* m_payload = nullptr;
 };
 
+//! Error of a narrow template
 using ErrorInfo = BasicErrorInfo<char>;
+//! Error of a wide template
 using ErrorInfoW = BasicErrorInfo<wchar_t>;
 
 // 1.x names, kept until 3.0 (docs/api-2.0.md, 5.1)
+//! 1.x name of \ref BasicErrorInfo
 template<typename CharT>
 using ErrorInfoTpl JINJA2CPP_DEPRECATED("jinja2cpp-2: BasicErrorInfo") = BasicErrorInfo<CharT>;
 
+//! \name Writes the error as \ref BasicErrorInfo::ToString gives it
+///@{
+//! Writes the error as \ref BasicErrorInfo::ToString gives it
 JINJA2CPP_EXPORT std::ostream& operator<<(std::ostream& os JINJA2CPP_LIFETIMEBOUND, const ErrorInfo& res);
 JINJA2CPP_EXPORT std::wostream& operator<<(std::wostream& os JINJA2CPP_LIFETIMEBOUND, const ErrorInfoW& res);
+///@}
 } // namespace v2
 } // namespace jinja2
 

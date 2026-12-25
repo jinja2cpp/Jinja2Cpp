@@ -22,9 +22,11 @@ namespace jinja2
 inline namespace v2
 {
 
-// A hash map that iterates in insertion order, like a Python dict (docs/tasks/0031, 0043). It is the base of
-// the public ValuesMap and of the library's own dicts.
-//
+/*!
+ * \brief A hash map that iterates in insertion order, like a Python dict
+ *
+ * It is the base of \ref ValuesMap and of the library's own dicts (docs/tasks/0031, 0043).
+ */
 // The entries live in a std::list and, once there are more than a few of them, an unordered
 // index maps each key to its list node; small maps (most dict literals and kwargs) are
 // searched linearly and allocate one node per entry. The index refers to the key stored in
@@ -36,6 +38,9 @@ template<typename K, typename V, typename Hash = std::hash<K>, typename KeyEqual
 class OrderedMap
 {
 public:
+    //! \name Member types, as in std::unordered_map
+    ///@{
+    //! Member types, as in std::unordered_map
     using key_type = K;
     using mapped_type = V;
     using value_type = std::pair<const K, V>;
@@ -45,16 +50,24 @@ public:
     using key_equal = KeyEqual;
     using reference = value_type&;
     using const_reference = const value_type&;
+    ///@}
 
 private:
     using List = std::list<value_type>;
 
 public:
+    //! \name Iterator types; iteration follows insertion order
+    ///@{
+    //! Iterator types; iteration follows insertion order
     using iterator = typename List::iterator;
     using const_iterator = typename List::const_iterator;
     using reverse_iterator = typename List::reverse_iterator;
     using const_reverse_iterator = typename List::const_reverse_iterator;
+    ///@}
 
+    //! \name Construction and destruction, as in std::unordered_map (of equal keys the first is kept)
+    ///@{
+    //! Construction and destruction, as in std::unordered_map (of equal keys the first is kept)
     OrderedMap() = default;
     OrderedMap(std::initializer_list<value_type> init) { insert(init.begin(), init.end()); }
     template<typename InputIt>
@@ -71,7 +84,11 @@ public:
     // MSVC's list and unordered_map allocate in their default constructors, so a move there can throw
     OrderedMap(OrderedMap&& other) noexcept(NothrowDefault) { swap(other); }
     ~OrderedMap() = default;
+    ///@}
 
+    //! \name Assignment
+    ///@{
+    //! Assignment
     OrderedMap& operator=(const OrderedMap& other)
     {
         if (this != &other)
@@ -96,7 +113,11 @@ public:
         swap(tmp);
         return *this;
     }
+    ///@}
 
+    //! \name Iteration, in insertion order
+    ///@{
+    //! Iteration, in insertion order
     iterator begin() noexcept { return m_items.begin(); }
     const_iterator begin() const noexcept { return m_items.begin(); }
     const_iterator cbegin() const noexcept { return m_items.cbegin(); }
@@ -107,23 +128,34 @@ public:
     const_reverse_iterator rbegin() const noexcept { return m_items.rbegin(); }
     reverse_iterator rend() noexcept { return m_items.rend(); }
     const_reverse_iterator rend() const noexcept { return m_items.rend(); }
+    ///@}
 
+    //! \name Capacity
+    ///@{
+    //! Capacity
     [[nodiscard]] bool empty() const noexcept { return m_items.empty(); }
     [[nodiscard]] size_type size() const noexcept { return m_items.size(); }
     [[nodiscard]] size_type max_size() const noexcept { return m_index.max_size(); }
+    ///@}
 
+    //! Erases every entry
     void clear() noexcept
     {
         m_index.clear();
         m_items.clear();
     }
+    //! Reserves room in the hash index for `count` entries
     void reserve(size_type count) { m_index.reserve(count); }
+    //! Exchanges the contents with `other`
     void swap(OrderedMap& other) noexcept
     {
         m_items.swap(other.m_items);
         m_index.swap(other.m_index);
     }
 
+    //! \name Lookup, as in std::unordered_map; `find` also takes a `std::string_view` for string keys
+    ///@{
+    //! Lookup, as in std::unordered_map; `find` also takes a `std::string_view` for string keys
     iterator find(const K& key)
     {
         if (!IsIndexed())
@@ -173,7 +205,11 @@ public:
         auto p = find(key);
         return { p, p == end() ? p : std::next(p) };
     }
+    ///@}
 
+    //! \name Element access: `at` throws std::out_of_range for a missing key, `operator[]` inserts a default value
+    ///@{
+    //! Element access: `at` throws std::out_of_range for a missing key, `operator[]` inserts a default value
     V& at(const K& key)
     {
         auto p = find(key);
@@ -194,6 +230,11 @@ public:
     }
     V& operator[](const K& key) { return try_emplace(key).first->second; }
     V& operator[](K&& key) { return try_emplace(std::move(key)).first->second; }
+    ///@}
+
+    //! \name Insertion: an existing key keeps its position, and its value except with `insert_or_assign`; hints are ignored
+    ///@{
+    //! Insertion: an existing key keeps its position, and its value except with `insert_or_assign`; hints are ignored
 
     template<typename... Args>
     std::pair<iterator, bool> try_emplace(const K& key, Args&&... args)
@@ -228,7 +269,6 @@ public:
         return try_emplace(std::move(key), std::forward<Args>(args)...).first;
     }
 
-    // Like std::unordered_map, an existing key keeps its value.
     template<typename... Args>
     std::pair<iterator, bool> emplace(Args&&... args)
     {
@@ -292,6 +332,11 @@ public:
         }
         return try_emplace(std::move(key), std::forward<M>(obj));
     }
+    ///@}
+
+    //! \name Erasure; the other entries keep their order
+    ///@{
+    //! Erasure; the other entries keep their order
 
     iterator erase(const_iterator pos)
     {
@@ -320,6 +365,11 @@ public:
         erase(p);
         return 1;
     }
+    ///@}
+
+    //! \name Comparison, which ignores the order as Python dict equality does
+    ///@{
+    //! Comparison, which ignores the order as Python dict equality does
 
     friend bool operator==(const OrderedMap& lhs, const OrderedMap& rhs)
     {
@@ -333,6 +383,8 @@ public:
         });
     }
     friend bool operator!=(const OrderedMap& lhs, const OrderedMap& rhs) { return !(lhs == rhs); }
+    ///@}
+    //! Exchanges the contents of `lhs` and `rhs`
     friend void swap(OrderedMap& lhs, OrderedMap& rhs) noexcept { lhs.swap(rhs); }
 
 private:
