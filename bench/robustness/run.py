@@ -88,10 +88,13 @@ def run_engine(driver, engine, lines, workdir, memory_mb, deadline, reproducers)
     env["UBSAN_OPTIONS"] = "print_stacktrace=0"
     nxt = 0
     while nxt < len(lines):
+        # stderr goes to a file: a sanitizer report larger than a pipe would block the driver
+        # while this loop only reads stdout, and a crash would be counted as a hang
+        errfile = tempfile.TemporaryFile()
         proc = subprocess.Popen(
             [driver, f"--engine={engine}", f"--inputs={inputs}", f"--start={nxt}",
              f"--deadline-ms={int(deadline * 1000)}", f"--memory-mb={memory_mb}"],
-            stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, text=True, errors="replace")
+            stdout=subprocess.PIPE, stderr=errfile, env=env, text=True, errors="replace")
         selector = selectors.DefaultSelector()
         selector.register(proc.stdout, selectors.EVENT_READ)
         stalled = False
@@ -108,9 +111,10 @@ def run_engine(driver, engine, lines, workdir, memory_mb, deadline, reproducers)
             counts[outcome] += 1
             nxt = int(index) + 1
         proc.stdout.close()
-        stderr = proc.stderr.read()
-        proc.stderr.close()
         proc.wait()
+        errfile.seek(0)
+        stderr = errfile.read().decode("utf-8", errors="replace")
+        errfile.close()
         if nxt >= len(lines):
             break
         if proc.returncode == 0 and not stalled:

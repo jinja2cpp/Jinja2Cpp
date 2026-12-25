@@ -1,7 +1,8 @@
-# Robustness column of the engine comparison (docs/tasks/0613, bench/robustness/README.md):
+# Robustness column of the engine comparison (docs/tasks/0613, bench/README.md "Robustness column"):
 # one driver that renders a stream of inputs with any of the engines, reporting each outcome
-# as it goes. Configure with the engines and a sanitizer, e.g. clang with
-# -DJINJA2CPP_WITH_SANITIZERS=address+undefined (every engine is then built with ASan too).
+# as it goes. For the ASan numbers build every target, the engines included, with global
+# flags (CMAKE_CXX_FLAGS=-fsanitize=address, as the README shows): the sanitizer option of
+# the library, JINJA2CPP_WITH_SANITIZERS, does not reach the fetched engines.
 add_executable(robustness_driver robustness_driver.cpp)
 target_include_directories(robustness_driver PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)
 target_link_libraries(robustness_driver PRIVATE bench_engine_runners jinja2cpp nlohmann_json::nlohmann_json)
