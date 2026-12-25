@@ -3,6 +3,44 @@
  "area": "statements",
  "cases": [
   {
+   "id": "statements.for_host_dict_changed_during_walk",
+   "template": "{% for k in hd %}{% do hd.update({'c': 3}) %}{{ k }};{% endfor %}",
+   "context": {
+    "hd": {
+     "a": 1,
+     "b": 2
+    }
+   },
+   "env": {
+    "extensions": [
+     "do"
+    ]
+   },
+   "templates": {},
+   "error": {
+    "phase": "render",
+    "type": "RuntimeError",
+    "message": "dictionary changed size during iteration"
+   }
+  },
+  {
+   "id": "statements.for_host_dict_items_value_changed",
+   "template": "{% for p in hd.items() %}{% do hd.update({'b': 7}) %}{{ p }};{% endfor %}",
+   "context": {
+    "hd": {
+     "a": 1,
+     "b": 2
+    }
+   },
+   "env": {
+    "extensions": [
+     "do"
+    ]
+   },
+   "templates": {},
+   "output": "('a', 1);('b', 7);"
+  },
+  {
    "id": "statements.for",
    "template": "{% for i in l %}{{ i }}{% endfor %}",
    "context": {

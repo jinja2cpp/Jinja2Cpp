@@ -7,6 +7,9 @@ DO_LC = {"env": {"extensions": ["do", "loopcontrols"]}}
 UNSORTED = {"ctx": {"u": {"zeta": 1, "alpha": 2, "Mid": 3, "beta": 4},
                     "big": {k: i for i, k in enumerate("qwertyuiopasdfghjklzxcvbnm")}}}
 CASES = [
+    # A walk over a host's dict reads it live as one over a template's dict does (docs/tasks/0682)
+    ("for_host_dict_changed_during_walk", "{% for k in hd %}{% do hd.update({'c': 3}) %}{{ k }};{% endfor %}", {"ctx": {"hd": {"a": 1, "b": 2}}, "env": {"extensions": ["do"]}}),
+    ("for_host_dict_items_value_changed", "{% for p in hd.items() %}{% do hd.update({'b': 7}) %}{{ p }};{% endfor %}", {"ctx": {"hd": {"a": 1, "b": 2}}, "env": {"extensions": ["do"]}}),
     # for
     ("for", "{% for i in l %}{{ i }}{% endfor %}"),
     ("for_else", "{% for i in e %}x{% else %}empty{% endfor %}"),

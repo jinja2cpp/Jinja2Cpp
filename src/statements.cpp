@@ -165,13 +165,8 @@ struct SlotSink
 // body that makes no cached lookup must not do (HomeCall::Run): no set statement may run there
 static_assert(!detail::NeedsNoContext(NodeKind::SetLineStmt) && !detail::NeedsNoContext(NodeKind::SetRawBlockStmt) && !detail::NeedsNoContext(NodeKind::SetFilteredBlockStmt));
 
-// Python's assignment to a target: a name takes the value; a tuple `a, (b, c)` iterates
-// the value, which must yield exactly as many items as the tuple has targets, and assigns
-// them in turn, so a dict gives its keys. A host object (a reflected struct or another
-// user-provided map, which Python could not unpack) is the exception: a tuple of names
-// takes its values by name (`set first, last = person`), as Jinja2C++ always has
 // The items of a plain list or tuple the template owns, which a walk would give in this order; null for anything else
-// (a set, a view, a host's list, a generator)
+// (a set, a view, a generator, a host's list the template has not written to)
 const InternalValueList* PlainListItems(const InternalValue& value)
 {
     const auto list = AsList(value);
@@ -182,6 +177,11 @@ const InternalValueList* PlainListItems(const InternalValue& value)
     return list->GetMutableItems();
 }
 
+// Python's assignment to a target: a name takes the value; a tuple `a, (b, c)` iterates
+// the value, which must yield exactly as many items as the tuple has targets, and assigns
+// them in turn, so a dict gives its keys. A host object (a reflected struct or another
+// user-provided map, which Python could not unpack) is the exception: a tuple of names
+// takes its values by name (`set first, last = person`), as Jinja2C++ always has
 template<typename Sink>
 void AssignTo(TargetNodes target, InternalValue value, Sink& sink, RenderContext& values) // NOLINT(readability-function-cognitive-complexity): score 32, kept whole (task 0600)
 {
