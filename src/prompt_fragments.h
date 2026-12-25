@@ -42,10 +42,17 @@ public:
     void AddText(std::basic_string_view<CharT> text) { m_text.append(text); }
     // A value the template writes next, `offset` where the source writes it
     [[nodiscard]] std::optional<Fragment> AddValue(std::size_t offset);
+    // A finder for one branch of a conditional, `{{ a if test else b }}`, which goes on after what is written so far
+    [[nodiscard]] PromptFragmentFinder Branch() const;
+    // Takes what a branch can leave open for the text after the conditional, once the conditional itself was added as a
+    // value. A branch that ends with a text leaves nothing: what follows it is not looked at
+    void Join(const PromptFragmentFinder& branch);
     // The end of the sequence (a statement, the end of the template): what follows is not next to it
     [[nodiscard]] std::optional<Fragment> Finish();
 
 private:
+    PromptFragmentFinder() = default;
+
     struct Pattern
     {
         std::basic_string<CharT> text; // ASCII letters in lower case
@@ -60,6 +67,8 @@ private:
     [[nodiscard]] Fragment Found(const Pattern& pattern, std::size_t offset) const;
 
     std::vector<Pattern> m_patterns;
+    // The size of the longest pattern
+    std::size_t m_longest = 0;
     std::basic_string<CharT> m_text;
     std::size_t m_valueOffset = 0;
 };

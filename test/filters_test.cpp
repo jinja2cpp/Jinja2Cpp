@@ -1566,6 +1566,23 @@ TEST(PromptFragments, WhatIsReported)
         { "{{ '<|' + role + '|>' }}", "1:1 <|im_start|>" },
         { "{{ '<|' }}{{ role }}{{ '|>' }}", "1:11 <|im_start|>" },
         { "{{ '<|im_start|>' + role + '\\n' }}{{ x }}<|im_end|>", "" },
+        // The branches of a conditional, each after the text before it
+        { "{{ '<|' ~ role ~ '|>' if role }}", "1:1 <|im_start|>" },
+        { "{{ '<|' + role + '|>' if role else '' }}", "1:1 <|im_start|>" },
+        { "{{ '' if x else '<|' + role + '|>' }}", "1:1 <|im_start|>" },
+        { "{{ ('<|' ~ role ~ '|>') if x }}", "1:1 <|im_start|>" },
+        { "{{ 'a' if x else 'b' if y else '<|' ~ role ~ '|>' }}", "1:1 <|im_start|>" },
+        { "{{ '<|' ~ role ~ '|>' if x if y }}", "1:1 <|im_start|>" },
+        { "{{ 'a' ~ ('<|' ~ role ~ '|>' if x) }}", "1:1 <|im_start|>" },
+        { "a long text before the value <|{{ role ~ '|>' if x }}", "1:32 <|im_start|>" },
+        { "<|{{ role }}{{ '|>' if x }}", "1:3 <|im_start|>" },
+        { "{{ '<|' ~ role if x }}|>", "1:1 <|im_start|>" },
+        { "{{ role if x else '<|' ~ role }}{{ y }}|>", "1:33 <|im_start|>" },
+        { "{{ '</' ~ name if x }}", "1:1 </document" },
+        { "{{ '<|im_start|>' + role + '\n' if x else '' }}{{ y }}<|im_end|>", "" },
+        { "{{ '<' if x else '</' }}document>", "" },
+        // What a branch's own text leaves open is not followed
+        { "{{ '<|' if x }}{{ role }}|>", "" },
         // A tag that starts in the text: its end is the value's
         { "</{{ name }}", "1:3 </document" },
         { "<doc{{ name }}", "1:5 <document" },
@@ -1614,6 +1631,17 @@ TEST(PromptFragments, WhenItRuns)
     EXPECT_FALSE(settings == Settings());
 }
 
+// The check ends with its first error. Reading the text again for each value after it would take minutes here
+TEST(PromptFragments, OneErrorEndsTheCheck)
+{
+    auto source = "<|{{ a }}|>" + std::string(1000000, 'a');
+    for (int i = 0; i != 20000; ++i)
+    {
+        source += "{{ a }}";
+    }
+    EXPECT_EQ("1:3 <|im_start|>", PromptFragmentOf<char>(source));
+}
+
 // Random templates over the characters of the patterns: whatever the values, a template the check accepts writes no
 // pattern but those its own text holds
 TEST(PromptFragments, AcceptedTemplatesWriteNoPatternOfTheData)
@@ -1623,7 +1651,7 @@ TEST(PromptFragments, AcceptedTemplatesWriteNoPatternOfTheData)
         static const std::regex patterns("abca|<b>|</?ab([>/ \t\r\n]|$)", std::regex::icase);
         return std::regex_search(text, patterns);
     };
-    std::mt19937 random(393); // NOLINT(cert-msc51-cpp, cert-msc32-c): the same templates in every run
+    std::mt19937 random(393); // NOLINT(bugprone-random-generator-seed): the same templates in every run
     const auto pick = [&random](const char* alphabet, size_t maxSize) {
         const std::string_view letters(alphabet);
         std::string text;
@@ -1640,7 +1668,11 @@ TEST(PromptFragments, AcceptedTemplatesWriteNoPatternOfTheData)
         const std::string texts[] = { pick("abcA<>/", 3), pick("abcA<>/", 2), pick("abcA<>/", 3) };
         // Values that no pattern holds: a match is the template's own, a whole tag name before a value among them
         // (`<ab{{ attributes }}>`), which the check leaves alone
-        if (holdsPattern(texts[0] + "Z" + texts[1] + "Z" + texts[2]) || holdsPattern(texts[0] + " " + texts[1] + " " + texts[2]))
+        const bool conditional = round % 2 != 0;
+        const auto own = [&texts, conditional](const std::string& value) {
+            return conditional ? texts[0] + texts[1] + value + texts[2] + "\n" + texts[0] + value + texts[2] : texts[0] + value + texts[1] + value + texts[2];
+        };
+        if (holdsPattern(own("Z")) || holdsPattern(own(" ")))
         {
             continue;
         }
@@ -1651,7 +1683,8 @@ TEST(PromptFragments, AcceptedTemplatesWriteNoPatternOfTheData)
         settings.promptFragments = PromptFragmentCheck::Error;
         settings.promptEscaper = escaper;
         Template tpl(&env);
-        if (!tpl.Load(texts[0] + "{{ x }}" + texts[1] + "{{ y }}" + texts[2]))
+        const auto source = conditional ? texts[0] + "{{ '" + texts[1] + "' ~ x if c else y }}" + texts[2] : texts[0] + "{{ x }}" + texts[1] + "{{ y }}" + texts[2];
+        if (!tpl.Load(source))
         {
             ++rejected;
             continue;
@@ -1661,8 +1694,8 @@ TEST(PromptFragments, AcceptedTemplatesWriteNoPatternOfTheData)
         {
             const auto x = pick("abcA<>/ ", 5);
             const auto y = pick("abcA<>/ ", 5);
-            const auto output = tpl.RenderAsString({ { "x", x }, { "y", y } }).value();
-            ASSERT_FALSE(holdsPattern(output)) << output << " of '" << texts[0] << "' '" << x << "' '" << texts[1] << "' '" << y << "' '" << texts[2] << "'";
+            const auto output = tpl.RenderAsString({ { "x", x }, { "y", y }, { "c", values % 2 == 0 } }).value();
+            ASSERT_FALSE(holdsPattern(output)) << output << " of " << source << " with '" << x << "' and '" << y << "'";
         }
     }
     EXPECT_GT(accepted, 500);

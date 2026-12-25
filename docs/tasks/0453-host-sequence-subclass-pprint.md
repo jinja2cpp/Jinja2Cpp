@@ -30,4 +30,4 @@ an `IHostObject` answer "repr is the base type's", which is a public API additio
 
 **Progress (2026-12-25).** Ruslan chose to add it before the freeze: `IHostObject::ReprKind()` returns `HostReprKind`
 (`Own`, `List`, `Tuple`, `Dict`). It also fixes a host mapping with a `repr` of its own (`OrderedDict`, a `dict` subclass or
-a `Mapping` that hides its items), whose items `pprint` printed. A `dict` subclass with its own `items()` is 0678.
+a `Mapping` that hides its items), whose items `pprint` printed. A `dict` subclass with its own `items()` is 0681.

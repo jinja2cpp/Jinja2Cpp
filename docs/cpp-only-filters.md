@@ -215,7 +215,8 @@ default) makes a Load in prompt mode reject such a template, with
 `ErrorCode::TemplateAssertionError` at the expression. It reports a value between two texts that
 hold the start and the end of a special token (`<|{{ role }}|>`), and a value after the start of a
 registered tag (`</{{ name }}`). The literals of a `~` or `+` chain in `{{ }}` count as text, so
-`{{ '<|' ~ role ~ '|>' }}` is reported too. `<|im_start|>{{ role }}` is not, nor is a fragment on
+`{{ '<|' ~ role ~ '|>' }}` is reported too, and so are those in the branches of a conditional
+(`{{ '<|' ~ role ~ '|>' if role }}`). `<|im_start|>{{ role }}` is not, nor is a fragment on
 one side only (`[{{ x }}`): the separators `neutralize` adds at the edges of a value break that.
 A whole tag name before a value (`<document{{ attributes }}>`) is taken as the template's own tag.
 
@@ -223,8 +224,10 @@ The check cannot tell which values are harmless, so it also rejects a fragment a
 host trusts, and some published chat templates build their tokens this way. And it is a check of
 what is written side by side, not a proof. It does not see a fragment that a statement tag separates
 from the rest (`<|{% if x %}{{ role }}{% endif %}|>`), one built by a macro, an include, a
-`{% set %}` with `=`, a `{% trans %}` block, a filter or `%` formatting, or a literal that
-`Settings::finalize` may change.
+`{% set %}` with `=`, a `{% trans %}` block, or any operation but `~` and `+` (a filter, `%`, `*`,
+`or`, `and`, a subscript or slice, an item or attribute of a literal), one that the last literal of a
+conditional's branch starts (`{{ '<|' if x }}{{ role }}|>`), one in a conditional inside a branch's
+own `~` or `+` chain, or a literal that `Settings::finalize` may change.
 
 `ConfigureForChatTemplates` does not switch prompt mode on: transformers renders with autoescape
 off.

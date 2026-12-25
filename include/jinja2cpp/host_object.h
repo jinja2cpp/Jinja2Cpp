@@ -389,7 +389,8 @@ public:
      *
      * The method is const as every other: the engine holds the object through a pointer to const. An object that renders
      * on several threads share must do its own locking. `value` is what a call argument is (see above): an owned
-     * string for a plain block, anything for one with a filter. An object that keeps it copies it.
+     * string for a plain block, anything for one with a filter. An object that keeps it copies it; a template callable is lent for the call and
+     * cannot be kept.
      *
      * @param key    The attribute's name, a `std::string`
      * @param value  The rendered block

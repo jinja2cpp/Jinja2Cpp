@@ -2549,6 +2549,7 @@ JINJA2CPP_NOINLINE void AssignBlockTo(TargetNodes target, InternalValue value, R
         if (found && GetHostObject(*found))
         {
             // A copy keeps the object while its own code runs
+            // NOLINTNEXTLINE(performance-unnecessary-copy-initialization): the write may drop the variable's own value
             const InternalValue object = *found;
             const auto* host = GetHostObject(object);
             const auto attr = nodes.Text(root.attr);

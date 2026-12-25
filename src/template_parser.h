@@ -1759,8 +1759,9 @@ private:
 
     using PromptFragment = typename detail::PromptFragmentFinder<CharT>::Fragment;
 
-    // The error of a value that can complete a special token or a tag (Settings::promptFragments, docs/tasks/0393)
-    JINJA2CPP_NOINLINE_INLINE void ReportFragment(const std::optional<PromptFragment>& fragment, std::vector<ParseError>& errors) const
+    // The error of a value that can complete a special token or a tag (Settings::promptFragments, docs/tasks/0393). It
+    // ends the check: the caller sees the first error only
+    JINJA2CPP_NOINLINE_INLINE void ReportFragment(const std::optional<PromptFragment>& fragment, std::vector<ParseError>& errors)
     {
         if (fragment)
         {
@@ -1769,12 +1770,20 @@ private:
                                                MakeToken(Token::Unknown, { offset, offset + 1 }),
                                                std::string("the value can complete the ") + (fragment->isTag ? "tag '" : "special token '") + fragment->pattern + "' with the text around it")
                                  .error());
+            m_fragments.reset();
         }
     }
 
-    // What `{{ expression }}` writes, for the check of Settings::promptFragments: the literals of a `~` or `+` chain are
-    // text, and anything else a value. A value passes through Settings::finalize, a literal too: then all is a value
+    // What `{{ expression }}` writes, for the check of Settings::promptFragments. A value passes through
+    // Settings::finalize, a literal too: then all is a value
     JINJA2CPP_NOINLINE_INLINE void CheckFragments(NodeRef<Expression> expression, size_t offset, std::vector<ParseError>& errors)
+    {
+        ReportFragment(m_settings.finalize.callable ? m_fragments->AddValue(offset) : AddChain(*m_fragments, expression, offset, true), errors);
+    }
+
+    // The literals of a `~` or `+` chain are text, a conditional is checked by its branches (`branches`), and anything
+    // else is a value
+    std::optional<PromptFragment> AddChain(detail::PromptFragmentFinder<CharT>& finder, NodeRef<Expression> expression, size_t offset, bool branches)
     {
         // The next operand last. `+` nests to the left, as deep as the limit on chained operators
         std::vector<NodeRef<Expression>> pending{ expression };
@@ -1782,38 +1791,80 @@ private:
         {
             const auto node = pending.back();
             pending.pop_back();
-            if (!m_settings.finalize.callable)
+            const auto full = m_nodes.As<FullExpressionEvaluator>(node);
+            if (full && m_nodes[full].GetUnguarded())
             {
-                if (const auto full = m_nodes.As<FullExpressionEvaluator>(node); full && m_nodes[full].GetUnguarded())
-                {
-                    pending.push_back(m_nodes[full].GetUnguarded());
-                    continue;
-                }
-                if (const auto concat = m_nodes.As<ConcatExpression>(node))
-                {
-                    const auto operands = m_nodes[m_nodes[concat].GetOperands()];
-                    pending.insert(pending.end(), std::make_reverse_iterator(operands.end()), std::make_reverse_iterator(operands.begin()));
-                    continue;
-                }
-                if (const auto binary = m_nodes.As<BinaryExpression>(node); binary && m_nodes[binary].IsPlus())
-                {
-                    pending.push_back(m_nodes[binary].GetRightExpr());
-                    pending.push_back(m_nodes[binary].GetLeftExpr());
-                    continue;
-                }
-                const auto* constant = m_nodes[node].GetConstant(m_nodes);
-                if (const auto text = constant ? AsStringView<CharT>(*constant) : std::nullopt)
-                {
-                    m_fragments->AddText(*text);
-                    continue;
-                }
+                pending.push_back(m_nodes[full].GetUnguarded());
+                continue;
             }
-            if (const auto fragment = m_fragments->AddValue(offset))
+            if (const auto concat = m_nodes.As<ConcatExpression>(node))
             {
-                ReportFragment(fragment, errors);
-                return;
+                const auto operands = m_nodes[m_nodes[concat].GetOperands()];
+                pending.insert(pending.end(), std::make_reverse_iterator(operands.end()), std::make_reverse_iterator(operands.begin()));
+                continue;
+            }
+            if (const auto binary = m_nodes.As<BinaryExpression>(node); binary && m_nodes[binary].IsPlus())
+            {
+                pending.push_back(m_nodes[binary].GetRightExpr());
+                pending.push_back(m_nodes[binary].GetLeftExpr());
+                continue;
+            }
+            const auto* constant = m_nodes[node].GetConstant(m_nodes);
+            if (const auto text = constant ? AsStringView<CharT>(*constant) : std::nullopt)
+            {
+                finder.AddText(*text);
+                continue;
+            }
+            if (auto fragment = full && branches ? AddConditional(finder, node, offset) : finder.AddValue(offset))
+            {
+                return fragment;
             }
         }
+        return std::nullopt;
+    }
+
+    // `a if test else b`: every branch after what is written before it, those of a conditional in a branch too. One
+    // deeper in a branch's own chain is a value there
+    std::optional<PromptFragment> AddConditional(detail::PromptFragmentFinder<CharT>& finder, NodeRef<Expression> conditional, size_t offset)
+    {
+        std::vector<detail::PromptFragmentFinder<CharT>> ends;
+        std::vector<NodeRef<Expression>> pending{ conditional };
+        while (!pending.empty())
+        {
+            const auto node = pending.back();
+            pending.pop_back();
+            if (const auto full = m_nodes.As<FullExpressionEvaluator>(node))
+            {
+                if (const auto tester = m_nodes[full].GetTester())
+                {
+                    if (const auto alternative = m_nodes[tester].GetAltValue())
+                    {
+                        pending.push_back(alternative);
+                    }
+                }
+                pending.push_back(m_nodes[full].GetExpression());
+                continue;
+            }
+            auto branch = finder.Branch();
+            if (auto fragment = AddChain(branch, node, offset, false))
+            {
+                return fragment;
+            }
+            ends.push_back(branch);
+            if (auto fragment = branch.Finish())
+            {
+                return fragment;
+            }
+        }
+        if (auto fragment = finder.AddValue(offset))
+        {
+            return fragment;
+        }
+        for (const auto& end : ends)
+        {
+            finder.Join(end);
+        }
+        return std::nullopt;
     }
 
     // Jinja2's error for a statement left open at the end of the template; out of line, off the parse's path
