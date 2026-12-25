@@ -2140,22 +2140,27 @@ void ForStatement::RenderLoopInScopes(const InternalValue& loopVal, OutStream& o
 
 namespace
 {
-// A loop over two names that walks pairs (dict.items()) and whose body cannot reach `loop`, as it does not name it and
-// the loop has no filter: each step binds the key and the value straight to the names, the item not made
+// A loop over two names that walks pairs (dict.items()) and whose body cannot reach `loop`: it does not name it, the loop
+// has no filter, and no node of the body can hand the context to host code, which would find `loop` and could peek
+// at the walk (ForStatement::SetBodyReachesContext): each step binds the key and the value straight to the names, the
+// item not made
 // (docs/tasks/0673). True when a pass finished without `break` or `continue`
-template<typename Body>
-JINJA2CPP_NOINLINE bool RunPairWalk(LoopState& state, Body&& body, OutStream& os, RenderContext& values, ScopeRef& bodyScope, const std::array<std::pair<Slot*, std::size_t>, 2>& names)
+JINJA2CPP_NOINLINE bool RunPairWalk(LoopState& state, IRendererBase& body, OutStream& os, RenderContext& values, ScopeRef& bodyScope, const std::array<std::pair<Slot*, std::size_t>, 2>& names)
 {
     bool rendered = false;
     // The loop's enumerator, which only the loop's end lets go of
     auto& enumerator = *state.enumerator; // NOLINT(bugprone-unchecked-optional-access): set while the loop runs
-    InternalValue first;
-    InternalValue second;
-    state.isAdvancing = true;
-    bool hasNext = enumerator->MoveNextPair(first, second);
-    state.isAdvancing = false;
-    for (size_t itemIdx = 0; hasNext; ++itemIdx)
+    for (size_t itemIdx = 0;; ++itemIdx)
     {
+        InternalValue first;
+        InternalValue second;
+        state.isAdvancing = true;
+        const bool hasNext = enumerator->MoveNextPair(first, second);
+        state.isAdvancing = false;
+        if (!hasNext)
+        {
+            break;
+        }
         state.SetIndex(itemIdx);
         values.BindSlot(*names[0].first, names[0].second, std::move(first));
         values.BindSlot(*names[1].first, names[1].second, std::move(second));
@@ -2170,9 +2175,6 @@ JINJA2CPP_NOINLINE bool RunPairWalk(LoopState& state, Body&& body, OutStream& os
         {
             rendered = true;
         }
-        state.isAdvancing = true;
-        hasNext = enumerator->MoveNextPair(first, second);
-        state.isAdvancing = false;
     }
     state.isLast = true;
     state.isPeeked = true;
@@ -2259,7 +2261,7 @@ void ForStatement::RenderLoopInSlots(const InternalValue& loopVal, OutStream& os
     const auto& root = target[0];
     const bool isPair = IsPairOfNames(target);
     // Whether the loop walks pairs without making them (RunPairWalk), which takes its first step itself
-    const bool pairWalk = isPair && !m_bodyReadsLoop && !m_ifExpr && enumerator && (*enumerator)->YieldsPairs();
+    const bool pairWalk = isPair && !m_bodyReadsLoop && !m_bodyReachesContext && !m_ifExpr && enumerator && (*enumerator)->YieldsPairs();
     bool hasItem = !pairWalk && fetchNext(state->Item(0));
     SlotSink sink{ slots };
     // Read once: the body may write to anything the arena holds, as far as the compiler knows

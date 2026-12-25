@@ -880,10 +880,12 @@ StatementsParser::ParseResult StatementsParser::ParseEndFor(LexScanner&, Stateme
     bool hasElse = false;
     ArenaSpan<SlotName> elseResets;
     auto bodyEndReads = m_nodes.Marks().loopReads;
+    auto bodyEndContextNodes = m_nodes.Marks().contextNodes;
     if (statementsInfo.back().type == StatementInfo::ElseIfStatement)
     {
         auto elseInfo = PopStatement(statementsInfo);
         bodyEndReads = elseInfo.marks.loopReads;
+        bodyEndContextNodes = elseInfo.marks.contextNodes;
         elseResets = m_names.NamesResetAtEnd(elseInfo.frame, m_nodes);
         // The body of a frame of its own (ParseElse)
         const auto elseBody = m_names.MayBindAtEntry(elseInfo.frame) ? TakeFrameBody(elseInfo) : TakeBody(elseInfo);
@@ -916,6 +918,7 @@ StatementsParser::ParseResult StatementsParser::ParseEndFor(LexScanner&, Stateme
         m_names.MoveResets(stores, renderer.GetResetsAtEnd(), reads.size());
     }
     renderer.SetBodyReadsLoop(renderer.IsRecursive() || bodyEndReads != info.marks.loopReads);
+    renderer.SetBodyReachesContext(bodyEndContextNodes != info.marks.contextNodes);
     // An included template reads the loop it is included from only outside its own loops' bodies
     const bool inFor = std::any_of(statementsInfo.begin(), statementsInfo.end(), [](const StatementInfo& outer) { return outer.type == StatementInfo::ForStatement; });
     if (!inFor)

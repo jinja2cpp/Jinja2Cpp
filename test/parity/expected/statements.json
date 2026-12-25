@@ -98,6 +98,68 @@
    }
   },
   {
+   "id": "statements.for_host_dict_items_current_readded",
+   "template": "{% for k, v in hd.items() %}{% if k == 'a' %}{% do hd.pop('a') %}{% do hd.update({'a': 9}) %}{% endif %}{{ k }}={{ v }};{% endfor %}",
+   "context": {
+    "hd": {
+     "a": 1,
+     "b": 2,
+     "c": 3
+    }
+   },
+   "env": {
+    "extensions": [
+     "do"
+    ]
+   },
+   "templates": {},
+   "error": {
+    "phase": "render",
+    "type": "RuntimeError",
+    "message": "dictionary keys changed during iteration"
+   }
+  },
+  {
+   "id": "statements.for_host_dict_current_readded",
+   "template": "{% for k in hd %}{% if k == 'b' %}{% do hd.pop(k) %}{% do hd.update({k: 9}) %}{% endif %}{{ k }};{% endfor %}",
+   "context": {
+    "hd": {
+     "a": 1,
+     "b": 2,
+     "c": 3
+    }
+   },
+   "env": {
+    "extensions": [
+     "do"
+    ]
+   },
+   "templates": {},
+   "error": {
+    "phase": "render",
+    "type": "RuntimeError",
+    "message": "dictionary keys changed during iteration"
+   }
+  },
+  {
+   "id": "statements.for_host_dict_other_readded",
+   "template": "{% for k, v in hd.items() %}{% if k == 'a' %}{% do hd.pop('b') %}{% do hd.update({'b': 9}) %}{% endif %}{{ k }}={{ v }};{% endfor %}",
+   "context": {
+    "hd": {
+     "a": 1,
+     "b": 2,
+     "c": 3
+    }
+   },
+   "env": {
+    "extensions": [
+     "do"
+    ]
+   },
+   "templates": {},
+   "output": "a=1;c=3;b=9;"
+  },
+  {
    "id": "statements.for_host_dict_keys_view_grows",
    "template": "{% for k in hd.keys() %}{% do hd.update({k ~ k: 1}) %}{{ k }};{% endfor %}",
    "context": {

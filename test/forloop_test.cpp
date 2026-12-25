@@ -1,9 +1,12 @@
 #include "test_tools.h"
 
+#include <jinja2cpp/filesystem_handler.h>
+#include <jinja2cpp/generic_list.h>
 #include <jinja2cpp/make_generic_list.h>
 #include <jinja2cpp/reflected_value.h>
 #include <jinja2cpp/template.h>
 #include <jinja2cpp/template_env.h>
+#include <jinja2cpp/user_callable.h>
 #include <jinja2cpp/value.h>
 
 #include <array>
@@ -11,6 +14,7 @@
 #include <cstdint>
 #include <forward_list>
 #include <iterator>
+#include <memory>
 #include <optional>
 #include <sstream>
 #include <string>
@@ -824,9 +828,17 @@ TEST(ForLoopPairWalkTest, RendersAsTheWalkThatMakesPairs)
             const auto body = replace(bodyText, "D", dict);
             const std::string head = "{% set td = {'a': 1, 'b': 2, 'c': 3} %}{% set ns = namespace(last=none, keys=[], m=none) %}";
             const std::string tail = "{% else %}E{% endfor %}|{{ ns.last }}{{ ns.keys }}{{ ns.m() if ns.m else '' }}|{{ k }}";
-            const auto pairs = render(head + "{% for k, v in " + dict + ".items() %}" + body + tail);
-            const auto filtered = render(head + "{% for k, v in " + dict + ".items() if true %}" + body + tail);
-            const auto unpacked = render(head + "{% for p in " + dict + ".items() %}{% set k, v = p %}" + body + tail);
+            const auto loop = [&head, &tail, &body](std::string header) {
+                std::string text = head;
+                text += header;
+                text += body;
+                text += tail;
+                return text;
+            };
+            const std::string items = std::string(dict) + ".items()";
+            const auto pairs = render(loop("{% for k, v in " + items + " %}"));
+            const auto filtered = render(loop("{% for k, v in " + items + " if true %}"));
+            const auto unpacked = render(loop("{% for p in " + items + " %}{% set k, v = p %}"));
             EXPECT_EQ(filtered, pairs) << dict << ": " << body;
             EXPECT_EQ(unpacked, pairs) << dict << ": " << body;
         }
@@ -858,4 +870,69 @@ TEST(ForLoopPairWalkTest, NamesAndLoop)
         ASSERT_TRUE(result.has_value()) << c.tpl << ": " << result.error().ToString();
         EXPECT_EQ(c.out, result.value()) << c.tpl;
     }
+}
+
+// Host code that gets the context finds `loop` there, though the body does not name it, and may peek at the walk
+// (loop.last, loop.nextitem) or read the item before (loop.previtem): a body that can hand the context to host code (a
+// call, a filter, an include, a block, finalize) keeps the walk that makes pairs (docs/tasks/0673)
+TEST(ForLoopPairWalkTest, HostCodeReadsLoopFromTheContext)
+{
+    const auto peek = UserCallable(
+        [](const UserCallableParams& params) {
+            const auto* context = params.context.GetIf<GenericMap>();
+            const auto loop = context ? context->GetAccessor()->GetValueByName("loop") : Value();
+            const auto* map = loop.GetIf<GenericMap>();
+            return map ? map->GetAccessor()->GetValueByName(params["what"].AsString()) : Value(std::string("noloop"));
+        },
+        { ArgInfo(ArgInfo::Context), ArgInfo("what") });
+    const char* const bodies[] = {
+        "{{ k }}{{ peek('last') }};",
+        "{{ k }}{{ peek('nextitem') }};",
+        "{{ k }}{{ peek('previtem') }};",
+        "{{ k }}{% include 'inc' %};",
+        "{% macro m() %}{{ peek('last') }}{% endmacro %}{{ k }}{{ m() }};",
+        "{% filter upper %}{{ k }}{{ peek('last') }}{% endfilter %};",
+        "{% set x %}{{ peek('last') }}{% endset %}{{ k }}{{ x }};",
+    };
+    auto fs = std::make_shared<MemoryFileSystem>();
+    fs->AddFile("inc", "[{{ peek('last') }}]");
+    TemplateEnv env;
+    env.AddFilesystemHandler({}, fs);
+    env.AddGlobal("peek", peek);
+    const ValuesMap data{ { "hd", ValuesMap{ { "a", 1 }, { "b", 2 }, { "c", 3 } } } };
+    for (const char* body : bodies)
+    {
+        for (const char* dict : { "hd", "{'a': 1, 'b': 2, 'c': 3}" })
+        {
+            const std::string head = std::string("{% for k, v in ") + dict + ".items()";
+            Template pairs(&env);
+            Template filtered(&env);
+            ASSERT_TRUE(pairs.Load(head + " %}" + body + "{% endfor %}").has_value()) << body;
+            ASSERT_TRUE(filtered.Load(head + " if true %}" + body + "{% endfor %}").has_value()) << body;
+            const auto expected = filtered.RenderAsString(data);
+            ASSERT_TRUE(expected.has_value()) << body << ": " << expected.error().ToString();
+            EXPECT_EQ(expected.value(), pairs.RenderAsString(data).value_or("error")) << dict << ": " << body;
+        }
+    }
+
+    // finalize that takes the context is host code every `{{ }}` of the body runs
+    Settings settings;
+    settings.finalize = UserCallable(
+        [](const UserCallableParams& params) {
+            const auto* context = params.context.GetIf<GenericMap>();
+            const auto loop = context ? context->GetAccessor()->GetValueByName("loop") : Value();
+            if (const auto* map = loop.GetIf<GenericMap>())
+            {
+                // A peek at the next item, which a walk that does not keep its items would lose
+                (void)map->GetAccessor()->GetValueByName("last");
+            }
+            return params["value"];
+        },
+        { ArgInfo(ArgInfo::Context), ArgInfo("value") });
+    TemplateEnv finalizing;
+    finalizing.SetSettings(settings);
+    Template tpl(&finalizing);
+    ASSERT_TRUE(tpl.Load("{% for k, v in hd.items() %}{{ k }}{% endfor %}").has_value());
+    const ValuesMap four{ { "hd", ValuesMap{ { "a", 1 }, { "b", 2 }, { "c", 3 }, { "d", 4 } } } };
+    EXPECT_EQ("abcd", tpl.RenderAsString(four).value_or("error"));
 }

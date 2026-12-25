@@ -169,6 +169,9 @@ public:
     // The body, the else branch and what is nested in them name `loop`, or the loop is recursive: only
     // then does Jinja2 make a `loop` that a template included from the body can see
     void SetBodyReadsLoop(bool reads) { m_bodyReadsLoop = reads; }
+    // Whether the body has a node that may hand the context to host code (a call, a filter, an include, finalize, an
+    // intercepted operator: NodeArena::Marks), which then finds `loop` though the body does not name it
+    void SetBodyReachesContext(bool reaches) { m_bodyReachesContext = reaches; }
     [[nodiscard]] bool BodyReadsLoop() const { return m_bodyReadsLoop; }
 
     void Render(OutStream& os, RenderContext& values) override;
@@ -232,6 +235,7 @@ private:
     bool m_isRecursive{};
     bool m_filterReadsLoop{};
     bool m_bodyReadsLoop{};
+    bool m_bodyReachesContext = true;
     // SetRecursiveBody's
     bool m_keepsLastPass{};
     NodeRef<IRendererBase> m_mainBody;

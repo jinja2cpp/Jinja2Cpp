@@ -13,6 +13,9 @@ CASES = [
     ("for_host_dict_items_pair_value_changed", "{% for k, v in hd.items() %}{% do hd.update({'b': 7}) %}{{ k }}={{ v }};{% endfor %}", {"ctx": {"hd": {"a": 1, "b": 2}}, "env": {"extensions": ["do"]}}),
     ("for_host_dict_items_keys_replaced", "{% for k, v in hd.items() %}{% if k == 'a' %}{% do hd.pop('b') %}{% do hd.update({'z': 9}) %}{% endif %}{{ k }}={{ v }};{% endfor %}", {"ctx": {"hd": {"a": 1, "b": 2, "c": 3}}, "env": {"extensions": ["do"]}}),
     ("for_host_dict_items_current_replaced", "{% for k, v in hd.items() %}{% if k == 'a' %}{% do hd.pop('a') %}{% do hd.update({'z': 9}) %}{% endif %}{{ k }}={{ v }};{% endfor %}", {"ctx": {"hd": {"a": 1, "b": 2, "c": 3}}, "env": {"extensions": ["do"]}}),
+    ("for_host_dict_items_current_readded", "{% for k, v in hd.items() %}{% if k == 'a' %}{% do hd.pop('a') %}{% do hd.update({'a': 9}) %}{% endif %}{{ k }}={{ v }};{% endfor %}", {"ctx": {"hd": {"a": 1, "b": 2, "c": 3}}, "env": {"extensions": ["do"]}}),
+    ("for_host_dict_current_readded", "{% for k in hd %}{% if k == 'b' %}{% do hd.pop(k) %}{% do hd.update({k: 9}) %}{% endif %}{{ k }};{% endfor %}", {"ctx": {"hd": {"a": 1, "b": 2, "c": 3}}, "env": {"extensions": ["do"]}}),
+    ("for_host_dict_other_readded", "{% for k, v in hd.items() %}{% if k == 'a' %}{% do hd.pop('b') %}{% do hd.update({'b': 9}) %}{% endif %}{{ k }}={{ v }};{% endfor %}", {"ctx": {"hd": {"a": 1, "b": 2, "c": 3}}, "env": {"extensions": ["do"]}}),
     ("for_host_dict_keys_view_grows", "{% for k in hd.keys() %}{% do hd.update({k ~ k: 1}) %}{{ k }};{% endfor %}", {"ctx": {"hd": {"a": 1}}, "env": {"extensions": ["do"]}}),
     # A loop over two names that walks dict.items() takes the key and the value without making the pair (docs/tasks/0673)
     ("for_items_pair_same_name", "{% for k, k in {'a': 1, 'b': 2}.items() %}{{ k }}{% endfor %}"),

@@ -3980,7 +3980,14 @@ public:
     {
         return Step([this](InternalValue key, InternalValue value) { m_current = m_view->Item(std::move(key), std::move(value)); });
     }
-    [[nodiscard]] bool YieldsPairs() const override { return m_view && m_view->GetIteratorKind() == IteratorKind::DictItems; }
+    [[nodiscard]] bool YieldsPairs() const override
+    {
+        if (!m_view)
+        {
+            return false;
+        }
+        return m_view->GetIteratorKind() == IteratorKind::DictItems;
+    }
     bool MoveNextPair(InternalValue& first, InternalValue& second) override
     {
         return Step([&first, &second](InternalValue key, InternalValue value) {
@@ -4073,6 +4080,13 @@ private:
             }
             return GoLive(*dict, emit);
         }
+        if (!dict)
+        {
+            // A template's dict the view no longer reads (a frozen cell): nothing more to give
+            m_current = InternalValue();
+            m_done = true;
+            return false;
+        }
         const auto& entries = dict->Items();
         const auto at = entries.find(m_token);
         // The address alone cannot tell: an entry erased and added again can take the address it had (docs/tasks/0553)
@@ -4107,7 +4121,9 @@ private:
         const auto token = m_pos < m_entries.size() ? MakeDictKey(m_entries[m_pos].key) : std::nullopt;
         const auto& entries = dict.Items();
         const auto at = token ? entries.find(*token) : entries.end();
-        if (at == entries.end())
+        // The copy's own entries were all added before its first erase (TemplateDict::AddedEpoch): one added since is the
+        // key erased and added again, which Python's walk fails on as it does on a key replaced (docs/tasks/0553)
+        if (at == entries.end() || dict.AddedEpoch(at) != 0)
         {
             throw TemplateRuntimeError("dictionary keys changed during iteration");
         }
