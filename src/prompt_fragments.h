@@ -6,6 +6,7 @@
 #include <jinja2cpp/prompt.h>
 
 #include <cstddef>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -45,7 +46,7 @@ public:
     // A finder for one branch of a conditional, `{{ a if test else b }}`, which goes on after what is written so far
     [[nodiscard]] PromptFragmentFinder Branch() const;
     // Takes what a branch can leave open for the text after the conditional, once the conditional itself was added as a
-    // value. A branch that ends with a text leaves nothing: what follows it is not looked at
+    // value. What only the last text of a branch starts is left out: no value of the branch is in it
     void Join(const PromptFragmentFinder& branch);
     // The end of the sequence (a statement, the end of the template): what follows is not next to it
     [[nodiscard]] std::optional<Fragment> Finish();
@@ -57,16 +58,17 @@ private:
     {
         std::basic_string<CharT> text; // ASCII letters in lower case
         bool isTag = false;
-        // The least number of the pattern's characters that what is written so far can end with, 0 for none. After a
-        // value every greater number is possible too
-        std::size_t matched = 0;
     };
 
     // Reads the text written since the last value; the first pattern it completes
     [[nodiscard]] std::optional<Fragment> TakeText();
     [[nodiscard]] Fragment Found(const Pattern& pattern, std::size_t offset) const;
 
-    std::vector<Pattern> m_patterns;
+    // One list for the finder and its branches
+    std::shared_ptr<const std::vector<Pattern>> m_patterns;
+    // For each pattern, the least number of its characters that what is written so far can end with, 0 for none. After
+    // a value every greater number is possible too
+    std::vector<std::size_t> m_matched;
     // The size of the longest pattern
     std::size_t m_longest = 0;
     std::basic_string<CharT> m_text;

@@ -17,6 +17,7 @@
 #include <cstdint>
 #include <exception>
 #include <functional>
+#include <initializer_list>
 #include <iostream>
 #include <memory>
 #include <optional>
@@ -1581,6 +1582,11 @@ TEST(PromptFragments, WhatIsReported)
         { "{{ '</' ~ name if x }}", "1:1 </document" },
         { "{{ '<|im_start|>' + role + '\n' if x else '' }}{{ y }}<|im_end|>", "" },
         { "{{ '<' if x else '</' }}document>", "" },
+        // A branch that goes on with text after its value
+        { "{{ '<|' ~ role ~ '_end' if x }}|>", "1:1 <|im_end|>" },
+        { "{{ '' if x else '<|' ~ role ~ '_end' }}|>", "1:1 <|im_end|>" },
+        { "{{ ('<|' ~ role ~ '|' if x) ~ '>' }}", "1:1 <|im_start|>" },
+        { "{{ '<|' ~ role ~ '!' if x }}|>", "" },
         // What a branch's own text leaves open is not followed
         { "{{ '<|' if x }}{{ role }}|>", "" },
         // A tag that starts in the text: its end is the value's
@@ -1669,8 +1675,17 @@ TEST(PromptFragments, AcceptedTemplatesWriteNoPatternOfTheData)
         // Values that no pattern holds: a match is the template's own, a whole tag name before a value among them
         // (`<ab{{ attributes }}>`), which the check leaves alone
         const bool conditional = round % 2 != 0;
-        const auto own = [&texts, conditional](const std::string& value) {
-            return conditional ? texts[0] + texts[1] + value + texts[2] + "\n" + texts[0] + value + texts[2] : texts[0] + value + texts[1] + value + texts[2];
+        const auto tail = pick("bca>", 1);
+        const auto join = [](std::initializer_list<std::string_view> parts) {
+            std::string text;
+            for (const auto part : parts)
+            {
+                text += part;
+            }
+            return text;
+        };
+        const auto own = [&](std::string_view value) {
+            return conditional ? join({ texts[0], texts[1], value, tail, texts[2], "\n", texts[0], value, texts[2] }) : join({ texts[0], value, texts[1], value, texts[2] });
         };
         if (holdsPattern(own("Z")) || holdsPattern(own(" ")))
         {
@@ -1683,7 +1698,8 @@ TEST(PromptFragments, AcceptedTemplatesWriteNoPatternOfTheData)
         settings.promptFragments = PromptFragmentCheck::Error;
         settings.promptEscaper = escaper;
         Template tpl(&env);
-        const auto source = conditional ? texts[0] + "{{ '" + texts[1] + "' ~ x if c else y }}" + texts[2] : texts[0] + "{{ x }}" + texts[1] + "{{ y }}" + texts[2];
+        const auto source = conditional ? join({ texts[0], "{{ '", texts[1], "' ~ x ~ '", tail, "' if c else y }}", texts[2] })
+                                        : join({ texts[0], "{{ x }}", texts[1], "{{ y }}", texts[2] });
         if (!tpl.Load(source))
         {
             ++rejected;
