@@ -23,6 +23,7 @@
 #include <memory>
 #include <optional>
 #include <set>
+#include <system_error>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -239,6 +240,10 @@ Options ParseArgs(const std::vector<std::string>& args)
             {
                 throw UsageError{ "option " + name + " takes no value" };
             }
+            if (spec->takesValue && value.empty())
+            {
+                throw UsageError{ "option " + name + " needs a non-empty value" };
+            }
             ApplyOption(opts, name, value);
         }
     }
@@ -260,8 +265,10 @@ std::optional<std::string> ReadAll(const std::string& path, std::istream& in, st
     {
         return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
     }
-    std::ifstream file(std::filesystem::u8path(path), std::ios::binary);
-    if (!file)
+    const std::filesystem::path file_path(path);
+    std::error_code ec;
+    std::ifstream file(file_path, std::ios::binary);
+    if (!file || std::filesystem::is_directory(file_path, ec))
     {
         err << "jinja2cpp: cannot read '" << path << "'\n";
         return std::nullopt;
@@ -331,9 +338,9 @@ void ApplyExtensions(Settings& settings, const std::set<std::string>& extensions
 // The directory a template's includes are looked up in, and its name there
 std::pair<std::string, std::string> SplitPath(const std::string& path)
 {
-    const std::filesystem::path p = std::filesystem::u8path(path);
-    std::string dir = p.has_parent_path() ? p.parent_path().u8string() : std::string(".");
-    return { std::move(dir), p.filename().u8string() };
+    const std::filesystem::path p = std::filesystem::path(path);
+    std::string dir = p.has_parent_path() ? p.parent_path().string() : std::string(".");
+    return { std::move(dir), p.filename().string() };
 }
 
 // The params of a render: the --data file, the --chat file, then the --set strings. Prints the reason and gives nullopt
@@ -409,7 +416,7 @@ int WriteOutput(const Options& opts, const std::string& text, std::ostream& out,
         out.flush();
         return out ? ExitOk : ExitUsage;
     }
-    std::ofstream file(std::filesystem::u8path(opts.outputFile), std::ios::binary | std::ios::trunc);
+    std::ofstream file(std::filesystem::path(opts.outputFile), std::ios::binary | std::ios::trunc);
     file << text;
     file.close();
     if (!file)

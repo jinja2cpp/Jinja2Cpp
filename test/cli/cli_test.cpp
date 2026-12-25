@@ -184,6 +184,9 @@ TEST_F(CliTest, DataFileProblems)
 {
     const auto tpl = Write("t.j2", "x");
     EXPECT_EQ(RunCli({ "render", tpl, "--data", Path("missing.json") }).code, 2);
+    EXPECT_EQ(RunCli({ "render", tpl, "--data", m_dir.string() }).code, 2); // a directory
+    EXPECT_EQ(RunCli({ "check", m_dir.string() }).code, 2);
+    EXPECT_EQ(RunCli({ "render", tpl, "--data=" }).code, 2); // an empty value
     EXPECT_EQ(RunCli({ "render", tpl, "--data", Write("bad.json", "{") }).code, 2);
     EXPECT_EQ(RunCli({ "render", tpl, "--data", Write("list.json", "[1]") }).code, 2);
     auto yaml = RunCli({ "render", tpl, "--data", Write("d.yaml", "a: 1\n") });

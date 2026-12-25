@@ -1,884 +1,884 @@
 {
-    "bomFormat": "CycloneDX",
-    "specVersion": "1.6",
-    "serialNumber": "urn:uuid:f8b85d94-13b2-5111-851b-a60a36b19415",
-    "version": 1,
-    "metadata": {
-        "timestamp": "2026-10-18T00:00:00Z",
-        "tools": {
-            "components": [
-                {
-                    "type": "application",
-                    "name": "scripts/sbom.py"
-                }
-            ]
-        },
-        "component": {
-            "type": "library",
-            "bom-ref": "jinja2cpp",
-            "name": "jinja2cpp",
-            "version": "2.0.0",
-            "licenses": [
-                {
-                    "license": {
-                        "id": "MPL-2.0"
-                    }
-                }
-            ],
-            "purl": "pkg:github/jinja2cpp/jinja2cpp@2.0.0",
-            "externalReferences": [
-                {
-                    "type": "vcs",
-                    "url": "https://github.com/jinja2cpp/Jinja2Cpp"
-                }
-            ]
-        },
-        "properties": [
-            {
-                "name": "jinja2cpp:profile",
-                "value": "library"
-            }
-        ]
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "serialNumber": "urn:uuid:f8b85d94-13b2-5111-851b-a60a36b19415",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-10-18T00:00:00Z",
+    "tools": {
+      "components": [
+        {
+          "type": "application",
+          "name": "scripts/sbom.py"
+        }
+      ]
     },
-    "components": [
+    "component": {
+      "type": "library",
+      "bom-ref": "jinja2cpp",
+      "name": "jinja2cpp",
+      "version": "2.0.0",
+      "licenses": [
         {
-            "type": "library",
-            "bom-ref": "expected-lite",
-            "name": "expected-lite",
-            "version": "0.10.0",
-            "supplier": {
-                "name": "Martin Moene (nonstd-lite)"
-            },
-            "scope": "required",
-            "hashes": [
-                {
-                    "alg": "SHA-256",
-                    "content": "cfe082e4ffedeeedac47763504102646a39c080599c7c1fe99299d6a1f99af92"
-                }
-            ],
-            "licenses": [
-                {
-                    "license": {
-                        "id": "BSL-1.0"
-                    }
-                }
-            ],
-            "purl": "pkg:github/nonstd-lite/expected-lite@v0.10.0",
-            "externalReferences": [
-                {
-                    "type": "website",
-                    "url": "https://github.com/nonstd-lite/expected-lite"
-                },
-                {
-                    "type": "distribution",
-                    "url": "https://github.com/nonstd-lite/expected-lite/archive/refs/tags/v0.10.0.tar.gz"
-                }
-            ],
-            "properties": [
-                {
-                    "name": "jinja2cpp:role",
-                    "value": "mandatory"
-                },
-                {
-                    "name": "jinja2cpp:phases",
-                    "value": "build,consumer-build"
-                },
-                {
-                    "name": "jinja2cpp:exposure",
-                    "value": "public-api"
-                },
-                {
-                    "name": "jinja2cpp:delivery",
-                    "value": "fetched"
-                },
-                {
-                    "name": "jinja2cpp:selected-by",
-                    "value": "always"
-                },
-                {
-                    "name": "jinja2cpp:used-for",
-                    "value": "nonstd::expected behind jinja2::Result<T> in every Load/Render signature (include/jinja2cpp/template.h, template_env.h); make_unexpected in parsers and bindings"
-                },
-                {
-                    "name": "jinja2cpp:why",
-                    "value": "C++17 has no std::expected; the 2.0 API returns Result<T> (docs/api-2.0.md decision 4), and Clang 18 + libstdc++ at C++23 ships <expected> without std::expected"
-                },
-                {
-                    "name": "jinja2cpp:lighten",
-                    "value": "Keep until a C++23 floor. Header-only and small; could be vendored into include/ so consumers need nothing extra, at the cost of an ODR clash with a consumer's own expected-lite of another version"
-                },
-                {
-                    "name": "jinja2cpp:conan",
-                    "value": "expected-lite/0.9.0"
-                },
-                {
-                    "name": "jinja2cpp:conan-why",
-                    "value": "ConanCenter has expected-lite 0.9.0 at most (checked 2026-10-24); conan-build stays one version behind until 0.10.0 is published there"
-                }
-            ]
-        },
-        {
-            "type": "library",
-            "bom-ref": "fmt",
-            "name": "fmt",
-            "version": "12.2.0",
-            "supplier": {
-                "name": "Victor Zverovich and fmt contributors"
-            },
-            "scope": "required",
-            "hashes": [
-                {
-                    "alg": "SHA-256",
-                    "content": "8b852bb5aa6e7d8564f9e81394055395dd1d1936d38dfd3a17792a02bebd7af0"
-                }
-            ],
-            "licenses": [
-                {
-                    "license": {
-                        "id": "MIT"
-                    }
-                }
-            ],
-            "purl": "pkg:github/fmtlib/fmt@12.2.0",
-            "externalReferences": [
-                {
-                    "type": "website",
-                    "url": "https://github.com/fmtlib/fmt"
-                },
-                {
-                    "type": "distribution",
-                    "url": "https://github.com/fmtlib/fmt/archive/refs/tags/12.2.0.tar.gz"
-                }
-            ],
-            "properties": [
-                {
-                    "name": "jinja2cpp:role",
-                    "value": "mandatory"
-                },
-                {
-                    "name": "jinja2cpp:phases",
-                    "value": "build,consumer-link"
-                },
-                {
-                    "name": "jinja2cpp:exposure",
-                    "value": "link"
-                },
-                {
-                    "name": "jinja2cpp:delivery",
-                    "value": "fetched"
-                },
-                {
-                    "name": "jinja2cpp:selected-by",
-                    "value": "always"
-                },
-                {
-                    "name": "jinja2cpp:used-for",
-                    "value": "Python str.format / format filter and %-formatting (src/python_format.cpp, serialize_filters.cpp, value_methods.cpp), number-to-string, wide-string formatting (fmt/xchar.h), error messages (error_info.cpp), the string builder's memory_buffer"
-                },
-                {
-                    "name": "jinja2cpp:why",
-                    "value": "Python's format-spec mini-language with runtime format strings, precision-as-argument and wchar_t output; std::format is C++20 and the floor is C++17"
-                },
-                {
-                    "name": "jinja2cpp:lighten",
-                    "value": "Keep. Could be built header-only (FMT_HEADER_ONLY) to remove the link-time dependency of static consumers, at a compile-time cost; replace with std::format only at a C++20 floor (wide output and runtime specs still need checking)"
-                },
-                {
-                    "name": "jinja2cpp:conan",
-                    "value": "fmt/12.2.0"
-                }
-            ]
-        },
-        {
-            "type": "library",
-            "bom-ref": "fast-float",
-            "name": "fast_float",
-            "version": "8.2.10",
-            "supplier": {
-                "name": "Daniel Lemire and fast_float contributors"
-            },
-            "scope": "required",
-            "hashes": [
-                {
-                    "alg": "SHA-256",
-                    "content": "76f958dd97b1cf4d8862d1f0986a47d4bdfa8845252bae15ef0f40de3b95961f"
-                }
-            ],
-            "licenses": [
-                {
-                    "expression": "MIT OR Apache-2.0 OR BSL-1.0"
-                }
-            ],
-            "purl": "pkg:github/fastfloat/fast_float@v8.2.10",
-            "externalReferences": [
-                {
-                    "type": "website",
-                    "url": "https://github.com/fastfloat/fast_float"
-                },
-                {
-                    "type": "distribution",
-                    "url": "https://github.com/fastfloat/fast_float/archive/refs/tags/v8.2.10.tar.gz"
-                }
-            ],
-            "properties": [
-                {
-                    "name": "jinja2cpp:role",
-                    "value": "mandatory"
-                },
-                {
-                    "name": "jinja2cpp:phases",
-                    "value": "build"
-                },
-                {
-                    "name": "jinja2cpp:exposure",
-                    "value": "internal"
-                },
-                {
-                    "name": "jinja2cpp:delivery",
-                    "value": "fetched"
-                },
-                {
-                    "name": "jinja2cpp:selected-by",
-                    "value": "always"
-                },
-                {
-                    "name": "jinja2cpp:used-for",
-                    "value": "Decimal-to-double conversion that ignores the C locale (src/decimal_number.cpp): float literals, the float and round filters, big integer to float, {% meta %} numbers (docs/tasks/0333)"
-                },
-                {
-                    "name": "jinja2cpp:why",
-                    "value": "strtod reads the decimal point of LC_NUMERIC, so a host under a decimal-comma locale read 1.5 as 1; std::from_chars for double is missing from older AppleClang libc++ (0083). Correctly rounded and header-only; libstdc++ 12 uses it for from_chars"
-                },
-                {
-                    "name": "jinja2cpp:lighten",
-                    "value": "Replace with std::from_chars once every supported standard library has it for double. Header-only and linked as a build interface, so neither the package nor static consumers see it"
-                },
-                {
-                    "name": "jinja2cpp:conan",
-                    "value": "fast_float/8.2.10"
-                }
-            ]
-        },
-        {
-            "type": "library",
-            "bom-ref": "boost",
-            "name": "boost",
-            "version": "1.92.0",
-            "supplier": {
-                "name": "Boost.org"
-            },
-            "scope": "optional",
-            "hashes": [
-                {
-                    "alg": "SHA-256",
-                    "content": "9bed76128d4e46755dbe818487788c6fceb6f72b378f4daa49b7e1e600d9088d"
-                }
-            ],
-            "licenses": [
-                {
-                    "license": {
-                        "id": "BSL-1.0"
-                    }
-                }
-            ],
-            "purl": "pkg:github/boostorg/boost@boost-1.92.0",
-            "externalReferences": [
-                {
-                    "type": "website",
-                    "url": "https://www.boost.org"
-                },
-                {
-                    "type": "distribution",
-                    "url": "https://github.com/boostorg/boost/releases/download/boost-1.92.0/boost-1.92.0-cmake.tar.xz"
-                }
-            ],
-            "properties": [
-                {
-                    "name": "jinja2cpp:role",
-                    "value": "alternative"
-                },
-                {
-                    "name": "jinja2cpp:phases",
-                    "value": "test"
-                },
-                {
-                    "name": "jinja2cpp:exposure",
-                    "value": "public-optional"
-                },
-                {
-                    "name": "jinja2cpp:delivery",
-                    "value": "fetched"
-                },
-                {
-                    "name": "jinja2cpp:selected-by",
-                    "value": "boost_json in JINJA2CPP_TEST_BINDINGS (default nlohmann_json) with JINJA2CPP_BUILD_TESTS: internal mode fetches the release for the Boost.JSON binding test and never installs it; external, external-boost and conan-build find a system Boost >= 1.75 (Conan: header-only) only when a Boost piece is selected. Consumers: the components jinja2cpp::boost_json and jinja2cpp::boost_multiprecision find it when requested (docs/tasks/0311)"
-                },
-                {
-                    "name": "jinja2cpp:also-roles",
-                    "value": "test"
-                },
-                {
-                    "name": "jinja2cpp:used-for",
-                    "value": "The opt-in components only: Boost.JSON for the boost_json binding and its test, and Multiprecision with Config (boost-multiprecision, boost-config, fetched on their own) for the bigint=boost backend and the boost_multiprecision adapter. The library links no Boost and the core package never names it (0230 D7a); only a Boost component's own files find Boost (0311)"
-                },
-                {
-                    "name": "jinja2cpp:why",
-                    "value": "The components jinja2cpp::boost_json and jinja2cpp::boost_multiprecision (bindings/boost_*) are public opt-in API, so CI keeps testing them (bindings.yml)"
-                },
-                {
-                    "name": "jinja2cpp:lighten",
-                    "value": "Done (docs/tasks/0230): span, small_vector, intrusive_ptr, unique_any, iterator_facade, the string algorithms, endian, filesystem and Boost.JSON metadata parsing have own replacements; scripts/sbom.py --check keeps <boost/ out of every other file"
-                },
-                {
-                    "name": "jinja2cpp:conan",
-                    "value": "boost/1.91.0"
-                },
-                {
-                    "name": "jinja2cpp:conan-why",
-                    "value": "ConanCenter has Boost 1.91.0 at most (checked 2026-10-24); conanfile.txt takes it header_only, and Boost is only an optional adapter dependency and test-only (0230)"
-                },
-                {
-                    "name": "jinja2cpp:transitive-libraries",
-                    "value": "assert,compat,config,container,container_hash,core,describe,endian,headers,intrusive,json,move,mp11,predef,system,throw_exception,variant2,winapi"
-                }
-            ],
-            "components": [
-                {
-                    "type": "library",
-                    "bom-ref": "boost-json",
-                    "name": "boost-json",
-                    "version": "1.92.0",
-                    "supplier": {
-                        "name": "Boost.org"
-                    },
-                    "scope": "optional",
-                    "licenses": [
-                        {
-                            "license": {
-                                "id": "BSL-1.0"
-                            }
-                        }
-                    ],
-                    "purl": "pkg:github/boostorg/json@boost-1.92.0",
-                    "externalReferences": [
-                        {
-                            "type": "website",
-                            "url": "https://www.boost.org"
-                        }
-                    ],
-                    "properties": [
-                        {
-                            "name": "jinja2cpp:role",
-                            "value": "alternative"
-                        },
-                        {
-                            "name": "jinja2cpp:phases",
-                            "value": "test"
-                        },
-                        {
-                            "name": "jinja2cpp:exposure",
-                            "value": "public-optional"
-                        },
-                        {
-                            "name": "jinja2cpp:delivery",
-                            "value": "fetched"
-                        },
-                        {
-                            "name": "jinja2cpp:selected-by",
-                            "value": "component jinja2cpp::boost_json; fetched when JINJA2CPP_TEST_BINDINGS lists boost_json (bindings.yml does, the default jobs do not)"
-                        },
-                        {
-                            "name": "jinja2cpp:also-roles",
-                            "value": "test"
-                        },
-                        {
-                            "name": "jinja2cpp:used-for",
-                            "value": "The opt-in component jinja2cpp::boost_json (bindings/boost_json/include/jinja2cpp/binding/boost_json.h) gives boost::json::value JsonTraits; only its consumers and its test (test/binding/boost_json_binding_test.cpp) link Boost.JSON. {% meta %} is read by src/json_reader.cpp since 0230 step D6"
-                        },
-                        {
-                            "name": "jinja2cpp:why",
-                            "value": "One of the shipped JSON bindings (docs/tasks/0311); users of other libraries write their own JsonTraits"
-                        },
-                        {
-                            "name": "jinja2cpp:lighten",
-                            "value": "Done: only its test fetches and links it (0230 D6, D7a)"
-                        }
-                    ]
-                }
-            ]
-        },
-        {
-            "type": "library",
-            "bom-ref": "nlohmann-json",
-            "name": "nlohmann_json",
-            "version": "3.12.0",
-            "supplier": {
-                "name": "Niels Lohmann"
-            },
-            "scope": "optional",
-            "hashes": [
-                {
-                    "alg": "SHA-256",
-                    "content": "4b92eb0c06d10683f7447ce9406cb97cd4b453be18d7279320f7b2f025c10187"
-                }
-            ],
-            "licenses": [
-                {
-                    "license": {
-                        "id": "MIT"
-                    }
-                }
-            ],
-            "purl": "pkg:github/nlohmann/json@v3.12.0",
-            "externalReferences": [
-                {
-                    "type": "website",
-                    "url": "https://github.com/nlohmann/json"
-                },
-                {
-                    "type": "distribution",
-                    "url": "https://github.com/nlohmann/json/archive/refs/tags/v3.12.0.tar.gz"
-                }
-            ],
-            "properties": [
-                {
-                    "name": "jinja2cpp:role",
-                    "value": "alternative"
-                },
-                {
-                    "name": "jinja2cpp:phases",
-                    "value": "build,test"
-                },
-                {
-                    "name": "jinja2cpp:exposure",
-                    "value": "public-optional"
-                },
-                {
-                    "name": "jinja2cpp:delivery",
-                    "value": "fetched"
-                },
-                {
-                    "name": "jinja2cpp:selected-by",
-                    "value": "component jinja2cpp::nlohmann_json, found when a consumer requests it; fetched whenever JINJA2CPP_BUILD_TESTS or JINJA2CPP_BUILD_CLI is ON (the default JINJA2CPP_TEST_BINDINGS, tests, parity corpus, bench and the jinja2cpp command-line tool read JSON with it)"
-                },
-                {
-                    "name": "jinja2cpp:also-roles",
-                    "value": "test"
-                },
-                {
-                    "name": "jinja2cpp:used-for",
-                    "value": "Opt-in component jinja2cpp::nlohmann_json (bindings/nlohmann_json/include/jinja2cpp/binding/nlohmann_json.h); test data (tojson, metadata, parity corpus), bench case files, and the data and report of the jinja2cpp command-line tool (tools/cli, docs/tasks/0619)"
-                },
-                {
-                    "name": "jinja2cpp:why",
-                    "value": "Header-only JSON binding, the one the default CI jobs test; the test suite's JSON reader"
-                },
-                {
-                    "name": "jinja2cpp:lighten",
-                    "value": "Header-only, no link cost; tests and adapter only"
-                },
-                {
-                    "name": "jinja2cpp:conan",
-                    "value": "nlohmann_json/3.12.0"
-                }
-            ]
-        },
-        {
-            "type": "library",
-            "bom-ref": "unordered_dense",
-            "name": "unordered_dense",
-            "version": "5.3.3",
-            "supplier": {
-                "name": "Martin Leitner-Ankerl"
-            },
-            "scope": "required",
-            "licenses": [
-                {
-                    "license": {
-                        "id": "MIT"
-                    }
-                }
-            ],
-            "purl": "pkg:github/martinus/unordered_dense@5.3.3",
-            "externalReferences": [
-                {
-                    "type": "website",
-                    "url": "https://github.com/martinus/unordered_dense"
-                }
-            ],
-            "pedigree": {
-                "notes": "Moved into namespace jinja2::v2::detail and its std::erase_if overload removed (0259); segmented_vector constructors free their blocks when an element copy throws (0231); segmented_vector keeps its first block pointers in its first block and table::try_emplace_placing_inline added (0506); documented at the top of src/ankerl/unordered_dense.h"
-            },
-            "properties": [
-                {
-                    "name": "jinja2cpp:role",
-                    "value": "mandatory"
-                },
-                {
-                    "name": "jinja2cpp:phases",
-                    "value": "build"
-                },
-                {
-                    "name": "jinja2cpp:exposure",
-                    "value": "internal"
-                },
-                {
-                    "name": "jinja2cpp:delivery",
-                    "value": "vendored"
-                },
-                {
-                    "name": "jinja2cpp:selected-by",
-                    "value": "always"
-                },
-                {
-                    "name": "jinja2cpp:used-for",
-                    "value": "InternalValueMap and the scope tables (detail::StableMap), the borrowed-cell tables and the name hash, all through src/hash_map.h"
-                },
-                {
-                    "name": "jinja2cpp:why",
-                    "value": "Successor of the archived robin_hood by the same author: value-stable segmented map with a SIMD group index, faster than robin_hood on the render paths (docs/tasks/0231)"
-                },
-                {
-                    "name": "jinja2cpp:lighten",
-                    "value": "Header-only and internal; an update is a copy of the two files plus the recorded namespace change"
-                },
-                {
-                    "name": "jinja2cpp:modified",
-                    "value": "Moved into namespace jinja2::v2::detail and its std::erase_if overload removed (0259); segmented_vector constructors free their blocks when an element copy throws (0231); segmented_vector keeps its first block pointers in its first block and table::try_emplace_placing_inline added (0506); documented at the top of src/ankerl/unordered_dense.h"
-                },
-                {
-                    "name": "jinja2cpp:file",
-                    "value": "src/ankerl/unordered_dense.h sha256:b382bc3dfb1e5cd53e68008390185d1d1d61207298df4fe643a58e3f58c8afb7"
-                },
-                {
-                    "name": "jinja2cpp:file",
-                    "value": "src/ankerl/stl.h sha256:6ae137a72fd9f6c197e92103500090b3eea9057db046c9defcc41840b855f134"
-                }
-            ]
-        },
-        {
-            "type": "library",
-            "bom-ref": "lexertk",
-            "name": "lexertk",
-            "supplier": {
-                "name": "Arash Partow"
-            },
-            "scope": "required",
-            "hashes": [
-                {
-                    "alg": "SHA-256",
-                    "content": "0e6cd4cf19c84e80dd997bade5dd449a9fbd8e27c61b2a8d92701554d693985d"
-                }
-            ],
-            "licenses": [
-                {
-                    "license": {
-                        "id": "MIT"
-                    }
-                }
-            ],
-            "purl": "pkg:generic/lexertk?download_url=https://www.partow.net/programming/lexertk/index.html",
-            "externalReferences": [
-                {
-                    "type": "website",
-                    "url": "https://www.partow.net/programming/lexertk/index.html"
-                }
-            ],
-            "pedigree": {
-                "notes": "Modified by Flex Ferrum (2018), changes not recorded (src/lexertk.h:6); upstream version not recorded"
-            },
-            "properties": [
-                {
-                    "name": "jinja2cpp:role",
-                    "value": "mandatory"
-                },
-                {
-                    "name": "jinja2cpp:phases",
-                    "value": "build"
-                },
-                {
-                    "name": "jinja2cpp:exposure",
-                    "value": "internal"
-                },
-                {
-                    "name": "jinja2cpp:delivery",
-                    "value": "vendored"
-                },
-                {
-                    "name": "jinja2cpp:selected-by",
-                    "value": "always"
-                },
-                {
-                    "name": "jinja2cpp:used-for",
-                    "value": "Expression tokenizer behind src/lexer.h, renderer.h and template_parser.h"
-                },
-                {
-                    "name": "jinja2cpp:why",
-                    "value": "Ready-made C-like tokenizer the expression parser was built on"
-                },
-                {
-                    "name": "jinja2cpp:lighten",
-                    "value": "Small and internal; keep. Long term it is effectively forked code and could be absorbed as project code with its notice kept"
-                },
-                {
-                    "name": "jinja2cpp:modified",
-                    "value": "Modified by Flex Ferrum (2018), changes not recorded (src/lexertk.h:6); upstream version not recorded"
-                },
-                {
-                    "name": "jinja2cpp:file",
-                    "value": "src/lexertk.h sha256:0e6cd4cf19c84e80dd997bade5dd449a9fbd8e27c61b2a8d92701554d693985d"
-                }
-            ]
-        },
-        {
-            "type": "library",
-            "bom-ref": "value-types",
-            "name": "value_types",
-            "version": "57f2e7a",
-            "supplier": {
-                "name": "The Value Types Authors (jbcoe)"
-            },
-            "scope": "required",
-            "licenses": [
-                {
-                    "license": {
-                        "id": "MIT"
-                    }
-                }
-            ],
-            "purl": "pkg:github/jbcoe/value_types@57f2e7a",
-            "externalReferences": [
-                {
-                    "type": "website",
-                    "url": "https://github.com/jbcoe/value_types"
-                }
-            ],
-            "pedigree": {
-                "notes": "both at upstream 57f2e7a, moved to namespace jinja2::v2::detail::xyz with JINJA2CPP_XYZ_ macros (0076); indirect: Clang incomplete-type fix (0edc34d), tag tested first (0072); polymorphic: default constructor constrained on the allocator for MSVC std::variant (0071), cb_ initialised (0089), in-place initializer_list constructor creates U, not T"
-            },
-            "properties": [
-                {
-                    "name": "jinja2cpp:role",
-                    "value": "mandatory"
-                },
-                {
-                    "name": "jinja2cpp:phases",
-                    "value": "build,consumer-build"
-                },
-                {
-                    "name": "jinja2cpp:exposure",
-                    "value": "public-api"
-                },
-                {
-                    "name": "jinja2cpp:delivery",
-                    "value": "vendored"
-                },
-                {
-                    "name": "jinja2cpp:selected-by",
-                    "value": "always"
-                },
-                {
-                    "name": "jinja2cpp:used-for",
-                    "value": "polymorphic and indirect (jinja2::v2::detail::xyz) behind jinja2::types and jinja2::detail (value_ptr.h), used by Value, GenericList and GenericMap"
-                },
-                {
-                    "name": "jinja2cpp:why",
-                    "value": "Value-semantic owning pointers for the public value model; standardised as std::indirect/std::polymorphic in C++26"
-                },
-                {
-                    "name": "jinja2cpp:lighten",
-                    "value": "Keep (header-only, installed). Switch to std:: at a C++26 floor"
-                },
-                {
-                    "name": "jinja2cpp:modified",
-                    "value": "both at upstream 57f2e7a, moved to namespace jinja2::v2::detail::xyz with JINJA2CPP_XYZ_ macros (0076); indirect: Clang incomplete-type fix (0edc34d), tag tested first (0072); polymorphic: default constructor constrained on the allocator for MSVC std::variant (0071), cb_ initialised (0089), in-place initializer_list constructor creates U, not T"
-                },
-                {
-                    "name": "jinja2cpp:file",
-                    "value": "include/jinja2cpp/polymorphic_value/indirect_cxx14.h sha256:14f328d0de7e26f047178a58d443b0316a2ecd69e1ec05007d6a3aeb23290d6a"
-                },
-                {
-                    "name": "jinja2cpp:file",
-                    "value": "include/jinja2cpp/polymorphic_value/polymorphic_cxx14.h sha256:3d46bb50b19a3f22284aa89866a9a521325456bf3e00f7245a42852ffb9a4db1"
-                }
-            ]
-        },
-        {
-            "type": "data",
-            "bom-ref": "unicode-data",
-            "name": "Unicode Character Database (via Python unicodedata)",
-            "version": "15.0.0",
-            "supplier": {
-                "name": "Unicode, Inc."
-            },
-            "scope": "required",
-            "licenses": [
-                {
-                    "license": {
-                        "id": "Unicode-3.0"
-                    }
-                }
-            ],
-            "purl": "pkg:generic/unicode-ucd@15.0.0",
-            "externalReferences": [
-                {
-                    "type": "website",
-                    "url": "https://www.unicode.org/Public/15.0.0/ucd/"
-                }
-            ],
-            "properties": [
-                {
-                    "name": "jinja2cpp:role",
-                    "value": "mandatory"
-                },
-                {
-                    "name": "jinja2cpp:phases",
-                    "value": "build"
-                },
-                {
-                    "name": "jinja2cpp:exposure",
-                    "value": "internal"
-                },
-                {
-                    "name": "jinja2cpp:delivery",
-                    "value": "generated"
-                },
-                {
-                    "name": "jinja2cpp:selected-by",
-                    "value": "always"
-                },
-                {
-                    "name": "jinja2cpp:used-for",
-                    "value": "Code-point tables for str.isprintable/isalpha/..., upper/lower/title/casefold, int() digit handling"
-                },
-                {
-                    "name": "jinja2cpp:why",
-                    "value": "Python-identical string predicates and case mapping without ICU"
-                },
-                {
-                    "name": "jinja2cpp:lighten",
-                    "value": "Data only, no dependency at build time (Python is needed only to regenerate). Acquisition decision is still open in docs/tasks/0187 and 0186"
-                },
-                {
-                    "name": "jinja2cpp:file",
-                    "value": "src/unicode_printable.h sha256:7cc795a76469cb82072a59c4f19bf92c231668a28497236e9f90f68eb7887f4d"
-                },
-                {
-                    "name": "jinja2cpp:file",
-                    "value": "src/unicode_tables.h sha256:a000529820b1d4d1e140a01eac1ecb553dccc03b0e0904cccafc22746d771d41"
-                },
-                {
-                    "name": "jinja2cpp:file",
-                    "value": "src/unicode_case.h sha256:9fd2eab97654354b5869a4ba1ee09f52fc2594675d142634d337d3988823b968"
-                },
-                {
-                    "name": "jinja2cpp:generator",
-                    "value": "scripts/gen_unicode_printable.py"
-                },
-                {
-                    "name": "jinja2cpp:generator",
-                    "value": "scripts/gen_unicode_tables.py"
-                },
-                {
-                    "name": "jinja2cpp:generator",
-                    "value": "scripts/gen_unicode_case.py"
-                }
-            ]
-        },
-        {
-            "type": "data",
-            "bom-ref": "html-entities",
-            "name": "HTML5 named character references (via Python html.entities)",
-            "version": "python-3.12",
-            "supplier": {
-                "name": "Python Software Foundation (table from the WHATWG HTML standard)"
-            },
-            "scope": "required",
-            "hashes": [
-                {
-                    "alg": "SHA-256",
-                    "content": "faabd9fba5045264f159834f0f6d9eec1a281bb3349c7315231b6ac56d5f4ea6"
-                }
-            ],
-            "licenses": [
-                {
-                    "license": {
-                        "id": "PSF-2.0"
-                    }
-                }
-            ],
-            "purl": "pkg:generic/python-html-entities@3.12",
-            "externalReferences": [
-                {
-                    "type": "website",
-                    "url": "https://docs.python.org/3.12/library/html.entities.html"
-                }
-            ],
-            "properties": [
-                {
-                    "name": "jinja2cpp:role",
-                    "value": "mandatory"
-                },
-                {
-                    "name": "jinja2cpp:phases",
-                    "value": "build"
-                },
-                {
-                    "name": "jinja2cpp:exposure",
-                    "value": "internal"
-                },
-                {
-                    "name": "jinja2cpp:delivery",
-                    "value": "generated"
-                },
-                {
-                    "name": "jinja2cpp:selected-by",
-                    "value": "always"
-                },
-                {
-                    "name": "jinja2cpp:used-for",
-                    "value": "Entity table for MarkupSafe-compatible unescape/striptags"
-                },
-                {
-                    "name": "jinja2cpp:why",
-                    "value": "Same entity set as Python's html.unescape"
-                },
-                {
-                    "name": "jinja2cpp:lighten",
-                    "value": "Data only; keep"
-                },
-                {
-                    "name": "jinja2cpp:file",
-                    "value": "src/html_entities.h sha256:faabd9fba5045264f159834f0f6d9eec1a281bb3349c7315231b6ac56d5f4ea6"
-                },
-                {
-                    "name": "jinja2cpp:generator",
-                    "value": "scripts/gen_html_entities.py"
-                }
-            ]
+          "license": {
+            "id": "MPL-2.0"
+          }
         }
-    ],
-    "dependencies": [
+      ],
+      "purl": "pkg:github/jinja2cpp/jinja2cpp@2.0.0",
+      "externalReferences": [
         {
-            "ref": "jinja2cpp",
-            "dependsOn": [
-                "expected-lite",
-                "fmt",
-                "fast-float",
-                "boost",
-                "nlohmann-json",
-                "unordered_dense",
-                "lexertk",
-                "value-types",
-                "unicode-data",
-                "html-entities"
-            ]
-        },
-        {
-            "ref": "boost",
-            "dependsOn": [
-                "boost-json"
-            ]
+          "type": "vcs",
+          "url": "https://github.com/jinja2cpp/Jinja2Cpp"
         }
+      ]
+    },
+    "properties": [
+      {
+        "name": "jinja2cpp:profile",
+        "value": "library"
+      }
     ]
+  },
+  "components": [
+    {
+      "type": "library",
+      "bom-ref": "expected-lite",
+      "name": "expected-lite",
+      "version": "0.10.0",
+      "supplier": {
+        "name": "Martin Moene (nonstd-lite)"
+      },
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "cfe082e4ffedeeedac47763504102646a39c080599c7c1fe99299d6a1f99af92"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "BSL-1.0"
+          }
+        }
+      ],
+      "purl": "pkg:github/nonstd-lite/expected-lite@v0.10.0",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/nonstd-lite/expected-lite"
+        },
+        {
+          "type": "distribution",
+          "url": "https://github.com/nonstd-lite/expected-lite/archive/refs/tags/v0.10.0.tar.gz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "jinja2cpp:role",
+          "value": "mandatory"
+        },
+        {
+          "name": "jinja2cpp:phases",
+          "value": "build,consumer-build"
+        },
+        {
+          "name": "jinja2cpp:exposure",
+          "value": "public-api"
+        },
+        {
+          "name": "jinja2cpp:delivery",
+          "value": "fetched"
+        },
+        {
+          "name": "jinja2cpp:selected-by",
+          "value": "always"
+        },
+        {
+          "name": "jinja2cpp:used-for",
+          "value": "nonstd::expected behind jinja2::Result<T> in every Load/Render signature (include/jinja2cpp/template.h, template_env.h); make_unexpected in parsers and bindings"
+        },
+        {
+          "name": "jinja2cpp:why",
+          "value": "C++17 has no std::expected; the 2.0 API returns Result<T> (docs/api-2.0.md decision 4), and Clang 18 + libstdc++ at C++23 ships <expected> without std::expected"
+        },
+        {
+          "name": "jinja2cpp:lighten",
+          "value": "Keep until a C++23 floor. Header-only and small; could be vendored into include/ so consumers need nothing extra, at the cost of an ODR clash with a consumer's own expected-lite of another version"
+        },
+        {
+          "name": "jinja2cpp:conan",
+          "value": "expected-lite/0.9.0"
+        },
+        {
+          "name": "jinja2cpp:conan-why",
+          "value": "ConanCenter has expected-lite 0.9.0 at most (checked 2026-10-24); conan-build stays one version behind until 0.10.0 is published there"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "fmt",
+      "name": "fmt",
+      "version": "12.2.0",
+      "supplier": {
+        "name": "Victor Zverovich and fmt contributors"
+      },
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "8b852bb5aa6e7d8564f9e81394055395dd1d1936d38dfd3a17792a02bebd7af0"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "purl": "pkg:github/fmtlib/fmt@12.2.0",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/fmtlib/fmt"
+        },
+        {
+          "type": "distribution",
+          "url": "https://github.com/fmtlib/fmt/archive/refs/tags/12.2.0.tar.gz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "jinja2cpp:role",
+          "value": "mandatory"
+        },
+        {
+          "name": "jinja2cpp:phases",
+          "value": "build,consumer-link"
+        },
+        {
+          "name": "jinja2cpp:exposure",
+          "value": "link"
+        },
+        {
+          "name": "jinja2cpp:delivery",
+          "value": "fetched"
+        },
+        {
+          "name": "jinja2cpp:selected-by",
+          "value": "always"
+        },
+        {
+          "name": "jinja2cpp:used-for",
+          "value": "Python str.format / format filter and %-formatting (src/python_format.cpp, serialize_filters.cpp, value_methods.cpp), number-to-string, wide-string formatting (fmt/xchar.h), error messages (error_info.cpp), the string builder's memory_buffer"
+        },
+        {
+          "name": "jinja2cpp:why",
+          "value": "Python's format-spec mini-language with runtime format strings, precision-as-argument and wchar_t output; std::format is C++20 and the floor is C++17"
+        },
+        {
+          "name": "jinja2cpp:lighten",
+          "value": "Keep. Could be built header-only (FMT_HEADER_ONLY) to remove the link-time dependency of static consumers, at a compile-time cost; replace with std::format only at a C++20 floor (wide output and runtime specs still need checking)"
+        },
+        {
+          "name": "jinja2cpp:conan",
+          "value": "fmt/12.2.0"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "fast-float",
+      "name": "fast_float",
+      "version": "8.2.10",
+      "supplier": {
+        "name": "Daniel Lemire and fast_float contributors"
+      },
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "76f958dd97b1cf4d8862d1f0986a47d4bdfa8845252bae15ef0f40de3b95961f"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "MIT OR Apache-2.0 OR BSL-1.0"
+        }
+      ],
+      "purl": "pkg:github/fastfloat/fast_float@v8.2.10",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/fastfloat/fast_float"
+        },
+        {
+          "type": "distribution",
+          "url": "https://github.com/fastfloat/fast_float/archive/refs/tags/v8.2.10.tar.gz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "jinja2cpp:role",
+          "value": "mandatory"
+        },
+        {
+          "name": "jinja2cpp:phases",
+          "value": "build"
+        },
+        {
+          "name": "jinja2cpp:exposure",
+          "value": "internal"
+        },
+        {
+          "name": "jinja2cpp:delivery",
+          "value": "fetched"
+        },
+        {
+          "name": "jinja2cpp:selected-by",
+          "value": "always"
+        },
+        {
+          "name": "jinja2cpp:used-for",
+          "value": "Decimal-to-double conversion that ignores the C locale (src/decimal_number.cpp): float literals, the float and round filters, big integer to float, {% meta %} numbers (docs/tasks/0333)"
+        },
+        {
+          "name": "jinja2cpp:why",
+          "value": "strtod reads the decimal point of LC_NUMERIC, so a host under a decimal-comma locale read 1.5 as 1; std::from_chars for double is missing from older AppleClang libc++ (0083). Correctly rounded and header-only; libstdc++ 12 uses it for from_chars"
+        },
+        {
+          "name": "jinja2cpp:lighten",
+          "value": "Replace with std::from_chars once every supported standard library has it for double. Header-only and linked as a build interface, so neither the package nor static consumers see it"
+        },
+        {
+          "name": "jinja2cpp:conan",
+          "value": "fast_float/8.2.10"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "boost",
+      "name": "boost",
+      "version": "1.92.0",
+      "supplier": {
+        "name": "Boost.org"
+      },
+      "scope": "optional",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "9bed76128d4e46755dbe818487788c6fceb6f72b378f4daa49b7e1e600d9088d"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "BSL-1.0"
+          }
+        }
+      ],
+      "purl": "pkg:github/boostorg/boost@boost-1.92.0",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://www.boost.org"
+        },
+        {
+          "type": "distribution",
+          "url": "https://github.com/boostorg/boost/releases/download/boost-1.92.0/boost-1.92.0-cmake.tar.xz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "jinja2cpp:role",
+          "value": "alternative"
+        },
+        {
+          "name": "jinja2cpp:phases",
+          "value": "test"
+        },
+        {
+          "name": "jinja2cpp:exposure",
+          "value": "public-optional"
+        },
+        {
+          "name": "jinja2cpp:delivery",
+          "value": "fetched"
+        },
+        {
+          "name": "jinja2cpp:selected-by",
+          "value": "boost_json in JINJA2CPP_TEST_BINDINGS (default nlohmann_json) with JINJA2CPP_BUILD_TESTS: internal mode fetches the release for the Boost.JSON binding test and never installs it; external, external-boost and conan-build find a system Boost >= 1.75 (Conan: header-only) only when a Boost piece is selected. Consumers: the components jinja2cpp::boost_json and jinja2cpp::boost_multiprecision find it when requested (docs/tasks/0311)"
+        },
+        {
+          "name": "jinja2cpp:also-roles",
+          "value": "test"
+        },
+        {
+          "name": "jinja2cpp:used-for",
+          "value": "The opt-in components only: Boost.JSON for the boost_json binding and its test, and Multiprecision with Config (boost-multiprecision, boost-config, fetched on their own) for the bigint=boost backend and the boost_multiprecision adapter. The library links no Boost and the core package never names it (0230 D7a); only a Boost component's own files find Boost (0311)"
+        },
+        {
+          "name": "jinja2cpp:why",
+          "value": "The components jinja2cpp::boost_json and jinja2cpp::boost_multiprecision (bindings/boost_*) are public opt-in API, so CI keeps testing them (bindings.yml)"
+        },
+        {
+          "name": "jinja2cpp:lighten",
+          "value": "Done (docs/tasks/0230): span, small_vector, intrusive_ptr, unique_any, iterator_facade, the string algorithms, endian, filesystem and Boost.JSON metadata parsing have own replacements; scripts/sbom.py --check keeps <boost/ out of every other file"
+        },
+        {
+          "name": "jinja2cpp:conan",
+          "value": "boost/1.91.0"
+        },
+        {
+          "name": "jinja2cpp:conan-why",
+          "value": "ConanCenter has Boost 1.91.0 at most (checked 2026-10-24); conanfile.txt takes it header_only, and Boost is only an optional adapter dependency and test-only (0230)"
+        },
+        {
+          "name": "jinja2cpp:transitive-libraries",
+          "value": "assert,compat,config,container,container_hash,core,describe,endian,headers,intrusive,json,move,mp11,predef,system,throw_exception,variant2,winapi"
+        }
+      ],
+      "components": [
+        {
+          "type": "library",
+          "bom-ref": "boost-json",
+          "name": "boost-json",
+          "version": "1.92.0",
+          "supplier": {
+            "name": "Boost.org"
+          },
+          "scope": "optional",
+          "licenses": [
+            {
+              "license": {
+                "id": "BSL-1.0"
+              }
+            }
+          ],
+          "purl": "pkg:github/boostorg/json@boost-1.92.0",
+          "externalReferences": [
+            {
+              "type": "website",
+              "url": "https://www.boost.org"
+            }
+          ],
+          "properties": [
+            {
+              "name": "jinja2cpp:role",
+              "value": "alternative"
+            },
+            {
+              "name": "jinja2cpp:phases",
+              "value": "test"
+            },
+            {
+              "name": "jinja2cpp:exposure",
+              "value": "public-optional"
+            },
+            {
+              "name": "jinja2cpp:delivery",
+              "value": "fetched"
+            },
+            {
+              "name": "jinja2cpp:selected-by",
+              "value": "component jinja2cpp::boost_json; fetched when JINJA2CPP_TEST_BINDINGS lists boost_json (bindings.yml does, the default jobs do not)"
+            },
+            {
+              "name": "jinja2cpp:also-roles",
+              "value": "test"
+            },
+            {
+              "name": "jinja2cpp:used-for",
+              "value": "The opt-in component jinja2cpp::boost_json (bindings/boost_json/include/jinja2cpp/binding/boost_json.h) gives boost::json::value JsonTraits; only its consumers and its test (test/binding/boost_json_binding_test.cpp) link Boost.JSON. {% meta %} is read by src/json_reader.cpp since 0230 step D6"
+            },
+            {
+              "name": "jinja2cpp:why",
+              "value": "One of the shipped JSON bindings (docs/tasks/0311); users of other libraries write their own JsonTraits"
+            },
+            {
+              "name": "jinja2cpp:lighten",
+              "value": "Done: only its test fetches and links it (0230 D6, D7a)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "nlohmann-json",
+      "name": "nlohmann_json",
+      "version": "3.12.0",
+      "supplier": {
+        "name": "Niels Lohmann"
+      },
+      "scope": "optional",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "4b92eb0c06d10683f7447ce9406cb97cd4b453be18d7279320f7b2f025c10187"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "purl": "pkg:github/nlohmann/json@v3.12.0",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/nlohmann/json"
+        },
+        {
+          "type": "distribution",
+          "url": "https://github.com/nlohmann/json/archive/refs/tags/v3.12.0.tar.gz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "jinja2cpp:role",
+          "value": "alternative"
+        },
+        {
+          "name": "jinja2cpp:phases",
+          "value": "build,test"
+        },
+        {
+          "name": "jinja2cpp:exposure",
+          "value": "public-optional"
+        },
+        {
+          "name": "jinja2cpp:delivery",
+          "value": "fetched"
+        },
+        {
+          "name": "jinja2cpp:selected-by",
+          "value": "component jinja2cpp::nlohmann_json, found when a consumer requests it; fetched whenever JINJA2CPP_BUILD_TESTS or JINJA2CPP_BUILD_CLI is ON (the default JINJA2CPP_TEST_BINDINGS, tests, parity corpus, bench and the jinja2cpp command-line tool read JSON with it)"
+        },
+        {
+          "name": "jinja2cpp:also-roles",
+          "value": "test"
+        },
+        {
+          "name": "jinja2cpp:used-for",
+          "value": "Opt-in component jinja2cpp::nlohmann_json (bindings/nlohmann_json/include/jinja2cpp/binding/nlohmann_json.h); test data (tojson, metadata, parity corpus), bench case files, and the data and report of the jinja2cpp command-line tool (tools/cli, docs/tasks/0619)"
+        },
+        {
+          "name": "jinja2cpp:why",
+          "value": "Header-only JSON binding, the one the default CI jobs test; the test suite's JSON reader"
+        },
+        {
+          "name": "jinja2cpp:lighten",
+          "value": "Header-only, no link cost; tests and adapter only"
+        },
+        {
+          "name": "jinja2cpp:conan",
+          "value": "nlohmann_json/3.12.0"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "unordered_dense",
+      "name": "unordered_dense",
+      "version": "5.3.3",
+      "supplier": {
+        "name": "Martin Leitner-Ankerl"
+      },
+      "scope": "required",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "purl": "pkg:github/martinus/unordered_dense@5.3.3",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/martinus/unordered_dense"
+        }
+      ],
+      "pedigree": {
+        "notes": "Moved into namespace jinja2::v2::detail and its std::erase_if overload removed (0259); segmented_vector constructors free their blocks when an element copy throws (0231); segmented_vector keeps its first block pointers in its first block and table::try_emplace_placing_inline added (0506); documented at the top of src/ankerl/unordered_dense.h"
+      },
+      "properties": [
+        {
+          "name": "jinja2cpp:role",
+          "value": "mandatory"
+        },
+        {
+          "name": "jinja2cpp:phases",
+          "value": "build"
+        },
+        {
+          "name": "jinja2cpp:exposure",
+          "value": "internal"
+        },
+        {
+          "name": "jinja2cpp:delivery",
+          "value": "vendored"
+        },
+        {
+          "name": "jinja2cpp:selected-by",
+          "value": "always"
+        },
+        {
+          "name": "jinja2cpp:used-for",
+          "value": "InternalValueMap and the scope tables (detail::StableMap), the borrowed-cell tables and the name hash, all through src/hash_map.h"
+        },
+        {
+          "name": "jinja2cpp:why",
+          "value": "Successor of the archived robin_hood by the same author: value-stable segmented map with a SIMD group index, faster than robin_hood on the render paths (docs/tasks/0231)"
+        },
+        {
+          "name": "jinja2cpp:lighten",
+          "value": "Header-only and internal; an update is a copy of the two files plus the recorded namespace change"
+        },
+        {
+          "name": "jinja2cpp:modified",
+          "value": "Moved into namespace jinja2::v2::detail and its std::erase_if overload removed (0259); segmented_vector constructors free their blocks when an element copy throws (0231); segmented_vector keeps its first block pointers in its first block and table::try_emplace_placing_inline added (0506); documented at the top of src/ankerl/unordered_dense.h"
+        },
+        {
+          "name": "jinja2cpp:file",
+          "value": "src/ankerl/unordered_dense.h sha256:b382bc3dfb1e5cd53e68008390185d1d1d61207298df4fe643a58e3f58c8afb7"
+        },
+        {
+          "name": "jinja2cpp:file",
+          "value": "src/ankerl/stl.h sha256:6ae137a72fd9f6c197e92103500090b3eea9057db046c9defcc41840b855f134"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "lexertk",
+      "name": "lexertk",
+      "supplier": {
+        "name": "Arash Partow"
+      },
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "0e6cd4cf19c84e80dd997bade5dd449a9fbd8e27c61b2a8d92701554d693985d"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "purl": "pkg:generic/lexertk?download_url=https://www.partow.net/programming/lexertk/index.html",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://www.partow.net/programming/lexertk/index.html"
+        }
+      ],
+      "pedigree": {
+        "notes": "Modified by Flex Ferrum (2018), changes not recorded (src/lexertk.h:6); upstream version not recorded"
+      },
+      "properties": [
+        {
+          "name": "jinja2cpp:role",
+          "value": "mandatory"
+        },
+        {
+          "name": "jinja2cpp:phases",
+          "value": "build"
+        },
+        {
+          "name": "jinja2cpp:exposure",
+          "value": "internal"
+        },
+        {
+          "name": "jinja2cpp:delivery",
+          "value": "vendored"
+        },
+        {
+          "name": "jinja2cpp:selected-by",
+          "value": "always"
+        },
+        {
+          "name": "jinja2cpp:used-for",
+          "value": "Expression tokenizer behind src/lexer.h, renderer.h and template_parser.h"
+        },
+        {
+          "name": "jinja2cpp:why",
+          "value": "Ready-made C-like tokenizer the expression parser was built on"
+        },
+        {
+          "name": "jinja2cpp:lighten",
+          "value": "Small and internal; keep. Long term it is effectively forked code and could be absorbed as project code with its notice kept"
+        },
+        {
+          "name": "jinja2cpp:modified",
+          "value": "Modified by Flex Ferrum (2018), changes not recorded (src/lexertk.h:6); upstream version not recorded"
+        },
+        {
+          "name": "jinja2cpp:file",
+          "value": "src/lexertk.h sha256:0e6cd4cf19c84e80dd997bade5dd449a9fbd8e27c61b2a8d92701554d693985d"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "value-types",
+      "name": "value_types",
+      "version": "57f2e7a",
+      "supplier": {
+        "name": "The Value Types Authors (jbcoe)"
+      },
+      "scope": "required",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "purl": "pkg:github/jbcoe/value_types@57f2e7a",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/jbcoe/value_types"
+        }
+      ],
+      "pedigree": {
+        "notes": "both at upstream 57f2e7a, moved to namespace jinja2::v2::detail::xyz with JINJA2CPP_XYZ_ macros (0076); indirect: Clang incomplete-type fix (0edc34d), tag tested first (0072); polymorphic: default constructor constrained on the allocator for MSVC std::variant (0071), cb_ initialised (0089), in-place initializer_list constructor creates U, not T"
+      },
+      "properties": [
+        {
+          "name": "jinja2cpp:role",
+          "value": "mandatory"
+        },
+        {
+          "name": "jinja2cpp:phases",
+          "value": "build,consumer-build"
+        },
+        {
+          "name": "jinja2cpp:exposure",
+          "value": "public-api"
+        },
+        {
+          "name": "jinja2cpp:delivery",
+          "value": "vendored"
+        },
+        {
+          "name": "jinja2cpp:selected-by",
+          "value": "always"
+        },
+        {
+          "name": "jinja2cpp:used-for",
+          "value": "polymorphic and indirect (jinja2::v2::detail::xyz) behind jinja2::types and jinja2::detail (value_ptr.h), used by Value, GenericList and GenericMap"
+        },
+        {
+          "name": "jinja2cpp:why",
+          "value": "Value-semantic owning pointers for the public value model; standardised as std::indirect/std::polymorphic in C++26"
+        },
+        {
+          "name": "jinja2cpp:lighten",
+          "value": "Keep (header-only, installed). Switch to std:: at a C++26 floor"
+        },
+        {
+          "name": "jinja2cpp:modified",
+          "value": "both at upstream 57f2e7a, moved to namespace jinja2::v2::detail::xyz with JINJA2CPP_XYZ_ macros (0076); indirect: Clang incomplete-type fix (0edc34d), tag tested first (0072); polymorphic: default constructor constrained on the allocator for MSVC std::variant (0071), cb_ initialised (0089), in-place initializer_list constructor creates U, not T"
+        },
+        {
+          "name": "jinja2cpp:file",
+          "value": "include/jinja2cpp/polymorphic_value/indirect_cxx14.h sha256:14f328d0de7e26f047178a58d443b0316a2ecd69e1ec05007d6a3aeb23290d6a"
+        },
+        {
+          "name": "jinja2cpp:file",
+          "value": "include/jinja2cpp/polymorphic_value/polymorphic_cxx14.h sha256:3d46bb50b19a3f22284aa89866a9a521325456bf3e00f7245a42852ffb9a4db1"
+        }
+      ]
+    },
+    {
+      "type": "data",
+      "bom-ref": "unicode-data",
+      "name": "Unicode Character Database (via Python unicodedata)",
+      "version": "15.0.0",
+      "supplier": {
+        "name": "Unicode, Inc."
+      },
+      "scope": "required",
+      "licenses": [
+        {
+          "license": {
+            "id": "Unicode-3.0"
+          }
+        }
+      ],
+      "purl": "pkg:generic/unicode-ucd@15.0.0",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://www.unicode.org/Public/15.0.0/ucd/"
+        }
+      ],
+      "properties": [
+        {
+          "name": "jinja2cpp:role",
+          "value": "mandatory"
+        },
+        {
+          "name": "jinja2cpp:phases",
+          "value": "build"
+        },
+        {
+          "name": "jinja2cpp:exposure",
+          "value": "internal"
+        },
+        {
+          "name": "jinja2cpp:delivery",
+          "value": "generated"
+        },
+        {
+          "name": "jinja2cpp:selected-by",
+          "value": "always"
+        },
+        {
+          "name": "jinja2cpp:used-for",
+          "value": "Code-point tables for str.isprintable/isalpha/..., upper/lower/title/casefold, int() digit handling"
+        },
+        {
+          "name": "jinja2cpp:why",
+          "value": "Python-identical string predicates and case mapping without ICU"
+        },
+        {
+          "name": "jinja2cpp:lighten",
+          "value": "Data only, no dependency at build time (Python is needed only to regenerate). Acquisition decision is still open in docs/tasks/0187 and 0186"
+        },
+        {
+          "name": "jinja2cpp:file",
+          "value": "src/unicode_printable.h sha256:7cc795a76469cb82072a59c4f19bf92c231668a28497236e9f90f68eb7887f4d"
+        },
+        {
+          "name": "jinja2cpp:file",
+          "value": "src/unicode_tables.h sha256:a000529820b1d4d1e140a01eac1ecb553dccc03b0e0904cccafc22746d771d41"
+        },
+        {
+          "name": "jinja2cpp:file",
+          "value": "src/unicode_case.h sha256:9fd2eab97654354b5869a4ba1ee09f52fc2594675d142634d337d3988823b968"
+        },
+        {
+          "name": "jinja2cpp:generator",
+          "value": "scripts/gen_unicode_printable.py"
+        },
+        {
+          "name": "jinja2cpp:generator",
+          "value": "scripts/gen_unicode_tables.py"
+        },
+        {
+          "name": "jinja2cpp:generator",
+          "value": "scripts/gen_unicode_case.py"
+        }
+      ]
+    },
+    {
+      "type": "data",
+      "bom-ref": "html-entities",
+      "name": "HTML5 named character references (via Python html.entities)",
+      "version": "python-3.12",
+      "supplier": {
+        "name": "Python Software Foundation (table from the WHATWG HTML standard)"
+      },
+      "scope": "required",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "faabd9fba5045264f159834f0f6d9eec1a281bb3349c7315231b6ac56d5f4ea6"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "PSF-2.0"
+          }
+        }
+      ],
+      "purl": "pkg:generic/python-html-entities@3.12",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://docs.python.org/3.12/library/html.entities.html"
+        }
+      ],
+      "properties": [
+        {
+          "name": "jinja2cpp:role",
+          "value": "mandatory"
+        },
+        {
+          "name": "jinja2cpp:phases",
+          "value": "build"
+        },
+        {
+          "name": "jinja2cpp:exposure",
+          "value": "internal"
+        },
+        {
+          "name": "jinja2cpp:delivery",
+          "value": "generated"
+        },
+        {
+          "name": "jinja2cpp:selected-by",
+          "value": "always"
+        },
+        {
+          "name": "jinja2cpp:used-for",
+          "value": "Entity table for MarkupSafe-compatible unescape/striptags"
+        },
+        {
+          "name": "jinja2cpp:why",
+          "value": "Same entity set as Python's html.unescape"
+        },
+        {
+          "name": "jinja2cpp:lighten",
+          "value": "Data only; keep"
+        },
+        {
+          "name": "jinja2cpp:file",
+          "value": "src/html_entities.h sha256:faabd9fba5045264f159834f0f6d9eec1a281bb3349c7315231b6ac56d5f4ea6"
+        },
+        {
+          "name": "jinja2cpp:generator",
+          "value": "scripts/gen_html_entities.py"
+        }
+      ]
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "jinja2cpp",
+      "dependsOn": [
+        "expected-lite",
+        "fmt",
+        "fast-float",
+        "boost",
+        "nlohmann-json",
+        "unordered_dense",
+        "lexertk",
+        "value-types",
+        "unicode-data",
+        "html-entities"
+      ]
+    },
+    {
+      "ref": "boost",
+      "dependsOn": [
+        "boost-json"
+      ]
+    }
+  ]
 }
