@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string_view>
 #include <type_traits>
@@ -424,7 +425,12 @@ private:
     // Find in the frame of a macro's unit
     [[nodiscard]] std::pair<SlotIndex, UnitId> FindInMacro(const NodeArena& nodes, const HashedName& name, FrameId frameId, const StoreIndex* stores) const;
     static constexpr std::size_t NoSlot = ~std::size_t{ 0 };
-    [[nodiscard]] static std::size_t LoopSlotOf(const NodeArena& nodes, const HashedName& name, const Frame& loop, bool isFilter);
+    [[nodiscard]] std::size_t LoopSlotOf(const NodeArena& nodes, const HashedName& name, FrameId loopId, bool isFilter) const;
+    // The place of `name` among the binders of a loop or macro from `first` on (LoopSlotOf, FindInMacro); one of more
+    // than FewBinders by m_binderIndex
+    static constexpr std::size_t FewBinders = 16;
+    [[nodiscard]] std::size_t BinderPlace(const NodeArena& nodes, const HashedName& name, FrameId frameId, std::size_t first) const;
+    [[nodiscard]] std::size_t IndexedBinderPlace(const NodeArena& nodes, const HashedName& name, FrameId frameId, std::size_t first) const;
 
     // Inline room for a template with a few loops, so that most parses allocate nothing here
     SmallVector<Frame, 8> m_frames;
@@ -507,7 +513,10 @@ private:
     mutable std::size_t m_storesScanned = 0;
     // EntryWork
     mutable std::size_t m_entryWork = 0;
-    mutable std::optional<ReadIndex> m_readIndex;
+    // Made once the scans pass their budget (MarkCandidateReads); most parses never make it
+    mutable std::unique_ptr<ReadIndex> m_readIndex;
+    // By macro and name, the slots of the arguments of macros of many (FindInMacro, docs/tasks/0676)
+    mutable std::unique_ptr<std::unordered_map<FrameName, std::size_t, FrameNameHash>> m_binderIndex;
 };
 } // namespace v2
 } // namespace jinja2

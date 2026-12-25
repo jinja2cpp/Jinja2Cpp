@@ -29,8 +29,9 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <utility>
+#include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -785,6 +786,26 @@ private:
     SlotIndex PlaceOf(const TargetNode& item)
     {
         const auto text = m_nodes.Text(item.name);
+        // Past a few names, by hash: each name searched the ones before it, quadratic in a loop of 10000 targets
+        // (docs/tasks/0676)
+        constexpr std::size_t fewNames = 16;
+        if (m_names.size() >= fewNames)
+        {
+            if (!m_places)
+            {
+                m_places.emplace();
+                for (std::size_t idx = 0; idx != m_names.size(); ++idx)
+                {
+                    m_places->try_emplace(m_names[idx].name, idx + 1);
+                }
+            }
+            const auto [place, isNew] = m_places->try_emplace(text, m_names.size() + 1);
+            if (isNew)
+            {
+                m_names.push_back({ text, item.hash });
+            }
+            return SlotIndex{ static_cast<std::uint16_t>(std::min<std::size_t>(place->second, SlotIndex::Dynamic)) };
+        }
         auto* const found = std::find_if(m_names.begin(), m_names.end(), [&item, text](const HashedName& name) { return name.hash == item.hash && name.name == text; });
         const auto place = static_cast<std::size_t>(found - m_names.begin()) + 1;
         if (found == m_names.end())
@@ -799,6 +820,8 @@ private:
     NodeArena& m_nodes;
     SmallVector<TargetNode, 4> m_targets;
     SmallVector<HashedName, 4> m_names;
+    // PlaceOf's, by name, once the target has many
+    std::optional<std::unordered_map<std::string_view, std::size_t>> m_places;
     unsigned m_depth = 0;
     bool m_givePlaces = false;
     bool m_namesLoop = false;

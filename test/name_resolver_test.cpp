@@ -255,7 +255,7 @@ TEST(NameResolverLoadTest, ReadsInsideNestedStoresAreWalkedOnce)
     EXPECT_LE(work.first, std::size_t{ 8 } * (reads + depth));
     // Twice the reads, twice the work
     const auto twice = LoadWork(NestedSetsAroundReads(depth, 2 * reads));
-    EXPECT_LE(twice.first, std::size_t{ 8 } * (2 * reads + depth));
+    EXPECT_LE(twice.first, std::size_t{ 8 } * ((2 * reads) + depth));
 }
 
 // The stores of a macro of many parameters are each looked up in its parameters by hash (docs/tasks/0676): a search
@@ -280,6 +280,7 @@ TEST(NameResolverLoadTest, IndexedReadsBindAsScanned)
         std::pair{ "{% for x in [1] %}{% for y in [2] %}[{{ v }}]{% endfor %}{% set v = 1 %}{% endfor %}", "[]" },
         std::pair{ "{% for x in [1] %}{% for y in [2] %}[{{ v }}]{% endfor %}{% if x %}{% set v = 1 %}{% endif %}{% endfor %}", "[5]" },
         std::pair{ "{% macro m(y=v) %}[{{ y }}]{% set v = 2 %}{% endmacro %}{{ m() }}", "[5]" },
+        std::pair{ "{% macro m(y=v) %}[{{ y }}]{% macro n() %}[{{ v }}]{% endmacro %}{{ n() }}{% set v = 2 %}{% endmacro %}{{ m() }}", "[5][5]" },
         std::pair{ "{% macro m() %}{% macro n(y=v) %}[{{ y }}]{% endmacro %}{{ n() }}{% set v = 2 %}{% endmacro %}{{ m() }}", "[]" },
         std::pair{ "{% macro m() %}{% with w = 1 %}[{{ v }}]{% endwith %}{% set v = 1 %}{% endmacro %}{{ m() }}", "[]" },
         std::pair{ "{% macro m() %}{% call(item) k() %}[{{ v }}{{ item }}]{% endcall %}{% set v = 1 %}{% endmacro %}{% macro k() %}{{ caller(3) }}{% endmacro %}{{ m() }}", "[3]" },
@@ -307,7 +308,7 @@ TEST(NameResolverLoadTest, IndexedReadsBindAsScanned)
         EXPECT_EQ(render(padding + source), expected) << source;
     }
     // The padding does use up the budget, so that the cases go to the index
-    EXPECT_GT(LoadWork(padding).first, std::size_t{ 4 } * (3000 + 12) + 4096);
+    EXPECT_GT(LoadWork(padding).first, (std::size_t{ 4 } * (3000 + 12)) + 4096);
 }
 // ... and the reads in blocks inside those frames, which no frame around the block counts
 TEST(NameResolverLoadTest, ReadsInBlocksInsideNestedStoresAreWalkedOnce)
@@ -330,7 +331,7 @@ TEST(NameResolverLoadTest, ReadsInBlocksInsideNestedStoresAreWalkedOnce)
     };
     const int depth = 200;
     const int blocks = 5000;
-    EXPECT_LE(LoadWork(source(depth, blocks)).first, std::size_t{ 8 } * (blocks + depth) + 4096);
+    EXPECT_LE(LoadWork(source(depth, blocks)).first, (std::size_t{ 8 } * (blocks + depth)) + 4096);
 }
 
 // A macro of many parameters still rejects a repeated one, and a default still sees the parameters (docs/tasks/0676:
@@ -350,5 +351,63 @@ TEST(NameResolverLoadTest, ManyParamsKeepTheirChecks)
     ASSERT_TRUE(withDefault.Load("{% macro m(" + params + "q=p3) %}[{{ q }}]{% endmacro %}{{ m(" + args + ") }}").has_value());
     // Python Jinja2: [3]
     EXPECT_EQ(withDefault.RenderAsString(ValuesMap{}).value(), "[3]");
+}
+// ... and its reads of them in its own body (docs/tasks/0676, found by its verifier): each read searched them
+TEST(NameResolverLoadTest, ReadsOfManyParamsLookUpEachOnce)
+{
+    const int count = 10000;
+    std::string source = "{% macro m(";
+    for (int i = 0; i != count; ++i)
+    {
+        source += (i == 0 ? "p" : ", p") + std::to_string(i);
+    }
+    source += ") %}";
+    for (int i = 0; i != count; ++i)
+    {
+        source += "{{ p" + std::to_string(i) + " }}";
+    }
+    source += "{% endmacro %}";
+    EXPECT_LE(LoadWork(source).second, std::size_t{ 4 } * count);
+}
+// ... as are the reads of the targets of a loop of many (docs/tasks/0676): the parse of the target searched the names
+// before each, and each read searched the targets
+TEST(NameResolverLoadTest, ReadsOfManyLoopTargetsLookUpEachOnce)
+{
+    const int count = 10000;
+    std::string source = "{% for ";
+    for (int i = 0; i != count; ++i)
+    {
+        source += (i == 0 ? "t" : ", t") + std::to_string(i);
+    }
+    source += " in x %}";
+    for (int i = 0; i != count; ++i)
+    {
+        source += "{{ t" + std::to_string(i) + " }}";
+    }
+    source += "{% endfor %}";
+    EXPECT_LE(LoadWork(source).second, std::size_t{ 4 } * count);
+}
+
+// Past FewBinders, the index gives the slots the search gave: a repeated target, a loop filter, `loop`, a macro's
+// arguments and specials. Renders by Python Jinja2 at the pinned version
+TEST(NameResolverLoadTest, ManyBindersResolveAsFew)
+{
+    std::string targets;
+    std::string row = "[";
+    std::string params;
+    std::string args;
+    for (int i = 0; i != 20; ++i)
+    {
+        targets += "t" + std::to_string(i) + ", ";
+        row += "0, ";
+        params += "p" + std::to_string(i) + ", ";
+        args += std::to_string(i) + ", ";
+    }
+    Template loop;
+    ASSERT_TRUE(loop.Load("{% for " + targets + "a, b, a in [" + row + "1, 2, 3]] if a and b and t3 is defined %}{{ a }}{{ b }}{{ t3 }}{{ loop.index }}{% endfor %}").has_value());
+    EXPECT_EQ(loop.RenderAsString(ValuesMap{}).value(), "3201");
+    Template macro;
+    ASSERT_TRUE(macro.Load("{% macro m(" + params + "a, b) %}{{ b }}{{ a }}{{ p3 }}{{ caller is defined }}{% endmacro %}{{ m(" + args + "'x', 'y') }}").has_value());
+    EXPECT_EQ(macro.RenderAsString(ValuesMap{}).value(), "yx3False");
 }
 #endif
