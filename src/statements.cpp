@@ -3591,9 +3591,9 @@ void RenderContext::CaptureClosuresImpl(const FrameEnd& end) // NOLINT(readabili
         // body's closures hold it as their frame below, so a super() a kept macro reads keeps its own copy; that copy
         // holds no closure of the body, so no cycle (0542)
         const auto seesBody = [this](const auto& capture) { return capture->depth > m_derivedDepth + 1; };
-        const auto firstBelow = std::partition(ending.begin(), ending.end(), seesBody);
+        auto* const firstBelow = std::partition(ending.begin(), ending.end(), seesBody);
         std::shared_ptr<ClosureCapture> derived;
-        for (auto it = firstBelow; it != ending.end(); ++it)
+        for (auto* it = firstBelow; it != ending.end(); ++it)
         {
             auto& capture = *it;
             capture->ended = true;
