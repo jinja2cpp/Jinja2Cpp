@@ -208,6 +208,41 @@ https://google.com?label1label1label1#someTarget)")
                                    jinja2::ArgInfo{ "targetStr", false, "" });
 }
 
+// An item of dict.items() reaches the host as the 2-tuple it is, over the host's dict and a template's own, and a dictsort
+// pair keeps its {'key', 'value'} map (docs/tasks/0673)
+TEST(UserCallableTestSingle, DictItemsPairReachesTheHostAsATuple)
+{
+    std::string seen;
+    jinja2::ValuesMap params;
+    params["d"] = jinja2::ValuesMap{ { "a", 1 } };
+    params["show"] = MakeCallable(
+        [&seen](const Value& value) {
+            const auto* list = value.GetIf<GenericList>();
+            if (list && list->IsTuple() && list->GetSize() == 2)
+            {
+                seen += "tuple;";
+            }
+            else if (value.IsMap())
+            {
+                seen += "map;";
+            }
+            else
+            {
+                seen += "other;";
+            }
+            return std::string();
+        },
+        ArgInfo{ "value" });
+
+    Template tpl;
+    ASSERT_TRUE(tpl.Load("{% for p in d.items() %}{{ show(p) }}{% endfor %}{% for p in {'b': 2}.items() %}{{ show(p) }}{% endfor %}"
+                         "{{ show(d.items()|first) }}{{ show(d|dictsort|first) }}")
+                    .has_value());
+    const auto result = tpl.RenderAsString(params);
+    ASSERT_TRUE(result.has_value()) << result.error();
+    EXPECT_EQ("tuple;tuple;tuple;map;", seen);
+}
+
 TEST(UserCallableTestSingle, ReflectedCallable)
 {
     std::string source = R"(

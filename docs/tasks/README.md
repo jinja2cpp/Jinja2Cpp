@@ -460,7 +460,7 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0390](0390-loop-length-and-kept-loop-leftovers.md) | Loop length and kept loops: leftovers of 0304 | parity | low | done |
 | [0391](0391-loop-last-peek-cost.md) | `loop.last` peeks out of line since 0304 | perf | low | done |
 | [0392](0392-prompt-nfkc-specials.md) | NFKC-folded special token matching in `neutralize` | api | low | open |
-| [0393](0393-prompt-fragment-lint.md) | Warn about a special token fragment written next to `{{ }}` in prompt mode | api | low | open |
+| [0393](0393-prompt-fragment-lint.md) | Warn about a special token fragment written next to `{{ }}` in prompt mode | api | low | done |
 | [0394](0394-chat-template-prompt-safe-params.md) | Name the prompt-safe chat template params and read specials from a tokenizer config | api | low | done |
 | [0395](0395-running-token-budget.md) | Running token budget across a render | api | low | open |
 | [0396](0396-batch-token-count.md) | Batch count callback for `pack` | api | low | done |
@@ -520,7 +520,7 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0450](0450-module-call-collector-quadratic.md) | A module whose calls grow a module-level container walks all of it on every call | robustness | medium | done |
 | [0451](0451-python-module-trans-percent-and-range.md) | Python module: `{% trans %}100%{% endtrans %}` prints `100%%`; `range()` prints nothing | api | low | open |
 | [0452](0452-str-expandtabs.md) | str.expandtabs is missing from the string methods | parity | low | done |
-| [0453](0453-host-sequence-subclass-pprint.md) | pprint of a host list subclass that overrides `__iter__` | api | low | open |
+| [0453](0453-host-sequence-subclass-pprint.md) | pprint of a host list subclass that overrides `__iter__` | api | low | done |
 | [0454](0454-stack-canary-hot-frames.md) | Hot frames that gain a stack canary under -fstack-protector-strong | perf | medium | open |
 | [0455](0455-debug-checks-by-contract-level.md) | RenderContext's debug-only invariants follow the contract level, not NDEBUG | robustness | low | done |
 | [0456](0456-generate-items-folding.md) | generate() items where Jinja2 folds output into one | parity | low | done |
@@ -677,7 +677,7 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0616](0616-count-based-linearity-tests.md) | Check linearity by counting work instead of timing it | ci | medium | done |
 | [0617](0617-public-roadmap.md) | Publish a public roadmap | docs | medium | done |
 | [0618](0618-stable-c-api.md) | A stable C API for bindings and C++-ABI-averse hosts | api | medium | done |
-| [0619](0619-cli-render-and-check.md) | A command-line tool: `jinja2cpp render` and `jinja2cpp check` | build | medium | open |
+| [0619](0619-cli-render-and-check.md) | A command-line tool: `jinja2cpp render` and `jinja2cpp check` | build | medium | done |
 | [0620](0620-llm-runtime-integration-kit.md) | An integration kit for LLM runtimes | docs | medium | open |
 | [0621](0621-supply-chain-trust-signals.md) | Supply-chain trust signals: Scorecard, signed provenance, SBOM on the release | release | medium | in-progress |
 | [0622](0622-more-package-managers.md) | Recipes for more package managers | release | low | open |
@@ -731,14 +731,21 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0670](0670-view-into-a-map-a-callable-made.md) | A string view read from a map a callable made can outlive the map | robustness | medium | done |
 | [0671](0671-ci-toolchain-install-slow-ubuntu-mirror.md) | CI jobs die in the toolchain install when the Azure Ubuntu mirror is slow | ci | low | done |
 | [0672](0672-chain-scope-of-modules-and-aliases.md) | Inheritance chains in a module, in closures kept past an include, and names a child's top level only reads | parity | low | open |
-| [0673](0673-dict-items-loop-cost.md) | `for k, v in dict.items()` over a large dict costs 3,300 instructions and 4 allocations an item | perf | medium | open |
-| [0674](0674-extends-macro-render-vs-tera.md) | Small `extends` + macro pages render 1-13% behind Tera | perf | low | open |
+| [0673](0673-dict-items-loop-cost.md) | `for k, v in dict.items()` over a large dict costs 3,300 instructions and 4 allocations an item | perf | medium | in-progress |
+| [0674](0674-extends-macro-render-vs-tera.md) | Small `extends` + macro pages render 1-13% behind Tera | perf | low | done |
 | [0675](0675-kept-closure-blocks-and-rerun-frames.md) | Kept closures: a block in a macro of a scoped block, and a frame that runs again | parity | low | open |
-| [0676](0676-entry-binding-load-time-quadratic.md) | Load time of entry bindings grows with reads times nesting, and with parameters times stores | perf | low | open |
+| [0676](0676-entry-binding-load-time-quadratic.md) | Load time of entry bindings grows with reads times nesting, and with parameters times stores | perf | low | done |
 | [0677](0677-kept-super-loses-its-capture.md) | A `super()` read by a kept macro loses its context once another holder of `super` lets go | parity | medium | done |
 | [0678](0678-output-provenance-spans.md) | Tell the host which parts of a rendered prompt came from untrusted values | perf | low | open |
 | [0679](0679-robustness-column-in-ci.md) | Run the robustness column on a schedule and on the release candidate | ci | low | open |
 | [0680](0680-pkgconfig-external-deps-miss-expected-lite.md) | jinja2cpp.pc of an external-deps build does not find expected-lite | release | medium | open |
 | [0681](0681-gcc-15-release-strict-warnings.md) | Release build fails with GCC 15 under the default strict warnings | build | high | open |
+| [0682](0682-cli-reads-yaml-data.md) | `jinja2cpp render --data` reads YAML | build | low | open |
+| [0683](0683-cli-check-lints-unknown-filter-in-condition.md) | `jinja2cpp check` lints an unknown filter or test in a condition | build | low | open |
+| [0684](0684-cli-windows-non-ascii-paths.md) | `jinja2cpp` on Windows reads non-ASCII paths | build | low | open |
+| [0685](0685-dict-subclass-own-items.md) | A host `dict` subclass that overrides `items()` | parity | low | open |
+| [0686](0686-pprint-userdict-and-friends.md) | `pprint` of `UserDict`, `OrderedDict`, `defaultdict` and `ChainMap` wider than a line | parity | low | open |
 | [0687](0687-kept-super-sees-child-block-names.md) | A `super()` kept past its block sees the names the child block set | parity | medium | open |
+| [0688](0688-host-dict-walk-reads-live.md) | A walk over a host's dict does not see the template's changes to it | parity | low | open |
+| [0689](0689-dictsort-pair-as-tuple-argument.md) | A dictsort pair is no tuple to the consumers that take one by `AsList` | parity | low | open |
 | [0690](0690-conan-online-pin-check-red-on-master.md) | The `--online` Conan pin check is red on master | ci | medium | done |
