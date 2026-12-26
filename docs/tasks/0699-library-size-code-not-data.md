@@ -57,10 +57,10 @@ Tried and not landed:
   code, mostly the wide string alternatives of `InternalValue` (`TemplateW` and its parser about
   30 KB). An option would have to drop those alternatives (a host `std::wstring` stored as UTF-8),
   a value-model change; an opt-in OFF switch keeps the default build's exports, so it is additive.
-  Ruslan's decision card (2026-12-26) settles whether it comes before the freeze, after 2.0, or never.
+  Ruslan chose on 0699's decision card (2026-12-26) to build it before the freeze: task 0710.
 - `-fno-exceptions`: unchanged reason above; unwind tables are now 0.5 MB.
 
 So the "half of 9.3 MB" bar (4635 KiB) is not reached at Release (5947; it is at MinSizeRel), and
 `bench/README.md` names the remaining size as a known cost with this breakdown. What would close
-the rest: 0709 (~0.3-0.9 MB), the narrow-only option (~0.7 MB), `JINJA2CPP_WITH_UNICODE_NAMES=OFF`
+the rest: 0709 (~0.3-0.9 MB), the narrow-only option 0710 (~0.7 MB), `JINJA2CPP_WITH_UNICODE_NAMES=OFF`
 (0.45 MB, already an option).

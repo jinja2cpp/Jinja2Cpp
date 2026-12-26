@@ -30,7 +30,7 @@ that shrinks those units can regress it, and the 335 KB stay in every program.
 **Proposal.** Mark the hot helpers that the render path needs inlined with
 `JINJA2CPP_ALWAYS_INLINE` / `JINJA2CPP_HOT_INLINE` (only those `bench/count.py` shows; check the
 callgrind diff per Render case), then land the out-of-line `ThrowUnsupported` message
-(the patch is `/mnt/project-files/0699/throw-unsupported-out-of-line.patch` in the project files, also commit 2c44e0a of 0699's branch). Measure
+(commit 2c44e0a, reachable from 0699's merged PR; its `ApplyStringConverter` part landed). Measure
 size with `bench/footprint/run.py --only static` and instructions with `scripts/preflight.sh
 --perf`.
 

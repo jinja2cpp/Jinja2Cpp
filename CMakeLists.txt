@@ -498,8 +498,8 @@ endif ()
 # Every function and object in a section of its own, so that a program linked with --gc-sections
 # (-dead_strip on Apple) drops the parts of the library it never reaches, and the shared library
 # drops them itself. The static hello world of bench/footprint: 9271 -> 6226 KiB with GCC 13
-# (docs/tasks/0699). MSVC's /O2 already implies /Gy, and its linker's /OPT:REF is on in Release
-if (CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+# (docs/tasks/0699). MSVC and clang-cl: /O2 already implies /Gy, and the linker's /OPT:REF is on in Release
+if (CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang" AND NOT MSVC)
     target_compile_options(${LIB_TARGET_NAME} PRIVATE -ffunction-sections -fdata-sections)
     if (JINJA2CPP_BUILD_SHARED)
         if (APPLE)

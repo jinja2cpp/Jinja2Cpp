@@ -2772,33 +2772,6 @@ using IntegerEvaluator = NumberEvaluator<int64_t>;
 using DoubleEvaluator = NumberEvaluator<double>;
 
 
-template<typename Fn>
-struct StringConverterImpl : public BaseVisitor<decltype(std::declval<Fn>()(std::declval<std::string_view>()))>
-{
-    using R = decltype(std::declval<Fn>()(std::string_view()));
-    using BaseVisitor<R>::operator();
-
-    explicit StringConverterImpl(const Fn& fn)
-        : m_fn(fn) {}
-
-    template<typename CharT>
-    R operator()(const std::basic_string<CharT>& str) const
-    {
-        return m_fn(std::basic_string_view<CharT>(str));
-    }
-
-    template<typename CharT>
-    R operator()(const std::basic_string_view<CharT>& str) const
-    {
-        return m_fn(str);
-    }
-
-    // Not a string, as an int is not
-    R operator()(const BigIntView&) const { return R(); }
-
-    const Fn& m_fn;
-};
-
 // Returns the value's string as a string of CharT, converting from the other character
 // type, and nullopt for any other value. The result is built in place in the optional, so
 // a string costs one copy and no move (docs/tasks/0376)
@@ -2841,29 +2814,22 @@ inline double ConvertToDouble(const InternalValue& val, double def = 0)
 }
 
 // Calls `fn` with the text of a string value, as a std::string_view or std::wstring_view, and
-// returns its result; any other value gives a default-constructed result. With the default
-// converter this reads the text in place instead of visiting the variant: a visit instantiated
-// a dispatch stub per alternative for every `fn`, about 1500 stubs in all (docs/tasks/0699)
-template<template<typename> class Cvt = visitors::StringConverterImpl, typename Fn>
+// returns its result; any other value gives a default-constructed result. It reads the text in
+// place instead of visiting the variant: a visit instantiated a dispatch stub per alternative for
+// every `fn`, about 1500 stubs in all (docs/tasks/0699)
+template<typename Fn>
 auto ApplyStringConverter(const InternalValue& str, Fn&& fn)
 {
-    if constexpr (std::is_same_v<Cvt<Fn>, visitors::StringConverterImpl<Fn>>)
+    using R = decltype(fn(std::string_view()));
+    if (const auto narrow = AsStringView<char>(str))
     {
-        using R = typename visitors::StringConverterImpl<Fn>::R;
-        if (const auto narrow = AsStringView<char>(str))
-        {
-            return R(fn(*narrow));
-        }
-        if (const auto wide = AsStringView<wchar_t>(str))
-        {
-            return R(fn(*wide));
-        }
-        return R();
+        return R(fn(*narrow));
     }
-    else
+    if (const auto wide = AsStringView<wchar_t>(str))
     {
-        return Apply<Cvt<Fn>>(str, std::forward<Fn>(fn));
+        return R(fn(*wide));
     }
+    return R();
 }
 
 template<typename CharT>
