@@ -257,7 +257,7 @@ struct PrettyPrinter : visitors::BaseVisitor<std::string>
             {
                 return false;
             }
-            const auto entries = map->GetEntries();
+            const auto entries = map->GetItemEntries();
             return std::any_of(entries.begin(), entries.end(), [&seen](const KeyValuePair& entry) { return HasSinglePassList(entry.key, seen) || HasSinglePassList(entry.value, seen); });
         }
         if (const auto* pair = GetIf<KeyValuePair>(&val))
@@ -289,7 +289,7 @@ struct PrettyPrinter : visitors::BaseVisitor<std::string>
         if (auto map = AsMap(val); map && !map->GetObjectClass() && !map->GetProxiedMapping() && !PrintsAsHostRepr(*map))
         {
             TemplateDict copy;
-            for (const auto& entry : map->GetEntries())
+            for (const auto& entry : map->GetItemEntries())
             {
                 copy.Set(ReadOnce(entry.key), ReadOnce(entry.value));
             }
@@ -371,6 +371,15 @@ struct PrettyPrinter : visitors::BaseVisitor<std::string>
             return;
         }
         const StackEntry stackEntry(Stack(), identity);
+        // A host object whose type has a layout of its own (UserDict, OrderedDict, deque, ...) lays itself out (docs/tasks/0686)
+        if (const auto* host = GetHostObject(val))
+        {
+            if (auto text = host->PrettyPrint(static_cast<size_t>(indent), static_cast<size_t>(allowance), static_cast<size_t>(Width), static_cast<size_t>(level)))
+            {
+                Write(out, *text);
+                return;
+            }
+        }
         std::optional<ListAdapter> hostItems;
         if (auto list = ListOf(val, hostItems))
         {
@@ -460,7 +469,7 @@ struct PrettyPrinter : visitors::BaseVisitor<std::string>
             out += ')';
             return;
         }
-        auto entries = map.GetEntries();
+        auto entries = map.GetItemEntries();
         SortEntriesByKey(entries);
         out += '{';
         FormatDictItems(out, entries, indent, allowance + 1, level + 1);
@@ -496,7 +505,7 @@ struct PrettyPrinter : visitors::BaseVisitor<std::string>
         if (auto map = AsMap(val); map && !map->GetObjectClass() && !map->GetProxiedMapping() && !IsHostMappingProxy(*map) && !PrintsAsHostRepr(*map))
         {
             const StackEntry stackEntry(Stack(), identity);
-            return EntriesWidthAtMost(map->GetEntries(), limit);
+            return EntriesWidthAtMost(map->GetItemEntries(), limit);
         }
         if (const auto* pair = GetIf<KeyValuePair>(&val))
         {
@@ -824,7 +833,7 @@ struct PrettyPrinter : visitors::BaseVisitor<std::string>
         fmt::format_to(os, "{{");
 
         // Python's pprint sorts dict keys; UTF-8 byte order is code point order
-        auto entries = map.GetEntries();
+        auto entries = map.GetItemEntries();
         SortEntriesByKey(entries);
 
         bool isFirst = true;
@@ -1303,7 +1312,7 @@ private:
             {
                 throw TemplateRuntimeError("Object of type mappingproxy is not JSON serializable");
             }
-            auto entries = map->GetEntries();
+            auto entries = map->GetItemEntries();
             std::vector<std::pair<std::string, size_t>> order;
             order.reserve(entries.size());
             if (!m_sortKeys)
@@ -2088,7 +2097,7 @@ InternalValue XmlAttrFilter::Filter(const InternalValue& baseVal, RenderContext&
     // their repr, and so do lipsum and a value's method (docs/tasks/0368); a host callable has no
     // str() here, Python's names an address (docs/tasks/0305)
     std::string result;
-    for (auto& [keyValue, value] : map->GetEntries())
+    for (auto& [keyValue, value] : map->GetItemEntries())
     {
         if (IsEmpty(value))
         {

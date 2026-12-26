@@ -101,6 +101,19 @@ const PyNames& Names()
         names->numberType = nb::module_::import_("numbers").attr("Number");
         names->dequeType = nb::module_::import_("collections").attr("deque");
         names->arrayType = nb::module_::import_("array").attr("array");
+        names->ioStringType = nb::module_::import_("io").attr("StringIO");
+        names->prettyPrinterType = nb::module_::import_("pprint").attr("PrettyPrinter");
+        names->dictItems = names->dictType.attr("items");
+        names->mappingItems = names->mappingType.attr("items");
+        {
+            const auto collections = nb::module_::import_("collections");
+            nb::list layout;
+            for (const char* name : { "UserDict", "UserList", "UserString", "OrderedDict", "defaultdict", "Counter", "ChainMap", "deque" })
+            {
+                layout.append(collections.attr(name));
+            }
+            names->layoutTypes = nb::steal(PyFrozenSet_New(layout.ptr()));
+        }
         names->liveModuleObjects = nb::module_::import_("weakref").attr("WeakValueDictionary")();
         g_names = names.release();
     }

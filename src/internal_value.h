@@ -854,6 +854,9 @@ struct IMapAccessor : ValueObject
     // The pairs in GetKeys() order. The default looks every key up again; adapters that
     // own a map read its entries directly
     [[nodiscard]] virtual std::vector<KeyValuePair> GetEntries() const;
+    // The pairs of Python's `x.items()`, which Jinja2's items, dictsort, xmlattr, tojson, pprint and urlencode read. The
+    // same as GetEntries, except for a host mapping whose own `items` differs (docs/tasks/0685)
+    [[nodiscard]] virtual std::vector<KeyValuePair> GetItemEntries() const { return GetEntries(); }
     // The keys as template values, in GetKeys() order. The default turns each string into a value
     [[nodiscard]] virtual InternalValueList GetKeyValues() const;
     // The value under `key`, if there is one. The default answers a string key through
@@ -1125,6 +1128,7 @@ public:
     [[nodiscard]] const void* GetIdentity() const { return m_accessor ? m_accessor->GetIdentity() : nullptr; }
     [[nodiscard]] bool HasAttributes() const { return m_accessor != nullptr && m_accessor->HasAttributes(); }
     [[nodiscard]] std::vector<KeyValuePair> GetEntries() const;
+    [[nodiscard]] std::vector<KeyValuePair> GetItemEntries() const { return m_accessor ? m_accessor->GetItemEntries() : std::vector<KeyValuePair>(); }
     [[nodiscard]] InternalValueList GetKeyValues() const;
     [[nodiscard]] std::optional<InternalValue> FindItem(const InternalValue& key) const;
     [[nodiscard]] TemplateDict* GetMutableItems() const { return m_accessor ? m_accessor->GetMutableItems() : nullptr; }
@@ -1187,6 +1191,7 @@ public:
     [[nodiscard]] const void* GetIdentity() const { return Ref().GetIdentity(); }
     [[nodiscard]] bool HasAttributes() const { return Ref().HasAttributes(); }
     [[nodiscard]] std::vector<KeyValuePair> GetEntries() const;
+    [[nodiscard]] std::vector<KeyValuePair> GetItemEntries() const { return Ref().GetItemEntries(); }
     [[nodiscard]] InternalValueList GetKeyValues() const;
     [[nodiscard]] std::optional<InternalValue> FindItem(const InternalValue& key) const;
     [[nodiscard]] TemplateDict* GetMutableItems() const { return Ref().GetMutableItems(); }
