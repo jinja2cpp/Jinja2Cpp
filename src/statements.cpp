@@ -3131,6 +3131,7 @@ void EnterEndedTemplateFrame(RenderContext& context, std::shared_ptr<ClosureCapt
     frame.name = templateName;
     frame.outer = outer;
     frame.self = capture->endedSelf;
+    frame.isEnded = true;
     context.SetTemplateFrame(&frame);
 }
 
@@ -3374,11 +3375,13 @@ std::shared_ptr<RenderContext> ClosureSite::LiveHome(const ClosureCapture& captu
 ClosureHome ClosureSite::ResolveKept(RenderContext& caller) const
 {
     const auto capture = m_capture.lock();
+    bool inBlock = false;
     for (const auto* frame = capture.get(); frame; frame = frame->outer.get())
     {
         auto home = LiveHome(*frame);
         if (!home)
         {
+            inBlock = inBlock || frame->isOfBlock;
             continue;
         }
         ClosureHome result;
@@ -3392,7 +3395,7 @@ ClosureHome ClosureSite::ResolveKept(RenderContext& caller) const
             result.context = home.get();
             result.lock = std::move(home);
         }
-        result.link = frame->depth;
+        result.link = inBlock ? result.context->ChainTopOf(frame->depth) : frame->depth;
         result.epoch = ClosureHome::Epoch::Fresh;
         result.kept = ClosureHome::Kept::Frames;
         return result;
@@ -3412,12 +3415,19 @@ ClosureKept ClosureSite::KeptOf(std::shared_ptr<ClosureCapture> capture)
     ClosureKept kept;
     kept.head = std::move(capture);
     // The copies of the ended frames, down to the first one still there (ResolveKept)
+    bool inBlock = false;
     for (const auto* frame = kept.head.get(); frame; frame = frame->outer.get())
     {
         if (LiveHome(*frame))
         {
             break;
         }
+        // The names of a child in an ended chain (CaptureChain) are none of its context's
+        if (inBlock && frame->isOfChild)
+        {
+            continue;
+        }
+        inBlock = inBlock || frame->isOfBlock;
         if (auto names = frame->names.lock())
         {
             kept.frames.push_back(std::move(names));
@@ -3662,7 +3672,8 @@ void RenderContext::CaptureClosuresImpl(const FrameEnd& end) // NOLINT(readabili
         // imported module's importer names, below the scopes and in that order, as context.derived() copies them: a
         // `self` stored in a global and called by an outer render reads them there (docs/tasks/0626)
         // So too the copy of an unscoped block's context that reads such a call's `self` (SetSelfOf, docs/tasks/0644)
-        else if ((m_ownsDerivedCaptures || m_selfOwner) && end.copyFrom == 0)
+        // And the copy of an include's context: a closure kept past it may be called from a module that sees neither
+        else if ((m_ownsDerivedCaptures || m_selfOwner || end.count == 0) && end.copyFrom == 0)
         {
             if (m_params)
             {
@@ -3769,6 +3780,7 @@ void RenderContext::CaptureClosuresImpl(const FrameEnd& end) // NOLINT(readabili
             auto& capture = *it;
             capture->ended = true;
             capture->kind = kind;
+            capture->isOfBlock = end.isBlock;
             capture->outer = outer;
             capture->blocks = blocks;
             if (CycleCollector::KeepUntilEnd(names, capture, names.get()))
@@ -3786,6 +3798,7 @@ void RenderContext::CaptureClosuresImpl(const FrameEnd& end) // NOLINT(readabili
             derived = std::allocate_shared<ClosureCapture>(CountedAllocator<ClosureCapture>());
             derived->ended = true;
             derived->kind = kind;
+            derived->isOfBlock = end.isBlock;
             derived->outer = std::move(outer);
             derived->blocks = std::move(blocks);
             if (CycleCollector::KeepUntilEnd(names, derived, names.get()))
@@ -3807,6 +3820,7 @@ void RenderContext::CaptureClosuresImpl(const FrameEnd& end) // NOLINT(readabili
     {
         capture->ended = true;
         capture->kind = kind;
+        capture->isOfBlock = end.isBlock;
         capture->outer = outer;
         capture->blocks = blocks;
         if (!names)
@@ -4281,6 +4295,27 @@ InternalValue RenderContext::ResetContextValue(const ClosureKept& kept, const st
     return live ? MacroStatement::StrengthenCapture(*live) : MakeUndefined(*this, name);
 }
 
+bool RenderContext::IsOutsideEndedFrame(size_t baseDepth) const
+{
+    const auto isKept = [this](size_t depth) {
+        const auto& kept = m_captures->kept;
+        return std::any_of(kept.begin(), kept.end(), [this, depth](const ClosureCaptures::Kept& k) { return k.depth == depth && HasScopeBelow(k.depth, k.serial); });
+    };
+    if (!m_captures || !isKept(baseDepth))
+    {
+        return false;
+    }
+    bool isSeen = false;
+    VisitScopes(
+        *this,
+        [&isSeen, &isKept, baseDepth](const InternalValueMap* /*scope*/, size_t depth) {
+            isSeen = depth + 1 >= baseDepth && isKept(depth + 1);
+            return isSeen || depth + 1 < baseDepth;
+        },
+        [](const FrameView& /*view*/, size_t /*depth*/) { return false; });
+    return !isSeen;
+}
+
 void RenderContext::NoteKeptScope(const std::shared_ptr<ClosureCapture>& capture, SmallVector<std::size_t, 4> resets)
 {
     const auto depth = static_cast<uint32_t>(GetScopesCount());
@@ -4485,6 +4520,15 @@ void BlockStatement::Render(OutStream& os, RenderContext& values)
         return;
     }
 
+    // A macro of the template running here that a closure of an ended one calls: its blocks are its own template's, not
+    // those of the frame entered for that closure (docs/tasks/0675)
+    const FrameRestorer restorer(values);
+    while (frame->isEnded && frame->outer && values.IsOutsideEndedFrame(frame->baseDepth))
+    {
+        frame = frame->outer;
+        values.SetTemplateFrame(frame);
+    }
+
     const auto name = GetName(values.Nodes());
     // In a macro kept past the scoped block it is in, Jinja2 calls the block with that block's derived context, wherever
     // the macro is called from, also once its template has ended: with the template's blocks, an unscoped one seeing
@@ -4613,7 +4657,7 @@ void BlockStatement::RenderBody(OutStream& os, RenderContext& values, size_t dep
         {
             root = 0;
         }
-        return FrameEnd{ first, true, root, root };
+        return FrameEnd{ first, true, root, root, {}, true };
     };
     RenderFailingFrame(values, values, [&] { values.Nodes()[m_mainBody].Render(os, values); }, blockEnd);
     if (values.OwnsDerivedCaptures() || values.ReadsSelfOfParent())

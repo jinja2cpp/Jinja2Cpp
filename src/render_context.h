@@ -103,6 +103,9 @@ struct TemplateFrame
     // `self` is a stored self's cached one (ClosureCapture::frameSelf), whose blocks keep nothing: a name reading it gets
     // one whose blocks keep the capture, so a block stored from it outlives the callable that ran (docs/tasks/0639)
     bool selfKeepsNothing = false;
+    // Of an ended template, entered for a call of one of its closures on the caller's own context, whose frame is
+    // `outer` (EnterEndedTemplateFrame)
+    bool isEnded = false;
     // The name `self` prints (Jinja2's context name): the template's own, the first of an
     // inheritance chain's for its parents; empty for a template loaded from a string. In the
     // tree of that template, which the render keeps
@@ -383,6 +386,8 @@ struct FrameEnd
     // The names a loop or a `with`, `filter` or `autoescape` body stores, which its closures read as
     // undefined once it has ended, besides those its scopes hold then (NameResolver::NamesResetAtEnd)
     Span<const SlotName> resets{}; // NOLINT(readability-redundant-member-init): GCC warns of the aggregate inits that omit it
+    // A block call's: below it is its template's context (ClosureCapture::isOfBlock)
+    bool isBlock = false;
 
     // A macro call's scope `count - 1`, which sees the scopes below `link`
     // (ScopeView::NoLink: below its own)
@@ -1184,6 +1189,10 @@ public:
             m_captures->chainDepth = depth;
         }
     }
+    // Whether this context entered the frame of an ended template at `baseDepth` (EnterEndedTemplateFrame) and the running
+    // code is none of that template's closures: it sees neither the frame's scope nor one of a closure's copies above it
+    // (EnterCapturedScope). Defined in statements.cpp
+    [[nodiscard]] bool IsOutsideEndedFrame(size_t baseDepth) const;
     // The end of the context's own scopes, of a `with` or `filter` body
     void CaptureClosuresAtSoftEnd(Span<const SlotName> resets = {})
     {
@@ -1910,6 +1919,19 @@ private:
     {
         const size_t base = m_templateFrame ? m_templateFrame->baseDepth : 0;
         return base == 0 ? 0 : base - 1;
+    }
+    // The depth of the last template's top level that has started in the chain the top level at `depth` is of: what a
+    // block called there sees, as its context (docs/tasks/0659)
+    [[nodiscard]] size_t ChainTopOf(size_t depth) const
+    {
+        for (const auto* frame = m_templateFrame; frame; frame = frame->outer)
+        {
+            if (depth < frame->baseDepth && depth + frame->ChildScopes() >= frame->baseDepth && GetScopesCount() >= frame->baseDepth)
+            {
+                return frame->baseDepth;
+            }
+        }
+        return depth;
     }
     // The depth of the first scope the templates of the running one's chain bind their top-level names in: TopLevelDepth,
     // or below it in a parent whose child set names (ParentRender::childScopes)
@@ -2823,6 +2845,9 @@ struct ClosureCapture
     // The scope is the top level of a template that another one of its chain extended, whose copy holds that template's
     // names over those of the context, `outer` (RenderContext::CaptureChain)
     bool isOfChild = false;
+    // The frame is a block call's, below which the closures see the context, with the names of every template of the
+    // chain, not those of the template the block ran in (docs/tasks/0672)
+    bool isOfBlock = false;
     // What its copy stands for (EnterCapturedScope)
     CapturedFrame kind = CapturedFrame::Locals;
     // The hashes of the names the closures that see the scope read, sorted, unique: the closures
