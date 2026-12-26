@@ -42,11 +42,14 @@ inline void ReportCrashesOnStderr()
 {
 #ifdef _MSC_VER
     _set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
+#ifdef _DEBUG
+    // The report macros expand to nothing in a release build
     for (const int kind : { _CRT_WARN, _CRT_ERROR, _CRT_ASSERT })
     {
         _CrtSetReportMode(kind, _CRTDBG_MODE_FILE);
         _CrtSetReportFile(kind, _CRTDBG_FILE_STDERR);
     }
+#endif
 #endif
 }
 
