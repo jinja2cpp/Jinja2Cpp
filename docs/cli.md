@@ -31,11 +31,22 @@ jinja2cpp render TEMPLATE [--data FILE.json|-] [--set KEY=VALUE]... [-o FILE]
   `{% extends %}` load names from under the template's directory only (`ConfinedFileSystem`,
   docs/tasks/0266): `../` and links that leave it fail, as in a sandboxed host.
 - `--data` gives the top-level params as a JSON object, in document order, as `json.loads`
-  does for Python. YAML is not read: no YAML parser is bundled (docs/tasks/0682), so convert
-  it (`yq -o=json`). `--set` gives string params and wins over `--data`.
+  does for Python, or as a YAML mapping when the file is named `*.yaml` or `*.yml` (standard
+  input is JSON). `--set` gives string params and wins over `--data`.
+- YAML is parsed by yaml-cpp and converted with the rules of PyYAML's `safe_load`, which is what
+  j2cli and Ansible users have: plain scalars are YAML 1.1 (`yes`, `on` and `Off` are booleans,
+  `0755` is octal, `0xFF`, `0b11`, `1_000` and `1:30` are numbers, `1e3` without a sign in the
+  exponent is a string, `.inf` and `.nan` are floats), quoted scalars and `!!str` are strings,
+  and anchors, aliases and `<<` merge keys work. A file is one document. Deliberate differences:
+  a timestamp (`2001-12-14`) is a string, an integer beyond 64 bits is a float (as in the JSON
+  reader), a mapping key that is not a string is its text (`1: a` is the key `"1"`, as
+  `yq -o=json` writes it), and a tag other than `!!str` is an error. An alias is expanded where
+  it is used, so a document is capped at 16 MiB, 1 000 000 nodes (aliases and merges counted at each
+  use) and 100 levels of nesting, and must be valid UTF-8: a "billion laughs" document, or an anchor that contains
+  itself, is rejected with the line and column.
 - `TEMPLATE` itself is opened through that loader too, so a symlink that leaves its directory is
-  not followed (`check` does follow it). Paths are read as the platform's narrow encoding; on
-  Windows non-ASCII paths are not supported yet (docs/tasks/0684).
+  not followed (`check` does follow it). Paths are UTF-8: on Windows the
+  tool takes the command line as UTF-16 and opens paths through UTF-16, so non-ASCII file names work.
 - The output goes to standard output, or to `-o FILE` once the render has succeeded: a
   failed render leaves no file.
 - `--strict` is Jinja2's `StrictUndefined`; `--autoescape` escapes HTML; `--extension` turns on
@@ -62,17 +73,20 @@ Each template is parsed, and the report has, per file:
 | `syntax` | error | the template does not parse, or names a filter or test that does not exist (except in a condition, below); `line` and `column` say where |
 | `load` | error | a failure with no place in the text |
 | `undeclared_variable` | warning (error with `--strict`) | a name the template reads from its params (`FindUndeclaredVariables`, as `jinja2.meta.find_undeclared_variables`); the keys of `--data`, each `--var` and, with `--chat`, `messages`, `tools`, `documents`, `add_generation_prompt`, `bos_token` and `eos_token` are declared |
+| `unknown_filter_or_test` | warning (error with `--strict`) | a filter or test that does not exist, named where the template loads anyway (a condition, below) |
 | `missing_template` | warning | an `include`, `import`, `extends` or `from` with a literal name that is not a file next to the template |
 
 The text format is `FILE:LINE:COL: error: message`. `--format json` prints one document,
 `{"ok": bool, "files": [{"file", "ok", "findings": [{"severity", "kind", "message", "name"?,
 "line"?, "column"?, "code"?}]}]}`; `code` is the `jinja2::ErrorCode` number.
 
-Known gap: `check` reports an unknown filter or test where Jinja2C++ rejects it at load. As Jinja2
-does, Jinja2C++ loads a template whose unknown filter or test is in the condition of an `if` or
-`elif`, or of an `a if cond else b` expression, and fails only when the condition is evaluated;
-Jinja2 3.1.6 does the same, so `check` does not see these (docs/tasks/0683 proposes a lint for
-them).
+An unknown filter or test is an error at load, except in the condition of an `if`, an `elif` or an
+`a if cond else b` expression: Jinja2 3.1.6 and Jinja2C++ both load such a template and fail only
+when the condition is evaluated, so a branch that does not run hides the error. `check` therefore
+scans the template's text for the names after `|` and `is [not]` (it skips comments, `raw` blocks
+and string literals, and assumes the default delimiters), tries each name in a template of its own
+and reports one `unknown_filter_or_test` warning (an error with `--strict`) at each use of an
+unknown name, with its line and column (docs/tasks/0683).
 
 ## Exit status
 

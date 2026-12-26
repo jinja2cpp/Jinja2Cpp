@@ -11,6 +11,11 @@ if (JINJA2CPP_BUILD_TESTS OR JINJA2CPP_BUILD_CLI)
     find_package(nlohmann_json REQUIRED)
 endif ()
 
+# The YAML reader of the command-line tool's --data (docs/tasks/0682)
+if (JINJA2CPP_BUILD_CLI)
+    find_package(yaml-cpp REQUIRED)
+endif ()
+
 # The library links no Boost (docs/tasks/0230). conanfile.txt asks for a header-only Boost:
 # Boost::headers carries Multiprecision for -DJINJA2CPP_WITH_BIGINT=boost and the tests'
 # adapter check. Only the Boost.JSON binding test needs a compiled library.

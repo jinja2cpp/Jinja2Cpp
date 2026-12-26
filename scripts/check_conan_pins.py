@@ -29,6 +29,7 @@ INTERNAL = {
     "fmt": ("thirdparty/internal_deps.cmake", r"fmtlib/fmt/archive/refs/tags/([0-9][^/]*?)\.tar\.gz"),
     "fast_float": ("thirdparty/internal_deps.cmake", r"fastfloat/fast_float/archive/refs/tags/v([0-9][^/]*?)\.tar\.gz"),
     "nlohmann_json": ("thirdparty/internal_deps.cmake", r"nlohmann/json/archive/refs/tags/v([0-9][^/]*?)\.tar\.gz"),
+    "yaml-cpp": ("thirdparty/internal_deps.cmake", r"jbeder/yaml-cpp/archive/refs/tags/yaml-cpp-([0-9][^/]*?)\.tar\.gz"),
     "boost": ("thirdparty/thirdparty-internal.cmake", r"download/boost-([0-9][^/]*?)/boost-"),
 }
 

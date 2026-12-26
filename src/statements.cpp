@@ -2138,6 +2138,50 @@ void ForStatement::RenderLoopInScopes(const InternalValue& loopVal, OutStream& o
     }
 }
 
+namespace
+{
+// A loop over two names that walks pairs (dict.items()) and whose body cannot reach `loop`: it does not name it, the loop
+// has no filter, and no node of the body can hand the context to host code, which would find `loop` and could peek
+// at the walk (ForStatement::SetBodyReachesContext): each step binds the key and the value straight to the names, the
+// item not made
+// (docs/tasks/0673). True when a pass finished without `break` or `continue`
+JINJA2CPP_NOINLINE bool RunPairWalk(LoopState& state, IRendererBase& body, OutStream& os, RenderContext& values, ScopeRef& bodyScope, const std::array<std::pair<Slot*, std::size_t>, 2>& names)
+{
+    bool rendered = false;
+    // The loop's enumerator, which only the loop's end lets go of
+    auto& enumerator = *state.enumerator; // NOLINT(bugprone-unchecked-optional-access): set while the loop runs
+    for (size_t itemIdx = 0;; ++itemIdx)
+    {
+        InternalValue first;
+        InternalValue second;
+        state.isAdvancing = true;
+        const bool hasNext = enumerator->MoveNextPair(first, second);
+        state.isAdvancing = false;
+        if (!hasNext)
+        {
+            break;
+        }
+        state.SetIndex(itemIdx);
+        values.BindSlot(*names[0].first, names[0].second, std::move(first));
+        values.BindSlot(*names[1].first, names[1].second, std::move(second));
+        body.Render(os, values);
+        bodyScope.Clear();
+        const auto control = values.TakeLoopControl();
+        if (control == LoopControl::Break)
+        {
+            break;
+        }
+        if (control == LoopControl::None)
+        {
+            rendered = true;
+        }
+    }
+    state.isLast = true;
+    state.isPeeked = true;
+    return rendered;
+}
+} // namespace
+
 void ForStatement::RenderLoopInSlots(const InternalValue& loopVal, OutStream& os, RenderContext& values) // NOLINT(readability-function-cognitive-complexity): score 40, kept whole (task 0600)
 {
     // Declared first, so that the loop's slots let go of `loop` before the frame is given back
@@ -2213,11 +2257,13 @@ void ForStatement::RenderLoopInSlots(const InternalValue& loopVal, OutStream& os
     };
 
     bool loopRendered = false;
-    bool hasItem = fetchNext(state->Item(0));
-    SlotSink sink{ slots };
     const auto target = values.Nodes()[m_target];
     const auto& root = target[0];
     const bool isPair = IsPairOfNames(target);
+    // Whether the loop walks pairs without making them (RunPairWalk), which takes its first step itself
+    const bool pairWalk = isPair && !m_bodyReadsLoop && !m_bodyReachesContext && !m_ifExpr && enumerator && (*enumerator)->YieldsPairs();
+    bool hasItem = !pairWalk && fetchNext(state->Item(0));
+    SlotSink sink{ slots };
     // Read once: the body may write to anything the arena holds, as far as the compiler knows
     auto* const rootSlot = root.isTuple ? nullptr : &slots[root.slot.value];
     const auto rootHash = root.hash;
@@ -2226,6 +2272,11 @@ void ForStatement::RenderLoopInSlots(const InternalValue& loopVal, OutStream& os
     bool failed = false;
     try
     {
+        if (pairWalk)
+        {
+            const std::array<std::pair<Slot*, std::size_t>, 2> pairNames{ { { &slots[target[1].slot.value], target[1].hash }, { &slots[target[2].slot.value], target[2].hash } } };
+            loopRendered = RunPairWalk(*state, values.Nodes()[m_mainBody], os, values, bodyScope, pairNames);
+        }
         for (size_t itemIdx = 0; hasItem; ++itemIdx)
         {
             state->SetIndex(itemIdx);
@@ -3628,16 +3679,43 @@ void RenderContext::CaptureClosuresImpl(const FrameEnd& end) // NOLINT(readabili
     }
     if (bodyNames)
     {
-        // The derived context as a frame of its own, ended too, below the block's
-        auto derived = std::allocate_shared<ClosureCapture>(CountedAllocator<ClosureCapture>());
-        derived->ended = true;
-        derived->kind = CapturedFrame::Derived;
-        derived->AddReads(keeps);
-        derived->outer = std::move(outer);
-        if (CycleCollector::KeepUntilEnd(names, derived, names.get()))
+        // The derived context as a frame of its own, ended too, below the block's. A capture whose site sees none of the
+        // block's own scopes, the block's super(), homed below its body, stands for it: Jinja2 renders the parent block
+        // with the derived context, never with the names the child block set (docs/tasks/0687). The captures of the
+        // body's closures hold it as their frame below, so a super() a kept macro reads keeps its own copy; that copy
+        // holds no closure of the body, so no cycle (0542). Other frames (a block rendered through super()) share one
+        // copy, and a closure whose capture went takes its copy's (StrengthenCapture, docs/tasks/0677)
+        const auto seesBody = [this](const auto& capture) { return capture->depth > m_derivedDepth + 1; };
+        auto* const firstBelow = std::partition(ending.begin(), ending.end(), seesBody);
+        std::shared_ptr<ClosureCapture> derived;
+        for (auto* it = firstBelow; it != ending.end(); ++it)
         {
-            derived->names = names;
+            auto& capture = *it;
+            capture->ended = true;
+            capture->kind = CapturedFrame::Derived;
+            capture->outer = outer;
+            if (CycleCollector::KeepUntilEnd(names, capture, names.get()))
+            {
+                capture->names = names;
+            }
+            if (!derived)
+            {
+                derived = capture;
+            }
         }
+        ending.erase(firstBelow, ending.end());
+        if (!derived)
+        {
+            derived = std::allocate_shared<ClosureCapture>(CountedAllocator<ClosureCapture>());
+            derived->ended = true;
+            derived->kind = CapturedFrame::Derived;
+            derived->outer = std::move(outer);
+            if (CycleCollector::KeepUntilEnd(names, derived, names.get()))
+            {
+                derived->names = names;
+            }
+        }
+        derived->AddReads(keeps);
         outer = std::move(derived);
         names = std::move(bodyNames);
         kind = CapturedFrame::Locals;
@@ -5783,8 +5861,9 @@ InternalValue MacroStatement::StrengthenCapture(const InternalValue& value, Self
     {
         // The captures that ended with one frame share its copy, frame below and kind: a closure the copy holds, whose
         // own capture another holder let go, reads the frame through the capture it was read through (docs/tasks/0677).
-        // Holding the captures through each other instead would be a cycle that only the render's end releases (0542)
-        // Looked for only then: the walk is rare
+        // Holding the captures through each other instead would be a cycle that only the render's end releases (0542).
+        // A scoped block's frame whose body set names holds super()'s capture from the body's (CaptureClosuresImpl,
+        // docs/tasks/0687); a block rendered through super() has no such split and needs this. Looked for only then: the walk is rare
         const auto* const shared = through.kept && site->CaptureExpired() ? CaptureOfKept(*through.kept, through.frame) : nullptr;
         if (!shared || !*shared)
         {

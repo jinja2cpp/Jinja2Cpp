@@ -312,7 +312,7 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0238](0238-msvc-static-debug-info.md) | Installed MSVC static Debug library has no usable debug information | build | low | open |
 | [0239](0239-site-build-and-deploy.md) | Website: pinned build, CI deploy and link check | docs | high | done |
 | [0240](0240-site-versioned-docs.md) | Website: 1.x and 2.x documentation side by side | docs | high | done |
-| [0241](0241-api-reference-in-ci.md) | API reference generated in CI from the library headers | docs | high | in-progress |
+| [0241](0241-api-reference-in-ci.md) | API reference generated in CI from the library headers | docs | high | done |
 | [0242](0242-site-content-refresh.md) | Website: 2.0 content refresh and compiled snippets | docs | high | in-progress |
 | [0243](0243-site-reference-pages.md) | Website: reference pages for 2.0 features | docs | medium | open |
 | [0244](0244-wasm-playground.md) | A browser playground built with WebAssembly | docs | low | open |
@@ -488,7 +488,7 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0418](0418-module-value-copy-recursion.md) | A deeply nested argument to a module macro overflows the stack in the engine | robustness | medium | done |
 | [0419](0419-print-statement.md) | `{% print expr %}` is a parse error in the engine | parity | low | done |
 | [0420](0420-range-and-engine-object-leftovers.md) | Range and engine-object leftovers of 0401 | parity | low | done |
-| [0421](0421-host-tuple-inbound.md) | A tuple a host returns stays a tuple | api | low | open |
+| [0421](0421-host-tuple-inbound.md) | A tuple a host returns stays a tuple | api | low | done |
 | [0422](0422-module-call-exports-views.md) | Exports of a running module call keep tuples, keys and lent members | api | low | open |
 | [0423](0423-lent-members-nested.md) | Template callables nested two levels deep in a host call's argument | api | low | open |
 | [0424](0424-host-kept-cycle-leak.md) | A template container that holds itself leaks when a host keeps its export | robustness | low | done |
@@ -715,7 +715,7 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0654](0654-recursive-loop-call-of-undefined-skips-else.md) | loop(undefined) skips the level's `else` | parity | low | done |
 | [0655](0655-loop-closure-reads-global-the-body-read.md) | A closure kept past a loop reads a global the body read; Jinja2 reads it as missing | parity | low | done |
 | [0656](0656-recursive-loop-else-holding-only-dropped-output.md) | A recursive loop's `else` holding only output the parser drops counts as empty | parity | low | done |
-| [0657](0657-bench-readme-engine-tables-stale.md) | Refresh the engine tables in bench/README.md | perf | low | open |
+| [0657](0657-bench-readme-engine-tables-stale.md) | Refresh the engine tables in bench/README.md | perf | low | done |
 | [0658](0658-namespace-attr-store-ignores-later-local-set.md) | A namespace attribute store ignores that a later `set` makes the name local | parity | low | done |
 | [0659](0659-extends-parent-entry-bindings-see-child-sets.md) | A parent template's entry bindings keep names the child set at its top level | parity | low | done |
 | [0660](0660-filter-argument-evaluated-per-item.md) | A filter's argument expression runs once per item, or never, instead of once | parity | low | done |
@@ -731,21 +731,27 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0670](0670-view-into-a-map-a-callable-made.md) | A string view read from a map a callable made can outlive the map | robustness | medium | done |
 | [0671](0671-ci-toolchain-install-slow-ubuntu-mirror.md) | CI jobs die in the toolchain install when the Azure Ubuntu mirror is slow | ci | low | done |
 | [0672](0672-chain-scope-of-modules-and-aliases.md) | Inheritance chains in a module, in closures kept past an include, and names a child's top level only reads | parity | low | open |
-| [0673](0673-dict-items-loop-cost.md) | `for k, v in dict.items()` over a large dict costs 3,300 instructions and 4 allocations an item | perf | medium | in-progress |
+| [0673](0673-dict-items-loop-cost.md) | `for k, v in dict.items()` over a large dict costs 3,300 instructions and 4 allocations an item | perf | medium | done |
 | [0674](0674-extends-macro-render-vs-tera.md) | Small `extends` + macro pages render 1-13% behind Tera | perf | low | done |
 | [0675](0675-kept-closure-blocks-and-rerun-frames.md) | Kept closures: a block in a macro of a scoped block, and a frame that runs again | parity | low | open |
 | [0676](0676-entry-binding-load-time-quadratic.md) | Load time of entry bindings grows with reads times nesting, and with parameters times stores | perf | low | done |
 | [0677](0677-kept-super-loses-its-capture.md) | A `super()` read by a kept macro loses its context once another holder of `super` lets go | parity | medium | done |
 | [0678](0678-output-provenance-spans.md) | Tell the host which parts of a rendered prompt came from untrusted values | perf | low | open |
-| [0679](0679-robustness-column-in-ci.md) | Run the robustness column on a schedule and on the release candidate | ci | low | open |
+| [0679](0679-robustness-column-in-ci.md) | Run the robustness column on a schedule and on the release candidate | ci | low | done |
 | [0680](0680-pkgconfig-external-deps-miss-expected-lite.md) | jinja2cpp.pc of an external-deps build does not find expected-lite | release | medium | open |
-| [0681](0681-gcc-15-release-strict-warnings.md) | Release build fails with GCC 15 under the default strict warnings | build | high | open |
-| [0682](0682-cli-reads-yaml-data.md) | `jinja2cpp render --data` reads YAML | build | low | open |
-| [0683](0683-cli-check-lints-unknown-filter-in-condition.md) | `jinja2cpp check` lints an unknown filter or test in a condition | build | low | open |
-| [0684](0684-cli-windows-non-ascii-paths.md) | `jinja2cpp` on Windows reads non-ASCII paths | build | low | open |
+| [0681](0681-gcc-15-release-strict-warnings.md) | Release build fails with GCC 15 under the default strict warnings | build | high | done |
+| [0682](0682-cli-reads-yaml-data.md) | `jinja2cpp render --data` reads YAML | build | low | done |
+| [0683](0683-cli-check-lints-unknown-filter-in-condition.md) | `jinja2cpp check` lints an unknown filter or test in a condition | build | low | done |
+| [0684](0684-cli-windows-non-ascii-paths.md) | `jinja2cpp` on Windows reads non-ASCII paths | build | low | done |
 | [0685](0685-dict-subclass-own-items.md) | A host `dict` subclass that overrides `items()` | parity | low | open |
 | [0686](0686-pprint-userdict-and-friends.md) | `pprint` of `UserDict`, `OrderedDict`, `defaultdict` and `ChainMap` wider than a line | parity | low | open |
-| [0687](0687-kept-super-sees-child-block-names.md) | A `super()` kept past its block sees the names the child block set | parity | medium | open |
-| [0688](0688-host-dict-walk-reads-live.md) | A walk over a host's dict does not see the template's changes to it | parity | low | open |
-| [0689](0689-dictsort-pair-as-tuple-argument.md) | A dictsort pair is no tuple to the consumers that take one by `AsList` | parity | low | open |
+| [0687](0687-kept-super-sees-child-block-names.md) | A `super()` kept past its block sees the names the child block set | parity | medium | done |
+| [0688](0688-host-dict-walk-reads-live.md) | A walk over a host's dict does not see the template's changes to it | parity | low | done |
+| [0689](0689-dictsort-pair-as-tuple-argument.md) | A dictsort pair is no tuple to the consumers that take one by `AsList` | parity | low | done |
 | [0690](0690-conan-online-pin-check-red-on-master.md) | The `--online` Conan pin check is red on master | ci | medium | done |
+| [0691](0691-conan-pins-follow-conancenter.md) | Move the pins ConanCenter is ahead on: fmt 12.2.1, fast_float 9.0.1, Boost 1.93.0 | ci | medium | done |
+| [0692](0692-cli-yaml-reader-leftovers.md) | `jinja2cpp` YAML reader: leftovers of 0682 | build | low | open |
+| [0693](0693-kept-super-in-block-reached-by-super.md) | Kept super(): a block rendered through super(), a block that also stores `self`, a nested block after an include | parity | low | open |
+| [0694](0694-generic-list-incomplete-iterator-gcc15.md) | `GenericList::begin()` with an incomplete iterator breaks nlohmann's range probing under GCC 15 | api | medium | open |
+| [0695](0695-conan-cmake-consumers-miss-expected-lite.md) | Conan rows: the CMake consumers of the installed package do not see expected-lite either | release | medium | open |
+| [0696](0696-two-item-tuple-one-allocation.md) | A tuple of two the template makes costs three allocations | perf | low | open |

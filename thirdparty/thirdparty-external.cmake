@@ -10,6 +10,11 @@ if (JINJA2CPP_BUILD_TESTS OR JINJA2CPP_BUILD_CLI)
     find_package(nlohmann_json 3 CONFIG REQUIRED)
 endif ()
 
+# The YAML reader of the command-line tool's --data (docs/tasks/0682)
+if (JINJA2CPP_BUILD_CLI)
+    find_package(yaml-cpp CONFIG REQUIRED)
+endif ()
+
 include (./thirdparty/external_boost_deps.cmake)
 
 set(JINJA2_PRIVATE_LIBS_INT fmt::fmt)
