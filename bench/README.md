@@ -379,29 +379,44 @@ embedder who cares about size. The rivals are the pins of `bench/engines/fetch.c
 for the speed columns. `.github/workflows/footprint.yml` produces the table on the CI runner
 weekly and keeps it as an artifact, for the comparison report (task 0246).
 
-Measured on the 4-core container with GCC 13.3, Linux x86-64, commit db80756 (the 2026-12-26 master):
+Measured on the 4-core container with GCC 13.3, Linux x86-64: the Jinja2C++ rows at commit 4b9d29b
+(task 0699's changes), the rivals at db80756 (the 2026-12-26 master; their rows do not depend on
+Jinja2C++):
 
 | Engine | Added, Release -O3 (KiB) | Added, MinSizeRel -Os (KiB) | Clean build, Release (s) | Headers a program includes (count, KiB) | Needs besides the standard library | License |
 |---|---:|---:|---:|---:|---|---|
-| Jinja2C++ static | 9271 | 6475 | 177 | 17, 336 | expected-lite, fmt, fast_float, plus vendored unordered_dense, lexertk, value_types | MPL-2.0 |
-| Jinja2C++ shared (program + library) | 9720 | n/a | 184 | 17, 336 | the same | MPL-2.0 |
-| Jinja2C++ trimmed (no Unicode names, no chat preset) | 8803 | n/a | 165 | 17, 336 | the same | MPL-2.0 |
+| Jinja2C++ static | 5947 | 3855 | 177 | 18, 340 | expected-lite, fmt, fast_float, plus vendored unordered_dense, lexertk, value_types | MPL-2.0 |
+| Jinja2C++ shared (program + library) | 6976 | n/a | 182 | 18, 340 | the same | MPL-2.0 |
+| Jinja2C++ trimmed (no Unicode names, no chat preset) | 5483 | n/a | 186 | 18, 340 | the same | MPL-2.0 |
 | inja | 304 | 204 | 9 | 61, 1026 | nlohmann_json | MIT |
 | minja | 549 | 381 | 15 | 47, 1058 | nlohmann_json | MIT |
 | llama.cpp `common/jinja` | 444 | 296 | 8 | 52, 976 | nlohmann_json | MIT |
 | jinja.cpp | 268 | 176 | 7 | 3, 1042 | nlohmann_json | Apache-2.0 |
 
-Reading it honestly: Jinja2C++ is 17-35 times larger and 12-25 times slower to build than the four
-header-only rivals, and they win this table. What the numbers do not show is what the size buys: the
-rivals implement a subset (the robustness column and `docs/parity.md` count the rest), and Jinja2C++
-carries every filter, the sandbox, autoescape, narrow and wide strings, the cycle collector and the
-full Unicode and HTML tables. Of the 6.9 MB of code in the static program, symbols that name
-`wchar_t` take at least 1.6 MB (the filters and string methods exist once for `char` and once for `wchar_t`), exception
-tables 1.1 MB, and the Unicode name table 0.45 MB; the trimmed row shows that the two optional
-features are only 5% of it. The size is therefore code, not data, which task 0699 takes up. The
-header count favours Jinja2C++ only because its sources are compiled into the library: a consumer
-includes 17 headers where a header-only engine puts its whole implementation in the consumer's
-translation unit (the build-time column carries that cost).
+Reading it honestly: Jinja2C++ is 11-22 times larger and 12-25 times slower to build than the four
+header-only rivals, and they win this table. The size is a known cost: what it buys is what the
+rivals leave out (the robustness column and `docs/parity.md` count it): every filter, test and
+string method, the sandbox, autoescape, narrow and wide strings, big integers, the cycle collector
+and the full Unicode and HTML tables. A template is only known at run time, so `Template::Load`
+reaches every filter, test and statement and the linker can drop none of them. Task 0699 cut what
+the program carries without any of it (9271 to 5947 KiB at Release, 6475 to 3855 at MinSizeRel):
+
+| Step (task 0699) | Static hello world, Release (KiB) | Instruction gate |
+|---|---:|---|
+| master db80756 / 2d75a71 | 9271 | |
+| the library compiled with `-ffunction-sections -fdata-sections`, so `--gc-sections` drops what the program never reaches | 6226 | unchanged on every case |
+| `ApplyStringConverter` reads the text in place instead of visiting the variant (about 1500 dispatch stubs) | about 5990 (by difference) | 0 to -4% |
+| the generated Unicode tables `inline constexpr`, one copy instead of one per file | 5947 | unchanged |
+| not taken: `-O2` instead of `-O3` | -350 | +5 to +15% |
+| not taken yet: the operator TypeError out of line (task 0709) | -930 | +4 to +8% with GCC, until the hot helpers it un-inlines are marked |
+
+What is left, measured with `nm --size-sort` on the unstripped program: 4.5 MB of code spread over
+thousands of functions (no single family above 0.2 MB once 0709 lands), 0.68 MB of it naming
+`wchar_t` (mostly the wide string forms of the value model; `TemplateW` itself is about 30 KB),
+0.5 MB of unwind tables, and the 0.45 MB Unicode name table, which `-DJINJA2CPP_WITH_UNICODE_NAMES=OFF`
+removes. The header count favours Jinja2C++ only because its sources are compiled into the library:
+a consumer includes 18 headers where a header-only engine puts its whole implementation in the
+consumer's translation unit (the build-time column carries that cost).
 
 ### Portability
 
