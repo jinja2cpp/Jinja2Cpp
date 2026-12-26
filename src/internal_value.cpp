@@ -4660,6 +4660,11 @@ void IListAccessor::ForEach(ItemVisitor fn) const
     }
 }
 
+std::vector<KeyValuePair> IMapAccessor::GetItemEntries() const
+{
+    return GetEntries();
+}
+
 std::vector<KeyValuePair> IMapAccessor::GetEntries() const
 {
     std::vector<KeyValuePair> result;
