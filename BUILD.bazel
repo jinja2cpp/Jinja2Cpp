@@ -84,6 +84,9 @@ STRICT_COPTS = select({
         "/external:W0",
         "/wd4702",
         "/utf-8",
+        # Bazel's MSVC toolchain defines _WIN32_WINNT as Windows 7; src/recursion_guard.cpp uses the Windows 8 stack-limits call
+        "/U_WIN32_WINNT",
+        "/D_WIN32_WINNT=0x0A00",
     ],
     "@rules_cc//cc/compiler:clang-cl": [],
     "@rules_cc//cc/compiler:clang": _GNU_WARNINGS + [
