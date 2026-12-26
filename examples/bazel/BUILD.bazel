@@ -1,0 +1,12 @@
+load("@rules_cc//cc:defs.bzl", "cc_test")
+
+# Renders a template with the library and with the nlohmann_json binding; the test is the program's exit status
+cc_test(
+    name = "render",
+    srcs = ["main.cpp"],
+    deps = [
+        "@jinja2cpp",
+        "@jinja2cpp//:nlohmann_json",
+        "@nlohmann_json//:json",
+    ],
+)

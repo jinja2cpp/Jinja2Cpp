@@ -1,0 +1,225 @@
+# Bazel build of Jinja2C++ (docs/tasks/0245): the library, the nlohmann_json binding and the unit tests.
+# The CMake build stays the reference one: this file mirrors its sources, definitions and warnings, and
+# scripts/check_bazel_module.py checks the pieces that must not drift (the version and the pins).
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+
+package(default_visibility = ["//visibility:private"])
+
+licenses(["notice"])
+
+exports_files([
+    "LICENSE",
+    "THIRD-PARTY-NOTICES.txt",
+])
+
+# Must equal project(VERSION) in CMakeLists.txt (checked by scripts/check_bazel_module.py)
+JINJA2CPP_VERSION = "2.0.0"
+
+# --- generated headers (cmake/version.h.in and cmake/features.h.in) ----------------------------------------
+
+# jinja2cpp/version.h: the version, and the oracle pair read from the files CI installs the oracle from
+genrule(
+    name = "version_h",
+    srcs = [
+        "cmake/version.h.in",
+        ".python-version",
+        "test/parity/requirements.txt",
+    ],
+    outs = ["include/jinja2cpp/version.h"],
+    cmd = "version=" + JINJA2CPP_VERSION + """
+set -e
+major=$${version%%.*}
+rest=$${version#*.}
+minor=$${rest%%.*}
+patch=$${rest#*.}
+python_version=$$(grep -E '^[0-9]+\\.[0-9]+' $(location .python-version) | head -n 1 | sed -E 's/^([0-9]+\\.[0-9]+).*/\\1/')
+jinja2_version=$$(grep -E '^[Jj]inja2==[0-9]' $(location test/parity/requirements.txt) | head -n 1 | sed -E 's/^[Jj]inja2==([^ #;]+).*/\\1/')
+test -n "$$python_version" && test -n "$$jinja2_version"
+sed -e "s/@PROJECT_VERSION_MAJOR@/$$major/" -e "s/@PROJECT_VERSION_MINOR@/$$minor/" \\
+    -e "s/@PROJECT_VERSION_PATCH@/$$patch/" -e "s/@PROJECT_VERSION@/$$version/" \\
+    -e "s/@JINJA2CPP_ORACLE_PYTHON@/$$python_version/" -e "s/@JINJA2CPP_ORACLE_JINJA2@/$$jinja2_version/" \\
+    $(location cmake/version.h.in) > $@
+""",
+)
+
+# jinja2cpp/features.h: the chat-template preset is on, as in the default CMake build
+genrule(
+    name = "features_h",
+    srcs = [
+        "cmake/features.h.in",
+        "test/chat_templates/requirements.txt",
+    ],
+    outs = ["include/jinja2cpp/features.h"],
+    cmd = """
+set -e
+transformers=$$(grep -E '^transformers==[0-9]' $(location test/chat_templates/requirements.txt) | head -n 1 | sed -E 's/^transformers==([^ #;]+).*/\\1/')
+test -n "$$transformers"
+sed -e 's/@JINJA2CPP_HAS_CHAT_TEMPLATES@/1/' -e "s/@JINJA2CPP_CHAT_TEMPLATES_TRANSFORMERS@/$$transformers/" \\
+    $(location cmake/features.h.in) > $@
+""",
+)
+
+# --- the library -------------------------------------------------------------------------------------------
+
+_GNU_WARNINGS = [
+    "-Wall",
+    "-Wextra",
+    "-Wpedantic",
+    "-Wshadow",
+    "-Wconversion",
+    "-Wsign-conversion",
+    "-Wnon-virtual-dtor",
+    "-Woverloaded-virtual",
+    "-Wold-style-cast",
+    "-Wimplicit-fallthrough",
+    "-Werror",
+]
+
+# The warnings of the CMake build (JINJA2CPP_STRICT_WARNINGS), for the library and the tests; the exceptions
+# are CMake's, with the reasons in its CMakeLists.txt
+STRICT_COPTS = select({
+    "@rules_cc//cc/compiler:msvc-cl": [
+        "/W4",
+        "/WX",
+        "/external:W0",
+        "/wd4702",
+    ],
+    "@rules_cc//cc/compiler:clang-cl": [],
+    "@rules_cc//cc/compiler:clang": _GNU_WARNINGS + [
+        "-Wthread-safety",
+        "-Wno-unused-command-line-argument",
+    ],
+    "//conditions:default": _GNU_WARNINGS + [
+        "-Wno-error=array-bounds",
+        "-Wno-error=maybe-uninitialized",
+        "-Wno-error=stringop-overflow",
+    ],
+})
+
+config_setting(
+    name = "debug",
+    values = {"compilation_mode": "dbg"},
+)
+
+# The checks of the parse tree's handles and of src/contracts.h: FULL (2) in a debug build, else ON (1), as the
+# CMake defaults. Public because the tests include src/ headers whose inline code reads them
+CHECK_DEFINES = select({
+    ":debug": [
+        "JINJA2CPP_NODEREF_CHECKS_LEVEL=2",
+        "JINJA2CPP_CONTRACT_CHECKS_LEVEL=2",
+    ],
+    "//conditions:default": [
+        "JINJA2CPP_NODEREF_CHECKS_LEVEL=1",
+        "JINJA2CPP_CONTRACT_CHECKS_LEVEL=1",
+    ],
+})
+
+filegroup(
+    name = "public_headers",
+    srcs = glob(
+        ["include/**/*.h"],
+        exclude = ["include/jinja2cpp/c/**"],
+    ) + [
+        ":features_h",
+        ":version_h",
+    ],
+)
+
+# The headers of src/, which the unit tests include by relative path
+filegroup(
+    name = "internal_headers",
+    srcs = glob([
+        "src/*.h",
+        "src/ankerl/*.h",
+    ]),
+)
+
+cc_library(
+    name = "jinja2cpp",
+    srcs = glob(["src/*.cpp"]) + [":internal_headers"],
+    hdrs = [":public_headers"],
+    copts = STRICT_COPTS,
+    defines = [
+        # Result<T> is expected-lite's nonstd::expected at every standard (docs/api-2.0.md, decision 4)
+        "nsel_CONFIG_SELECT_EXPECTED=nsel_EXPECTED_NONSTD",
+    ] + CHECK_DEFINES,
+    includes = ["include"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "@expected_lite",
+        "@fast_float",
+        "@fmt",
+    ],
+)
+
+# The JSON binding of the package component jinja2cpp::nlohmann_json (bindings/nlohmann_json)
+cc_library(
+    name = "nlohmann_json",
+    hdrs = glob(["bindings/nlohmann_json/include/**/*.h"]),
+    includes = ["bindings/nlohmann_json/include"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":jinja2cpp",
+        "@nlohmann_json//:json",
+    ],
+)
+
+# --- tests ---------------------------------------------------------------------------------------------------
+
+filegroup(
+    name = "parity_data",
+    srcs = glob(["test/parity/**"]),
+)
+
+filegroup(
+    name = "chat_template_data",
+    srcs = glob(["test/chat_templates/**"]),
+)
+
+cc_test(
+    name = "jinja2cpp_tests",
+    size = "large",
+    srcs = glob(
+        ["test/*.cpp"],
+        exclude = [
+            # Replaces the global operator new: its own binary
+            "test/allocation_failure_test.cpp",
+            # Runs on the Python module's fiber switch (python/src/fiber), not part of this build
+            "test/suspendable_render_test.cpp",
+            # Needs the Boost.Multiprecision adapter (bindings/boost_multiprecision)
+            "test/big_int_test.cpp",
+        ],
+    ) + glob([
+        "test/*.h",
+        "test/*.inc",
+        "test/binding/*.h",
+        "examples/*.h",
+        "fuzz/prompt_escape_case.h",
+    ]) + [
+        "test/binding/json_adapter_test.cpp",
+        "test/binding/nlohmann_json_binding_test.cpp",
+        "test/chat_templates/chat_template_test.cpp",
+        "test/parity/parity_test.cpp",
+        ":internal_headers",
+    ],
+    # The cases that read and write "test_data" in the working directory run in CMake, which copies the directory
+    # beside the binary; here they would write into the source tree through the runfiles links (docs/tasks/0245)
+    args = ["--gtest_filter=-FilesystemHandlerTest.RealFS_*:FilesystemHandlerTest.*RFS*:IncludeTest.RealFileSystemNameRules"],
+    copts = STRICT_COPTS,
+    data = [
+        ":chat_template_data",
+        ":parity_data",
+    ],
+    # The corpora are read from the runfiles, whose working directory is the workspace root
+    local_defines = [
+        "JINJA2CPP_PARITY_DIR=\\\"test/parity\\\"",
+        "JINJA2CPP_CHAT_TEMPLATES_DIR=\\\"test/chat_templates\\\"",
+    ],
+    deps = [
+        ":jinja2cpp",
+        ":nlohmann_json",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+        "@nlohmann_json//:json",
+    ],
+)

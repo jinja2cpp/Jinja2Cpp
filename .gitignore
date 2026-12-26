@@ -38,6 +38,9 @@
 !.git-blame-ignore-revs
 !.gitignore
 !.python-version
+!.bazelrc
+!.bazelversion
+!.bazelignore
 
 build/
 build-*/
@@ -53,3 +56,8 @@ bench/rust/target/
 tla/tla2tools.jar
 tla/apalache
 tla/apalache-*/
+
+# Bazel
+bazel-*
+/user.bazelrc
+MODULE.bazel.lock

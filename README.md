@@ -333,6 +333,12 @@ cmake --install build-conan --prefix <install folder>
 
 Then use the install as in [Using the installed library](#using-the-installed-library).
 
+### Usage with Bazel
+
+Jinja2C++ is a Bzlmod module (`MODULE.bazel`; Bazel Central Registry publication follows the 2.0 tag, docs/tasks/0698).
+Depend on it with `bazel_dep(name = "jinja2cpp", version = "2.0.0")` and a `local_path_override` or `git_override`, then
+`deps = ["@jinja2cpp"]`; see [docs/bazel.md](docs/bazel.md) and the consumer in `examples/bazel`.
+
 ### From source with CMake
 
 Without installing, add the source tree to your build with FetchContent (or
