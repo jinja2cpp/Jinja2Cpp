@@ -1142,6 +1142,17 @@ public:
         m_captures->endedSelf = std::make_unique<InternalValue>(std::move(self));
         m_captures->endedSelfCapture = std::move(capture);
     }
+    // Whether a parent of the template that ends made it
+    [[nodiscard]] bool HasEndedSelf() const { return m_captures && m_captures->endedSelf; }
+    // The template whose top level is at `depth` has ended, its parents before it (ClosureCaptures::chainDepth); 0 for
+    // one that failed, whose parents' scopes have ended
+    void NoteEndedTopLevel(size_t depth)
+    {
+        if (m_captures)
+        {
+            m_captures->chainDepth = depth;
+        }
+    }
     // The end of the context's own scopes, of a `with` or `filter` body
     void CaptureClosuresAtSoftEnd(Span<const SlotName> resets = {})
     {
@@ -1716,6 +1727,10 @@ private:
     }
     // CaptureClosures for a context that defined such closures. Defined in statements.cpp
     void CaptureClosuresImpl(const FrameEnd& end);
+    // Ends the captures among `ending` of the templates of an `extends` chain below the last parent, from `chainDepth`:
+    // each takes a copy of its template's names, over that of the context the chain shared, `names` of `context`.
+    // Leaves the others in `ending`
+    void CaptureChain(SmallVector<std::shared_ptr<ClosureCapture>, 4>& ending, size_t chainDepth, const ClosureCapture& keeps, const std::shared_ptr<InternalValueMap>& names);
     // Whether this context, or one it sees scopes of, holds what a kept closure sees (NoteKeptScope)
     [[nodiscard]] bool HasKeptScopes() const
     {
@@ -2477,6 +2492,9 @@ private:
         // The capture its blocks find the names by, until the closures that end take theirs: none of them shares it when
         // they are all of another scope of an `extends` chain (docs/tasks/0659)
         std::shared_ptr<ClosureCapture> endedSelfCapture;
+        // The depth of the top level of the outermost child of the template that ended, 0 before: the scopes from there
+        // up are those of the templates of an `extends` chain, each with names of its own (docs/tasks/0672)
+        size_t chainDepth = 0;
         // The `self` of a scoped block's call for the closures its body's end copies the names for (CaptureBlockClosures)
         std::unique_ptr<InternalValue> blockSelf;
         // The ones whose closure or frame is gone are dropped when there are this many
@@ -2771,6 +2789,9 @@ struct ClosureCapture
     // The closures that see the scope read every name there (an include with context, `self`):
     // the copy keeps them all, else only `reads`
     bool readsAll = false;
+    // The scope is the top level of a template that another one of its chain extended, whose copy holds that template's
+    // names over those of the context, `outer` (RenderContext::CaptureChain)
+    bool isOfChild = false;
     // What its copy stands for (EnterCapturedScope)
     CapturedFrame kind = CapturedFrame::Locals;
     // The hashes of the names the closures that see the scope read, sorted, unique: the closures

@@ -661,7 +661,7 @@ public:
     void Render(OutStream& os, RenderContext& values) override { RenderNamed(os, values, {}); }
     // Gives `values`, an included template's context, the `self` of `frame` for the closures
     // kept past the include (RenderContext::KeepEndedSelf)
-    static void KeepEndedSelf(RenderContext& values, const TemplateFrame& frame);
+    static void KeepEndedSelf(RenderContext& values, const TemplateFrame& frame, bool failed = false);
     // Ends the scopes a failure left, then KeepEndedSelf (docs/tasks/0560)
     static void KeepFailedSelf(RenderContext& values, const TemplateFrame& frame);
     // Renders the template as the parent of the one rendering now: its blocks go below

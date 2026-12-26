@@ -240,7 +240,14 @@ void RenderContext::BindChainAliases(Span<const SlotName> names)
         if (m_currentScope->find(name) == m_currentScope->end())
         {
             const auto found = FindValue(name);
-            aliases.names.emplace(std::string(name.name), found ? InternalValue(*found) : MakeUndefined(*this, std::string(name.name)));
+            InternalValue value = found ? InternalValue(*found) : MakeUndefined(*this, std::string(name.name));
+            // In the copy a macro kept past an include reads, an include or a scoped block passes over it (BindFromBelow)
+            if (auto* undefined = GetIf<UndefinedValue>(&value))
+            {
+                undefined->atEntry = !found || IsPassedOver(name);
+                undefined->entryHash = static_cast<std::uint32_t>(name.hash);
+            }
+            aliases.names.emplace(std::string(name.name), std::move(value));
         }
     }
     if (!aliases.names.empty())
