@@ -63,4 +63,4 @@ Python; it was 0.45x). No other row of `bench/count.py` moved by more than +0.2%
   three ways (the pair walk, the filtered walk, the unpacking of `p`) and compares; parity cases
   `statements.for_items_pair_*`.
 
-The two-item tuple a template makes (`minijinja_tuple_ops`, three allocations a tuple) is 0692.
+The two-item tuple a template makes (`minijinja_tuple_ops`, three allocations a tuple) is 0696.
