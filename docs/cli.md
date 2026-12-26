@@ -22,7 +22,7 @@ checksums and build provenance of the source archive.
 ## `render`
 
 ```
-jinja2cpp render TEMPLATE [--data FILE.json|-] [--set KEY=VALUE]... [-o FILE]
+jinja2cpp render TEMPLATE [--data FILE.json|-] [--data-format json|yaml] [--set KEY=VALUE]... [-o FILE]
                  [--strict] [--autoescape] [--untrusted] [--extension NAME]...
                  [--chat FILE.json [--add-generation-prompt]]
 ```
@@ -31,8 +31,8 @@ jinja2cpp render TEMPLATE [--data FILE.json|-] [--set KEY=VALUE]... [-o FILE]
   `{% extends %}` load names from under the template's directory only (`ConfinedFileSystem`,
   docs/tasks/0266): `../` and links that leave it fail, as in a sandboxed host.
 - `--data` gives the top-level params as a JSON object, in document order, as `json.loads`
-  does for Python, or as a YAML mapping when the file is named `*.yaml` or `*.yml` (standard
-  input is JSON). `--set` gives string params and wins over `--data`.
+  does for Python, or as a YAML mapping when the file is named `*.yaml` or `*.yml`. Standard input and other file
+  names are JSON unless `--data-format yaml` (or `json`) says how to read them. `--set` gives string params and wins over `--data`.
 - YAML is parsed by yaml-cpp and converted with the rules of PyYAML's `safe_load`, which is what
   j2cli and Ansible users have: plain scalars are YAML 1.1 (`yes`, `on` and `Off` are booleans,
   `0755` is octal, `0xFF`, `0b11`, `1_000` and `1:30` are numbers, `1e3` without a sign in the
@@ -44,6 +44,13 @@ jinja2cpp render TEMPLATE [--data FILE.json|-] [--set KEY=VALUE]... [-o FILE]
   it is used, so a document is capped at 16 MiB, 1 000 000 nodes (aliases and merges counted at each
   use) and 100 levels of nesting, and must be valid UTF-8: a "billion laughs" document, or an anchor that contains
   itself, is rejected with the line and column.
+- Limits of the YAML reader, which are deliberate (docs/tasks/0692): yaml-cpp's parser is more lenient than PyYAML's
+  for `! 42` (a string), `k: =`, `[,]`, a redefined anchor, a tab after the colon, a trailing empty `---` document and
+  `!!map [1]` (read as a list); these documents are read where PyYAML would stop with an error, and none of them changes
+  the value of a document that PyYAML accepts. Nesting past what yaml-cpp reads (about 250 levels) is reported as
+  "nested deeper than 100 levels". A float past the range of a double is infinity, as in Python; `0b_` and `0x_` are
+  errors, as in PyYAML. The tool built against a system yaml-cpp (the `external` dependency mode, Ubuntu 24.04 has 0.8.0
+  and the pin is 0.9.0) runs the same tests in CI; its depth limit and texts are the ones the tests accept.
 - `TEMPLATE` itself is opened through that loader too, so a symlink that leaves its directory is
   not followed (`check` does follow it). Paths are UTF-8: on Windows the
   tool takes the command line as UTF-16 and opens paths through UTF-16, so non-ASCII file names work.
