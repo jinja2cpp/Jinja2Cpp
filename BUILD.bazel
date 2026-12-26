@@ -214,6 +214,11 @@ cc_test(
         ":chat_template_data",
         ":parity_data",
     ],
+    # RecursionLimitsTest renders 200 nested macro calls; a Debug MSVC build needs more than the default 1 MiB stack, as in CMake
+    linkopts = select({
+        "@rules_cc//cc/compiler:msvc-cl": ["/STACK:8388608"],
+        "//conditions:default": [],
+    }),
     # The corpora are read from the runfiles, whose working directory is the workspace root
     local_defines = [
         "JINJA2CPP_PARITY_DIR=\\\"test/parity\\\"",
