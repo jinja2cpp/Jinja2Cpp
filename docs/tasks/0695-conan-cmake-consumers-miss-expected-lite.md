@@ -3,7 +3,7 @@ status: in-progress
 priority: medium
 area: release
 depends: [0680]
-touches: [.github/workflows/conan-build.yml, cmake/public/jinja2cpp-config.cmake.in, test/package/CMakeLists.txt]
+touches: [.github/workflows/conan-build.yml, cmake/public/jinja2cpp-config.cmake.in, test/package/CMakeLists.txt, test/package/check_package.cmake]
 ---
 # Conan rows: the CMake consumers of the installed package do not see expected-lite either
 
