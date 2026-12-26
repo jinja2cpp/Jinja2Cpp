@@ -37,3 +37,8 @@ that a template dict gets. Keep the no-copy walk for a host dict the template ne
 - Both 0688 lines and the mappingproxy line left the allow-lists, and the module's two `match` lines for them. New
   cases: `statements.for_host_dict_items_pair_value_changed`, `..._keys_replaced`, `..._current_replaced`,
   `for_host_dict_keys_view_grows`.
+- A host mapping that cannot calculate its size (`GetSize` gives the largest `size_t`) is checked against the entries
+  the walk took once the template copies it, and gives `loop` no length of its own (`ForLoopHostDictTest.SizeNotCalculable`).
+- A host dict now follows the template dict's rule for keys erased and added again, including one difference from Python
+  that template dicts already had: popping and re-adding the current key and another key in one pass fails with "keys
+  changed" where CPython, which compacts its entry table, can finish the walk.

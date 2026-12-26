@@ -14,10 +14,12 @@
 #include <cstdint>
 #include <forward_list>
 #include <iterator>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -935,4 +937,57 @@ TEST(ForLoopPairWalkTest, HostCodeReadsLoopFromTheContext)
     ASSERT_TRUE(tpl.Load("{% for k, v in hd.items() %}{{ k }}{% endfor %}").has_value());
     const ValuesMap four{ { "hd", ValuesMap{ { "a", 1 }, { "b", 2 }, { "c", 3 }, { "d", 4 } } } };
     EXPECT_EQ("abcd", tpl.RenderAsString(four).value_or("error"));
+}
+
+// A host mapping that cannot calculate its size (IMapItemAccessor::GetSize gives the largest size_t) walks as it did
+// before its loop took a keys view (docs/tasks/0688): the template's copy of it is checked against the entries walked
+TEST(ForLoopHostDictTest, SizeNotCalculable)
+{
+    struct Map final : IMapItemAccessor
+    {
+        std::vector<std::pair<std::string, int64_t>> entries{ { "a", 1 }, { "b", 2 }, { "c", 3 } };
+        [[nodiscard]] bool IsEqual(const IComparable& other) const override { return &other == this; }
+        [[nodiscard]] size_t GetSize() const override { return std::numeric_limits<size_t>::max(); }
+        [[nodiscard]] std::optional<Value> Find(std::string_view name) const override
+        {
+            for (const auto& [key, value] : entries)
+            {
+                if (key == name)
+                {
+                    return Value(value);
+                }
+            }
+            return std::nullopt;
+        }
+        [[nodiscard]] std::vector<std::string> GetKeys() const override
+        {
+            std::vector<std::string> keys;
+            keys.reserve(entries.size());
+            for (const auto& entry : entries)
+            {
+                keys.push_back(entry.first);
+            }
+            return keys;
+        }
+    };
+    const struct
+    {
+        const char* tpl;
+        const char* out;
+    } cases[] = {
+        { "{% for k in hd %}{{ k }}{{ loop.length }};{% endfor %}", "a3;b3;c3;" },
+        { "{% for k in hd %}{% do hd.update({'a': 7}) %}{{ k }}{% endfor %}", "abc" },
+        { "{% for k, v in hd.items() %}{% do hd.update({'b': 7}) %}{{ k }}{{ v }}{% endfor %}", "a1b7c3" },
+        { "{% for k in hd %}{% do hd.update({'z': 7}) %}{{ k }}{% endfor %}", "error" },
+    };
+    Settings settings;
+    settings.extensions.doStatement = true;
+    TemplateEnv env;
+    env.SetSettings(settings);
+    for (const auto& c : cases)
+    {
+        Template tpl(&env);
+        ASSERT_TRUE(tpl.Load(c.tpl).has_value()) << c.tpl;
+        EXPECT_EQ(c.out, tpl.RenderAsString({ { "hd", GenericMap(std::make_shared<Map>()) } }).value_or("error")) << c.tpl;
+    }
 }

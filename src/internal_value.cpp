@@ -3915,7 +3915,12 @@ public:
         return map ? map->GetMutableItems() : nullptr;
     }
 
-    [[nodiscard]] std::optional<size_t> GetSize() const override { return LiveSize(); }
+    [[nodiscard]] std::optional<size_t> GetSize() const override
+    {
+        // A host mapping's size that it cannot calculate (IMapItemAccessor::GetSize) is none to the loop either
+        const auto size = LiveSize();
+        return size == std::numeric_limits<size_t>::max() ? std::optional<size_t>() : size;
+    }
     [[nodiscard]] std::optional<InternalValue> GetItem(int64_t idx) const override
     {
         // Not a sequence in Python: only the engine's own reads (first, last) index it. A dict the template owns is
@@ -4032,6 +4037,8 @@ public:
 
 private:
     static constexpr size_t InvalidPos = std::numeric_limits<size_t>::max();
+    // The size a host mapping reports when it cannot calculate it (GenericMap::GetSize)
+    static constexpr size_t NoSize = std::numeric_limits<size_t>::max();
 
     // The entry's address, kept as a number: it tells whether the entry found by the token is the one the walk
     // stopped at, and is never used to reach an entry
@@ -4064,7 +4071,8 @@ private:
         {
             return false;
         }
-        if (m_view->LiveSize() != m_startSize)
+        // A host mapping may report its size as not calculable, which then tells nothing (GoLive)
+        if (m_startSize != NoSize && m_view->LiveSize() != m_startSize)
         {
             throw TemplateRuntimeError("dictionary changed size during iteration");
         }
@@ -4118,6 +4126,16 @@ private:
     template<typename Emit>
     bool GoLive(const TemplateDict& dict, const Emit& emit)
     {
+        // A host mapping that did not tell its size had as many entries as the walk took: the copy has as many unless
+        // the template changed its size
+        if (m_startSize == NoSize)
+        {
+            m_startSize = m_entries.size();
+            if (m_view->LiveSize() != m_startSize)
+            {
+                throw TemplateRuntimeError("dictionary changed size during iteration");
+            }
+        }
         const auto token = m_pos < m_entries.size() ? MakeDictKey(m_entries[m_pos].key) : std::nullopt;
         const auto& entries = dict.Items();
         const auto at = token ? entries.find(*token) : entries.end();
