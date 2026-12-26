@@ -1,6 +1,6 @@
 # Benchmark trend
 
-Instruction and allocation counts per iteration on master, one record per commit (316 so far, latest [66a0055](https://github.com/jinja2cpp/Jinja2Cpp/commit/66a0055401f0c237044987ca2d38d0f43b9a5e9b) on 2026-12-26). Written by the `trend` job of `.github/workflows/benchmark.yml` with `bench/trend.py`; the data is `history.jsonl`.
+Instruction and allocation counts per iteration on master, one record per commit (317 so far, latest [4f872e1](https://github.com/jinja2cpp/Jinja2Cpp/commit/4f872e16f61e3c72c6a197a49de3dc3deb4974c5) on 2026-12-26). Written by the `trend` job of `.github/workflows/benchmark.yml` with `bench/trend.py`; the data is `history.jsonl`.
 
 Memory is the bytes a loaded template keeps for `Load/*` and the peak heap use of one render for `Render/*`; vs first compares with the first record that has it.
 
@@ -23,7 +23,7 @@ Memory is the bytes a loaded template keeps for `Load/*` and the peak heap use o
 | [Load/expressions](#loadexpressions) | 43,821 | 0% | -78.74% | 15 | 0% | -89.73% | 2,752 | 0% | -55.15% |
 | [Render/expressions](#renderexpressions) | 408,422 | 0% | -54.93% | 3 | 0% | -90.00% | 2,440 | 0% | -31.15% |
 | [Load/filters](#loadfilters) | 67,374 | 0% | -75.45% | 26 | 0% | -88.60% | 3,856 | 0% | -66.22% |
-| [Render/filters](#renderfilters) | 24,901 | 0% | -71.92% | 22 | 0% | -70.27% | 816 | 0% | -83.39% |
+| [Render/filters](#renderfilters) | 24,922 | +0.08% | -71.89% | 22 | 0% | -70.27% | 816 | 0% | -83.39% |
 | [Load/for_filter_if](#loadfor_filter_if) | 28,165 | 0% | -79.20% | 6 | 0% | -95.12% | 1,928 | 0% | -44.08% |
 | [Render/for_filter_if](#renderfor_filter_if) | 265,801 | 0% | -69.29% | 4 | 0% | -98.23% | 16,560 | 0% | +354.95% |
 | [Load/for_loop_vars](#loadfor_loop_vars) | 38,038 | 0% | -78.94% | 9 | 0% | -94.27% | 2,392 | 0% | -47.08% |
@@ -43,11 +43,11 @@ Memory is the bytes a loaded template keeps for `Load/*` and the peak heap use o
 | [Load/hf_qwen25](#loadhf_qwen25) | 263,218 | 0% |  | 43 | 0% |  | 14,600 | 0% | 0% |
 | [Render/hf_qwen25](#renderhf_qwen25) | 77,183 | 0% |  | 60 | 0% |  | 3,224 | 0% | 0% |
 | [Load/hf_qwen3](#loadhf_qwen3) | 482,736 | 0% |  | 81 | 0% |  | 25,680 | 0% | +0.78% |
-| [Render/hf_qwen3](#renderhf_qwen3) | 117,175 | 0% |  | 99 | 0% |  | 3,224 | 0% | -0.74% |
+| [Render/hf_qwen3](#renderhf_qwen3) | 117,200 | +0.02% |  | 99 | 0% |  | 3,224 | 0% | -0.74% |
 | [Load/hf_smollm3](#loadhf_smollm3) | 281,796 | 0% |  | 42 | 0% |  | 15,240 | 0% | 0% |
 | [Render/hf_smollm3](#renderhf_smollm3) | 63,917 | 0% |  | 55 | 0% |  | 1,952 | 0% | 0% |
 | [Load/html_autoescape](#loadhtml_autoescape) | 187,640 | 0% |  | 42 | 0% |  | 12,728 | 0% | -48.43% |
-| [Render/html_autoescape](#renderhtml_autoescape) | 1,140,939 | -0.01% |  | 674 | 0% |  | 46,352 | 0% | +14.78% |
+| [Render/html_autoescape](#renderhtml_autoescape) | 1,141,033 | +0.01% |  | 674 | 0% |  | 46,352 | 0% | +14.78% |
 | [Load/inheritance](#loadinheritance) | 21,351 | 0% | -81.29% | 6 | 0% | -94.39% | 1,368 | 0% | -52.37% |
 | [Render/inheritance](#renderinheritance) | 128,960 | 0% | -82.76% | 12 | 0% | -98.07% | 7,032 | 0% | +16.89% |
 | [Load/inja_medium_template](#loadinja_medium_template) | 42,990 | 0% |  | 9 | 0% |  | 3,520 | 0% | 0% |
@@ -101,7 +101,7 @@ Memory is the bytes a loaded template keeps for `Load/*` and the peak heap use o
 | [Load/tera_big_table](#loadtera_big_table) | 17,561 | 0% |  | 6 | 0% |  | 1,560 | 0% | 0% |
 | [Render/tera_big_table](#rendertera_big_table) | 3,953,700 | 0% |  | 4 | 0% |  | 117,456 | 0% | 0% |
 | [Load/tera_realistic](#loadtera_realistic) | 20,665 | 0% |  | 6 | 0% |  | 1,432 | 0% | 0% |
-| [Render/tera_realistic](#rendertera_realistic) | 43,248 | -0.10% |  | 22 | 0% |  | 7,624 | 0% | +3.36% |
+| [Render/tera_realistic](#rendertera_realistic) | 43,293 | +0.10% |  | 22 | 0% |  | 7,624 | 0% | +3.36% |
 | [Load/tera_teams](#loadtera_teams) | 28,211 | 0% |  | 6 | 0% |  | 2,360 | 0% | 0% |
 | [Render/tera_teams](#rendertera_teams) | 9,544 | 0% |  | 4 | 0% |  | 816 | 0% | 0% |
 
@@ -111,104 +111,104 @@ Misses per iteration in callgrind's cache model (`count.py --cache-sim`: 32 KB 8
 
 | Benchmark | D1 read misses | vs previous | D1 write misses | vs previous | LL data read misses | vs previous | I1 misses | vs previous |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| Load/big_int_radix | 98 | -4.85% | 65 | -5.80% | 0 |  | 2,087 | -3.33% |
-| Render/big_int_radix | 364,206 | 0% | 350,984 | 0% | 0 |  | 4,622 | +15.26% |
-| Load/chat_llama | 781 | -1.14% | 781 | 0% | 0 |  | 8,720 | -2.01% |
-| Render/chat_llama | 1,181 | +0.25% | 549 | +0.18% | 0 |  | 4,710 | -1.77% |
-| Load/chat_mistral | 1,145 | -0.78% | 1,111 | -0.18% | 0 |  | 10,228 | +0.77% |
-| Render/chat_mistral | 2,015 | 0% | 617 | -0.80% | 0 |  | 10,890 | -6.49% |
-| Load/chat_qwen | 550 | 0% | 662 | +0.30% | 0 |  | 5,470 | -0.24% |
-| Render/chat_qwen | 1,058 | -1.86% | 446 | -0.67% | 0 |  | 3,830 | +3.37% |
-| Load/config_file | 222 | -1.33% | 198 | -1.00% | 0 |  | 2,970 | -2.04% |
-| Render/config_file | 6,415 | +0.61% | 1,667 | -0.66% | 0 |  | 47,372 | -1.96% |
-| Load/cycler_methods | 36 | -5.26% | 42 | -2.33% | 0 |  | 1,395 | -4.19% |
-| Render/cycler_methods | 68 | 0% | 38 | 0% | 0 |  | 3,795 | -16.04% |
-| Load/dict_ops | 35 | +2.94% | 24 | 0% | 0 |  | 1,442 | -2.24% |
-| Render/dict_ops | 691 | 0% | 399 | 0% | 0 |  | 758 | -0.79% |
-| Load/expressions | 31 | 0% | 34 | 0% | 0 |  | 1,413 | -6.67% |
-| Render/expressions | 3 | 0% | 4 | 0% | 0 |  | 320 | -4.48% |
-| Load/filters | 101 | +1.00% | 58 | 0% | 0 |  | 2,176 | +5.12% |
-| Render/filters | 19 | 0% | 7 | 0% | 0 |  | 702 | -1.40% |
-| Load/for_filter_if | 20 | 0% | 17 | 0% | 0 |  | 1,085 | -9.58% |
-| Render/for_filter_if | 1,710 | +0.18% | 82 | 0% | 0 |  | 116 | -18.88% |
-| Load/for_loop_vars | 23 | 0% | 16 | 0% | 0 |  | 1,168 | -3.47% |
-| Render/for_loop_vars | 3 | 0% | 1 | 0% | 0 |  | 86 | -46.25% |
-| Load/for_range | 6 | 0% | 9 | 0% | 0 |  | 802 | -5.09% |
-| Render/for_range | 2 | 0% | 0 |  | 0 |  | 160 | -3.03% |
-| Load/hf_deepseek_v31 | 1,006 | -0.40% | 996 | 0% | 0 |  | 7,724 | +1.79% |
-| Render/hf_deepseek_v31 | 357 | -0.28% | 92 | +1.10% | 0 |  | 1,523 | +3.11% |
-| Load/hf_gpt_oss | 4,789 | -0.29% | 3,432 | -0.15% | 0 |  | 26,576 | -2.75% |
-| Render/hf_gpt_oss | 1,291 | -0.31% | 412 | -0.48% | 0 |  | 4,958 | 0% |
-| Load/hf_hermes2pro | 1,799 | -0.66% | 1,503 | -0.07% | 0 |  | 12,871 | -0.86% |
-| Render/hf_hermes2pro | 815 | +0.25% | 216 | -0.46% | 0 |  | 4,440 | +0.54% |
-| Load/hf_mistral_nemo | 1,422 | -0.07% | 1,320 | -0.08% | 0 |  | 11,417 | -0.23% |
-| Render/hf_mistral_nemo | 850 | 0% | 247 | -0.40% | 0 |  | 3,820 | -2.33% |
-| Load/hf_mistral_small | 1,940 | -0.51% | 1,688 | -0.06% | 0 |  | 12,978 | +0.85% |
-| Render/hf_mistral_small | 1,002 | -0.20% | 322 | -0.31% | 0 |  | 3,923 | -0.73% |
-| Load/hf_qwen25 | 533 | -1.11% | 636 | -0.16% | 0 |  | 5,512 | -0.14% |
-| Render/hf_qwen25 | 387 | -1.02% | 138 | +2.22% | 0 |  | 1,429 | +1.13% |
-| Load/hf_qwen3 | 1,493 | -0.53% | 1,282 | -0.31% | 0 |  | 10,434 | -0.89% |
-| Render/hf_qwen3 | 685 | +0.29% | 218 | +0.46% | 0 |  | 2,844 | +3.38% |
-| Load/hf_smollm3 | 516 | -0.96% | 614 | -0.16% | 0 |  | 5,197 | +1.62% |
-| Render/hf_smollm3 | 163 | -1.81% | 27 | 0% | 0 |  | 1,257 | +2.03% |
-| Load/html_autoescape | 478 | -0.83% | 543 | +0.18% | 0 |  | 4,539 | -6.10% |
-| Render/html_autoescape | 4,688 | +12.37% | 1,440 | +9.26% | 0 |  | 33,670 | -1.45% |
-| Load/inheritance | 1 | 0% | 4 | 0% | 0 |  | 715 | -0.69% |
-| Render/inheritance | 575 | +0.52% | 113 | 0% | 0 |  | 784 | +0.51% |
-| Load/inja_medium_template | 31 | 0% | 21 | 0% | 0 |  | 987 | +0.51% |
-| Render/inja_medium_template | 110 | 0% | 317 | 0% | 0 |  | 137 | -14.38% |
-| Load/int_arith | 83 | 0% | 77 | -3.75% | 0 |  | 2,309 | -5.83% |
-| Render/int_arith | 21 | -19.23% | 14 | -22.22% | 0 |  | 745 | -2.87% |
-| Module/keep | 2 | 0% | 2 | 0% | 0 |  | 473 | -7.62% |
-| Module/keep_written | 1,148 | 0% | 571 | 0% | 0 |  | 782 | -2.01% |
-| Load/large_static | 1,920 | -0.05% | 912 | 0% | 0 |  | 324 | +10.96% |
-| Render/large_static | 697 | 0% | 571 | 0% | 0 |  | 6 | +20.00% |
-| RenderSink/large_static | 2 | 0% | 0 |  | 0 |  | 4 | 0% |
+| Load/big_int_radix | 98 | 0% | 65 | 0% | 0 |  | 2,061 | -1.25% |
+| Render/big_int_radix | 364,206 | 0% | 350,984 | 0% | 0 |  | 4,022 | -12.98% |
+| Load/chat_llama | 781 | 0% | 781 | 0% | 0 |  | 8,273 | -5.13% |
+| Render/chat_llama | 1,181 | 0% | 549 | 0% | 0 |  | 4,397 | -6.65% |
+| Load/chat_mistral | 1,147 | +0.17% | 1,112 | +0.09% | 0 |  | 9,711 | -5.05% |
+| Render/chat_mistral | 2,021 | +0.30% | 618 | +0.16% | 0 |  | 10,051 | -7.70% |
+| Load/chat_qwen | 550 | 0% | 662 | 0% | 0 |  | 5,038 | -7.90% |
+| Render/chat_qwen | 1,063 | +0.47% | 446 | 0% | 0 |  | 3,691 | -3.63% |
+| Load/config_file | 222 | 0% | 198 | 0% | 0 |  | 2,903 | -2.26% |
+| Render/config_file | 6,443 | +0.44% | 1,686 | +1.14% | 0 |  | 44,928 | -5.16% |
+| Load/cycler_methods | 36 | 0% | 42 | 0% | 0 |  | 1,408 | +0.93% |
+| Render/cycler_methods | 68 | 0% | 38 | 0% | 0 |  | 3,680 | -3.03% |
+| Load/dict_ops | 35 | 0% | 24 | 0% | 0 |  | 1,436 | -0.42% |
+| Render/dict_ops | 691 | 0% | 399 | 0% | 0 |  | 796 | +5.01% |
+| Load/expressions | 31 | 0% | 34 | 0% | 0 |  | 1,442 | +2.05% |
+| Render/expressions | 3 | 0% | 4 | 0% | 0 |  | 308 | -3.75% |
+| Load/filters | 101 | 0% | 58 | 0% | 0 |  | 2,064 | -5.15% |
+| Render/filters | 19 | 0% | 7 | 0% | 0 |  | 711 | +1.28% |
+| Load/for_filter_if | 20 | 0% | 17 | 0% | 0 |  | 1,120 | +3.23% |
+| Render/for_filter_if | 1,710 | 0% | 82 | 0% | 0 |  | 141 | +21.55% |
+| Load/for_loop_vars | 23 | 0% | 16 | 0% | 0 |  | 1,145 | -1.97% |
+| Render/for_loop_vars | 3 | 0% | 1 | 0% | 0 |  | 77 | -10.47% |
+| Load/for_range | 6 | 0% | 9 | 0% | 0 |  | 826 | +2.99% |
+| Render/for_range | 2 | 0% | 0 |  | 0 |  | 153 | -4.37% |
+| Load/hf_deepseek_v31 | 1,006 | 0% | 996 | 0% | 0 |  | 7,526 | -2.56% |
+| Render/hf_deepseek_v31 | 357 | 0% | 92 | 0% | 0 |  | 1,341 | -11.95% |
+| Load/hf_gpt_oss | 4,789 | 0% | 3,432 | 0% | 0 |  | 25,376 | -4.52% |
+| Render/hf_gpt_oss | 1,293 | +0.15% | 412 | 0% | 0 |  | 4,702 | -5.16% |
+| Load/hf_hermes2pro | 1,801 | +0.11% | 1,502 | -0.07% | 0 |  | 12,084 | -6.11% |
+| Render/hf_hermes2pro | 815 | 0% | 216 | 0% | 0 |  | 4,310 | -2.93% |
+| Load/hf_mistral_nemo | 1,422 | 0% | 1,320 | 0% | 0 |  | 10,867 | -4.82% |
+| Render/hf_mistral_nemo | 851 | +0.12% | 247 | 0% | 0 |  | 3,608 | -5.55% |
+| Load/hf_mistral_small | 1,940 | 0% | 1,688 | 0% | 0 |  | 12,668 | -2.39% |
+| Render/hf_mistral_small | 1,002 | 0% | 322 | 0% | 0 |  | 3,788 | -3.44% |
+| Load/hf_qwen25 | 533 | 0% | 636 | 0% | 0 |  | 5,068 | -8.06% |
+| Render/hf_qwen25 | 387 | 0% | 138 | 0% | 0 |  | 1,349 | -5.60% |
+| Load/hf_qwen3 | 1,493 | 0% | 1,282 | 0% | 0 |  | 10,072 | -3.47% |
+| Render/hf_qwen3 | 687 | +0.29% | 218 | 0% | 0 |  | 2,723 | -4.25% |
+| Load/hf_smollm3 | 516 | 0% | 614 | 0% | 0 |  | 4,814 | -7.37% |
+| Render/hf_smollm3 | 163 | 0% | 27 | 0% | 0 |  | 1,135 | -9.71% |
+| Load/html_autoescape | 479 | +0.21% | 544 | +0.18% | 0 |  | 4,571 | +0.71% |
+| Render/html_autoescape | 4,298 | -8.32% | 1,339 | -7.01% | 0 |  | 34,093 | +1.26% |
+| Load/inheritance | 1 | 0% | 4 | 0% | 0 |  | 720 | +0.70% |
+| Render/inheritance | 572 | -0.52% | 113 | 0% | 0 |  | 807 | +2.93% |
+| Load/inja_medium_template | 31 | 0% | 21 | 0% | 0 |  | 985 | -0.20% |
+| Render/inja_medium_template | 110 | 0% | 317 | 0% | 0 |  | 174 | +27.01% |
+| Load/int_arith | 83 | 0% | 77 | 0% | 0 |  | 2,420 | +4.81% |
+| Render/int_arith | 21 | 0% | 14 | 0% | 0 |  | 746 | +0.13% |
+| Module/keep | 2 | 0% | 2 | 0% | 0 |  | 513 | +8.46% |
+| Module/keep_written | 1,148 | 0% | 571 | 0% | 0 |  | 799 | +2.17% |
+| Load/large_static | 1,920 | 0% | 912 | 0% | 0 |  | 664 | +104.94% |
+| Render/large_static | 697 | 0% | 571 | 0% | 0 |  | 5 | -16.67% |
+| RenderSink/large_static | 2 | 0% | 0 |  | 0 |  | 3 | -25.00% |
 | RenderTo/large_static | 677 | 0% | 577 | 0% | 0 |  | 5 | 0% |
-| Load/macros | 72 | +1.41% | 69 | +2.99% | 0 |  | 1,853 | -2.16% |
-| Render/macros | 750 | -0.13% | 236 | 0% | 0 |  | 3,520 | -13.17% |
-| Load/many_tags | 28,263 | +0.02% | 22,796 | +0.01% | 0 |  | 273,600 | -5.65% |
-| Render/many_tags | 6,124 | +0.02% | 801 | +0.25% | 0 |  | 42 | -55.79% |
-| Load/minijinja_all_elements | 115 | -0.86% | 102 | -0.97% | 0 |  | 2,336 | -2.95% |
-| Render/minijinja_all_elements | 410 | 0% | 217 | 0% | 0 |  | 990 | +2.80% |
-| Load/minijinja_comparison | 57 | -5.00% | 45 | 0% | 0 |  | 1,637 | -5.16% |
-| Render/minijinja_comparison | 54 | 0% | 11 | 0% | 0 |  | 538 | -1.65% |
-| Load/minijinja_macro_heavy | 706 | -0.14% | 730 | 0% | 0 |  | 6,415 | -4.71% |
-| Render/minijinja_macro_heavy | 866 | +0.12% | 257 | 0% | 0 |  | 3,761 | -0.74% |
-| Load/minijinja_map_items | 4 | 0% | 5 | 0% | 0 |  | 811 | -5.48% |
-| Render/minijinja_map_items | 57,692 | 0% | 12,557 | 0% | 0 |  | 336 | +13.90% |
-| Load/minijinja_string_heavy | 280 | +0.36% | 244 | +0.41% | 0 |  | 3,098 | -7.19% |
-| Render/minijinja_string_heavy | 257 | +0.78% | 94 | 0% | 0 |  | 865 | +8.53% |
-| Load/minijinja_tuple_ops | 6 | 0% | 7 | 0% | 0 |  | 1,129 | -4.00% |
-| Render/minijinja_tuple_ops | 2 | 0% | 1 | 0% | 0 |  | 354 | -4.07% |
-| Load/mitsuhiko_table | 36 | -5.26% | 48 | -2.04% | 0 |  | 937 | +0.11% |
-| Render/mitsuhiko_table | 10,080 | 0% | 6,317 | 0% | 0 |  | 240 | +12.15% |
-| RenderSink/mitsuhiko_table | 9,969 | 0% | 1,180 | 0% | 0 |  | 199 | +13.07% |
-| RenderTo/mitsuhiko_table | 10,064 | 0% | 6,247 | 0% | 0 |  | 210 | +5.53% |
-| Load/mitsuhiko_table_wide | 87 | +4.82% | 85 | +2.41% | 0 |  | 1,241 | +4.73% |
-| Render/mitsuhiko_table_wide | 10,174 | 0% | 22,580 | 0% | 0 |  | 203 | -12.12% |
-| RenderSink/mitsuhiko_table_wide | 10,022 | 0% | 1,244 | 0% | 0 |  | 189 | +4.42% |
-| RenderTo/mitsuhiko_table_wide | 10,172 | 0% | 22,646 | 0% | 0 |  | 189 | -14.48% |
-| Nested/new_template | 2,420 | -0.70% | 1,899 | 0% | 0 |  | 25,614 | +0.25% |
-| Load/plain_text | 0 |  | 2 | 0% | 0 |  | 12 | +20.00% |
-| Render/plain_text | 1 | 0% | 1 | 0% | 0 |  | 5 | -16.67% |
+| Load/macros | 72 | 0% | 69 | 0% | 0 |  | 1,834 | -1.03% |
+| Render/macros | 750 | 0% | 236 | 0% | 0 |  | 4,541 | +29.01% |
+| Load/many_tags | 28,263 | 0% | 22,796 | 0% | 0 |  | 264,024 | -3.50% |
+| Render/many_tags | 6,124 | 0% | 801 | 0% | 0 |  | 91 | +116.67% |
+| Load/minijinja_all_elements | 115 | 0% | 102 | 0% | 0 |  | 2,370 | +1.46% |
+| Render/minijinja_all_elements | 410 | 0% | 217 | 0% | 0 |  | 996 | +0.61% |
+| Load/minijinja_comparison | 57 | 0% | 45 | 0% | 0 |  | 1,682 | +2.75% |
+| Render/minijinja_comparison | 54 | 0% | 11 | 0% | 0 |  | 585 | +8.74% |
+| Load/minijinja_macro_heavy | 706 | 0% | 730 | 0% | 0 |  | 6,397 | -0.28% |
+| Render/minijinja_macro_heavy | 866 | 0% | 257 | 0% | 0 |  | 3,682 | -2.10% |
+| Load/minijinja_map_items | 4 | 0% | 5 | 0% | 0 |  | 838 | +3.33% |
+| Render/minijinja_map_items | 57,692 | 0% | 12,557 | 0% | 0 |  | 277 | -17.56% |
+| Load/minijinja_string_heavy | 280 | 0% | 244 | 0% | 0 |  | 3,149 | +1.65% |
+| Render/minijinja_string_heavy | 257 | 0% | 94 | 0% | 0 |  | 847 | -2.08% |
+| Load/minijinja_tuple_ops | 6 | 0% | 7 | 0% | 0 |  | 1,135 | +0.53% |
+| Render/minijinja_tuple_ops | 2 | 0% | 1 | 0% | 0 |  | 375 | +5.93% |
+| Load/mitsuhiko_table | 36 | 0% | 48 | 0% | 0 |  | 952 | +1.60% |
+| Render/mitsuhiko_table | 10,080 | 0% | 6,317 | 0% | 0 |  | 259 | +7.92% |
+| RenderSink/mitsuhiko_table | 9,969 | 0% | 1,180 | 0% | 0 |  | 226 | +13.57% |
+| RenderTo/mitsuhiko_table | 10,064 | 0% | 6,247 | 0% | 0 |  | 240 | +14.29% |
+| Load/mitsuhiko_table_wide | 87 | 0% | 85 | 0% | 0 |  | 1,193 | -3.87% |
+| Render/mitsuhiko_table_wide | 10,174 | 0% | 22,580 | 0% | 0 |  | 278 | +36.95% |
+| RenderSink/mitsuhiko_table_wide | 10,022 | 0% | 1,244 | 0% | 0 |  | 216 | +14.29% |
+| RenderTo/mitsuhiko_table_wide | 10,172 | 0% | 22,646 | 0% | 0 |  | 267 | +41.27% |
+| Nested/new_template | 2,420 | 0% | 1,899 | 0% | 0 |  | 25,272 | -1.34% |
+| Load/plain_text | 0 |  | 2 | 0% | 0 |  | 3 | -75.00% |
+| Render/plain_text | 1 | 0% | 1 | 0% | 0 |  | 6 | +20.00% |
 | RenderSink/plain_text | 1 | 0% | 0 |  | 0 |  | 4 | 0% |
 | RenderTo/plain_text | 1 | 0% | 0 |  | 0 |  | 5 | 0% |
-| Load/prompt_budget | 51 | -1.92% | 34 | 0% | 0 |  | 1,480 | -3.27% |
-| Render/prompt_budget | 4,825 | -0.02% | 545 | 0% | 0 |  | 813 | +0.49% |
-| Nested/shared_globals | 306 | +11.27% | 93 | +10.71% | 0 |  | 10,134 | +2.30% |
-| Load/strings | 151 | 0% | 81 | 0% | 0 |  | 3,083 | -0.26% |
-| Render/strings | 433 | +0.23% | 482 | +0.42% | 0 |  | 1,609 | -1.05% |
-| Load/substitute | 1 | 0% | 5 | 0% | 0 |  | 116 | -21.62% |
-| Render/substitute | 2 | 0% | 0 |  | 0 |  | 6 | +20.00% |
-| RenderSink/substitute | 2 | 0% | 0 |  | 0 |  | 4 | 0% |
-| RenderTo/substitute | 2 | 0% | 0 |  | 0 |  | 6 | +20.00% |
-| Load/tera_big_table | 1 | 0% | 3 | 0% | 0 |  | 617 | -2.99% |
-| Render/tera_big_table | 6,686 | 0% | 1,651 | 0% | 0 |  | 52 | -29.73% |
-| Load/tera_realistic | 1 | 0% | 3 | 0% | 0 |  | 544 | -5.39% |
-| Render/tera_realistic | 223 | -2.19% | 90 | +1.12% | 0 |  | 1,165 | +1.39% |
-| Load/tera_teams | 23 | -11.54% | 9 | -10.00% | 0 |  | 1,075 | -7.17% |
-| Render/tera_teams | 3 | 0% | 1 | 0% | 0 |  | 102 | +0.99% |
+| Load/prompt_budget | 51 | 0% | 34 | 0% | 0 |  | 1,457 | -1.55% |
+| Render/prompt_budget | 4,826 | +0.02% | 545 | 0% | 0 |  | 826 | +1.60% |
+| Nested/shared_globals | 306 | 0% | 93 | 0% | 0 |  | 9,663 | -4.65% |
+| Load/strings | 151 | 0% | 81 | 0% | 0 |  | 2,986 | -3.15% |
+| Render/strings | 433 | 0% | 482 | 0% | 0 |  | 2,900 | +80.24% |
+| Load/substitute | 1 | 0% | 5 | 0% | 0 |  | 132 | +13.79% |
+| Render/substitute | 2 | 0% | 0 |  | 0 |  | 6 | 0% |
+| RenderSink/substitute | 2 | 0% | 0 |  | 0 |  | 3 | -25.00% |
+| RenderTo/substitute | 2 | 0% | 0 |  | 0 |  | 5 | -16.67% |
+| Load/tera_big_table | 1 | 0% | 3 | 0% | 0 |  | 634 | +2.76% |
+| Render/tera_big_table | 6,686 | 0% | 1,651 | 0% | 0 |  | 66 | +26.92% |
+| Load/tera_realistic | 1 | 0% | 3 | 0% | 0 |  | 592 | +8.82% |
+| Render/tera_realistic | 229 | +2.69% | 91 | +1.11% | 0 |  | 1,168 | +0.26% |
+| Load/tera_teams | 23 | 0% | 9 | 0% | 0 |  | 1,120 | +4.19% |
+| Render/tera_teams | 3 | 0% | 1 | 0% | 0 |  | 113 | +10.78% |
 
 ## Charts
 
