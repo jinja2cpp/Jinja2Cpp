@@ -1,12 +1,18 @@
 // Example, not library code (docs/tasks/0620): runs the three adapters on small inputs and checks the
 // prompts. The exit status is the result; CI builds and runs it (ctest name jinja2cpp_llm_examples).
 // Argument 1: the directory with data/ (the source tree's examples/llm/data).
+#include "../chat_template_specials.h"
+#include "chat_runtime.h"
 #include "llamacpp_adapter.h"
 #include "onnx_genai_adapter.h"
+#include "tokenizer_config_loader.h"
 
 #include <chrono>
 #include <ctime>
+#include <exception>
+#include <filesystem>
 #include <iostream>
+#include <string>
 
 namespace
 {
@@ -22,7 +28,7 @@ void Check(bool ok, const char* what, const std::string& detail = {})
 }
 
 template<typename F>
-bool Throws(F&& f)
+bool Throws(const F& f)
 {
     try
     {

@@ -64,8 +64,8 @@ class ChatTemplate
 public:
     // `specials` come from the model's tokenizer_config.json (chat_example::ReadSpecials). Throws ChatError
     // when the template does not load, or when a special token cannot be escaped (it contains a space)
-    ChatTemplate(const std::string& source, const chat_example::Specials& specials)
-        : m_specials(specials)
+    ChatTemplate(const std::string& source, chat_example::Specials specials)
+        : m_specials(std::move(specials))
     {
         try
         {
@@ -93,8 +93,11 @@ public:
             throw ChatError("chat template does not load: " + loaded.error().ToString());
         }
     }
+    ~ChatTemplate() = default;
     ChatTemplate(const ChatTemplate&) = delete;
     ChatTemplate& operator=(const ChatTemplate&) = delete;
+    ChatTemplate(ChatTemplate&&) = delete;
+    ChatTemplate& operator=(ChatTemplate&&) = delete;
 
     // The clock strftime_now() reads (llama.cpp's `now` input). Default: the system clock
     std::chrono::system_clock::time_point now = std::chrono::system_clock::now();

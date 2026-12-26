@@ -3,8 +3,11 @@
 //     render_chat <model dir> <messages.json> [tools.json]
 //
 // It prints the prompt, then one line for each generation span. Exit status 1: bad input or template.
+#include "chat_runtime.h"
 #include "tokenizer_config_loader.h"
 
+#include <exception>
+#include <filesystem>
 #include <iostream>
 
 int main(int argc, char** argv)
