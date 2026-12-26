@@ -63,6 +63,7 @@ template<typename CharT>
 class TemplateImpl;
 
 struct BlocksStack;
+struct SelfBlocks;
 class TemplateRenderer; // NOLINT(cppcoreguidelines-virtual-class-destructor): forward declaration, the class is defined elsewhere (task 0600)
 class ImportedModule;
 class RenderContext;
@@ -1679,8 +1680,21 @@ public:
     // Records that the innermost scope holds what a kept closure of `capture` saw, `resets` being the hashes of the
     // names its frames reset, sorted (ClosureCaptures::Kept). Throws std::bad_alloc
     void NoteKeptScope(const std::shared_ptr<ClosureCapture>& capture, SmallVector<std::size_t, 4> resets);
+    // The derived context of a scoped block call that has ended, when the code running here is of a closure kept past
+    // it, called now, or of one defined in such a call: its capture, and the depth of the scope that holds the
+    // closure's copies. Found in the scopes the code sees, so not for a closure of the caller that the kept one calls.
+    // Null when the code's context is live, or an ended template's (EnterEndedTemplateFrame)
+    struct KeptDerived
+    {
+        std::shared_ptr<ClosureCapture> capture;
+        size_t depth = 0;
+    };
+    [[nodiscard]] KeptDerived FindKeptDerived() const { return HasKeptScopes() ? FindKeptDerivedImpl() : KeptDerived{}; }
 
 private:
+    // Defined in statements.cpp
+    [[nodiscard]] KeptDerived FindKeptDerivedImpl() const;
+
     // A closure records where it was defined, and its calls run there
     friend class ClosureSite;
     friend class HomeCall;
@@ -1702,6 +1716,18 @@ private:
     }
     // CaptureClosures for a context that defined such closures. Defined in statements.cpp
     void CaptureClosuresImpl(const FrameEnd& end);
+    // Whether this context, or one it sees scopes of, holds what a kept closure sees (NoteKeptScope)
+    [[nodiscard]] bool HasKeptScopes() const
+    {
+        for (const auto* ctx = this; ctx; ctx = ctx->m_parent)
+        {
+            if (ctx->m_captures && !ctx->m_captures->kept.empty())
+            {
+                return true;
+            }
+        }
+        return false;
+    }
     // Adds to `collected` what a lookup here sees in the scopes from the innermost down to
     // scope `lowest`, frame views included, as CollectVisibleNames does but keeping `loop` and
     // the names bound at entry this context does not pass over: the copy for `captures`. The
@@ -2759,6 +2785,10 @@ struct ClosureCapture
     // docs/tasks/0639): one per kept site, not one per call. Its blocks keep no capture either, as the call's `self`
     // keeps this one while it runs
     InternalValue frameSelf;
+    // A scoped block call's (CapturedFrame::Derived), when its closures read every name: the blocks of its template.
+    // Jinja2's derived context has them, and a block in a macro kept past the call renders with that context
+    // (BlockStatement::Render, docs/tasks/0675). Holds no value, so no cycle
+    std::shared_ptr<SelfBlocks> blocks;
 
     // Adds the names of `hashes`, sorted and unique; NameResolver::AllNames among them reads all
     void AddReads(Span<const std::size_t> hashes);
@@ -2914,6 +2944,8 @@ public:
     [[nodiscard]] static std::shared_ptr<RenderContext> LiveHome(const ClosureCapture& capture);
     // What a call `home` resolved to sees of the closure's ended frames (ClosureHome::kept)
     [[nodiscard]] ClosureKept Kept(const ClosureHome& home) const;
+    // The copies of the ended frames from `capture`'s on, down to the first one still there
+    [[nodiscard]] static ClosureKept KeptOf(std::shared_ptr<ClosureCapture> capture);
     // Makes the closure keep what it sees of its frames when they end (ClosureCapture). For a
     // site OutlivesItsFrames, made in `context` just now. The site holds the capture weakly:
     // the callable made of it keeps the result (Callable::SetKeepAlive), so that the copy of

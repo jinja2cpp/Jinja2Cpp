@@ -479,6 +479,8 @@ public:
     void Render(OutStream& os, RenderContext& values) override;
     // Renders this definition's own body; `super()` refers to the block at depth + 1
     void RenderBody(OutStream& os, RenderContext& values, size_t depth) const;
+    // Calls the block `name` of `frame`, the one `values` runs in, seeing what a block written there sees
+    void RenderCall(OutStream& os, RenderContext& values, const TemplateFrame& frame, std::string_view name) const;
     // The slots a call of the body takes (0117 P1)
     void SetUnitLayout(UnitLayout layout) { m_unitLayout = layout; }
     // The body stores `self` before it reads it: it has no `self` of its own (NodeArena::SelfUse)
@@ -564,16 +566,19 @@ struct BlocksStack
     // The table the blocks of an ended stack resolve in, when it is not that of the render calling them: a render that
     // ended before an outer one, which calls a `self` or super() it stored (docs/tasks/0491); null otherwise
     std::shared_ptr<const TemplateSlots> endedSlots;
+    // For the stack that holds the blocks of an ended one (SelfBlocks::ended), what it is in; else null
+    SelfBlocks* endedOf = nullptr;
 };
 
 // The blocks a template's `self` renders (docs/tasks/0207): the stack while the template
 // runs, then what the stack held, so that a `self` stored by an include renders the
 // include's blocks once it has ended, as in Jinja2, where `self` keeps the include's context
-struct SelfBlocks
+struct SelfBlocks : std::enable_shared_from_this<SelfBlocks>
 {
     explicit SelfBlocks(const BlocksStack* stack)
         : live(stack)
     {
+        ended.endedOf = this;
     }
     SelfBlocks(const SelfBlocks&) = delete;
     SelfBlocks(SelfBlocks&&) = delete;
@@ -600,6 +605,11 @@ struct SelfBlocks
     // Its blocks once it has ended. Made with the `self`: the stack's destructor, which fills
     // it, must not allocate, and MSVC's unordered_map allocates when default constructed
     BlocksStack ended;
+    // The stack that runs or the one it ended with
+    [[nodiscard]] const BlocksStack& Stack() const { return live ? *live : ended; }
+    // The name the `self` of the stack's template prints (TemplateFrame::name), once a capture keeps the blocks
+    // (ClosureCapture::blocks). Owned: the tree it is in may go first
+    std::string name;
     // The count of the table's holders this one is among (HoldHandlesOf)
     std::shared_ptr<std::atomic<std::size_t>> holders;
 };
