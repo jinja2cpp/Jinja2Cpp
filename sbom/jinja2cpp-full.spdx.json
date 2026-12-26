@@ -1268,6 +1268,27 @@
       ],
       "primaryPackagePurpose": "APPLICATION",
       "comment": "role: tooling; phases: ci; exposure: none; delivery: ci; selected-by: always; used-for: MSVC environment on Windows runners; why: CI; lighten: Pinned by commit SHA with the release tag in a comment; third-party, runs with the workflow token; sha: 0b201ec74fa43914dc39ae48a89fd1d8cb592756"
+    },
+    {
+      "SPDXID": "SPDXRef-Package-gha-android-emulator-runner",
+      "name": "reactivecircus/android-emulator-runner",
+      "versionInfo": "v2.9.0",
+      "supplier": "Organization: ReactiveCircus",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/ReactiveCircus/android-emulator-runner",
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "Apache-2.0",
+      "copyrightText": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:githubactions/reactivecircus/android-emulator-runner@v2.9.0"
+        }
+      ],
+      "primaryPackagePurpose": "APPLICATION",
+      "comment": "role: tooling; phases: ci; exposure: none; delivery: ci; selected-by: always; used-for: Runs the Android smoke program on an emulator (cross-build.yml); why: CI; lighten: Pinned by commit SHA with the release tag in a comment; third-party, runs with the workflow token; sha: e93c997dcab69054e999e3924af3d21c4a736e13"
     }
   ],
   "relationships": [
@@ -1545,7 +1566,12 @@
       "spdxElementId": "SPDXRef-Package-gha-msvc-dev-cmd",
       "relationshipType": "DEV_TOOL_OF",
       "relatedSpdxElement": "SPDXRef-Package-jinja2cpp"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-gha-android-emulator-runner",
+      "relationshipType": "DEV_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-Package-jinja2cpp"
     }
   ],
-  "documentNamespace": "https://github.com/jinja2cpp/Jinja2Cpp/sbom/jinja2cpp-2.0.0-full-45e05f5ef713138d"
+  "documentNamespace": "https://github.com/jinja2cpp/Jinja2Cpp/sbom/jinja2cpp-2.0.0-full-2903cae5fa03dd93"
 }
