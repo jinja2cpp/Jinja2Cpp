@@ -250,8 +250,14 @@ engine (`Load/plain_text` and the other tiny `Load` cases against inja, task 013
 
 `docs/comparison.md` is generated, not written: `bench/report.py` joins the output of `run.py --out` (speed),
 `parity_matrix.py --out` (the parity corpus through each C++ engine, `robustness_driver --emit`), `robustness/run.py
---out` and `injection_probe`. The page's "Reproduce" section lists the commands; the `comparison` workflow runs them on
-tags and on demand and uploads the page. The 0613 numbers below are the ones the page carries.
+--out` and `injection_probe`, plus four optional inputs: `jinja2cpp_bench --threads` (throughput of one shared
+template), the JUnit report of `python/tests/test_parity_corpus.py` (the Python module's pass rate), the Hub sweep's
+`report.json` (0614) and `footprint/run.py --json` (0615). The page's "Reproduce" section lists the commands; the
+`comparison` workflow runs the first group on tags and on demand, builds the Python module for `run.py
+--python-module`, takes the last two from the latest successful `hub-sweep` and `footprint` runs (the footprint
+table takes about 20 minutes of clean builds and the sweep needs the Hugging Face Hub), and uploads the page. The
+site publishes the copy in `docs/comparison.md` at `/docs/comparison/` (`bin/sync-library-docs` of
+jinja2cpp.github.io). The 0613 numbers below are the ones the page carries.
 
 ## Robustness column (docs/tasks/0613)
 
