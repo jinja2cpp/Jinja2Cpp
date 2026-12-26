@@ -54,7 +54,7 @@ jobs:
 
     - name: Install pinned jinja2, pytest and nanobind
       run: |
-        python -m pip install -r test/parity/requirements.txt -r python/tests/requirements.txt
+        python -m pip install -r test/parity/requirements.txt -r python/tests/upstream/requirements.txt -r python/tests/requirements.txt
         python -m pip install "$(grep -o 'nanobind==[0-9.]*' pyproject.toml)"
 
     - name: Install toolchain
