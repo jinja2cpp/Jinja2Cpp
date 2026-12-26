@@ -33309,6 +33309,49 @@
    "output": "[1]"
   },
   {
+   "id": "statements.kept_super_of_include_nested_block_reads_include_names",
+   "template": "{% set ns = namespace() %}{% include 'l' %}|h:{{ ns.h() }}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "base": "{% set a='A' %}{% block b scoped %}{% block n1 %}[{{ a }}]{% endblock %}{% endblock %}",
+    "l": "{% extends 'base' %}{% block b %}{% set ns.h = super %}{% endblock %}"
+   },
+   "output": "|h:[A]"
+  },
+  {
    "id": "statements.entry_binding_stored_back_from_namespace_includes",
    "template": "{% set ns = namespace() %}{% macro g() %}{% set ns.x = x %}{% endmacro %}{{ g() }}{% set x = ns.x %}{% include 'i' %}",
    "context": {
