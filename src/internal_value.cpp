@@ -1381,7 +1381,7 @@ const InternalValue& PairAsTuple(const InternalValue& val, InternalValue& storag
         storage = InternalValue(visitors::PairAsTuple(*pair));
         return storage;
     }
-    return val;
+    return val; // NOLINT(bugprone-return-const-ref-from-parameter): the caller's lvalue, read within its statement
 }
 
 ListAdapter ConvertToList(const InternalValue& val, bool& isConverted, bool strictConversion)
