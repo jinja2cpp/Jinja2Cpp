@@ -3619,18 +3619,24 @@ void RenderContext::CaptureClosuresImpl(const FrameEnd& end) // NOLINT(readabili
                 : end.copyFrom != 0                      ? CapturedFrame::Locals
                 : (m_ownsDerivedCaptures || m_selfOwner) ? CapturedFrame::Derived
                                                          : CapturedFrame::Context;
+    // The body of a block, whose scopes are above the first of its context. The names it set are in no context: apart
+    // from what the block's call sees when that is one, or when a capture sees that only, the block's super()
+    const size_t bodyDepth = m_parentDepth + 1;
+    const auto seesBody = [bodyDepth](const auto& capture) { return capture->depth > bodyDepth; };
+    const bool isBlockContext = kind == CapturedFrame::Derived || (kind == CapturedFrame::Context && end.count != 0);
+    const bool isSplit = end.copies && (isBlockContext || (end.count == bodyDepth && !std::all_of(ending.begin(), ending.end(), seesBody)));
     if (end.copies)
     {
         names = std::allocate_shared<InternalValueMap>(CountedAllocator<InternalValueMap>());
         const auto* const reads = keeps.readsAll ? nullptr : &keeps;
-        CollectNamesDownTo(*names, kind == CapturedFrame::Derived ? std::max<size_t>(m_derivedDepth, end.copyFrom) : end.copyFrom, ending, reads);
-        if (kind == CapturedFrame::Derived)
+        CollectNamesDownTo(*names, isSplit ? std::max(bodyDepth, end.copyFrom) : end.copyFrom, ending, reads);
+        if (isSplit)
         {
             if (!names->empty())
             {
                 bodyNames = std::exchange(names, std::allocate_shared<InternalValueMap>(CountedAllocator<InternalValueMap>()));
             }
-            CollectNamesDownTo(*names, end.copyFrom, ending, reads, m_derivedDepth);
+            CollectNamesDownTo(*names, end.copyFrom, ending, reads, bodyDepth);
         }
         // A render's own context that ends while its closures are stored in an outer render's globals
         // (SetEndsBeforeRender, docs/tasks/0491): they read its params too, below its names
@@ -3725,7 +3731,7 @@ void RenderContext::CaptureClosuresImpl(const FrameEnd& end) // NOLINT(readabili
     // A block in a closure kept past a scoped block call renders with the call's derived context, which has the
     // template's blocks (FindKeptDerived)
     std::shared_ptr<SelfBlocks> blocks;
-    if (kind == CapturedFrame::Derived && keeps.readsAll && m_templateFrame && m_templateFrame->blocks && !m_templateFrame->blocks->blocks.empty())
+    if (isBlockContext && keeps.readsAll && m_templateFrame && m_templateFrame->blocks && !m_templateFrame->blocks->blocks.empty())
     {
         blocks = OwnerOfBlocks(*m_templateFrame, m_rendererCallback);
     }
@@ -3737,14 +3743,13 @@ void RenderContext::CaptureClosuresImpl(const FrameEnd& end) // NOLINT(readabili
         // body's closures hold it as their frame below, so a super() a kept macro reads keeps its own copy; that copy
         // holds no closure of the body, so no cycle (0542). Other frames (a block rendered through super()) share one
         // copy, and a closure whose capture went takes its copy's (StrengthenCapture, docs/tasks/0677)
-        const auto seesBody = [this](const auto& capture) { return capture->depth > m_parentDepth + 1; };
         auto* const firstBelow = std::partition(ending.begin(), ending.end(), seesBody);
         std::shared_ptr<ClosureCapture> derived;
         for (auto* it = firstBelow; it != ending.end(); ++it)
         {
             auto& capture = *it;
             capture->ended = true;
-            capture->kind = CapturedFrame::Derived;
+            capture->kind = kind;
             capture->outer = outer;
             capture->blocks = blocks;
             if (CycleCollector::KeepUntilEnd(names, capture, names.get()))
@@ -3761,7 +3766,7 @@ void RenderContext::CaptureClosuresImpl(const FrameEnd& end) // NOLINT(readabili
         {
             derived = std::allocate_shared<ClosureCapture>(CountedAllocator<ClosureCapture>());
             derived->ended = true;
-            derived->kind = CapturedFrame::Derived;
+            derived->kind = kind;
             derived->outer = std::move(outer);
             derived->blocks = std::move(blocks);
             if (CycleCollector::KeepUntilEnd(names, derived, names.get()))
@@ -3770,6 +3775,7 @@ void RenderContext::CaptureClosuresImpl(const FrameEnd& end) // NOLINT(readabili
             }
         }
         derived->AddReads(keeps);
+        blocks.reset();
         outer = std::move(derived);
         names = std::move(bodyNames);
         kind = CapturedFrame::Locals;
@@ -3779,10 +3785,7 @@ void RenderContext::CaptureClosuresImpl(const FrameEnd& end) // NOLINT(readabili
         capture->ended = true;
         capture->kind = kind;
         capture->outer = outer;
-        if (kind == CapturedFrame::Derived)
-        {
-            capture->blocks = blocks;
-        }
+        capture->blocks = blocks;
         if (!names)
         {
             continue;
