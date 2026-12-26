@@ -1,5 +1,6 @@
 ---
-status: in-progress
+status: done
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1169
 priority: medium
 area: api
 touches: [include/jinja2cpp/generic_list.h, include/jinja2cpp/generic_list_iterator.h, include/jinja2cpp/value.h, test/allocation_failure_test.cpp]
