@@ -109,7 +109,7 @@ jobs:
     - name: Python module on the parity corpus
       env:
         PYTHONPATH: ${{ github.workspace }}/build-py/python
-      run: python -m pytest python/tests/test_parity_corpus.py -q --junitxml=module.xml
+      run: python -m pytest -s python/tests/test_parity_corpus.py -q | tee module.txt
 
     # The latest successful runs of the two slow workflows; a missing artifact leaves its section empty
     - name: Footprint table and Hub sweep of the latest runs
@@ -143,7 +143,7 @@ jobs:
         footprint=$(find dl-footprint -name footprint.json 2>/dev/null | head -1)
         minsize=$(find dl-footprint -name footprint-minsize.json 2>/dev/null | head -1)
         python bench/report.py --bench results.json --parity parity.json --robustness counts.json \
-          --injection injection.txt --threads threads.json --module-tests module.xml \
+          --injection injection.txt --threads threads.json --module-tests module.txt \
           ${hub:+--hub "$hub"} ${footprint:+--footprint "$footprint"} ${minsize:+--footprint-minsize "$minsize"} \
           --out comparison.md
         cat comparison.md >> "$GITHUB_STEP_SUMMARY"
@@ -161,6 +161,6 @@ jobs:
           counts.json
           injection.txt
           threads.json
-          module.xml
+          module.txt
         if-no-files-found: ignore
         retention-days: 90

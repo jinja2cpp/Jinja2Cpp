@@ -13,13 +13,13 @@ downloads the artifacts of the latest successful run of each):
 
   jinja2cpp_bench --threads --benchmark_filter=^MT/ --benchmark_out=threads.json
                                     multi-threaded throughput of one shared template
-  pytest python/tests/test_parity_corpus.py --junitxml=module.xml
+  pytest -s python/tests/test_parity_corpus.py > module.txt
                                     the Python module's pass rate on the parity corpus
   scripts/hub_sweep.py report.json  the chat templates of the most-downloaded Hub models (hub-sweep.yml)
   footprint/run.py --json footprint.json   size, build time, dependencies and license (footprint.yml)
 
   python3 bench/report.py --bench results.json [--parity parity.json] [--robustness counts.json]
-                          [--injection injection.txt] [--threads threads.json] [--module-tests module.xml]
+                          [--injection injection.txt] [--threads threads.json] [--module-tests module.txt]
                           [--hub hub.json] [--footprint footprint.json] [--footprint-minsize minsize.json]
                           [--out docs/comparison.md]
 
@@ -41,7 +41,6 @@ import pathlib
 import re
 import subprocess
 import sys
-import xml.etree.ElementTree as ET
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -317,22 +316,21 @@ def module_section(module_tests, out):
     if not module_tests:
         out.append("*No pytest report of the Python module was given to the generator (`--module-tests`).*\n")
         return None
-    root = ET.fromstring(module_tests)
-    total = failed = skipped = 0
-    for case in root.iter("testcase"):
-        total += 1
-        if case.find("failure") is not None or case.find("error") is not None:
-            failed += 1
-        elif case.find("skipped") is not None:
-            skipped += 1
-    passed = total - failed - skipped
+    found = re.search(r"(\d+) of (\d+) cases match \(C\+\+ ParityTest: (\d+)", module_tests)
+    if not found:
+        out.append("*The pytest output of the Python module has no parity line.*\n")
+        return None
+    passed, total, cpp = (int(g) for g in found.groups())
     out.append("The `jinja2cpp` Python module is a drop-in for `jinja2` on the same C++ engine (`docs/python.md`). "
                "Its column in the speed tables above is the same cases timed through the module, so the cost of "
                "crossing from Python shows next to both engines. Its feature parity is the same corpus the "
                "C++ suite runs, rendered through the module with Python callables, finalize and the fallback in "
                "the loop (`python/tests/test_parity_corpus.py`): every case must end as the C++ suite ends it, "
                "that is, rendering as Python Jinja2 renders unless a recorded divergence lists it.\n")
-    out.append(f"**{passed} of {total} corpus cases pass** ({failed} failed, {skipped} skipped).\n")
+    out.append(f"**{passed} of {total} corpus cases render as Python Jinja2 renders them through the module**, "
+               f"{cpp} through the C++ suite; the cases that differ are listed with their tasks in "
+               "`test/parity/divergences/` and `python/tests/parity/module-divergences.txt`. A case that ends "
+               "differently from the C++ suite fails the test.\n")
     return passed, total
 
 
@@ -412,13 +410,13 @@ def how_to_rerun(out):
     out.append("python3 bench/robustness/run.py --driver build-asan/bench/robustness/robustness_driver --out counts.json")
     out.append("build-rel/bench/robustness/injection_probe > injection.txt")
     out.append("build-rel/bench/jinja2cpp_bench --threads --benchmark_filter='^MT/' --benchmark_out=threads.json")
-    out.append("PYTHONPATH=build-py/python python3 -m pytest python/tests/test_parity_corpus.py --junitxml=module.xml")
+    out.append("PYTHONPATH=build-py/python python3 -m pytest -s python/tests/test_parity_corpus.py > module.txt")
     out.append("python3 scripts/hub_sweep.py --top 500 --work hub   # needs the Hugging Face Hub; writes hub/report.json")
     out.append("python3 bench/footprint/run.py --json footprint.json      # about 20 minutes")
     out.append("python3 bench/footprint/run.py --build-type MinSizeRel --only static inja minja \\")
     out.append("  \"llama.cpp common/jinja\" jinja.cpp --json footprint-minsize.json")
     out.append("python3 bench/report.py --bench results.json --parity parity.json --robustness counts.json \\")
-    out.append("  --injection injection.txt --threads threads.json --module-tests module.xml --hub hub/report.json \\")
+    out.append("  --injection injection.txt --threads threads.json --module-tests module.txt --hub hub/report.json \\")
     out.append("  --footprint footprint.json --footprint-minsize footprint-minsize.json --out docs/comparison.md")
     out.append("```\n")
     out.append("`bench/README.md` has the details of each step: the cases and where each came from, how the noise is "
@@ -454,7 +452,7 @@ def headline(results, summary, columns, parity, robustness, module, hub, footpri
             bullets.append(f"**Robustness:** {bad} crashes, hangs or memory blow-ups for Jinja2C++ on "
                            f"{sum(robustness['inputs'].values())} inputs.")
     if module:
-        bullets.append(f"**Python module:** {module[0]} of {module[1]} parity corpus cases pass through the `jinja2cpp` module.")
+        bullets.append(f"**Python module:** {module[0]} of {module[1]} parity corpus cases render as Python Jinja2 renders them through the `jinja2cpp` module.")
     if hub:
         bullets.append(f"**Hugging Face chat templates:** {hub[0]} of {hub[1]} unique templates of the most-downloaded "
                        f"models render byte-identically to `transformers` ({hub[2]} of {hub[3]} models).")
@@ -477,7 +475,7 @@ def main():
     ap.add_argument("--robustness", type=pathlib.Path, help="counts.json of bench/robustness/run.py --out")
     ap.add_argument("--injection", type=pathlib.Path, help="the output of injection_probe")
     ap.add_argument("--threads", type=pathlib.Path, help="Google Benchmark JSON of jinja2cpp_bench --threads")
-    ap.add_argument("--module-tests", type=pathlib.Path, help="JUnit XML of python/tests/test_parity_corpus.py")
+    ap.add_argument("--module-tests", type=pathlib.Path, help="pytest -s output of python/tests/test_parity_corpus.py")
     ap.add_argument("--hub", type=pathlib.Path, help="report.json of scripts/hub_sweep.py")
     ap.add_argument("--footprint", type=pathlib.Path, help="footprint.json of bench/footprint/run.py")
     ap.add_argument("--footprint-minsize", type=pathlib.Path, help="the same for --build-type MinSizeRel")
