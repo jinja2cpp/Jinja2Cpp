@@ -2818,7 +2818,7 @@ inline double ConvertToDouble(const InternalValue& val, double def = 0)
 // place instead of visiting the variant: a visit instantiated a dispatch stub per alternative for
 // every `fn`, about 1500 stubs in all (docs/tasks/0699)
 template<typename Fn>
-auto ApplyStringConverter(const InternalValue& str, Fn&& fn)
+auto ApplyStringConverter(const InternalValue& str, const Fn& fn)
 {
     using R = decltype(fn(std::string_view()));
     if (const auto narrow = AsStringView<char>(str))
