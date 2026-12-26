@@ -613,6 +613,7 @@ public:
     {
         refs(m_body);
         refs(m_blocks);
+        detail::VisitSlotNameRefs(refs, m_aliases);
     }
 
     TemplateRenderer() = default;
@@ -621,6 +622,8 @@ public:
     // The blocks the template defines, each name once
     void SetBlocks(ArenaSpan<NodeRef<BlockStatement>> blocks) { m_blocks = blocks; }
     void SetHasExtends() { m_hasExtends = true; }
+    // The names of a template that extends another its macros read as its top level found them (NameResolver::TopLevelAliases)
+    void SetAliases(ArenaSpan<SlotName> names) { m_aliases = names; }
     // The source has the word `loop` somewhere, or `extends`: only then can the template (or its
     // parent) read the `loop` of an including loop
     void SetMentionsLoop() { m_mentionsLoop = true; }
@@ -670,6 +673,7 @@ private:
 
     NodeRef<ComposedRenderer> m_body;
     ArenaSpan<NodeRef<BlockStatement>> m_blocks;
+    ArenaSpan<SlotName> m_aliases;
     bool m_hasExtends = false;
     bool m_mentionsLoop = false;
     bool m_selfFromContext = false;

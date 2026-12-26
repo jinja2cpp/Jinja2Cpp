@@ -933,6 +933,14 @@ public:
     // (docs/tasks/0551). Defined in expression_evaluator.cpp, out of the translation unit of the statements: the inline
     // lookup there shifts how the compiler inlines a macro call (Render/macros +0.5%). Throws std::bad_alloc
     void BindFromBelow(ScopeRef& scope, Span<const SlotName> names);
+    // As a template's top level, whose scope is the innermost, ends and the parent it extends is to run: gives its
+    // macros what the names `names`, which it reads and does not store, stand for now, as Jinja2 resolves them into
+    // locals of its root function when it starts. Not in the scope: an include, a block, the parents and a module's
+    // exports see what the context holds (docs/tasks/0672). Throws std::bad_alloc
+    void BindChainAliases(Span<const SlotName> names);
+    // Whether the innermost scope has such aliases
+    [[nodiscard]] bool HasChainAliases() const { return !m_chainAliases.empty() && m_chainAliases.back().depth == GetScopesCount(); }
+    void DropChainAliases() { m_chainAliases.pop_back(); }
     // Whether the innermost scope that has `name` holds an undefined value there that stands for Jinja2's `missing`
     // (IsPassedOverAt), or none has it. Defined in expression_evaluator.cpp
     [[nodiscard]] bool IsPassedOver(const HashedName& name) const;
@@ -1874,7 +1882,8 @@ private:
         }
         return false;
     }
-    // `val` in those scopes. A name a running parent only bound at its entry is in no context yet
+    // `val` in those scopes, or the alias the closure's template has of it (BindChainAliases), which no context holds.
+    // A name a running parent only bound at its entry is in no context yet
     [[nodiscard]] JINJA2CPP_NOINLINE_INLINE LookupResult FindInChainOfLink(size_t link, const HashedName& val, size_t entryPassDepth) const
     {
         LookupResult result;
@@ -1882,12 +1891,26 @@ private:
             const auto* p = FindIn(*scope, val);
             if (!p || (depth >= link ? IsEntryBinding(p->second, val.hash) : depth < entryPassDepth && IsPassedOverAt(depth, p->second, val.hash)))
             {
-                return false;
+                result = depth + 1 == link && depth >= entryPassDepth ? FindChainAlias(link, val) : LookupResult();
+                return static_cast<bool>(result);
             }
             result = LookupResult(p->second);
             return true;
         });
         return result;
+    }
+    // The alias `val` has in the template whose top-level scope is `depth - 1`
+    [[nodiscard]] LookupResult FindChainAlias(size_t depth, const HashedName& val) const
+    {
+        for (const auto& aliases : m_chainAliases)
+        {
+            if (aliases.depth == depth)
+            {
+                const auto* p = FindIn(aliases.names, val);
+                return p ? LookupResult(p->second) : LookupResult();
+            }
+        }
+        return {};
     }
     // The scope at `depth` below the running template's top level, in the context that owns it
     [[nodiscard]] const InternalValueMap& ScopeAt(size_t depth) const
@@ -2434,6 +2457,14 @@ private:
         size_t pruneAt = 16;
     };
     std::unique_ptr<ClosureCaptures> m_captures;
+    // The aliases of the templates of a chain (BindChainAliases), by the depth of their top-level scope, the outermost
+    // first; not copied
+    struct ChainAliases
+    {
+        size_t depth;
+        InternalValueMap names;
+    };
+    std::vector<ChainAliases> m_chainAliases;
     // The innermost of this context's own among the first `link` scopes that a call of a kept closure entered its
     // copies in; null when none. Defined in statements.cpp
     [[nodiscard]] const ClosureCaptures::Kept* KeptScopeBelow(size_t link) const;

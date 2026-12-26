@@ -1916,6 +1916,7 @@ private:
         if (m_root.hasExtends)
         {
             templateRoot.SetHasExtends();
+            templateRoot.SetAliases(m_names.TopLevelAliases(statementsStack.front().frame, m_nodes));
         }
         // A parent it extends may read it, which an include learns only once `extends` has run
         // (docs/tasks/0298)

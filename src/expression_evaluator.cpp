@@ -230,6 +230,27 @@ void RenderContext::BindFromBelow(ScopeRef& scope, Span<const SlotName> names)
     }
 }
 
+void RenderContext::BindChainAliases(Span<const SlotName> names)
+{
+    ChainAliases aliases{ GetScopesCount(), {} };
+    for (const auto& slotName : names)
+    {
+        const HashedName name{ Nodes().Text(slotName.name), slotName.hash };
+        // One the top level did store is its own
+        if (m_currentScope->find(name) == m_currentScope->end())
+        {
+            const auto found = FindValue(name);
+            aliases.names.emplace(std::string(name.name), found ? InternalValue(*found) : MakeUndefined(*this, std::string(name.name)));
+        }
+    }
+    if (!aliases.names.empty())
+    {
+        m_chainAliases.push_back(std::move(aliases));
+        // An include or a block in a macro passes over them
+        SetHasEntryBindings();
+    }
+}
+
 JINJA2CPP_NOINLINE LookupResult ValueRefExpression::FindByName(RenderContext& values) const
 {
     return values.FindValueCached(values.Nodes().KeyOf(m_valueName), m_cacheSlot, [this, &values] { return GetHashedName(values.Nodes()); });

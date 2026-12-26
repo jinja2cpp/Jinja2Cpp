@@ -4420,7 +4420,7 @@ void TemplateRenderer::RenderAsParent(OutStream& os, RenderContext& values, Bloc
     // it until then, whatever the child set. What it does not store it reads from the child's scope, as Jinja2 reads the
     // context they share. A child that set nothing leaves its scope to the parent. So does one in a module, whose names
     // are those of one scope (ImportedModule::Names; docs/tasks/0672)
-    const bool ownScope = frame != nullptr && !scope.Map().empty() && !values.IsModuleContext();
+    const bool ownScope = frame != nullptr && (!scope.Map().empty() || values.HasChainAliases()) && !values.IsModuleContext();
     if (ownScope)
     {
         values.EnterScope();
@@ -4431,6 +4431,10 @@ void TemplateRenderer::RenderAsParent(OutStream& os, RenderContext& values, Bloc
     if (ownScope && !values.KeepsClosures())
     {
         values.ExitScope();
+        if (values.HasChainAliases())
+        {
+            values.DropChainAliases();
+        }
     }
     if (childSelf && scope.Map().find("self") == scope.Map().end())
     {
@@ -4486,6 +4490,12 @@ void TemplateRenderer::RenderBody(OutStream& os, RenderContext& values, BlocksSt
         values.Nodes()[m_body].Render(os, values);
         if (frame.parent)
         {
+            // What the parents set is not what the macros of this template read for a name its top level resolved itself
+            // (docs/tasks/0672)
+            if (const auto aliases = values.Nodes()[m_aliases]; !aliases.empty() && !values.IsModuleContext())
+            {
+                values.BindChainAliases(aliases);
+            }
             const auto parent = values.GetRendererCallback()->Templates().Resolve(frame.parent);
             const ArenaSwitch nodesSwitch(values, parent.nodes);
             // A template that extends another has a stack of its own
