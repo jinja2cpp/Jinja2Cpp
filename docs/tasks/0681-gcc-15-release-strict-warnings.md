@@ -38,7 +38,8 @@ the website workflow builds the library with its defaults again (drop
 (`-O3`, the flags of the failing log) builds master and the pinned d0e3049 clean, as does conda-forge GCC 15.2 and 15.3.
 The failing inlining chain (`MapCase<false, true>` through the variant visit into `std::transform` over
 `InternalValue::MakeText`'s small-string buffer) bounded its write by `str.end()`, which GCC cannot relate to the
-buffer. `MapCase` now bounds its loop by the span it is handed, and `linux-build.yml` has two `gcc-15` rows
+buffer. An index loop bounded by the span was tried and cost Render/filters +1.69% (24,901 to 25,322 Ir) with no proven gain, so
+`MapCase` is unchanged;  `linux-build.yml` has two `gcc-15` rows
 (Release C++17 static, Debug C++23 shared) on `ubuntu-26.04`, the first image with GCC 15, so a regression turns
 a job red. If those rows still fail, the next step is `-Wno-error=stringop-overflow` for GCC 15 in `CMakeLists.txt`.
 Strict warnings stay on by default. Left for the website: drop `-DJINJA2CPP_STRICT_WARNINGS=OFF` from `snippets.yml`
@@ -50,4 +51,4 @@ Ubuntu 26.04 root and fixed: `-Wmismatched-new-delete` in `MakeRef<HostBridge>` 
 charge, spells out its `operator new` and credits the charge in its destructor unless it is an inline block; Codex found
 that dropping the charge instead would let a template keep bridges past `maxRenderMemory`), and an incomplete `GenericList::iterator` in nlohmann's range probing in
 `allocation_failure_test.cpp` (the test compares as text; the header fragility is 0694). Release C++17 and Debug C++23
-shared both build and pass `ctest` with GCC 15.2 now. Whether the `MapCase` change was needed stays unknown.
+shared both build and pass `ctest` with GCC 15.2 now. The `stringop-overflow` error of the website build did not recur in the gcc-15 rows, which build the same flags on the same image; if it does, silence it with `-Wno-error=stringop-overflow` for GCC 15 instead of changing `MapCase`.

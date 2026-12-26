@@ -1083,18 +1083,13 @@ JINJA2CPP_ALWAYS_INLINE InternalValue MapCase(std::basic_string_view<CharT> str)
     if (IsAscii(str))
     {
         return InternalValue::MakeText<CharT>(str.size(), [str](Span<CharT> chars) {
-            // Bounded by the span, not by str: GCC 15 cannot relate str's end to the small-string
-            // buffer and reports a stringop-overflow it can prove nothing about (0681)
-            size_t i = 0;
-            if (capitalize && !chars.empty())
+            auto out = chars.begin();
+            auto it = str.begin();
+            if (capitalize && it != str.end())
             {
-                chars[0] = AsciiWithCase<true>(str[0]);
-                i = 1;
+                *out++ = AsciiWithCase<true>(*it++);
             }
-            for (; i < chars.size(); ++i)
-            {
-                chars[i] = AsciiWithCase<upper, CharT>(str[i]);
-            }
+            std::transform(it, str.end(), out, AsciiWithCase<upper, CharT>);
         });
     }
     return MapCaseUnicode<upper, capitalize>(str);
