@@ -1,5 +1,5 @@
 ---
-status: open
+status: in-progress
 priority: medium
 area: perf
 depends: [0615]
@@ -30,3 +30,37 @@ benchmarks may move (`scripts/preflight.sh --perf`).
 
 **Done when.** The static hello world adds at most half of today's 9.3 MB at Release without
 a slower render case, or the task records why not and the README names the size as a known cost.
+
+**Result (batch 31 S, 2026-12-26).** Measured with `nm --size-sort -S`, a linker map per object
+file and `bench/count.py` (GCC 13.3, the static hello world of `bench/footprint`, stripped, minus
+the empty program):
+
+| Step | Release (KiB) | Instructions |
+|---|---:|---|
+| master 2d75a71 | 9271 | |
+| library compiled with `-ffunction-sections -fdata-sections` (shared library also linked with `--gc-sections` / `-dead_strip`) | 6226 | 0.00% on every case |
+| `ApplyStringConverter` reads `AsStringView` instead of `std::visit` (1526 dispatch stubs, 160 KB, plus their tables) | ~5990 | 0 to -4.4% |
+| generated Unicode tables `inline constexpr` (were internal-linkage `constexpr`, 2-3 copies, 46 KB) | 5947 | unchanged |
+
+MinSizeRel: 6475 -> 3855. Shared row: 9720 -> 6976. Worst case of the gate on the landed set:
++0.22% (Render/big_int_radix), best -4.37%.
+
+Tried and not landed:
+- `-O2` for the library: another -350 KiB but +5 to +15% instructions on Load and Render.
+- The operator TypeError out of line: `BinaryMathOperation::ThrowUnsupported<L, R>` had 2683
+  instantiations (2.2 MB before `--gc-sections`, 391 copies / 335 KB after). Out of line it gives
+  -930 KiB but +4 to +8% Render instructions with GCC, whose inline budget shrinks with the unit:
+  99 hot helpers stop being inlined. Filed as 0709 with the patch.
+- Linking only the filters and tests a template names (item 2): not possible without a public
+  API, since templates are only known at run time and `Load` must reach every registry entry.
+- Narrow-only build (item 1): after the cuts, symbols naming `wchar_t` are 0.68 MB of the 4.5 MB of
+  code, mostly the wide string alternatives of `InternalValue` (`TemplateW` and its parser about
+  30 KB). An option would have to drop those alternatives (a host `std::wstring` stored as UTF-8),
+  a value-model change; an opt-in OFF switch keeps the default build's exports, so it is additive.
+  Ruslan's decision card (2026-12-26) settles whether it comes before the freeze, after 2.0, or never.
+- `-fno-exceptions`: unchanged reason above; unwind tables are now 0.5 MB.
+
+So the "half of 9.3 MB" bar (4635 KiB) is not reached at Release (5947; it is at MinSizeRel), and
+`bench/README.md` names the remaining size as a known cost with this breakdown. What would close
+the rest: 0709 (~0.3-0.9 MB), the narrow-only option (~0.7 MB), `JINJA2CPP_WITH_UNICODE_NAMES=OFF`
+(0.45 MB, already an option).
