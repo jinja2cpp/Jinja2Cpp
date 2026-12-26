@@ -1879,6 +1879,16 @@ private:
         return MakeParseErrorMsg(ErrorCode::TemplateSyntaxError, MakeToken(Token::Eof, { eof, eof }), UnknownTagMessage(m_nodes, statementsStack, {})).error();
     }
 
+    // The statement of a template with an `extends`, whose own frame is `root`, that its macros need (NameResolver::TopLevelAliases).
+    // Out of line: the other templates' parse stays inline
+    JINJA2CPP_NOINLINE_INLINE void AddChainAliases(NameResolver::FrameId root)
+    {
+        if (const auto aliases = m_names.TopLevelAliases(root, m_nodes); !aliases.empty())
+        {
+            m_bodies.Add(m_nodes.Make<ChainAliasesStatement>(aliases), 0);
+        }
+    }
+
     nonstd::expected<void, std::vector<ParseError>> FinishFineParsing(NodeRef<TemplateRenderer> templateRef, StatementInfoList& statementsStack)
     {
         if (m_fragments)
@@ -1916,6 +1926,7 @@ private:
         if (m_root.hasExtends)
         {
             templateRoot.SetHasExtends();
+            AddChainAliases(statementsStack.front().frame);
         }
         // A parent it extends may read it, which an include learns only once `extends` has run
         // (docs/tasks/0298)
