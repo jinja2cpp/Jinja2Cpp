@@ -3628,16 +3628,43 @@ void RenderContext::CaptureClosuresImpl(const FrameEnd& end) // NOLINT(readabili
     }
     if (bodyNames)
     {
-        // The derived context as a frame of its own, ended too, below the block's
-        auto derived = std::allocate_shared<ClosureCapture>(CountedAllocator<ClosureCapture>());
-        derived->ended = true;
-        derived->kind = CapturedFrame::Derived;
-        derived->AddReads(keeps);
-        derived->outer = std::move(outer);
-        if (CycleCollector::KeepUntilEnd(names, derived, names.get()))
+        // The derived context as a frame of its own, ended too, below the block's. A capture whose site sees none of the
+        // block's own scopes, the block's super(), homed below its body, stands for it: Jinja2 renders the parent block
+        // with the derived context, never with the names the child block set (docs/tasks/0687). The captures of the
+        // body's closures hold it as their frame below, so a super() a kept macro reads keeps its own copy; that copy
+        // holds no closure of the body, so no cycle (0542). Other frames (a block rendered through super()) share one
+        // copy, and a closure whose capture went takes its copy's (StrengthenCapture, docs/tasks/0677)
+        const auto seesBody = [this](const auto& capture) { return capture->depth > m_derivedDepth + 1; };
+        auto* const firstBelow = std::partition(ending.begin(), ending.end(), seesBody);
+        std::shared_ptr<ClosureCapture> derived;
+        for (auto* it = firstBelow; it != ending.end(); ++it)
         {
-            derived->names = names;
+            auto& capture = *it;
+            capture->ended = true;
+            capture->kind = CapturedFrame::Derived;
+            capture->outer = outer;
+            if (CycleCollector::KeepUntilEnd(names, capture, names.get()))
+            {
+                capture->names = names;
+            }
+            if (!derived)
+            {
+                derived = capture;
+            }
         }
+        ending.erase(firstBelow, ending.end());
+        if (!derived)
+        {
+            derived = std::allocate_shared<ClosureCapture>(CountedAllocator<ClosureCapture>());
+            derived->ended = true;
+            derived->kind = CapturedFrame::Derived;
+            derived->outer = std::move(outer);
+            if (CycleCollector::KeepUntilEnd(names, derived, names.get()))
+            {
+                derived->names = names;
+            }
+        }
+        derived->AddReads(keeps);
         outer = std::move(derived);
         names = std::move(bodyNames);
         kind = CapturedFrame::Locals;
@@ -5783,8 +5810,9 @@ InternalValue MacroStatement::StrengthenCapture(const InternalValue& value, Self
     {
         // The captures that ended with one frame share its copy, frame below and kind: a closure the copy holds, whose
         // own capture another holder let go, reads the frame through the capture it was read through (docs/tasks/0677).
-        // Holding the captures through each other instead would be a cycle that only the render's end releases (0542)
-        // Looked for only then: the walk is rare
+        // Holding the captures through each other instead would be a cycle that only the render's end releases (0542).
+        // A scoped block's frame whose body set names holds super()'s capture from the body's (CaptureClosuresImpl,
+        // docs/tasks/0687); a block rendered through super() has no such split and needs this. Looked for only then: the walk is rare
         const auto* const shared = through.kept && site->CaptureExpired() ? CaptureOfKept(*through.kept, through.frame) : nullptr;
         if (!shared || !*shared)
         {

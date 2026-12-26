@@ -32837,6 +32837,559 @@
    "output": "|[]"
   },
   {
+   "id": "statements.super_stored_reads_loop_target_not_child_names",
+   "template": "{% extends 'base' %}{% block b %}{% set ns.s = super %}{% set z = 'L' %}{% endblock %}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "base": "{% set ns = namespace() %}{% for q in [1] %}{% block b scoped %}[{{ q }}{{ z }}]{% endblock %}{% endfor %}|{{ ns.s() }}"
+   },
+   "output": "|[1]"
+  },
+  {
+   "id": "statements.kept_macro_reads_child_names_and_super",
+   "template": "{% extends 'base' %}{% block b %}{% set z = 'L' %}{% macro m() %}<{{ z }}{{ super() }}>{% endmacro %}{% set ns.h = m %}{% endblock %}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "base": "{% set ns = namespace() %}{% for q in [1] %}{% block b scoped %}[{{ q }}{{ z }}]{% endblock %}{% endfor %}|{{ ns.h() }}"
+   },
+   "output": "|<L[1]>"
+  },
+  {
+   "id": "statements.super_and_kept_macro_drop_super_first",
+   "template": "{% extends 'base' %}{% block b %}{% set ns.s = super %}{% set z = 'L' %}{% macro m() %}<{{ z }}{{ super() }}>{% endmacro %}{% set ns.h = m %}{% endblock %}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "base": "{% set ns = namespace() %}{% for q in [1] %}{% block b scoped %}[{{ q }}{{ z }}]{% endblock %}{% endfor %}{% set ns.s = 0 %}|{{ ns.h() }}{% set ns.h = 0 %}"
+   },
+   "output": "|<L[1]>"
+  },
+  {
+   "id": "statements.super_and_kept_macro_drop_macro_first",
+   "template": "{% extends 'base' %}{% block b %}{% set ns.s = super %}{% set z = 'L' %}{% macro m() %}<{{ z }}{{ super() }}>{% endmacro %}{% set ns.h = m %}{% endblock %}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "base": "{% set ns = namespace() %}{% for q in [1] %}{% block b scoped %}[{{ q }}{{ z }}]{% endblock %}{% endfor %}{% set ns.h = 0 %}|{{ ns.s() }}"
+   },
+   "output": "|[1]"
+  },
+  {
+   "id": "statements.super_called_in_block_after_child_set",
+   "template": "{% extends 'base' %}{% block b %}{% set z = 'L' %}{{ super() }}{{ z }}{% endblock %}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "base": "{% set ns = namespace() %}{% for q in [1] %}{% block b scoped %}[{{ q }}{{ z }}]{% endblock %}{% endfor %}"
+   },
+   "output": "[1]L"
+  },
+  {
+   "id": "statements.super_of_unscoped_block_in_scoped_body_stored",
+   "template": "{% extends 'base' %}{% block b %}{% set ns.s = super %}{% set z = 'L' %}{% endblock %}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "base": "{% set ns = namespace() %}{% for q in [1] %}{% block o scoped %}{% set y = 'Y' %}{% block b %}[{{ q }}{{ y }}{{ z }}]{% endblock %}{% endblock %}{% endfor %}|{{ ns.s() }}"
+   },
+   "output": "|[1]"
+  },
+  {
+   "id": "statements.super_stored_in_scoped_block_with_two_passes",
+   "template": "{% extends 'base' %}{% block b %}{% set ns.s = ns.s ~ super() %}{% set ns.f = super %}{% set z = q * 10 %}{% endblock %}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "base": "{% set ns = namespace(s='') %}{% for q in [1, 2] %}{% block b scoped %}[{{ q }}{{ z }}]{% endblock %}{% endfor %}|{{ ns.s }}|{{ ns.f() }}"
+   },
+   "output": "|[1][2]|[2]"
+  },
+  {
+   "id": "statements.kept_super_macro_in_block_reached_by_super",
+   "template": "{% extends 'mid' %}{% block b %}{{ super() }}{% endblock %}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "base": "{% set ns = namespace() %}{% for q in [1] %}{% block b scoped %}<{{ q }}>{% endblock %}{% endfor %}{% set ns.s = 0 %}|{{ ns.h() }}",
+    "mid": "{% extends 'base' %}{% block b %}{% set ns.s = super %}{% macro m() %}({{ super() }}){% endmacro %}{% set ns.h = m %}{% endblock %}"
+   },
+   "output": "|(<1>)"
+  },
+  {
+   "id": "statements.kept_super_macro_in_included_block_reached_by_super",
+   "template": "{% set ns = namespace() %}{% include 'inc' %}{% set ns.s = 0 %}{{ ns.h() }}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "base": "{% set t='Zo' %}{% block b scoped %}{{ t }}{% endblock %}",
+    "mid": "{% extends 'base' %}{% block b %}{% set ns.s = super %}{% macro m() %}({{ super() }}){% endmacro %}{% set ns.h = m %}{% endblock %}",
+    "inc": "{% extends 'mid' %}{% block b scoped %}{{ super() }}{% endblock %}"
+   },
+   "output": "(Zo)"
+  },
+  {
+   "id": "statements.kept_caller_super_in_block_reached_by_super",
+   "template": "{% set ns = namespace() %}{% macro g(y) %}{% include 'l2' %}{% endmacro %}{{ g('Y9') }}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "base": "{% block b scoped %}{% set ns.s1 = 0 %}{% endblock %}{% set ns.s0 = 0 %}{{ ns.h1() if ns.h1 }}",
+    "l1": "{% extends 'base' %}{% block b scoped %}{% macro k1() %}{% set ns.h1 = caller %}{% endmacro %}{% call k1() %}{{ super() }}{% endcall %}{% set ns.s0 = super %}{% endblock %}",
+    "l2": "{% extends 'l1' %}{% block b %}{{ super() }}{% endblock %}"
+   },
+   "output": ""
+  },
+  {
+   "id": "statements.super_stored_in_block_reached_by_super_sees_its_names",
+   "template": "{% extends 'mid' %}{% block b %}{{ super() }}{% endblock %}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "base": "{% set ns = namespace() %}{% for q in [1] %}{% block b scoped %}[{{ q }}{{ z }}]{% endblock %}{% endfor %}|{{ ns.s() }}",
+    "mid": "{% extends 'base' %}{% block b %}{% set z='M' %}{% set ns.s = super %}{% endblock %}"
+   },
+   "output": "|[1]"
+  },
+  {
+   "id": "statements.kept_macro_super_with_stored_self",
+   "template": "{% extends 'base' %}{% block b %}{% set ns.f = self %}{% macro m() %}{{ super() }}{% endmacro %}{% set ns.h = m %}{% endblock %}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "base": "{% set ns = namespace() %}{% for q in [1] %}{% block b scoped %}[{{ q }}]{% endblock %}{% endfor %}{{ ns.f.b() if ns.f }}{{ ns.h() if ns.h }}"
+   },
+   "output": "[1]"
+  },
+  {
+   "id": "statements.kept_super_of_include_nested_block_reads_include_names",
+   "template": "{% set ns = namespace() %}{% include 'l' %}|h:{{ ns.h() }}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "base": "{% set a='A' %}{% block b scoped %}{% block n1 %}[{{ a }}]{% endblock %}{% endblock %}",
+    "l": "{% extends 'base' %}{% block b %}{% set ns.h = super %}{% endblock %}"
+   },
+   "output": "|h:[A]"
+  },
+  {
    "id": "statements.entry_binding_stored_back_from_namespace_includes",
    "template": "{% set ns = namespace() %}{% macro g() %}{% set ns.x = x %}{% endmacro %}{{ g() }}{% set x = ns.x %}{% include 'i' %}",
    "context": {
