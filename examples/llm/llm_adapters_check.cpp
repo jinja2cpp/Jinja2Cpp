@@ -139,8 +139,19 @@ void CheckNamedTemplatesAndClock()
     write("chat_template.jinja", "S");
     config = llm_example::ReadTokenizerConfig(dir / "tokenizer_config.json");
     Check(config.SelectTemplate(false) == "S", "the sidecar template wins over the config's key");
+    fs::create_directories(dir / "additional_chat_templates");
+    write("additional_chat_templates/tool_use.jinja", "U");
+    config = llm_example::ReadTokenizerConfig(dir / "tokenizer_config.json");
+    Check(config.SelectTemplate(true) == "U" && config.SelectTemplate(false) == "S", "the tool_use sidecar is loaded");
     std::error_code ignored;
     fs::remove_all(dir, ignored);
+
+    // Absent tools are none; a fixed time of one request does not stay for the next
+    llm_example::ChatTemplate none("{{ tools is none }} {{ strftime_now('%Y') }}", ChatMLSpecials());
+    llm_example::llamacpp::TemplatesInputs first;
+    first.now = std::chrono::system_clock::from_time_t(std::time_t{ 1000000000 });
+    Check(llm_example::llamacpp::Apply(none, first).prompt == "True 2001", "no tools renders as none; fixed now");
+    Check(llm_example::llamacpp::Apply(none, {}).prompt != "True 2001", "an empty now clears the previous fixed time");
 
     // Without a fixed time every render reads the clock again (a long-lived ChatTemplate must not keep its load date)
     llm_example::ChatTemplate clock("{{ strftime_now('%Y') }}", ChatMLSpecials());

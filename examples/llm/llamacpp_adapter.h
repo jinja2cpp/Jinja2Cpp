@@ -142,10 +142,8 @@ inline ChatResult Apply(ChatTemplate& tmpl, const TemplatesInputs& inputs)
     {
         request.extra[name] = detail::ParseOrKeep(value);
     }
-    if (inputs.now)
-    {
-        tmpl.now = inputs.now; // a fixed time: render with a ChatTemplate that one thread uses
-    }
+    // Every call sets it, the empty state included: a fixed time of an earlier request must not stay
+    tmpl.now = inputs.now; // a fixed time: render with a ChatTemplate that one thread uses
     return tmpl.Apply(request);
 }
 

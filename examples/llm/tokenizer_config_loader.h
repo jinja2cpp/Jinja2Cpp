@@ -59,6 +59,12 @@ inline TokenizerConfig ReadTokenizerConfig(const std::filesystem::path& configPa
     if (std::filesystem::exists(sidecar))
     {
         result.defaultTemplate = ReadFile(sidecar);
+        // The named templates beside it: additional_chat_templates/tool_use.jinja
+        if (const auto toolUse = configPath.parent_path() / "additional_chat_templates" / "tool_use.jinja";
+            std::filesystem::exists(toolUse))
+        {
+            result.toolUseTemplate = ReadFile(toolUse);
+        }
     }
     else if (found != config.end() && found->is_string())
     {

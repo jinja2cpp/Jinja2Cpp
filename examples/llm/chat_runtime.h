@@ -109,10 +109,8 @@ public:
         // Reflect() lends the JSON documents to the render: they must outlive it, and they do (the request)
         jinja2::ValuesMap params = m_specials.params; // bos_token, eos_token: prompt-safe by name
         params["messages"] = jinja2::Reflect(request.messages);
-        if (!request.tools.is_null())
-        {
-            params["tools"] = jinja2::Reflect(request.tools);
-        }
+        // Absent tools are bound as none, as transformers does (`{% if tools is none %}` must see it)
+        params["tools"] = jinja2::Reflect(request.tools);
         params["add_generation_prompt"] = request.addGenerationPrompt;
         for (const auto& [name, value] : request.extra)
         {
