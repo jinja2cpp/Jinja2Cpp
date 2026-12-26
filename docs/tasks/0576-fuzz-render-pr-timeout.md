@@ -39,3 +39,14 @@ the log.
 **Done when** the `fuzz render` PR job has at least 15 minutes of headroom over the slowest
 replay measured above, its build gets ccache hits on a pull request, and the change is recorded
 in the workflow's comments.
+
+**Outcome (2026-12-26).** The timeout half was already settled by 0648: the nightly merge now minimizes the corpus,
+and PR runs of 2026-12-25 and 26 (51835269066, 51876235187, 51897182862, 51911097098) built in 5.6-9.9 minutes and
+replayed in 19-104 seconds (render 68-79 s, render_wide 62-104 s), so a whole job takes about 12 minutes and keeps 33
+minutes of headroom under 45; the timeout stays, and `replay_corpus.py` already prints each batch. The cache half:
+the nightly saves its ccache and PRs do restore it, but only 2 of 10 targets found one on 2026-12-25 (the rest hit
+`No cache found`, the repository's 10 GB limit evicting the oldest), and the nightly itself hits 18% because any
+header change invalidates every object. The eight targets that build the library the same way now share one cache
+entry (`fuzz-clang-18-shared-none`), which cuts the fuzz entries from ten to three; render and c_api keep their own.
+Whether PRs now hit shows after the first nightly on master saves the new key (look for `Hits:` in a later PR's
+`Show ccache`/post-job summary); until then the cache is cold, as before.
