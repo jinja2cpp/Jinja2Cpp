@@ -1629,6 +1629,11 @@ decltype(auto) Visit(Fn&& fn, Value& val)
 
 JINJA2CPP_SUPPRESS_DLL_INTERFACE_WARNINGS_END
 
+// GenericList::begin()/end() return an iterator that holds a Value, so it can only be defined after Value. Complete it here so
+// that any code that sees Value also sees a complete iterator: range probing (`std::begin`, `std::iterator_traits`, nlohmann's
+// `is_range`) must not meet an incomplete type (0694)
+#include <jinja2cpp/generic_list_iterator.h> // IWYU pragma: export  NOLINT(misc-header-include-cycle): the iterator needs Value
+
 #if (__cplusplus >= 202002L || (defined(_MSVC_LANG) && _MSVC_LANG >= 202002L)) && __has_include(<format>)
 #include <format>
 #endif

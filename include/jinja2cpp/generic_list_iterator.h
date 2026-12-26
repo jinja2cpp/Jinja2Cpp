@@ -3,7 +3,7 @@
 
 #include "fwd.h" // IWYU pragma: export
 #include "generic_list.h"
-#include "value.h"
+#include "value.h" // NOLINT(misc-header-include-cycle): value.h ends by including this header, so Value comes first either way
 #include "value_ptr.h"
 
 #include <jinja2cpp/config.h>
