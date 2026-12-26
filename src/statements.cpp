@@ -2902,6 +2902,11 @@ struct SelfBlockCall
         }
         // Its template has ended: the block sees what that saw (ClosureCapture, 0323)
         CopyCaptured(blockContext, site, home);
+        if (home.kept == ClosureHome::Kept::Frames)
+        {
+            // The copy it sees goes with the call: a super() made in the block and kept past it takes its own (docs/tasks/0693)
+            blockContext.SetEndsBeforeRender();
+        }
         // The template has ended (an include that stored `self`): its blocks, in a frame
         // of their own
         TemplateFrame endedFrame;
@@ -2911,8 +2916,9 @@ struct SelfBlockCall
         if (!owner->live || home.kept == ClosureHome::Kept::Frames)
         {
             endedFrame.blocks = owner->live ? owner->live : &owner->ended;
-            // A live stack's top level is the copy CopyCaptured entered: its unscoped blocks see it (docs/tasks/0626)
-            endedFrame.baseDepth = owner->live ? blockContext.GetScopesCount() : home.link;
+            // Its top level is the copy CopyCaptured entered, if any: an unscoped block in the block sees it (docs/tasks/0626,
+            // 0693)
+            endedFrame.baseDepth = home.kept == ClosureHome::Kept::Frames ? blockContext.GetScopesCount() : home.link;
             endedFrame.name = templateName;
             endedFrame.outer = curFrame;
             // Its scopes have ended too: a `self` in the block renders the ended blocks, seeing what this one sees. The
@@ -2992,6 +2998,17 @@ struct SuperBlockCall
         RenderContext superContext(*home.context, home.link);
         // The frames it was taken in have ended: it sees what they held (ClosureCapture)
         CopyCaptured(superContext, site, home);
+        if (home.kept == ClosureHome::Kept::Frames)
+        {
+            // As for a block of a stored `self` (SelfBlockCall)
+            superContext.SetEndsBeforeRender();
+        }
+        // The super() of a scoped block, or of an unscoped one in its body: Jinja2 renders the parent block with the
+        // derived context, whose copy the names the parent block's body sets are not in (docs/tasks/0693)
+        else if (home.context->OwnsDerivedCaptures() || home.context->ReadsSelfOfParent())
+        {
+            superContext.SetSelfOf(*home.context);
+        }
         const BlocksStack* stack = owner->live ? owner->live : &owner->ended;
         // Its chain's frame: the one running it, else one of its own, so that a super() in the parent block finds
         // the block above it in the same chain
@@ -3004,7 +3021,8 @@ struct SuperBlockCall
         if (!inChain)
         {
             ownFrame.blocks = stack;
-            ownFrame.baseDepth = home.link;
+            // As for a block of a stored `self`: the copy CopyCaptured entered (docs/tasks/0693)
+            ownFrame.baseDepth = home.kept == ClosureHome::Kept::Frames ? superContext.GetScopesCount() : home.link;
             ownFrame.outer = superContext.GetTemplateFrame();
             superContext.SetTemplateFrame(&ownFrame);
         }
@@ -3719,7 +3737,7 @@ void RenderContext::CaptureClosuresImpl(const FrameEnd& end) // NOLINT(readabili
         // body's closures hold it as their frame below, so a super() a kept macro reads keeps its own copy; that copy
         // holds no closure of the body, so no cycle (0542). Other frames (a block rendered through super()) share one
         // copy, and a closure whose capture went takes its copy's (StrengthenCapture, docs/tasks/0677)
-        const auto seesBody = [this](const auto& capture) { return capture->depth > m_derivedDepth + 1; };
+        const auto seesBody = [this](const auto& capture) { return capture->depth > m_parentDepth + 1; };
         auto* const firstBelow = std::partition(ending.begin(), ending.end(), seesBody);
         std::shared_ptr<ClosureCapture> derived;
         for (auto* it = firstBelow; it != ending.end(); ++it)
