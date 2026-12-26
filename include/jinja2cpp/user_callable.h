@@ -473,7 +473,7 @@ struct TypedParam
 
     // By value: a view argument is captured by the param, which Clang checks against a temporary that owns
     // the text (-Wdangling-capture, docs/tasks/0296, 0343)
-    void SetValue(decayed_t val JINJA2CPP_LIFETIME_CAPTURE_BY(this)) { data = std::move(val); }
+    void SetValue(decayed_t val JINJA2CPP_LIFETIME_CAPTURE_BY_THIS) { data = std::move(val); }
 
     template<typename String>
     void SetConverted(String&& str)
