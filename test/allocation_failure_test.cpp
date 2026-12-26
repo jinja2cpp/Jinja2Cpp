@@ -670,9 +670,7 @@ TEST_F(JsonAllocationFailureTest, NlohmannOwnedDocumentDropsWithoutAllocating)
             }
             else if (source == Source::RValue)
             {
-                // Compared as text: GCC 15 reads `doc == base` as a possible GenericList conversion and fails on its
-                // incomplete iterator (0694)
-                ASSERT_TRUE(doc.is_null() || doc.dump() == base.dump()) << "allocation " << n;
+                ASSERT_TRUE(doc.is_null() || doc == base) << "allocation " << n;
             }
             if (!fired)
             {

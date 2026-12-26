@@ -270,7 +270,7 @@ struct IsNullableCallable<std::function<R(Args...)>> : std::true_type
  * ```
  *
  * Iterating the list (`begin()`, `end()`, range-for) needs the iterator definition from
- * `jinja2cpp/generic_list_iterator.h`.
+ * `jinja2cpp/generic_list_iterator.h`, which `jinja2cpp/value.h` includes at its end.
  */
 class JINJA2CPP_EXPORT GenericList
 {

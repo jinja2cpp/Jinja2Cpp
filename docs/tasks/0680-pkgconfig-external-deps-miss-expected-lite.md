@@ -1,5 +1,5 @@
 ---
-status: open
+status: in-progress
 priority: medium
 area: release
 depends: []
@@ -31,3 +31,9 @@ workaround stays in `conan-build.yml`: removing it turned all three Conan rows r
 include path too (0695), so the Conan row cannot show this fix yet; it was checked locally in `external` mode (a `pkg-config
 --cflags jinja2cpp` consumer compiles, a plain `-I<prefix>/include` one does not). Not changed: the static external rows still skip the
 pkg-config consumer, since `Requires.private` names fmt in the internal mode only.
+
+**Second resolution (0695).** The `Cflags` code skipped every include directory starting with `$<`, which is how
+Conan's CMakeDeps writes it (`$<$<CONFIG:Release>:/path>`), so a Conan build got no `-I` for expected-lite. The per-config
+wrapper is now unwrapped. The `CPLUS_INCLUDE_PATH` workaround is gone from `conan-build.yml`; the shared Conan row builds
+`consumer_pc` from `pkg-config --cflags jinja2cpp` alone. Still not covered: the static external rows skip the pkg-config
+consumer (`Requires.private` names fmt in the internal mode only).
