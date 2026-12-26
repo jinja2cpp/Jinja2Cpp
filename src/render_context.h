@@ -106,6 +106,9 @@ struct TemplateFrame
     // Of an ended template, entered for a call of one of its closures on the caller's own context, whose frame is
     // `outer` (EnterEndedTemplateFrame)
     bool isEnded = false;
+    // Of one call of a kept `self` or super(), whose top level is the copy that call sees: not the frame of the template,
+    // which may run still, for what sees that live (SelfBlockCall::LiveFrame)
+    bool seesCopy = false;
     // The name `self` prints (Jinja2's context name): the template's own, the first of an
     // inheritance chain's for its parents; empty for a template loaded from a string. In the
     // tree of that template, which the render keeps
@@ -1775,6 +1778,8 @@ private:
     // A copy of what the template of a chain whose top level is at `depth` stored there, and of what it read there
     // without storing it (BindChainAliases), as CollectNamesDownTo copies names. Throws std::bad_alloc
     [[nodiscard]] std::shared_ptr<InternalValueMap> NamesOfChainTemplate(size_t depth, Span<const std::shared_ptr<ClosureCapture>> captures, const ClosureCapture* keeps) const;
+    // The names of the aliases of that template, as ClosureCapture::aliases; null when it has none. Throws std::bad_alloc
+    [[nodiscard]] std::shared_ptr<const std::vector<std::size_t>> AliasHashes(size_t depth) const;
     // Ends the captures among `ending` of the templates of an `extends` chain below the last parent, from `chainDepth`:
     // each takes a copy of its template's names, over that of the context the chain shared, `names` of `context`.
     // Leaves the others in `ending`
@@ -2387,11 +2392,11 @@ private:
     }
     // Whether a context passing over entry bindings (PassOverEntryBindings) passes over `value`, found under the
     // name with hash `hash` in the scope at `index` of the stack this context sees: the undefined a frame bound
-    // there at its entry, or one a frame around a kept closure reset (EnterCapturedScope, docs/tasks/0663)
+    // there at its entry, or a value a frame around a kept closure reset (EnterCapturedScope, docs/tasks/0663) or its
+    // template only had an alias of (ClosureCapture::aliases)
     [[nodiscard]] bool IsPassedOverAt(size_t index, const InternalValue& value, std::size_t hash) const
     {
-        const auto* undefined = GetIf<UndefinedValue>(&value);
-        return undefined != nullptr && (IsEntryBinding(*undefined, hash) || IsResetAt(index, hash));
+        return IsEntryBinding(value, hash) || IsResetAt(index, hash);
     }
     // IsPassedOverAt for the scope `depth - 1`, which this context owns; `hasKept` when it has kept-closure scopes
     template<bool hasKept>
@@ -2399,8 +2404,7 @@ private:
     {
         if constexpr (hasKept)
         {
-            const auto* undefined = GetIf<UndefinedValue>(&value);
-            return undefined != nullptr && (IsEntryBinding(*undefined, hash) || (m_captures && IsOwnReset(depth, hash)));
+            return IsEntryBinding(value, hash) || (m_captures && IsOwnReset(depth, hash));
         }
         else
         {
@@ -2408,8 +2412,8 @@ private:
             return IsEntryBinding(value, hash);
         }
     }
-    // Whether the undefined value under `hash` in the scope at `index` of the stack this context sees is one the frames
-    // a kept closure was defined in reset (EnterCapturedScope). Out of line: only a render that keeps closures past a
+    // Whether the value under `hash` in the scope at `index` of the stack this context sees is one an include in a kept
+    // closure passes over (EnterCapturedScope). Out of line: only a render that keeps closures past a
     // loop finds one
     [[nodiscard]] JINJA2CPP_NOINLINE_INLINE bool IsResetAt(size_t index, std::size_t hash) const
     {
@@ -2895,6 +2899,9 @@ struct ClosureCapture
     // Jinja2's derived context has them, and a block in a macro kept past the call renders with that context
     // (BlockStatement::Render, docs/tasks/0675). Holds no value, so no cycle
     std::shared_ptr<SelfBlocks> blocks;
+    // The hashes, sorted, of the names in the copy that are aliases (RenderContext::BindChainAliases), which are in no
+    // context: an include or a block in one of the closures passes over them. Null when it has none
+    std::shared_ptr<const std::vector<std::size_t>> aliases;
 
     // Adds the names of `hashes`, sorted and unique; NameResolver::AllNames among them reads all
     void AddReads(Span<const std::size_t> hashes);

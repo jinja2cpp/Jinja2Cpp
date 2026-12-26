@@ -2855,11 +2855,7 @@ const std::shared_ptr<SelfBlocks>& SelfBlocksOf(const BlocksStack& stack, IRende
 // What owns the blocks of `frame`, a running template's or, in a call of a closure kept past one, an ended one's
 std::shared_ptr<SelfBlocks> OwnerOfBlocks(const TemplateFrame& frame, IRendererCallback* callback)
 {
-    if (frame.blocks->endedOf)
-    {
-        return frame.blocks->endedOf->shared_from_this();
-    }
-    const auto& owner = SelfBlocksOf(*frame.blocks, callback);
+    auto owner = frame.blocks->endedOf ? frame.blocks->endedOf->shared_from_this() : SelfBlocksOf(*frame.blocks, callback);
     if (owner->name.empty())
     {
         owner->name = frame.name;
@@ -2950,6 +2946,7 @@ struct SelfBlockCall
             // 0693)
             endedFrame.baseDepth = home.kept == ClosureHome::Kept::Frames ? blockContext.GetScopesCount() : home.link;
             endedFrame.name = templateName;
+            endedFrame.seesCopy = home.kept == ClosureHome::Kept::Frames;
             endedFrame.outer = curFrame;
             // Its scopes have ended too: a `self` in the block renders the ended blocks, seeing what this one sees. The
             // blocks' own owner renders them, which holds the table they resolve in: one made of the stack it ended
@@ -2979,14 +2976,15 @@ struct SelfBlockCall
         {
             return nullptr;
         }
+        auto* homeFrame = home.context->GetTemplateFrame();
         for (auto* f = curFrame; f; f = f->outer)
         {
-            if (f->blocks == owner->live)
+            // One that sees a copy is of what is homed in its call only
+            if (f->blocks == owner->live && (!f->seesCopy || f == homeFrame))
             {
                 return f;
             }
         }
-        auto* homeFrame = home.context->GetTemplateFrame();
         return homeFrame && homeFrame->blocks == owner->live ? homeFrame : nullptr;
     }
 };
@@ -3041,10 +3039,8 @@ struct SuperBlockCall
             ownFrame.blocks = stack;
             ownFrame.baseDepth = seesCopy ? superContext.GetScopesCount() : home.link;
             ownFrame.outer = superContext.GetTemplateFrame();
-            if (chain)
-            {
-                ownFrame.name = chain->name;
-            }
+            ownFrame.name = owner->name;
+            ownFrame.seesCopy = seesCopy;
             if (seesCopy)
             {
                 SetSelfOfSite(ownFrame, owner, site, ownFrame.name);
@@ -3722,8 +3718,8 @@ void RenderContext::CaptureClosuresImpl(const FrameEnd& end) // NOLINT(readabili
             {
                 capture->endedSelf = *endedSelf;
             }
-            // A `self` a child set is no local of the last parent's
-            if (chainDepth != 0 && m_scopes.back().find("self") == m_scopes.back().end())
+            // A `self` a child set is no local of the last parent's, nor is the one an includer's kept closure saw
+            if (m_scopes.back().find("self") == m_scopes.back().end())
             {
                 (*names)["self"] = std::move(*endedSelf);
             }
@@ -4058,6 +4054,23 @@ std::shared_ptr<InternalValueMap> RenderContext::NamesOfChainTemplate(size_t dep
     return names;
 }
 
+std::shared_ptr<const std::vector<std::size_t>> RenderContext::AliasHashes(size_t depth) const
+{
+    const auto* aliases = FindChainAliases(depth);
+    if (!aliases)
+    {
+        return nullptr;
+    }
+    auto hashes = std::make_shared<std::vector<std::size_t>>();
+    hashes->reserve(aliases->size());
+    for (const auto& entry : *aliases)
+    {
+        hashes->push_back(HashedName::Hash(entry.first));
+    }
+    std::sort(hashes->begin(), hashes->end());
+    return hashes;
+}
+
 void RenderContext::CaptureChain(SmallVector<std::shared_ptr<ClosureCapture>, 4>& ending,
                                  size_t chainDepth,
                                  const ClosureCapture& keeps,
@@ -4118,6 +4131,7 @@ void RenderContext::CaptureChain(SmallVector<std::shared_ptr<ClosureCapture>, 4>
         if ((isHeld || CycleCollector::KeepUntilEnd(capture, names)) && CycleCollector::KeepUntilEnd(own, capture, own.get()))
         {
             capture->names = own;
+            capture->aliases = AliasHashes(capture->depth);
         }
     }
     ending.erase(firstOfChild, ending.end());
@@ -4211,7 +4225,8 @@ bool IsMissingCopy(const std::string& name, const InternalValue& value)
     return undefined != nullptr && undefined->atEntry && undefined->entryHash == static_cast<std::uint32_t>(HashedName::Hash(name));
 }
 
-// The names of the frames a closure kept whose innermost copy is a reset (CapturedFrame::Reset) or IsMissingCopy
+// The names of the frames a closure kept whose innermost copy is a reset (CapturedFrame::Reset), IsMissingCopy or an
+// alias (ClosureCapture::aliases)
 SmallVector<const std::string*, 4> CapturedResetNames(const ClosureKept& kept)
 {
     SmallVector<const std::string*, 4> names;
@@ -4222,9 +4237,11 @@ SmallVector<const std::string*, 4> CapturedResetNames(const ClosureKept& kept)
         {
             continue;
         }
+        const auto* aliases = kept.captures[idx]->aliases.get();
         for (const auto& entry : *kept.frames[idx])
         {
-            if (kind != CapturedFrame::Reset && !IsMissingCopy(entry.first, entry.second))
+            const bool isAlias = aliases != nullptr && std::binary_search(aliases->begin(), aliases->end(), HashedName::Hash(entry.first));
+            if (kind != CapturedFrame::Reset && !isAlias && !IsMissingCopy(entry.first, entry.second))
             {
                 continue;
             }
@@ -4285,7 +4302,8 @@ const InternalValue* RenderContext::FindContextValue(const std::string& name, st
     // The template running may be one whose top level the closure does not see, an ended include's whose macro makes the
     // call (EnterEndedTemplateFrame): the closure's own is the first one below its link (docs/tasks/0668)
     const FrameRestorer restorer(*this);
-    while (m_templateFrame && m_templateFrame->baseDepth > link && m_templateFrame->outer)
+    // A parent that runs is the closure's when it sees the scope of one of the parent's children (docs/tasks/0672)
+    while (m_templateFrame && m_templateFrame->baseDepth - m_templateFrame->ChildScopes() > link && m_templateFrame->outer)
     {
         m_templateFrame = m_templateFrame->outer;
     }
@@ -4514,7 +4532,8 @@ InternalValue MakeSuperBlock(RenderContext& values, const TemplateFrame& frame, 
 {
     // super() may outlive the stack (stored past an include): it renders what the
     // stack held then, as `self` does
-    SelfBlocksOf(stack, values.GetRendererCallback());
+    // One that may be stored prints the template's name in its own block's `self` too
+    auto owner = escapes ? OwnerOfBlocks(frame, values.GetRendererCallback()) : SelfBlocksOf(stack, values.GetRendererCallback());
     auto* topLevel = TopLevelSuperHome(values, frame);
     auto& siteHome = topLevel ? *topLevel : values;
     ClosureSite site = topLevel ? ClosureSite(siteHome, frame.baseDepth) : ClosureSite(values);
@@ -4536,7 +4555,7 @@ InternalValue MakeSuperBlock(RenderContext& values, const TemplateFrame& frame, 
         site = ClosureSite(*call, frame.baseDepth);
         capture = site.CaptureOwnedBy(*call);
     }
-    Callable super(Callable::Macro, SuperBlockCall{ std::string(name), depth, stack.self, std::move(site) });
+    Callable super(Callable::Macro, SuperBlockCall{ std::string(name), depth, std::move(owner), std::move(site) });
     super.SetKeepAlive(std::move(capture));
     return InternalValue(std::move(super));
 }

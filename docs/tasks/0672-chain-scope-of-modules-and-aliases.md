@@ -45,11 +45,12 @@ For an include, copy the child's scope first, as a frame of its own (FrameEnd::C
 **Resolution (batch 30 P).** The three divergence lines are gone.
 - Names a child only reads: the resolver lists, for a template that extends another, the names its top level reads and a
   macro of it reads too (`NameResolver::TopLevelAliases`). As the child ends, `RenderContext::BindChainAliases` keeps
-  what they stand for in a table beside the scopes, which only a macro linked to that child's scope reads: an include, a
+  what they stand for in a table beside the scopes (bound by the template's last statement, `ChainAliasesStatement`), which only a macro linked to that child's scope reads: an include, a
   block, a parent and a module's exports never see them.
 - An included chain: `RenderContext::CaptureChain` gives the closures of each template below the last parent a copy of
   that template's names over one copy of the context the chain shares. The `self` made for the chain is homed at the
-  last parent, so its blocks read the context. The frames below a block's are the context too (`ClosureCapture::isOfBlock`).
+  last parent, so its blocks read the context. An include or a block in a kept macro passes over the aliases, which are in
+  no context (`ClosureCapture::aliases`). The frames below a block's are the context too (`ClosureCapture::isOfBlock`).
 - An imported chain: the module's context keeps a scope for each template, as a running parent has, and
   `ImportedModule::KeepChain` makes one map of them for `Names()`, the exports. Every walk of what a module holds visits
   all of them (`ImportedModule::ForEachOwnValue`), so a closure of a child is counted when a module is freed; a missed
