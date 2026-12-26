@@ -18,6 +18,7 @@
 #include <set>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <vector>
 
@@ -64,19 +65,19 @@ protected:
 
     std::string Write(const std::string& name, const std::string& text)
     {
-        const fs::path path = m_dir / name;
+        const fs::path path = m_dir / jinja2::cli::PathFromUtf8(name);
         fs::create_directories(path.parent_path());
         std::ofstream(path, std::ios::binary) << text;
-        return path.string();
+        return jinja2::cli::PathToUtf8(path);
     }
 
     static std::string Read(const std::string& path)
     {
-        std::ifstream file(path, std::ios::binary);
+        std::ifstream file(jinja2::cli::PathFromUtf8(path), std::ios::binary);
         return std::string(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
     }
 
-    [[nodiscard]] std::string Path(const std::string& name) const { return (m_dir / name).string(); }
+    [[nodiscard]] std::string Path(const std::string& name) const { return jinja2::cli::PathToUtf8(m_dir / jinja2::cli::PathFromUtf8(name)); }
 
     fs::path m_dir;
 };
@@ -186,15 +187,16 @@ TEST_F(CliTest, DataFileProblems)
 {
     const auto tpl = Write("t.j2", "x");
     EXPECT_EQ(RunCli({ "render", tpl, "--data", Path("missing.json") }).code, 2);
-    EXPECT_EQ(RunCli({ "render", tpl, "--data", m_dir.string() }).code, 2); // a directory
-    EXPECT_EQ(RunCli({ "check", m_dir.string() }).code, 2);
+    EXPECT_EQ(RunCli({ "render", tpl, "--data", Path("") }).code, 2); // a directory
+    EXPECT_EQ(RunCli({ "check", Path("") }).code, 2);
     EXPECT_EQ(RunCli({ "render", tpl, "--data=" }).code, 2); // an empty value
     EXPECT_EQ(RunCli({ "render", tpl, "--data", Write("bad.json", "{") }).code, 2);
     EXPECT_EQ(RunCli({ "render", tpl, "--data", Write("list.json", "[1]") }).code, 2);
-    auto yaml = RunCli({ "render", tpl, "--data", Write("d.yaml", "a: 1\n") });
+    auto yaml = RunCli({ "render", tpl, "--data", Write("bad.yaml", "a: [1\n") });
     EXPECT_EQ(yaml.code, 2);
-    EXPECT_NE(yaml.err.find("YAML"), std::string::npos);
-    EXPECT_EQ(RunCli({ "check", tpl, "--data", Write("d.yml", "a: 1\n") }).code, 2);
+    EXPECT_NE(yaml.err.find("bad.yaml"), std::string::npos) << yaml.err;
+    EXPECT_NE(yaml.err.find("line"), std::string::npos) << yaml.err;
+    EXPECT_EQ(RunCli({ "check", tpl, "--data", Write("bad.yml", "- 1\n") }).code, 2); // not an object
 }
 
 TEST_F(CliTest, UntrustedLimitsAndExtensions)
@@ -282,6 +284,227 @@ TEST_F(CliTest, CheckUnknownFilterAndTest)
     result = RunCli({ "check", test, "--var", "x" });
     EXPECT_EQ(result.code, 1) << result.out;
     EXPECT_NE(result.out.find("nosuchtest"), std::string::npos);
+}
+
+// Paths outside the ANSI code page: a template, data and output file, and an include, named in UTF-8
+// (docs/tasks/0684; on Windows main() converts the command line from UTF-16 to UTF-8)
+TEST_F(CliTest, NonAsciiPaths)
+{
+    const std::string dir = "d\xC3\xA9j\xC3\xA0/\xE6\x97\xA5\xE6\x9C\xAC";
+    const auto tpl = Write(dir + "/t\xC3\xA9mpl\xC3\xA2te.j2", "{% include 'inc\xC3\xA9.j2' %}{{ name }}\n");
+    Write(dir + "/inc\xC3\xA9.j2", "[inc]");
+    const auto data = Write(dir + "/d\xC3\xA1ta.json", R"({"name": "\u00e9\u65e5"})");
+    const auto out = Path(dir + "/\xC3\xB6ut.txt");
+    auto result = RunCli({ "render", tpl, "--data", data, "--output", out });
+    EXPECT_EQ(result.code, 0) << result.err;
+    EXPECT_EQ(Read(out), "[inc]\xC3\xA9\xE6\x97\xA5");
+
+    result = RunCli({ "check", tpl, "--data", data });
+    EXPECT_EQ(result.code, 0) << result.out << result.err;
+    EXPECT_EQ(result.out, "");
+}
+
+// `--data FILE.yaml` (docs/tasks/0682): PyYAML's safe_load rules, so the expected texts below are what
+// Python Jinja2 renders from yaml.safe_load of the same document
+TEST_F(CliTest, YamlDataMatchesPyYaml)
+{
+    const auto yaml = Write("d.yaml", R"(
+s: hello
+i: 42
+neg: -7
+oct: 0755
+hexa: 0xFF
+bina: 0b1010
+under: 1_000
+sexa: 1:30
+f: 1.5
+f2: .5
+fnoexp: 1e3
+inf: .inf
+t: true
+y: yes
+n: no
+off: Off
+yn: y
+nul: null
+empty:
+q: "42"
+str: !!str 42
+ver: 1.2.3
+badoct: 09
+list: [1, [2, 3, {a: b}], {x: 1}]
+)");
+    const auto json = Write("d.json", R"({"s": "hello", "i": 42, "list": [1, [2, 3, {"a": "b"}], {"x": 1}]})");
+
+    const char* const expected[][2] = {
+        { "s", "\"hello\"" },
+        { "i", "42" },
+        { "neg", "-7" },
+        { "oct", "493" },
+        { "hexa", "255" },
+        { "bina", "10" },
+        { "under", "1000" },
+        { "sexa", "90" },
+        { "f", "1.5" },
+        { "f2", "0.5" },
+        { "fnoexp", "\"1e3\"" },
+        { "inf", "Infinity" },
+        { "t", "true" },
+        { "y", "true" },
+        { "n", "false" },
+        { "off", "false" },
+        { "yn", "\"y\"" },
+        { "nul", "null" },
+        { "empty", "null" },
+        { "q", "\"42\"" },
+        { "str", "\"42\"" },
+        { "ver", "\"1.2.3\"" },
+        { "badoct", "\"09\"" },
+        { "list", R"([1, [2, 3, {"a": "b"}], {"x": 1}])" },
+    };
+    for (const auto& row : expected)
+    {
+        const auto probe = Write("p.j2", std::string("{{ ") + row[0] + "|tojson }}");
+        const auto result = RunCli({ "render", probe, "--data", yaml });
+        EXPECT_EQ(result.code, 0) << row[0] << result.err;
+        EXPECT_EQ(result.out, row[1]) << row[0];
+    }
+
+    // The same document as JSON and as YAML gives the same output
+    const auto probe = Write("same.j2", "{{ s }} {{ i }} {{ list|tojson }}");
+    EXPECT_EQ(RunCli({ "render", probe, "--data", yaml }).out, RunCli({ "render", probe, "--data", json }).out);
+}
+
+TEST_F(CliTest, YamlAnchorsAndMergeKeys)
+{
+    const auto yaml = Write("a.yml", R"(
+base: &base
+  a: 1
+  b: 2
+derived:
+  <<: *base
+  b: 3
+  c: 4
+multi:
+  <<: [*base, {a: 9, z: 0}]
+  q: 1
+override_first:
+  a: 5
+  <<: *base
+list: &l [1, 2]
+again: *l
+)");
+    const auto probe = Write("p.j2", "{{ base|tojson }} {{ derived|tojson }} {{ multi|tojson }} {{ override_first|tojson }} {{ again|tojson }}");
+    const auto result = RunCli({ "render", probe, "--data", yaml });
+    EXPECT_EQ(result.code, 0) << result.err;
+    // The merge leaves the anchored mapping as it was
+    EXPECT_EQ(result.out,
+              "{\"a\": 1, \"b\": 2} {\"a\": 1, \"b\": 3, \"c\": 4} {\"a\": 1, \"b\": 2, \"q\": 1, \"z\": 0} {\"a\": 5, \"b\": 2} [1, 2]");
+}
+
+TEST_F(CliTest, YamlLimitsAndErrors)
+{
+    const auto probe = Write("p.j2", "x");
+
+    // "Billion laughs": every level holds nine aliases of the one before
+    std::string laughs = "a0: &a0 [x, x, x, x, x, x, x, x, x]\n";
+    for (int i = 1; i <= 9; ++i)
+    {
+        laughs += "a" + std::to_string(i) + ": &a" + std::to_string(i) + " [";
+        for (int j = 0; j < 9; ++j)
+        {
+            laughs += std::string(j ? ", " : "") + "*a" + std::to_string(i - 1);
+        }
+        laughs += "]\n";
+    }
+    auto result = RunCli({ "render", probe, "--data", Write("laughs.yaml", laughs) });
+    EXPECT_EQ(result.code, 2);
+    EXPECT_NE(result.err.find("expands to more than"), std::string::npos) << result.err;
+
+    // One big string, many aliases: the nodes are few, the bytes are not
+    {
+        std::string big = "big: &b \"" + std::string(std::size_t{ 1 } << 20, 'x') + "\"\nlist: [";
+        for (int i = 0; i < 100; ++i)
+        {
+            big += std::string(i ? ", " : "") + "*b";
+        }
+        big += "]\n";
+        result = RunCli({ "render", probe, "--data", Write("bytes.yaml", big) });
+        EXPECT_EQ(result.code, 2);
+        EXPECT_NE(result.err.find("bytes of text"), std::string::npos) << result.err;
+    }
+
+    // An anchor that contains itself
+    result = RunCli({ "render", probe, "--data", Write("cycle.yaml", "a: &a [*a]\n") });
+    EXPECT_EQ(result.code, 2);
+
+    // Deep nesting is an error, not a crash: past the tool's cap, and past the parser's own
+    result = RunCli({ "render", probe, "--data", Write("deep.yaml", "a: " + std::string(300, '[') + std::string(300, ']') + "\n") });
+    EXPECT_EQ(result.code, 2);
+    EXPECT_NE(result.err.find("deeper"), std::string::npos) << result.err;
+    result = RunCli({ "render", probe, "--data", Write("deeper.yaml", "a: " + std::string(500, '[') + "\n") });
+    EXPECT_EQ(result.code, 2);
+
+    // Not UTF-8 text
+    EXPECT_EQ(RunCli({ "render", probe, "--data", Write("latin.yaml", "a: \xE9\n") }).code, 2);
+
+    // Several documents, an unknown tag, a merge of a scalar, a top-level list
+    EXPECT_EQ(RunCli({ "render", probe, "--data", Write("multi.yaml", "a: 1\n---\nb: 2\n") }).code, 2);
+    EXPECT_EQ(RunCli({ "render", probe, "--data", Write("tag.yaml", "a: !!binary aGk=\n") }).code, 2);
+    EXPECT_EQ(RunCli({ "render", probe, "--data", Write("merge.yaml", "a:\n  <<: 1\n") }).code, 2);
+    EXPECT_EQ(RunCli({ "render", probe, "--data", Write("list.yaml", "- 1\n") }).code, 2);
+    // An empty file is a null document, not an object
+    EXPECT_EQ(RunCli({ "render", probe, "--data", Write("empty.yaml", "") }).code, 2);
+    // `check` reads it too, and declares its keys
+    EXPECT_EQ(RunCli({ "check", Write("c.j2", "{{ name }}"), "--data", Write("n.yaml", "name: x\n"), "--strict" }).code, 0);
+}
+
+TEST_F(CliTest, CheckUnknownFilterAndTestInCondition)
+{
+    // Python Jinja2 and Jinja2C++ load these and fail only when the condition runs (docs/tasks/0683)
+    const char* const templates[] = {
+        "{% if q|nosuch %}a{% endif %}",
+        "{% if q is nosuch %}a{% endif %}",
+        "{% if 0 %}{% elif q is not nosuch %}a{% endif %}",
+        "{{ 1 if q is nosuch else 2 }}",
+        "{{ 1 if q|nosuch(2, 'x') else 2 }}",
+        "{% if q|length.nosuch %}a{% endif %}",
+    };
+    for (const char* text : templates)
+    {
+        const auto path = Write("c.j2", text);
+        auto result = RunCli({ "check", path, "--var", "q", "--format", "json" });
+        EXPECT_EQ(result.code, 0) << text << result.out; // a warning
+        const auto report = nlohmann::json::parse(result.out);
+        ASSERT_EQ(report["files"][0]["findings"].size(), 1u) << text << result.out;
+        const auto& finding = report["files"][0]["findings"][0];
+        EXPECT_EQ(finding["kind"], "unknown_filter_or_test");
+        EXPECT_EQ(finding["severity"], "warning");
+        EXPECT_NE(std::string(finding["name"]).find("nosuch"), std::string::npos);
+        EXPECT_EQ(finding["line"], 1);
+        EXPECT_GT(finding["column"].get<unsigned>(), 1u);
+        EXPECT_EQ(RunCli({ "check", path, "--var", "q", "--strict" }).code, 1) << text;
+    }
+
+    // Known names, names in strings, comments and raw blocks, and attributes called `is` are not findings,
+    // and neither is a test with arguments
+    // A dotted test name is one name
+    EXPECT_EQ(RunCli({ "check", Write("dot.j2", "{% if q is defined.nosuch %}a{% endif %}"), "--var", "q", "--strict" }).code, 1);
+
+    // The attribute `is`, with white space before the name
+    EXPECT_EQ(RunCli({ "check", Write("attr.j2", "{{ q. is if c else 0 }}"), "--var", "q", "--var", "c", "--strict" }).code, 0);
+
+    const auto clean = Write("ok.j2", "{% if q|length is divisibleby 2 and q is not none %}{{ 'a|nosuch is nosuch' }}{% endif %}"
+                                      "{# {{ q|nosuch }} #}{% raw %}{{ q|nosuch }}{% endraw %}{{ q.is }}{{ {'a': 1}|tojson }}");
+    auto result = RunCli({ "check", clean, "--var", "q" });
+    EXPECT_EQ(result.code, 0) << result.out;
+    EXPECT_EQ(result.out, "");
+
+    // The line and column are those of the name; one finding for each use
+    const auto lines = Write("l.j2", "x\n  {% if a|nosuch %}{% endif %}\n{% if b|nosuch %}{% endif %}");
+    result = RunCli({ "check", lines, "--var", "a", "--var", "b" });
+    EXPECT_NE(result.out.find("l.j2:2:11: warning"), std::string::npos) << result.out;
+    EXPECT_NE(result.out.find("l.j2:3:9: warning"), std::string::npos) << result.out;
 }
 
 TEST_F(CliTest, CheckUndeclaredVariablesAndIncludes)

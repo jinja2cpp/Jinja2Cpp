@@ -50,6 +50,23 @@ if (JINJA2CPP_BUILD_TESTS OR JINJA2CPP_BUILD_CLI)
 jinja2cpp_mark_system("${nlohmann_json_SOURCE_DIR}")
 endif()
 
+# The YAML reader of the command-line tool's --data (docs/tasks/0682): the tool only, never the library
+if (JINJA2CPP_BUILD_CLI)
+    set (YAML_CPP_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+    set (YAML_CPP_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
+    set (YAML_CPP_BUILD_CONTRIB OFF CACHE BOOL "" FORCE)
+    set (YAML_CPP_INSTALL OFF CACHE BOOL "" FORCE)
+    set (YAML_CPP_FORMAT_SOURCE OFF CACHE BOOL "" FORCE)
+    set (YAML_BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+    FetchContent_Declare(
+        yaml-cpp
+        URL https://github.com/jbeder/yaml-cpp/archive/refs/tags/yaml-cpp-0.9.0.tar.gz
+        URL_HASH SHA256=25cb043240f828a8c51beb830569634bc7ac603978e0f69d6b63558dadefd49a
+    )
+    FetchContent_MakeAvailable(yaml-cpp)
+    jinja2cpp_mark_system("${yaml-cpp_SOURCE_DIR}")
+endif()
+
 # nanobind, for the Python module only (JINJA2CPP_BUILD_PYTHON, docs/tasks/0353). The one pin:
 # python/CMakeLists.txt uses a nanobind of exactly this version that the build's Python already
 # has (scikit-build-core installs pyproject.toml's build requirement, which a configure check

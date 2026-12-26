@@ -1,4 +1,6 @@
 #include "cli.h"
+#include "lint.h"
+#include "yaml.h"
 
 #include <jinja2cpp/config.h>
 #if JINJA2CPP_HAS_CHAT_TEMPLATES
@@ -22,6 +24,7 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <set>
@@ -31,8 +34,69 @@
 #include <utility>
 #include <vector>
 
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
+
 namespace jinja2::cli
 {
+
+std::filesystem::path PathFromUtf8(const std::string& text)
+{
+#ifdef _WIN32
+    if (text.empty() || text.size() > static_cast<std::size_t>(std::numeric_limits<int>::max()))
+    {
+        return {};
+    }
+    const int length = static_cast<int>(text.size());
+    // Not valid UTF-8: keep the bytes in the ANSI code page, as before
+    const int count = ::MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(), length, nullptr, 0);
+    if (count <= 0)
+    {
+        return std::filesystem::path(text);
+    }
+    std::wstring wide(static_cast<std::size_t>(count), L'\0');
+    if (::MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(), length, wide.data(), count) != count)
+    {
+        return std::filesystem::path(text);
+    }
+    return std::filesystem::path(std::move(wide));
+#else
+    return std::filesystem::path(text);
+#endif
+}
+
+std::string PathToUtf8(const std::filesystem::path& path)
+{
+#ifdef _WIN32
+    const std::wstring wide = path.wstring();
+    if (wide.empty() || wide.size() > static_cast<std::size_t>(std::numeric_limits<int>::max()))
+    {
+        return {};
+    }
+    const int length = static_cast<int>(wide.size());
+    const int count = ::WideCharToMultiByte(CP_UTF8, 0, wide.data(), length, nullptr, 0, nullptr, nullptr);
+    if (count <= 0)
+    {
+        return path.string();
+    }
+    std::string text(static_cast<std::size_t>(count), '\0');
+    if (::WideCharToMultiByte(CP_UTF8, 0, wide.data(), length, text.data(), count, nullptr, nullptr) != count)
+    {
+        return path.string();
+    }
+    return text;
+#else
+    return path.string();
+#endif
+}
+
 namespace
 {
 
@@ -43,8 +107,8 @@ constexpr std::string_view kUsage =
   jinja2cpp --help | --version
 
 render: renders TEMPLATE ('-' reads it from standard input) and writes the output.
-  --data FILE        Top-level params from a JSON file ('-' is standard input). YAML is not read:
-                     convert it to JSON first
+  --data FILE        Top-level params from a JSON file ('-' is standard input), or from a YAML
+                     file named *.yaml or *.yml (PyYAML's rules, see docs/cli.md)
   --set KEY=VALUE    A string param; given after --data it wins; may be repeated
   -o, --output FILE  Write the output to FILE instead of standard output
   --chat FILE        Chat template mode (Hugging Face chat templates, see docs/chat-templates.md):
@@ -280,7 +344,7 @@ std::optional<std::string> ReadAll(const std::string& path, std::istream& in, st
     {
         return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
     }
-    const std::filesystem::path file_path(path);
+    const std::filesystem::path file_path = PathFromUtf8(path);
     std::error_code ec;
     std::ifstream file(file_path, std::ios::binary);
     if (!file || std::filesystem::is_directory(file_path, ec))
@@ -297,18 +361,24 @@ bool HasSuffixNoCase(std::string text, std::string_view suffix)
     return text.size() >= suffix.size() && text.compare(text.size() - suffix.size(), suffix.size(), suffix) == 0;
 }
 
-// A JSON file as a document; prints the reason and gives nullopt when it cannot be had
+// A JSON file as a document (a YAML file, by its name, is read as the JSON it converts to); prints the
+// reason and gives nullopt when it cannot be had
 std::optional<nlohmann::ordered_json> ReadJson(const std::string& path, std::istream& in, std::ostream& err)
 {
-    if (HasSuffixNoCase(path, ".yaml") || HasSuffixNoCase(path, ".yml"))
-    {
-        err << "jinja2cpp: '" << path << "' is YAML, which is not read: convert it to JSON (for example `yq -o=json`)\n";
-        return std::nullopt;
-    }
     auto text = ReadAll(path, in, err);
     if (!text)
     {
         return std::nullopt;
+    }
+    if (HasSuffixNoCase(path, ".yaml") || HasSuffixNoCase(path, ".yml"))
+    {
+        std::string reason;
+        auto doc = ParseYaml(*text, reason);
+        if (!doc)
+        {
+            err << "jinja2cpp: " << path << ": " << reason << '\n';
+        }
+        return doc;
     }
     try
     {
@@ -353,9 +423,9 @@ void ApplyExtensions(Settings& settings, const std::set<std::string>& extensions
 // The directory a template's includes are looked up in, and its name there
 std::pair<std::string, std::string> SplitPath(const std::string& path)
 {
-    const std::filesystem::path p = std::filesystem::path(path);
-    std::string dir = p.has_parent_path() ? p.parent_path().string() : std::string(".");
-    return { std::move(dir), p.filename().string() };
+    const std::filesystem::path p = PathFromUtf8(path);
+    std::string dir = p.has_parent_path() ? PathToUtf8(p.parent_path()) : std::string(".");
+    return { std::move(dir), PathToUtf8(p.filename()) };
 }
 
 // The params of a render: the --data file, the --chat file, then the --set strings. Prints the reason and gives nullopt
@@ -431,7 +501,7 @@ int WriteOutput(const Options& opts, const std::string& text, std::ostream& out,
         out.flush();
         return out ? ExitOk : ExitUsage;
     }
-    std::ofstream file(std::filesystem::path(opts.outputFile), std::ios::binary | std::ios::trunc);
+    std::ofstream file(PathFromUtf8(opts.outputFile), std::ios::binary | std::ios::trunc);
     file << text;
     file.close();
     if (!file)
@@ -557,6 +627,39 @@ Finding FromError(const ErrorInfo& error)
     return f;
 }
 
+// An unknown filter or test is an error at load, except in a condition: Jinja2 and Jinja2C++ load
+// `{% if x|nosuch %}` and fail only if the condition is evaluated. The names of the source are
+// probed one by one in a template of their own, where each is outside any condition.
+void LintFilterAndTestNames(const std::string& source, const Options& opts, TemplateEnv& env, FileReport& report)
+{
+    std::set<std::pair<bool, std::string>> unknown;
+    std::set<std::pair<bool, std::string>> known;
+    for (const NameUse& use : ScanFilterAndTestNames(source))
+    {
+        const auto key = std::make_pair(use.isTest, use.name);
+        const ErrorCode missing = use.isTest ? ErrorCode::UnknownTest : ErrorCode::UnknownFilter;
+        if (known.count(key) == 0 && unknown.count(key) == 0)
+        {
+            Template probe(&env);
+            const std::string text = use.isTest ? "{% set probe = 1 is " + use.name + " %}" : "{% set probe = 1|" + use.name + " %}";
+            const auto loaded = probe.Load(text, "<probe>");
+            (!loaded && loaded.error().GetCode() == missing ? unknown : known).insert(key);
+        }
+        if (unknown.count(key) != 0)
+        {
+            Finding f;
+            f.severity = opts.strict ? "error" : "warning";
+            f.kind = "unknown_filter_or_test";
+            f.name = use.name;
+            f.message = std::string("no ") + (use.isTest ? "test" : "filter") + " named '" + use.name + "' (it fails when its condition is evaluated)";
+            f.line = use.line;
+            f.column = use.column;
+            f.code = static_cast<int>(missing);
+            report.findings.push_back(std::move(f));
+        }
+    }
+}
+
 FileReport CheckFile(const std::string& path, const Options& opts, const std::set<std::string>& declared, std::istream& in, std::ostream& err, bool& readFailed)
 {
     FileReport report;
@@ -582,6 +685,7 @@ FileReport CheckFile(const std::string& path, const Options& opts, const std::se
         report.findings.push_back(FromError(loaded.error()));
         return report;
     }
+    LintFilterAndTestNames(*source, opts, env, report);
     if (auto undeclared = tpl.FindUndeclaredVariables())
     {
         for (const std::string& var : *undeclared)

@@ -8,6 +8,7 @@ expected-lite/0.9.0
 fast_float/9.0.1
 fmt/12.2.1
 nlohmann_json/3.12.0
+yaml-cpp/0.9.0
 
 [options]
 # Boost is only Multiprecision for -DJINJA2CPP_WITH_BIGINT=boost and the tests (docs/tasks/0230)

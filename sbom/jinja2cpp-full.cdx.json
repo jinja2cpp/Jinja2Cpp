@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:d4e280e6-fef4-5289-94d3-e3fe4763d69c",
+  "serialNumber": "urn:uuid:70d0b4b3-a1b2-577c-84f0-1f8a1561114c",
   "version": 1,
   "metadata": {
     "timestamp": "2026-10-18T00:00:00Z",
@@ -721,6 +721,78 @@
         {
           "name": "jinja2cpp:conan",
           "value": "nlohmann_json/3.12.0"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "yaml-cpp",
+      "name": "yaml-cpp",
+      "version": "0.9.0",
+      "supplier": {
+        "name": "Jesse Beder and yaml-cpp contributors"
+      },
+      "scope": "excluded",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "25cb043240f828a8c51beb830569634bc7ac603978e0f69d6b63558dadefd49a"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "purl": "pkg:github/jbeder/yaml-cpp@yaml-cpp-0.9.0",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/jbeder/yaml-cpp"
+        },
+        {
+          "type": "distribution",
+          "url": "https://github.com/jbeder/yaml-cpp/archive/refs/tags/yaml-cpp-0.9.0.tar.gz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "jinja2cpp:role",
+          "value": "tooling"
+        },
+        {
+          "name": "jinja2cpp:phases",
+          "value": "build"
+        },
+        {
+          "name": "jinja2cpp:exposure",
+          "value": "internal"
+        },
+        {
+          "name": "jinja2cpp:delivery",
+          "value": "fetched"
+        },
+        {
+          "name": "jinja2cpp:selected-by",
+          "value": "fetched whenever JINJA2CPP_BUILD_CLI is ON (default with JINJA2CPP_BUILD_TESTS); the tool's own static library links it, the Jinja2C++ library and its package never do"
+        },
+        {
+          "name": "jinja2cpp:used-for",
+          "value": "The YAML reader of `jinja2cpp render --data FILE.yaml` (tools/cli/yaml.cpp, docs/tasks/0682): the document is parsed here, then converted to params with PyYAML's scalar rules, a node budget and a depth cap"
+        },
+        {
+          "name": "jinja2cpp:why",
+          "value": "Small (about 6 000 lines, no dependencies), MIT, a depth guard in the parser, ConanCenter and system packages carry it; rapidyaml needs submodules that a source archive lacks"
+        },
+        {
+          "name": "jinja2cpp:lighten",
+          "value": "Tool only: a command-line tool built without JINJA2CPP_BUILD_CLI does not fetch it"
+        },
+        {
+          "name": "jinja2cpp:conan",
+          "value": "yaml-cpp/0.9.0"
         }
       ]
     },
@@ -3436,6 +3508,7 @@
         "boost",
         "boost-context-fcontext",
         "nlohmann-json",
+        "yaml-cpp",
         "unordered_dense",
         "lexertk",
         "value-types",
