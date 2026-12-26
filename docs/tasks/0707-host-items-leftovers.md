@@ -13,7 +13,6 @@ touches: [src/serialize_filters.cpp, python/src/adapters.cpp, python/tests/test_
   the items. Repro: `class E(dict): items = lambda s: [("a", 1)]`, `E()`.
 - A dict subclass that keeps `dict.items` but overrides `__getitem__` or `__iter__`: `dict.items()` ignores both, the engine reads
   the keys of `iter(x)` with `x[key]`. Fix: read `PyDict_Items` for it.
-- `PyHost::Items` reads the whole iterator with no `MaxSequenceSize` check.
 - A malformed `items()` result (`[("q",)]`, `[5]`, `["ab"]`) is rejected or unpacked where Jinja2's `dictsort` and `items` pass it on.
 - An instance-level `d.items = ...` is ignored (the type's `items` is cached).
 

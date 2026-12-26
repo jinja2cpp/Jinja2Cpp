@@ -347,6 +347,7 @@ std::optional<std::vector<std::pair<jinja2::Value, jinja2::Value>>> PyHost::Item
     std::vector<std::pair<jinja2::Value, jinja2::Value>> pairs;
     while (const auto item = nb::steal(PyIter_Next(iterator.ptr())))
     {
+        CheckSequenceSize(pairs.size() + 1);
         // `for k, v in value.items()` unpacks any iterable of two
         const auto pair = Steal(PySequence_Tuple(item.ptr()));
         if (PyTuple_Size(pair.ptr()) != 2)
