@@ -131,10 +131,6 @@ jobs:
     # (docs/tasks/0068)
     - name: Installed package
       run: |
-        # The consumers do not see expected-lite's include directory (docs/tasks/0695): this hides it for
-        # all of them, the pkg-config one included (docs/tasks/0680)
-        export CPLUS_INCLUDE_PATH="$(PKG_CONFIG_PATH=$PWD/.conan pkg-config --cflags-only-I expected-lite | sed 's/^-I//; s/ .*//')"
-        echo "CPLUS_INCLUDE_PATH=$CPLUS_INCLUDE_PATH"
         cmake -DBUILD_DIR=.build -DPREFIX="$RUNNER_TEMP/jinja2cpp" -DCONFIG=${{ matrix.build-config }} \
           -DCONSUMER_STD=17 -DEXPECT_SHARED=${{ matrix.shared }} \
           "-DCOMPONENTS=${{ matrix.components }}" "-DDEPS_PKG_CONFIG_PATH=$PWD/.conan" \
