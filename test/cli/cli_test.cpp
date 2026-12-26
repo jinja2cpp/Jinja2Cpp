@@ -10,6 +10,7 @@
 
 #include <atomic>
 #include <cstddef>
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
@@ -483,17 +484,24 @@ TEST_F(CliTest, YamlLeftovers)
         EXPECT_NE(result.err.find("line 1, column 4"), std::string::npos) << result.err;
     }
 
-    // A wide mapping is built in linear time (it took about 20 s at 50 000 keys)
+    // A wide mapping is built in linear time (it took about 20 s at 50 000 keys): four times the keys must not take
+    // sixteen times as long. Measured as a ratio, since the absolute time depends on the runner
     {
-        std::string wide;
-        for (int i = 0; i < 50000; ++i)
-        {
-            wide += "k" + std::to_string(i) + ": " + std::to_string(i) + "\n";
-        }
-        const auto start = std::chrono::steady_clock::now();
-        const auto result = RunCli({ "render", Write("w.j2", "{{ k49999 + k0 }}"), "--data", Write("w.yaml", wide) });
-        EXPECT_EQ(result.out, "49999") << result.err;
-        EXPECT_LT(std::chrono::steady_clock::now() - start, std::chrono::seconds(10));
+        const auto timeRender = [&](int keys) {
+            std::string wide;
+            for (int i = 0; i < keys; ++i)
+            {
+                wide += "k" + std::to_string(i) + ": " + std::to_string(i) + "\n";
+            }
+            const auto tpl = Write("w.j2", "{{ k" + std::to_string(keys - 1) + " + k0 }}");
+            const auto data = Write("w.yaml", wide);
+            const auto start = std::chrono::steady_clock::now();
+            const auto result = RunCli({ "render", tpl, "--data", data });
+            EXPECT_EQ(result.out, std::to_string(keys - 1)) << result.err;
+            return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+        };
+        const double small = std::max(timeRender(4000), 0.001);
+        EXPECT_LT(timeRender(16000) / small, 10.0);
     }
 
     // Past yaml-cpp's own nesting limit the message names the depth
