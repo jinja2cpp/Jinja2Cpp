@@ -414,7 +414,8 @@ public:
      * Python's `pprint` has a layout of its own for `UserDict`, `OrderedDict`, `defaultdict`, `Counter`, `ChainMap`, `deque`
      * and others, which \ref ReprKind cannot name (docs/tasks/0686). The engine asks an object that is too wide for its
      * line, the one it counts from `indent` columns in with `allowance` more reserved at the end of the last line; the answer
-     * is what `PrettyPrinter(width=width)._format(x, stream, indent, allowance, {}, level)` writes, `level` counting the containers around the object (0 at the top; `UserString` parenthesizes its text at 1), whose first line starts at the
+     * is what `PrettyPrinter(width=width)._format(x, stream, indent, allowance, {}, level)` writes, `level` counting the containers around the object (0 at the top; `UserString` parenthesizes its text
+     * at 1), whose first line starts at the
      * current column and whose other lines carry their own `indent` spaces. nullopt, the default, prints \ref Repr.
      */
     [[nodiscard]] virtual std::optional<std::string> PrettyPrint(size_t indent, size_t allowance, size_t width, size_t level) const;

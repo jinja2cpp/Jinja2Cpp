@@ -1,9 +1,10 @@
 ---
-status: in-progress
+status: done
+pr: PRPLACEHOLDER
 priority: low
 area: parity
 depends: [0453]
-touches: [src/host_object.cpp, src/serialize_filters.cpp, python/src/adapters.cpp]
+touches: [include/jinja2cpp/host_object.h, src/host_object.cpp, src/internal_value.h, src/public_host_object.cpp, src/serialize_filters.cpp, src/filters.cpp, src/string_converter_filter.cpp, python/src/adapters.cpp]
 shares: [python/tests/test_values.py]
 ---
 # A host `dict` subclass that overrides `items()`
@@ -19,3 +20,5 @@ GetEntries reads the attribute `items`, which must not take a data attribute of 
 through the sandbox's `is_safe_attribute`. Check first what each filter calls at the pinned Jinja2.
 
 **Done when.** Rows for the five filters in python/tests/test_values.py match Jinja2.
+
+**Result.** `IHostObject::Items()` and `IHostObject::PrettyPrint()` (approved by Ruslan 2026-12-26); the module answers both. Layout for exact types only; subclasses are 0704, leftovers 0703.

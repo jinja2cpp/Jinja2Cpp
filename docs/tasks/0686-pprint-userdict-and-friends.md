@@ -1,9 +1,10 @@
 ---
-status: in-progress
+status: done
+pr: PRPLACEHOLDER
 priority: low
 area: parity
 depends: [0453]
-touches: [src/serialize_filters.cpp, python/src/adapters.cpp]
+touches: [include/jinja2cpp/host_object.h, src/serialize_filters.cpp, python/src/adapters.cpp, python/src/module.cpp]
 shares: [python/tests/test_values.py]
 ---
 # `pprint` of `UserDict`, `OrderedDict`, `defaultdict` and `ChainMap` wider than a line
@@ -20,3 +21,5 @@ so either the adapter builds the text in Python with the pinned rules, or it cal
 indentation then has to follow the column the object starts at.
 
 **Done when.** Narrow and wide rows for these types in python/tests/test_values.py match Jinja2.
+
+**Result.** `IHostObject::Items()` and `IHostObject::PrettyPrint()` (approved by Ruslan 2026-12-26); the module answers both. Layout for exact types only; subclasses are 0704, leftovers 0703.
