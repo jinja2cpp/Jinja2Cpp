@@ -2671,6 +2671,8 @@ ListAdapter ConvertToList(const InternalValue& val, bool& isConverted, bool stri
 // A dictsort or items pair (a KeyValuePair) as the two-item tuple Python has, for a consumer that reads a tuple through
 // AsList (docs/tasks/0689); the value itself where it is no pair
 InternalValue PairAsTuple(const InternalValue& val);
+// The same without a copy of a non-pair: `val` itself, or for a pair the tuple, kept in `storage`
+const InternalValue& PairAsTuple(const InternalValue& val, InternalValue& storage);
 // What a `for` loop walks: ConvertToList(val, isConverted, false), but a dict the template owns as a live keys view
 ListAdapter ConvertToLoopList(const InternalValue& val, bool& isConverted);
 

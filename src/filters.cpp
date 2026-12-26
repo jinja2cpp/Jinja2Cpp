@@ -1176,8 +1176,8 @@ InternalValue Reverse(const ListAdapter& list, const InternalValue& baseVal) // 
     // Jinja2 reverses list() of it into a list (docs/tasks/0383)
     auto kind = IteratorKind::DictReverseKey;
     // A dictsort pair is a tuple of two (docs/tasks/0689)
-    const auto sourceValue = PairAsTuple(baseVal);
-    if (const auto source = AsList(sourceValue))
+    InternalValue pairStorage;
+    if (const auto source = AsList(PairAsTuple(baseVal, pairStorage)))
     {
         const auto sourceKind = source->GetIteratorKind();
         // A dict view is reversible (docs/tasks/0489) into the iterator of its kind (0496)

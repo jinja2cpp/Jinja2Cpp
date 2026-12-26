@@ -698,8 +698,8 @@ struct StrOps
         };
         const auto& affixes = params.posParams[0];
         // A dictsort pair is a tuple of two
-        const auto affixTuple = PairAsTuple(affixes);
-        if (auto list = AsList(affixTuple))
+        InternalValue pairStorage;
+        if (auto list = AsList(PairAsTuple(affixes, pairStorage)))
         {
             if (!list->IsTuple())
             {

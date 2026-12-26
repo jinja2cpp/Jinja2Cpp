@@ -2049,6 +2049,7 @@ TargetString StringConverter::ApplyUrlize(const InternalValue& baseVal, RenderCo
         }
 
         std::vector<String> extraSchemes;
+        InternalValue pairStorage;
         bool schemesGiven = false;
         auto schemesVal = this->GetArgumentValue("extra_schemes", context, schemesGiven);
         // A string is iterated too, one scheme per character, none of them valid
@@ -2082,9 +2083,8 @@ TargetString StringConverter::ApplyUrlize(const InternalValue& baseVal, RenderCo
                 addScheme(entry.key);
             }
         }
-        else if (const auto schemesTuple = PairAsTuple(schemesVal); AsList(schemesTuple))
+        else if (const auto list = AsList(PairAsTuple(schemesVal, pairStorage)))
         {
-            const auto list = AsList(schemesTuple);
             for (const auto& item : *list)
             {
                 addScheme(item);
