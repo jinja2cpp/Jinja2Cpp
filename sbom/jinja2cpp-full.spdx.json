@@ -433,6 +433,33 @@
       "comment": "role: test; phases: test; exposure: none; delivery: generated; selected-by: JINJA2CPP_BUILD_TESTS; used-for: RFC 8259 conformance cases for the {% meta %} JSON reader (test/json_reader_test.cpp); why: The reader parses template text that may be untrusted (docs/tasks/0230, step D6); lighten: Test data only, generated into one table from a pinned revision; file: test/json_test_suite_cases.inc sha256:b5954c89c70406f00d2e734c2fa2a141f06779eae35c6276ae0dc2b7ccfa75f0; generator: scripts/json_test_suite.py"
     },
     {
+      "SPDXID": "SPDXRef-Package-bazel-rules-cc",
+      "name": "rules_cc",
+      "versionInfo": "0.2.28",
+      "supplier": "Organization: The Bazel Authors",
+      "downloadLocation": "https://github.com/bazelbuild/rules_cc/releases/download/0.2.28/rules_cc-0.2.28.tar.gz",
+      "filesAnalyzed": false,
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "0c51346fe5e7d2ee0b64a66623df0753bbb365877e6f85b8590e8de70448633e"
+        }
+      ],
+      "homepage": "https://github.com/bazelbuild/rules_cc",
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "Apache-2.0",
+      "copyrightText": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:github/bazelbuild/rules_cc@0.2.28"
+        }
+      ],
+      "primaryPackagePurpose": "LIBRARY",
+      "comment": "role: tooling; phases: build; exposure: none; delivery: fetched; selected-by: the Bazel build only (MODULE.bazel); Bazel fetches it from the Bazel Central Registry; used-for: cc_library and cc_test of BUILD.bazel (docs/tasks/0245); build rules only, nothing of it enters the library; why: Bazel 8 takes the C++ rules from this module; lighten: Build-time only. The other Bazel dependencies (fmt, nlohmann_json, googletest) are the components of the same name, and expected-lite and fast_float are fetched from the archives listed here"
+    },
+    {
       "SPDXID": "SPDXRef-Package-googletest",
       "name": "googletest",
       "versionInfo": "v1.18.0",
@@ -1330,6 +1357,11 @@
       "relatedSpdxElement": "SPDXRef-Package-json-test-suite"
     },
     {
+      "spdxElementId": "SPDXRef-Package-bazel-rules-cc",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-Package-jinja2cpp"
+    },
+    {
       "spdxElementId": "SPDXRef-Package-googletest",
       "relationshipType": "TEST_DEPENDENCY_OF",
       "relatedSpdxElement": "SPDXRef-Package-jinja2cpp"
@@ -1515,5 +1547,5 @@
       "relatedSpdxElement": "SPDXRef-Package-jinja2cpp"
     }
   ],
-  "documentNamespace": "https://github.com/jinja2cpp/Jinja2Cpp/sbom/jinja2cpp-2.0.0-full-2cbb4cbbeb57016e"
+  "documentNamespace": "https://github.com/jinja2cpp/Jinja2Cpp/sbom/jinja2cpp-2.0.0-full-45e05f5ef713138d"
 }

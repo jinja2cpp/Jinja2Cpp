@@ -1,0 +1,132 @@
+name: CI-bazel
+
+# The Bazel build and its Bzlmod module (docs/tasks/0245): `bazel test //...` on Linux, macOS and Windows, and
+# a downstream example (examples/bazel) that depends on the module through Bzlmod. CMake stays the reference build;
+# scripts/check_bazel_module.py keeps the version, the pins and the source list in step with it.
+# Publication to the Bazel Central Registry follows the release tag (docs/release-2.0.md, D15).
+
+on:
+  push:
+    branches:
+      - master
+      - main
+    paths:
+      - 'MODULE.bazel'
+      - 'BUILD.bazel'
+      - '.bazelrc'
+      - '.bazelversion'
+      - '.bazelignore'
+      - 'bazel/**'
+      - 'examples/bazel/**'
+      - 'src/**'
+      - 'include/**'
+      - 'bindings/nlohmann_json/**'
+      - 'test/**'
+      - 'cmake/version.h.in'
+      - 'cmake/features.h.in'
+      - 'thirdparty/internal_deps.cmake'
+      - 'CMakeLists.txt'
+      - 'scripts/check_bazel_module.py'
+      - '.github/workflows/bazel.yml'
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    branches:
+      - master
+      - main
+    paths:
+      - 'MODULE.bazel'
+      - 'BUILD.bazel'
+      - '.bazelrc'
+      - '.bazelversion'
+      - '.bazelignore'
+      - 'bazel/**'
+      - 'examples/bazel/**'
+      - 'src/**'
+      - 'include/**'
+      - 'bindings/nlohmann_json/**'
+      - 'test/**'
+      - 'cmake/version.h.in'
+      - 'cmake/features.h.in'
+      - 'thirdparty/internal_deps.cmake'
+      - 'CMakeLists.txt'
+      - 'scripts/check_bazel_module.py'
+      - '.github/workflows/bazel.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  consistency:
+    name: module matches CMake
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+    - name: Version, pins and sources
+      run: python3 scripts/check_bazel_module.py
+
+  bazel:
+    name: bazel test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2025]
+
+    env:
+      # The runner images carry Bazelisk as `bazel`, which reads .bazelversion
+      BAZEL_FLAGS: --disk_cache=${{ github.workspace }}/.bazel-disk-cache
+
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+    # genrule commands run under bash; on Windows that is Git's
+    - name: Point Bazel at Git's bash
+      if: ${{ runner.os == 'Windows' }}
+      shell: bash
+      run: echo 'BAZEL_SH=C:\Program Files\Git\usr\bin\bash.exe' >> "$GITHUB_ENV"
+
+    - name: Restore the Bazel disk cache
+      uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      with:
+        path: .bazel-disk-cache
+        key: bazel-${{ matrix.os }}-${{ hashFiles('MODULE.bazel', '.bazelversion') }}
+        restore-keys: bazel-${{ matrix.os }}-
+
+    # The library and the unit tests. Windows takes a short output root: Bazel's paths and MSVC's limits meet there
+    - name: Test
+      shell: bash
+      run: |
+        if [ "$RUNNER_OS" = Windows ]; then
+          startup=(--output_user_root=C:/_b)
+        else
+          startup=()
+        fi
+        bazel "${startup[@]}" test //... $BAZEL_FLAGS
+
+    # A separate workspace that depends on the module through Bzlmod (local_path_override to this checkout)
+    - name: Downstream example
+      shell: bash
+      working-directory: examples/bazel
+      run: |
+        if [ "$RUNNER_OS" = Windows ]; then
+          startup=(--output_user_root=C:/_b)
+        else
+          startup=()
+        fi
+        bazel "${startup[@]}" test //... $BAZEL_FLAGS
+
+    - name: Save the Bazel disk cache
+      if: ${{ github.event_name != 'pull_request' }}
+      uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      with:
+        path: .bazel-disk-cache
+        key: bazel-${{ matrix.os }}-${{ hashFiles('MODULE.bazel', '.bazelversion') }}-${{ github.run_id }}

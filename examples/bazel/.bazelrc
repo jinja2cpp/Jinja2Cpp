@@ -1,0 +1,6 @@
+build:linux --cxxopt=-std=c++17
+build:macos --cxxopt=-std=c++17
+build:windows --cxxopt=/std:c++17
+common --enable_platform_specific_config
+test --test_output=errors
+try-import %workspace%/../../user.bazelrc

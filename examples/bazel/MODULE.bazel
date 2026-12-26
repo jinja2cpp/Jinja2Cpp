@@ -1,0 +1,17 @@
+"""A program that depends on Jinja2C++ through Bzlmod (docs/tasks/0245).
+
+CI builds it against the checkout (local_path_override). A project outside this repository writes
+`bazel_dep(name = "jinja2cpp", version = "2.0.0")` and takes the version from the Bazel Central Registry
+once the module is published there.
+"""
+
+module(name = "jinja2cpp_example")
+
+bazel_dep(name = "rules_cc", version = "0.2.28")
+bazel_dep(name = "jinja2cpp", version = "2.0.0")
+bazel_dep(name = "nlohmann_json", version = "3.12.0.bcr.3")
+
+local_path_override(
+    module_name = "jinja2cpp",
+    path = "../..",
+)
