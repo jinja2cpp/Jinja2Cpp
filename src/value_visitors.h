@@ -1379,31 +1379,37 @@ struct BinaryMathOperation : BaseVisitor<>
         }
     }
 
-    // The TypeError of an operand pair the operator does not take. The template only gathers what
-    // the message needs from the two types; the message is built out of line, so the thousands of
-    // (left, right) pairs the visitors instantiate share one copy of it (docs/tasks/0699)
     template<typename L, typename R>
     [[noreturn]] void ThrowUnsupported(const L& left, const R& right) const
     {
-        // A list or tuple on the left concatenates as Python's sq_concat says it (a host object that
-        // declined `+`, task 0582)
-        bool leftConcatenates = false;
+        const std::string leftType = PythonTypeName(left);
+        const std::string rightType = PythonTypeName(right);
+        using namespace std::string_literals;
+        if (IsOrdering())
+        {
+            throw TemplateRuntimeError("'"s + OperatorName() + "' not supported between instances of '" + leftType + "' and '" + rightType + "'");
+        }
+        if (m_oper == BinaryExpression::Plus && leftType == "str")
+        {
+            throw TemplateRuntimeError("can only concatenate str (not \"" + rightType + "\") to str");
+        }
+        // A list or tuple on the left, as Python's sq_concat says it (a host object that declined `+`, task 0582)
         if constexpr (std::is_same_v<L, ListRef>)
         {
-            leftConcatenates = !left.GetRangeInfo() && left.GetIteratorKind() == IteratorKind::None;
+            if (m_oper == BinaryExpression::Plus && !left.GetRangeInfo() && left.GetIteratorKind() == IteratorKind::None)
+            {
+                throw TemplateRuntimeError("can only concatenate "s + leftType + " (not \"" + rightType + "\") to " + leftType);
+            }
         }
         // Python tries the left operand's sequence repeat, then the right's (docs/tasks/0420); an
         // int beyond int64 is an OverflowError there
         constexpr bool hasBigInt = std::is_same_v<L, BigIntView> || std::is_same_v<R, BigIntView>;
-        ThrowUnsupportedOperands(m_oper, PythonTypeName(left), PythonTypeName(right), leftConcatenates, !hasBigInt && IsRepeatable(left), !hasBigInt && IsRepeatable(right));
+        if (!hasBigInt && m_oper == BinaryExpression::Mul && (IsRepeatable(left) || IsRepeatable(right)))
+        {
+            throw TemplateRuntimeError(TemplateRuntimeError::PythonClass::TypeError, "can't multiply sequence by non-int of type '" + (IsRepeatable(left) ? rightType : leftType) + "'");
+        }
+        throw TemplateRuntimeError("unsupported operand type(s) for "s + OperatorName() + ": '" + leftType + "' and '" + rightType + "'");
     }
-
-    [[noreturn]] static void ThrowUnsupportedOperands(BinaryExpression::Operation oper,
-                                                      const char* leftType,
-                                                      const char* rightType,
-                                                      bool leftConcatenates,
-                                                      bool leftRepeats,
-                                                      bool rightRepeats);
 
     // An operand of a set's `-` that is no list but iterates: a str's characters, a dict's keys
     template<typename T>
