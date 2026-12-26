@@ -5770,6 +5770,181 @@
    "output": "213|213<TemplateReference 't'>"
   },
   {
+   "id": "statements.extends_child_macro_include_before_store_of_alias",
+   "template": "{% set a = 'M' %}{% include 't' %}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "t": "{% extends 'base' %}{{ a }}{% macro m() %}{% include 'leaf' %}{% set a = 'in' %}{% include 'leaf' %}{% endmacro %}",
+    "base": "{% set a = 'B' %}{{ m() }}",
+    "leaf": "({{ a }})"
+   },
+   "output": "(M)(in)"
+  },
+  {
+   "id": "statements.include_scoped_block_kept_macro_includer_self",
+   "template": "{% set ns = namespace() %}{% set self = 'S' %}{% include 't' %}{{ ns.f() }}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "t": "{% block b scoped %}{% macro m() %}{{ self }}{% endmacro %}{% set ns.f = m %}{% endblock %}"
+   },
+   "output": "<TemplateReference 't'>"
+  },
+  {
+   "id": "statements.super_of_super",
+   "template": "{% extends 'mid' %}{% block x %}{{ super.super() }}{% endblock %}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "mid": "{% extends 'base' %}{% block x %}m{% endblock %}",
+    "base": "{% block x %}B{% endblock %}"
+   },
+   "output": "B"
+  },
+  {
+   "id": "statements.caller_read_in_block_in_macro",
+   "template": "{% extends 'base' %}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "base": "{% macro m(g=none) %}{% block y %}{{ caller() if caller is defined }}{% endblock %}{% endmacro %}{% call m() %}{% endcall %}"
+   },
+   "error": {
+    "phase": "render",
+    "type": "TypeError",
+    "message": "macro 'm' was invoked with two values for the special caller argument. This is most likely a bug."
+   }
+  },
+  {
    "id": "statements.extends_child_macro_reads_self_child_set",
    "template": "{% extends 'b' %}{% set self = 'S' %}{% macro m() %}{{ self }}{% endmacro %}",
    "context": {

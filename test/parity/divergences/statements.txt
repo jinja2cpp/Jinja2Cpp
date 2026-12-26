@@ -19,3 +19,7 @@ statements.kept_include_block_calls_macro_with_block output 0703 a block that a 
 statements.extends_child_macro_reads_self_child_set output 0704 a macro of a child reads the template's `self` while the parent runs, not the one the child's top level set
 statements.extends_child_stored_self_block_of_third rejects 0704 a `self` a child stored has the blocks of the templates loaded by then, not those of a third template of the chain
 statements.set_block_tuple_dict_attribute rejects 0704 a block set of a tuple with an attribute of a dict is rejected
+statements.extends_child_macro_include_before_store_of_alias output 0704 an include in a macro of a child, before the macro stores a name the child's top level only read, finds the parent's value, not the child's
+statements.include_scoped_block_kept_macro_includer_self output 0704 a kept macro of an included template's scoped block reads the includer's variable `self`
+statements.super_of_super rejects 0704 super.super is not supported
+statements.caller_read_in_block_in_macro accepts 0704 Jinja2 passes the macro two values for `caller` and raises a TypeError

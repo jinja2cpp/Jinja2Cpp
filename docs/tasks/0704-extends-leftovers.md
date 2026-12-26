@@ -6,7 +6,7 @@ depends: []
 touches: [src/statements.cpp#RenderAsParent, src/render_context.h, src/template_parser.h]
 shares: [test/parity/cases/statements.py, test/parity/divergences/statements.txt]
 ---
-# `self` of a child template, a tuple block set with an attribute, and the cost of 0659
+# `self` of a child template, `super.super`, a tuple block set with an attribute, and the cost of 0659
 
 **Problem.** The items 0672 listed without a case, checked again on 2026-12-26:
 - A macro of a child that reads a `self` the child set at its top level gets the template's `self` while the parent runs:
@@ -17,6 +17,14 @@ shares: [test/parity/cases/statements.py, test/parity/divergences/statements.txt
   `statements.extends_child_stored_self_block_of_third`.
 - A block `set` of a tuple with an attribute of a dict, `{% set a, d.v %}xy{% endset %}`, is rejected; Jinja2 renders it.
   Pinned by `statements.set_block_tuple_dict_attribute`.
+- A macro of a child that includes a template before it stores a name the child's top level only reads: Jinja2 passes the
+  include the child's alias, a local of the macro then; here the alias is in no scope an include sees and it finds the
+  parent's value. Pinned by `statements.extends_child_macro_include_before_store_of_alias`.
+- A kept macro of a scoped block of an included template reads the includer's variable named `self`, not the block's.
+  Pinned by `statements.include_scoped_block_kept_macro_includer_self`.
+- `super.super()`, the block two levels up, is rejected. Pinned by `statements.super_of_super`.
+- `caller` read only by a block inside a macro called with `{% call %}`: Jinja2 raises a TypeError (two values for the
+  argument), the engine renders the block without it. Pinned by `statements.caller_read_in_block_in_macro`.
 - FindUndeclaredVariables leaves out `loop` used only as a namespace target in a loop that has no other read of it
   (`{% for i in z %}{% set loop.x = 1 %}{% endfor %}`); jinja2.meta reports it.
 - Performance: 0659 left five `bench/count.py` rows 0.44% to 0.67% higher (Module/keep +0.67%, Render/int_arith +0.58%),
@@ -26,4 +34,4 @@ shares: [test/parity/cases/statements.py, test/parity/divergences/statements.txt
 **Approach.** For the first, keep the child's `self` with its aliases (`RenderContext::BindChainAliases`) and let FindSelf
 read it for code linked to the child's scope.
 
-**Done when.** The three divergence lines are gone, and the rows are back at or below 92ee5da or the note says why not.
+**Done when.** The seven divergence lines are gone, and the rows are back at or below 92ee5da or the note says why not.
