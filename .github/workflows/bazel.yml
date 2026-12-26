@@ -84,11 +84,15 @@ jobs:
     env:
       # The runner images carry Bazelisk as `bazel`, which reads .bazelversion
       BAZEL_FLAGS: --disk_cache=${{ github.workspace }}/.bazel-disk-cache
-      # genrule commands run under bash; on Windows that is Git's
-      BAZEL_SH: C:\Program Files\Git\usr\bin\bash.exe
 
     steps:
     - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+    # genrule commands run under bash; on Windows that is Git's
+    - name: Point Bazel at Git's bash
+      if: ${{ runner.os == 'Windows' }}
+      shell: bash
+      run: echo 'BAZEL_SH=C:\Program Files\Git\usr\bin\bash.exe' >> "$GITHUB_ENV"
 
     - name: Restore the Bazel disk cache
       uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0

@@ -8,6 +8,8 @@ build:windows --cxxopt=/std:c++17
 # As CMakeLists.txt sets for MSVC: the real __cplusplus, many-section objects, and C4503 (decorated name length) off
 build:windows --cxxopt=/Zc:__cplusplus
 build:windows --cxxopt=/bigobj
+# fmt asserts that the source and execution character sets are UTF-8
+build:windows --cxxopt=/utf-8
 build:windows --cxxopt=/wd4503
 # Tests read their corpora from the runfiles tree, which Windows builds only with symlinks
 startup --windows_enable_symlinks

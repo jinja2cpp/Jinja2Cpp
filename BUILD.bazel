@@ -83,6 +83,7 @@ STRICT_COPTS = select({
         "/WX",
         "/external:W0",
         "/wd4702",
+        "/utf-8",
     ],
     "@rules_cc//cc/compiler:clang-cl": [],
     "@rules_cc//cc/compiler:clang": _GNU_WARNINGS + [
