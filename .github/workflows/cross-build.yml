@@ -77,8 +77,10 @@ jobs:
           -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphonesimulator \
           -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0
         cmake --build .build --parallel --target footprint_jinja2cpp
-        lipo -info .build/footprint_jinja2cpp
-        ls -l .build/footprint_jinja2cpp
+        exe=$(find .build -name footprint_jinja2cpp -type f | head -1)
+        echo "program: $exe"
+        lipo -info "$exe"
+        ls -l "$exe"
 
   emscripten:
     name: Emscripten (Node)
