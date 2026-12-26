@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:7454ad2b-302f-5ca0-af60-29280086bcb7",
+  "serialNumber": "urn:uuid:2dc7ce91-aa78-5b87-8809-c67c7150551a",
   "version": 1,
   "metadata": {
     "timestamp": "2026-10-18T00:00:00Z",
@@ -1307,6 +1307,74 @@
         {
           "name": "jinja2cpp:lighten",
           "value": "Build-time only. The other Bazel dependencies (fmt, nlohmann_json, googletest) are the components of the same name, and expected-lite and fast_float are fetched from the archives listed here"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "bazel-platforms",
+      "name": "platforms",
+      "version": "1.0.0",
+      "supplier": {
+        "name": "The Bazel Authors"
+      },
+      "scope": "excluded",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "3384eb1c30762704fbe38e440204e114154086c8fc8a8c2e3e28441028c019a8"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "purl": "pkg:github/bazelbuild/platforms@1.0.0",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/bazelbuild/platforms"
+        },
+        {
+          "type": "distribution",
+          "url": "https://github.com/bazelbuild/platforms/releases/download/1.0.0/platforms-1.0.0.tar.gz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "jinja2cpp:role",
+          "value": "tooling"
+        },
+        {
+          "name": "jinja2cpp:phases",
+          "value": "build"
+        },
+        {
+          "name": "jinja2cpp:exposure",
+          "value": "none"
+        },
+        {
+          "name": "jinja2cpp:delivery",
+          "value": "fetched"
+        },
+        {
+          "name": "jinja2cpp:selected-by",
+          "value": "the Bazel build only (MODULE.bazel); Bazel fetches it from the Bazel Central Registry"
+        },
+        {
+          "name": "jinja2cpp:used-for",
+          "value": "The operating-system constraints that BUILD.bazel selects on (Windows, macOS, Linux); constraint definitions only, nothing of it enters the library"
+        },
+        {
+          "name": "jinja2cpp:why",
+          "value": "The C API's shared library and its allocation tests are not built on every operating system"
+        },
+        {
+          "name": "jinja2cpp:lighten",
+          "value": "Build-time only, and a dependency of rules_cc already"
         }
       ]
     },
@@ -3584,6 +3652,7 @@
         "html-entities",
         "json-test-suite",
         "bazel-rules-cc",
+        "bazel-platforms",
         "googletest",
         "google-benchmark",
         "nanobind",

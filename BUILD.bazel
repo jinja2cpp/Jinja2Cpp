@@ -1,7 +1,7 @@
-# Bazel build of Jinja2C++ (docs/tasks/0245): the library, the nlohmann_json binding and the unit tests.
+# Bazel build of Jinja2C++ (docs/tasks/0245, 0697): the library, the bindings, the C API, the command-line tool and the tests.
 # The CMake build stays the reference one: this file mirrors its sources, definitions and warnings, and
 # scripts/check_bazel_module.py checks the pieces that must not drift (the version and the pins).
-load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 
 package(default_visibility = ["//visibility:private"])
 
@@ -105,6 +105,11 @@ config_setting(
     values = {"compilation_mode": "dbg"},
 )
 
+config_setting(
+    name = "optimized",
+    values = {"compilation_mode": "opt"},
+)
+
 # The checks of the parse tree's handles and of src/contracts.h: FULL (2) in a debug build, else ON (1), as the
 # CMake defaults. Public because the tests include src/ headers whose inline code reads them
 CHECK_DEFINES = select({
@@ -168,6 +173,179 @@ cc_library(
     ],
 )
 
+# The Boost.Multiprecision adapter of the package component jinja2cpp::boost_multiprecision (bindings/boost_multiprecision)
+cc_library(
+    name = "boost_multiprecision",
+    hdrs = glob(["bindings/boost_multiprecision/include/**/*.h"]),
+    includes = ["bindings/boost_multiprecision/include"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":jinja2cpp",
+        "@boost.multiprecision",
+    ],
+)
+
+# --- the C API (src/c_api, cmake/c_api.cmake) ---------------------------------------------------------------------
+
+# The functions of include/jinja2cpp/c/jinja2cpp_c.h on the engine above, as a static library (what the tests link);
+# libjinja2cpp_c below is the shared library with the exports the header declares and nothing else
+cc_library(
+    name = "c_api",
+    srcs = glob([
+        "src/c_api/*.cpp",
+        "src/c_api/*.h",
+    ]),
+    hdrs = ["include/jinja2cpp/c/jinja2cpp_c.h"],
+    copts = STRICT_COPTS,
+    # dllexport on Windows, where the header is shared by the library and its users
+    defines = ["J2_BUILDING_LIBRARY"],
+    includes = ["include"],
+    visibility = ["//visibility:public"],
+    deps = [":jinja2cpp"],
+)
+
+cc_binary(
+    name = "libjinja2cpp_c.so",
+    additional_linker_inputs = [
+        "src/c_api/exports.map",
+        "src/c_api/exports.txt",
+    ],
+    linkopts = select({
+        "@platforms//os:windows": [],
+        "@platforms//os:macos": ["-Wl,-exported_symbols_list,$(location src/c_api/exports.txt)"],
+        "//conditions:default": ["-Wl,--version-script,$(location src/c_api/exports.map)"],
+    }),
+    linkshared = True,
+    target_compatible_with = select({
+        # Windows exports with dllexport and names its DLLs itself; this target is for the ELF and Mach-O libraries
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+    visibility = ["//visibility:public"],
+    deps = [":c_api"],
+)
+
+# The tests of the C API: a program in plain C89, as the header promises, and the allocation-failure sweep (Linux)
+cc_test(
+    name = "c_api_test",
+    srcs = ["test/c_api/c_api_test.c"],
+    # Renders on threads with the smallest stack the header allows: 128 KiB, or 256 KiB unoptimised (fastbuild and dbg)
+    local_defines = select({
+        ":optimized": ["J2_TEST_STACK_KIB=128"],
+        "//conditions:default": ["J2_TEST_STACK_KIB=256"],
+    }),
+    conlyopts = select({
+        "@rules_cc//cc/compiler:msvc-cl": ["/W4", "/WX"],
+        "//conditions:default": [
+            "-std=c90",
+            "-pedantic-errors",
+            "-Wall",
+            "-Wextra",
+            "-Wstrict-prototypes",
+            "-Werror",
+        ],
+    }),
+    linkopts = select({
+        "@platforms//os:windows": [],
+        "//conditions:default": ["-pthread"],
+    }),
+    deps = [":c_api"],
+)
+
+[
+    cc_test(
+        name = "c_api_alloc_test" + suffix,
+        srcs = ["test/c_api/alloc_failure_test.cpp"],
+        copts = STRICT_COPTS,
+        env = env,
+        target_compatible_with = ["@platforms//os:linux"],
+        deps = [":c_api"],
+    )
+    for suffix, env in [
+        ("", {}),
+        # Again with every allocation after the failing one failing too: memory stays spent (docs/tasks/0256)
+        ("_exhausted", {"JINJA2CPP_ALLOC_EXHAUSTED": "1"}),
+    ]
+]
+
+# --- the command-line tool (tools/cli) -----------------------------------------------------------------------------
+
+cc_library(
+    name = "jinja2cpp_cli_lib",
+    srcs = [
+        "tools/cli/cli.cpp",
+        "tools/cli/lint.cpp",
+        "tools/cli/yaml.cpp",
+    ],
+    hdrs = [
+        "tools/cli/cli.h",
+        "tools/cli/lint.h",
+        "tools/cli/yaml.h",
+    ],
+    copts = STRICT_COPTS,
+    includes = ["tools/cli"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":jinja2cpp",
+        ":nlohmann_json",
+        "@yaml-cpp",
+    ],
+)
+
+cc_binary(
+    name = "jinja2cpp_cli",
+    srcs = ["tools/cli/main.cpp"],
+    copts = STRICT_COPTS,
+    linkopts = select({
+        # CommandLineToArgvW; yaml-cpp reads nested YAML recursively: room for that on the 1 MiB stack of Windows
+        "@rules_cc//cc/compiler:msvc-cl": [
+            "shell32.lib",
+            "/STACK:8388608",
+        ],
+        "//conditions:default": [],
+    }),
+    visibility = ["//visibility:public"],
+    deps = [":jinja2cpp_cli_lib"],
+)
+
+# --- the fiber switch of the Python module's lazy generate() (python/src/fiber), which the suspendable-render tests use
+
+_FCONTEXT_SRCS = [
+    "python/src/fiber/fiber_jump.S",
+    "python/src/fiber/fiber_make.S",
+]
+
+cc_library(
+    name = "fiber",
+    srcs = [
+        "python/src/fiber/fiber.cpp",
+        "python/src/fiber/fiber.h",
+    ] + select({
+        "@platforms//os:windows": [],
+        "@bazel_tools//src/conditions:linux_x86_64": _FCONTEXT_SRCS,
+        "@bazel_tools//src/conditions:linux_aarch64": _FCONTEXT_SRCS,
+        "@bazel_tools//src/conditions:darwin_x86_64": _FCONTEXT_SRCS,
+        "@bazel_tools//src/conditions:darwin_arm64": _FCONTEXT_SRCS,
+        "//conditions:default": [],
+    }),
+    hdrs = ["python/src/fiber/fiber.h"],
+    copts = STRICT_COPTS,
+    includes = [
+        "python/src/fiber",
+        "thirdparty/boost_context",
+    ],
+    # boostorg/context's fcontext assembly where it is vendored: x86-64 and AArch64, ELF and Mach-O; the fiber_*.S files include it
+    textual_hdrs = glob(["thirdparty/boost_context/*.S"]),
+    local_defines = select({
+        "@platforms//os:windows": [],
+        "@bazel_tools//src/conditions:linux_x86_64": ["JINJA2CPP_FIBER_FCONTEXT"],
+        "@bazel_tools//src/conditions:linux_aarch64": ["JINJA2CPP_FIBER_FCONTEXT"],
+        "@bazel_tools//src/conditions:darwin_x86_64": ["JINJA2CPP_FIBER_FCONTEXT"],
+        "@bazel_tools//src/conditions:darwin_arm64": ["JINJA2CPP_FIBER_FCONTEXT"],
+        "//conditions:default": [],
+    }),
+)
+
 # --- tests ---------------------------------------------------------------------------------------------------
 
 filegroup(
@@ -180,55 +358,128 @@ filegroup(
     srcs = glob(["test/chat_templates/**"]),
 )
 
-cc_test(
-    name = "jinja2cpp_tests",
-    size = "large",
+filegroup(
+    name = "test_data",
+    srcs = glob(["test/test_data/**"]),
+)
+
+_TEST_HEADERS = glob([
+    "test/*.h",
+    "test/*.inc",
+    "test/binding/*.h",
+    "examples/*.h",
+    "fuzz/prompt_escape_case.h",
+]) + [":internal_headers"]
+
+# Every test source of a default CMake build in one library, so the suites below link it instead of compiling it again.
+# The sources that need their own binary or their own working directory are listed in the targets after it
+cc_library(
+    name = "tests_lib",
+    testonly = True,
     srcs = glob(
         ["test/*.cpp"],
         exclude = [
-            # Replaces the global operator new: its own binary
+            # Replaces the global operator new: its own binary (alloc_test)
             "test/allocation_failure_test.cpp",
-            # Runs on the Python module's fiber switch (python/src/fiber), not part of this build
-            "test/suspendable_render_test.cpp",
-            # Needs the Boost.Multiprecision adapter (bindings/boost_multiprecision)
-            "test/big_int_test.cpp",
+            # Read and write test_data in the working directory: their own binary (fs_tests)
+            "test/filesystem_handler_test.cpp",
+            "test/bazel_writable_cwd_main.cpp",
         ],
-    ) + glob([
-        "test/*.h",
-        "test/*.inc",
-        "test/binding/*.h",
-        "examples/*.h",
-        "fuzz/prompt_escape_case.h",
-    ]) + [
+    ) + _TEST_HEADERS + [
         "test/binding/json_adapter_test.cpp",
         "test/binding/nlohmann_json_binding_test.cpp",
         "test/chat_templates/chat_template_test.cpp",
+        "test/cli/cli_test.cpp",
         "test/parity/parity_test.cpp",
-        ":internal_headers",
     ],
-    # The cases that read and write "test_data" in the working directory run in CMake, which copies the directory
-    # beside the binary; here they would write into the source tree through the runfiles links (docs/tasks/0245)
-    args = ["--gtest_filter=-FilesystemHandlerTest.RealFS_*:FilesystemHandlerTest.*RFS*:IncludeTest.RealFileSystemNameRules"],
     copts = STRICT_COPTS,
-    data = [
-        ":chat_template_data",
-        ":parity_data",
-    ],
-    # RecursionLimitsTest renders 200 nested macro calls; a Debug MSVC build needs more than the default 1 MiB stack, as in CMake
-    linkopts = select({
-        "@rules_cc//cc/compiler:msvc-cl": ["/STACK:8388608"],
-        "//conditions:default": [],
-    }),
     # The corpora are read from the runfiles, whose working directory is the workspace root
     local_defines = [
         "JINJA2CPP_PARITY_DIR=\\\"test/parity\\\"",
         "JINJA2CPP_CHAT_TEMPLATES_DIR=\\\"test/chat_templates\\\"",
+        # The parity corpus runs through the C API too (ParityCApi)
+        "JINJA2CPP_TEST_C_API",
     ],
+    deps = [
+        ":boost_multiprecision",
+        ":c_api",
+        ":fiber",
+        ":jinja2cpp",
+        ":jinja2cpp_cli_lib",
+        ":nlohmann_json",
+        "@googletest//:gtest",
+        "@nlohmann_json//:json",
+    ],
+    alwayslink = True,
+)
+
+# One binary's worth of objects, three test names as CMake's add_test gives them: the Parity and ChatTemplate suites
+# have their own, and the rest runs the other two. (IncludeTest.RealFileSystemNameRules reads test_data: fs_tests)
+[
+    cc_test(
+        name = name,
+        size = "large",
+        args = ["--gtest_filter=" + gtest_filter],
+        data = [
+            ":chat_template_data",
+            ":parity_data",
+        ],
+        # RecursionLimitsTest renders 200 nested macro calls; a Debug MSVC build needs more than the default 1 MiB stack, as in CMake
+        linkopts = select({
+            "@rules_cc//cc/compiler:msvc-cl": ["/STACK:8388608"],
+            "//conditions:default": [],
+        }),
+        deps = [
+            ":tests_lib",
+            "@googletest//:gtest_main",
+        ],
+    )
+    for name, gtest_filter in [
+        ("jinja2cpp_tests", "-Parity*:ChatTemplate*:IncludeTest.RealFileSystemNameRules"),
+        ("jinja2cpp_parity", "Parity*"),
+        ("jinja2cpp_chat_templates", "ChatTemplate*"),
+    ]
+]
+
+# The cases that read and write "test_data" in the working directory: CMake copies the directory beside the binary; here
+# the main copies it to a writable directory and changes into it (in the runfiles tree a write would reach the source
+# file through its link)
+cc_test(
+    name = "fs_tests",
+    size = "small",
+    srcs = [
+        "test/bazel_writable_cwd_main.cpp",
+        "test/filesystem_handler_test.cpp",
+        "test/includes_test.cpp",
+    ] + _TEST_HEADERS,
+    args = ["--gtest_filter=FilesystemHandlerTest.*:IncludeTest.RealFileSystemNameRules"],
+    copts = STRICT_COPTS,
+    data = [":test_data"],
     deps = [
         ":jinja2cpp",
         ":nlohmann_json",
         "@googletest//:gtest",
-        "@googletest//:gtest_main",
-        "@nlohmann_json//:json",
     ],
 )
+
+# Replaces the global operator new, so it is a binary of its own (docs/tasks/0253); again with every allocation after the
+# failing one failing too (docs/tasks/0256)
+[
+    cc_test(
+        name = "alloc_tests" + suffix,
+        srcs = ["test/allocation_failure_test.cpp"] + _TEST_HEADERS,
+        copts = STRICT_COPTS,
+        env = env,
+        deps = [
+            ":jinja2cpp",
+            ":nlohmann_json",
+            "@googletest//:gtest",
+            "@googletest//:gtest_main",
+            "@nlohmann_json//:json",
+        ],
+    )
+    for suffix, env in [
+        ("", {}),
+        ("_exhausted", {"JINJA2CPP_ALLOC_EXHAUSTED": "1"}),
+    ]
+]

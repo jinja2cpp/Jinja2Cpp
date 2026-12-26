@@ -460,6 +460,33 @@
       "comment": "role: tooling; phases: build; exposure: none; delivery: fetched; selected-by: the Bazel build only (MODULE.bazel); Bazel fetches it from the Bazel Central Registry; used-for: cc_library and cc_test of BUILD.bazel (docs/tasks/0245); build rules only, nothing of it enters the library; why: Bazel 8 takes the C++ rules from this module; lighten: Build-time only. The other Bazel dependencies (fmt, nlohmann_json, googletest) are the components of the same name, and expected-lite and fast_float are fetched from the archives listed here"
     },
     {
+      "SPDXID": "SPDXRef-Package-bazel-platforms",
+      "name": "platforms",
+      "versionInfo": "1.0.0",
+      "supplier": "Organization: The Bazel Authors",
+      "downloadLocation": "https://github.com/bazelbuild/platforms/releases/download/1.0.0/platforms-1.0.0.tar.gz",
+      "filesAnalyzed": false,
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "3384eb1c30762704fbe38e440204e114154086c8fc8a8c2e3e28441028c019a8"
+        }
+      ],
+      "homepage": "https://github.com/bazelbuild/platforms",
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "Apache-2.0",
+      "copyrightText": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:github/bazelbuild/platforms@1.0.0"
+        }
+      ],
+      "primaryPackagePurpose": "LIBRARY",
+      "comment": "role: tooling; phases: build; exposure: none; delivery: fetched; selected-by: the Bazel build only (MODULE.bazel); Bazel fetches it from the Bazel Central Registry; used-for: The operating-system constraints that BUILD.bazel selects on (Windows, macOS, Linux); constraint definitions only, nothing of it enters the library; why: The C API's shared library and its allocation tests are not built on every operating system; lighten: Build-time only, and a dependency of rules_cc already"
+    },
+    {
       "SPDXID": "SPDXRef-Package-googletest",
       "name": "googletest",
       "versionInfo": "v1.18.0",
@@ -1362,6 +1389,11 @@
       "relatedSpdxElement": "SPDXRef-Package-jinja2cpp"
     },
     {
+      "spdxElementId": "SPDXRef-Package-bazel-platforms",
+      "relationshipType": "BUILD_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-Package-jinja2cpp"
+    },
+    {
       "spdxElementId": "SPDXRef-Package-googletest",
       "relationshipType": "TEST_DEPENDENCY_OF",
       "relatedSpdxElement": "SPDXRef-Package-jinja2cpp"
@@ -1547,5 +1579,5 @@
       "relatedSpdxElement": "SPDXRef-Package-jinja2cpp"
     }
   ],
-  "documentNamespace": "https://github.com/jinja2cpp/Jinja2Cpp/sbom/jinja2cpp-2.0.0-full-45e05f5ef713138d"
+  "documentNamespace": "https://github.com/jinja2cpp/Jinja2Cpp/sbom/jinja2cpp-2.0.0-full-b7f8dd159d03fa68"
 }
