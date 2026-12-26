@@ -10,6 +10,7 @@
 
 #include <atomic>
 #include <cstddef>
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -459,6 +460,68 @@ TEST_F(CliTest, YamlLimitsAndErrors)
     EXPECT_EQ(RunCli({ "check", Write("c.j2", "{{ name }}"), "--data", Write("n.yaml", "name: x\n"), "--strict" }).code, 0);
 }
 
+// Leftovers of 0682 (docs/tasks/0692)
+TEST_F(CliTest, YamlLeftovers)
+{
+    const auto probe = Write("p.j2", "{{ v|tojson }}");
+    const auto yamlValue = [&](const std::string& scalar) { return RunCli({ "render", probe, "--data", Write("v.yaml", "v: " + scalar + "\n") }); };
+
+    // A float past the range is infinity, as Python's float() gives
+    EXPECT_EQ(yamlValue("1.0e+400").out, "Infinity");
+    EXPECT_EQ(yamlValue("-1.0e+400").out, "-Infinity");
+    // A base-60 integer with a huge part is a (large) double, not a truncated integer
+    {
+        const auto result = yamlValue("99999999999999999999:30");
+        EXPECT_EQ(result.code, 0) << result.err;
+        EXPECT_NE(result.out.find("e+21"), std::string::npos) << result.out;
+    }
+    // `0b_` and `0x_` match PyYAML's int pattern and then fail in int('')
+    for (const char* bad : { "0b_", "0x_", "0x__" })
+    {
+        const auto result = yamlValue(bad);
+        EXPECT_EQ(result.code, 2) << bad;
+        EXPECT_NE(result.err.find("line 1, column 4"), std::string::npos) << result.err;
+    }
+
+    // A wide mapping is built in linear time (it took about 20 s at 50 000 keys)
+    {
+        std::string wide;
+        for (int i = 0; i < 50000; ++i)
+        {
+            wide += "k" + std::to_string(i) + ": " + std::to_string(i) + "\n";
+        }
+        const auto start = std::chrono::steady_clock::now();
+        const auto result = RunCli({ "render", Write("w.j2", "{{ k49999 + k0 }}"), "--data", Write("w.yaml", wide) });
+        EXPECT_EQ(result.out, "49999") << result.err;
+        EXPECT_LT(std::chrono::steady_clock::now() - start, std::chrono::seconds(10));
+    }
+
+    // Past yaml-cpp's own nesting limit the message names the depth
+    {
+        const auto result = RunCli({ "render", probe, "--data", Write("deep.yaml", "a: " + std::string(5000, '[') + std::string(5000, ']') + "\n") });
+        EXPECT_EQ(result.code, 2);
+        EXPECT_NE(result.err.find("deeper"), std::string::npos) << result.err;
+    }
+
+    // YAML on standard input and under another name, by --data-format; JSON stays the default of both
+    EXPECT_EQ(RunCli({ "render", probe, "--data", "-", "--data-format", "yaml" }, "v: yes\n").out, "true");
+    EXPECT_EQ(RunCli({ "render", probe, "--data", Write("v.txt", "v: [1, on]\n"), "--data-format", "yaml" }).out, "[1, true]");
+    EXPECT_EQ(RunCli({ "render", probe, "--data", Write("v.yaml", "{\"v\": 3}\n"), "--data-format", "json" }).out, "3");
+    EXPECT_EQ(RunCli({ "render", probe, "--data", "-" }, "{\"v\": 4}").out, "4");
+    EXPECT_EQ(RunCli({ "render", probe, "--data", "-" }, "v: 4\n").code, 2);
+    EXPECT_EQ(RunCli({ "render", probe, "--data", "-", "--data-format", "toml" }, "").code, 2);
+    EXPECT_EQ(RunCli({ "check", Write("c2.j2", "{{ v }}"), "--data", "-", "--data-format", "yaml", "--strict" }, "v: 1\n").code, 0);
+
+    // Deliberate limits (docs/cli.md): yaml-cpp's parser is more lenient than PyYAML's, which stops with an error here.
+    // The cases pin what the tool does with them, so a change of parser shows
+    EXPECT_EQ(yamlValue("! 42").out, "\"42\"");
+    EXPECT_EQ(yamlValue("[,]").out, "[null]");
+    EXPECT_EQ(yamlValue("!!map [1]").out, "[1]");
+    EXPECT_EQ(RunCli({ "render", probe, "--data", Write("tab.yaml", "v:\t1\n") }).out, "1");
+    EXPECT_EQ(RunCli({ "render", probe, "--data", Write("trail.yaml", "v: 1\n---\n") }).out, "1");
+    EXPECT_EQ(RunCli({ "render", probe, "--data", Write("redef.yaml", "a: &x 1\nb: &x 2\nv: *x\n") }).out, "2");
+}
+
 TEST_F(CliTest, CheckUnknownFilterAndTestInCondition)
 {
     // Python Jinja2 and Jinja2C++ load these and fail only when the condition runs (docs/tasks/0683)
@@ -505,6 +568,11 @@ TEST_F(CliTest, CheckUnknownFilterAndTestInCondition)
     result = RunCli({ "check", lines, "--var", "a", "--var", "b" });
     EXPECT_NE(result.out.find("l.j2:2:11: warning"), std::string::npos) << result.out;
     EXPECT_NE(result.out.find("l.j2:3:9: warning"), std::string::npos) << result.out;
+
+    // A test's line is that of its `is`, as Jinja2 reports it, even when the name is on the next line (0692)
+    const auto split = Write("s.j2", "x\n{% if a is\n  nosuch %}{% endif %}");
+    result = RunCli({ "check", split, "--var", "a" });
+    EXPECT_NE(result.out.find("s.j2:2:9: warning"), std::string::npos) << result.out;
 }
 
 TEST_F(CliTest, CheckUndeclaredVariablesAndIncludes)

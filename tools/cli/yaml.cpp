@@ -122,10 +122,10 @@ double ParseDouble(const std::string& text)
     stream.imbue(std::locale::classic());
     double value = 0;
     stream >> value;
-    if (stream.fail())
+    if (stream.fail() && std::fabs(value) >= std::numeric_limits<double>::max())
     {
-        // Out of range: the stream leaves the nearest limit in the value
-        return value;
+        // Out of range: the stream leaves the largest double, Python's float() gives infinity
+        return std::numeric_limits<double>::infinity();
     }
     return value;
 }
@@ -300,6 +300,11 @@ nlohmann::ordered_json ResolvePlain(const std::string& text)
     {
         return Json(text);
     }
+    if (base != 60 && StripUnderscores(digits).empty())
+    {
+        // `0b_`, `0x_`: PyYAML matches the pattern and then int('') raises
+        throw YamlError{ "the integer '" + text + "' has no digits", YAML::Mark::null_mark() };
+    }
 
     std::uint64_t value = 0;
     long double approx = 0;
@@ -323,15 +328,24 @@ nlohmann::ordered_json ResolvePlain(const std::string& text)
         {
             const std::size_t next = clean.find(':', start);
             std::uint64_t part = 0;
+            long double partApprox = 0;
+            bool partBig = false;
             for (std::size_t i = start; i < (next == std::string::npos ? clean.size() : next); ++i)
             {
-                part = part * 10 + static_cast<std::uint64_t>(clean[i] - '0');
-                if (part > 1'000'000'000'000ULL)
+                partApprox = partApprox * 10 + static_cast<long double>(clean[i] - '0');
+                if (!partBig)
                 {
-                    break;
+                    part = part * 10 + static_cast<std::uint64_t>(clean[i] - '0');
+                    partBig = part > 1'000'000'000'000ULL;
                 }
             }
-            if (start != 0)
+            if (partBig)
+            {
+                // Too large for an integer here: the value is a double, as for any integer beyond 64 bits
+                overflow = true;
+                approx = (start != 0 ? approx * 60 : 0) + partApprox;
+            }
+            else if (start != 0)
             {
                 push(part, 60);
             }
@@ -409,10 +423,13 @@ public:
             std::vector<std::pair<std::string, YAML::Node>> entries;
             std::map<std::string, std::size_t> index;
             Collect(node, entries, index, 0);
+            // The keys are unique already (Put): append, instead of the linear search of object[key]
             Json object = Json::object();
+            auto& members = object.get_ref<Json::object_t&>();
+            members.reserve(entries.size());
             for (const auto& [key, value] : entries)
             {
-                object[key] = Convert(value, depth + 1);
+                members.emplace_back(key, Convert(value, depth + 1));
             }
             return object;
         }
@@ -465,7 +482,14 @@ private:
         {
             return nlohmann::ordered_json(text);
         }
-        return ResolvePlain(text);
+        try
+        {
+            return ResolvePlain(text);
+        }
+        catch (const YamlError& e)
+        {
+            Fail(e.message, node);
+        }
     }
 
     // The entries of a mapping with the `<<` merge keys applied as PyYAML does: merged entries first (the
@@ -658,6 +682,13 @@ std::optional<nlohmann::ordered_json> ParseYaml(const std::string& text, std::st
         if (error.rfind(prefix, 0) == 0)
         {
             error.erase(0, prefix.size());
+        }
+        // yaml-cpp stops at a nesting depth of its own (about 250 levels of flow collections) with a bare "bad file"
+        constexpr std::string_view bareDepthError = ": bad file";
+        if (error.size() >= bareDepthError.size() && error.compare(error.size() - bareDepthError.size(), bareDepthError.size(), bareDepthError) == 0)
+        {
+            error.erase(error.size() - bareDepthError.size() + 2);
+            error += "the document is nested deeper than " + std::to_string(kYamlMaxDepth) + " levels";
         }
         return std::nullopt;
     }
