@@ -12,6 +12,7 @@
 
 int main(int argc, char** argv)
 {
+    llm_example::ReportCrashesOnStderr();
     if (argc < 3 || argc > 4)
     {
         std::cerr << "usage: render_chat <model dir> <messages.json> [tools.json]\n";
@@ -19,6 +20,8 @@ int main(int argc, char** argv)
     }
     try
     {
+        // Progress on stderr: a hang in CI shows where it is
+        std::cerr << "render_chat: reading config\n";
         const std::filesystem::path dir = argv[1];
         const auto config = llm_example::ReadTokenizerConfig(dir / "tokenizer_config.json");
         llm_example::ChatRequest request;
@@ -27,7 +30,9 @@ int main(int argc, char** argv)
         {
             request.tools = llm_example::ParseJson(llm_example::ReadFile(argv[3]), "tools");
         }
+        std::cerr << "render_chat: loading template\n";
         llm_example::ChatTemplate tmpl(config.SelectTemplate(argc == 4), config.specials);
+        std::cerr << "render_chat: rendering\n";
         const auto result = tmpl.Apply(request);
         std::cout << result.prompt;
         for (const auto& span : result.generation)

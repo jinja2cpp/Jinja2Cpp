@@ -13,7 +13,7 @@ foreach (_target jinja2cpp_llm_examples jinja2cpp_render_chat)
 endforeach ()
 
 add_test(NAME jinja2cpp_llm_examples COMMAND jinja2cpp_llm_examples ${CMAKE_CURRENT_SOURCE_DIR}/data)
-set_tests_properties(jinja2cpp_llm_examples PROPERTIES PASS_REGULAR_EXPRESSION "llm adapters ok")
+set_tests_properties(jinja2cpp_llm_examples PROPERTIES PASS_REGULAR_EXPRESSION "llm adapters ok" TIMEOUT 120)
 add_test(NAME jinja2cpp_render_chat
          COMMAND jinja2cpp_render_chat ${CMAKE_CURRENT_SOURCE_DIR}/data ${CMAKE_CURRENT_SOURCE_DIR}/data/messages.json)
-set_tests_properties(jinja2cpp_render_chat PROPERTIES PASS_REGULAR_EXPRESSION "\\[generation [0-9]+,[0-9]+\\)")
+set_tests_properties(jinja2cpp_render_chat PROPERTIES PASS_REGULAR_EXPRESSION "\\[generation [0-9]+,[0-9]+\\)" TIMEOUT 120)

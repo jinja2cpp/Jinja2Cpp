@@ -180,6 +180,7 @@ void CheckErrors()
 
 int main(int argc, char** argv)
 {
+    llm_example::ReportCrashesOnStderr();
     if (argc != 2)
     {
         std::cerr << "usage: llm_adapters_check <examples/llm/data dir>\n";
@@ -187,9 +188,13 @@ int main(int argc, char** argv)
     }
     try
     {
+        std::cerr << "CheckLlamaCpp\n";
         CheckLlamaCpp();
+        std::cerr << "CheckLoaderAndGenAi\n";
         CheckLoaderAndGenAi(argv[1]);
+        std::cerr << "CheckNamedTemplatesAndClock\n";
         CheckNamedTemplatesAndClock();
+        std::cerr << "CheckErrors\n";
         CheckErrors();
     }
     catch (const std::exception& e)

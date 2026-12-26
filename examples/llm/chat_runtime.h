@@ -28,8 +28,27 @@
 #include <utility>
 #include <vector>
 
+#ifdef _MSC_VER
+#include <crtdbg.h>
+#include <cstdlib>
+#endif
+
 namespace llm_example
 {
+
+// A debug-CRT assertion or abort() of a Windows test program opens a message box and waits for a click the CI
+// runner never gives, so the test hangs until its timeout. This prints the report to stderr and exits instead
+inline void ReportCrashesOnStderr()
+{
+#ifdef _MSC_VER
+    _set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
+    for (const int kind : { _CRT_WARN, _CRT_ERROR, _CRT_ASSERT })
+    {
+        _CrtSetReportMode(kind, _CRTDBG_MODE_FILE);
+        _CrtSetReportFile(kind, _CRTDBG_FILE_STDERR);
+    }
+#endif
+}
 
 using Json = nlohmann::ordered_json; // keys keep their order, as Python dicts do
 
