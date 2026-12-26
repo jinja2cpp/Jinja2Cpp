@@ -246,6 +246,13 @@ exception recorded) holds against llama.cpp's engine on every chat-template case
 than Jinja2C++ on all 22 rows it renders, 2.9x to 160x. The rows where Jinja2C++ is not ahead of every
 engine (`Load/plain_text` and the other tiny `Load` cases against inja, task 0131) do not involve it.
 
+## Comparison report (docs/tasks/0246)
+
+`docs/comparison.md` is generated, not written: `bench/report.py` joins the output of `run.py --out` (speed),
+`parity_matrix.py --out` (the parity corpus through each C++ engine, `robustness_driver --emit`), `robustness/run.py
+--out` and `injection_probe`. The page's "Reproduce" section lists the commands; the `comparison` workflow runs them on
+tags and on demand and uploads the page. The 0613 numbers below are the ones the page carries.
+
 ## Robustness column (docs/tasks/0613)
 
 Speed is only half of what an embedder weighs. minja's README says its use is "at your own
@@ -257,7 +264,7 @@ and one time cap per input, and counts the outcomes.
 | Set | Inputs | What |
 |---|---:|---|
 | `regressions` | 47 | `fuzz/regressions/*.j2`, the inputs that once broke Jinja2C++, rendered with an empty context |
-| `parity` | 3835 | the cases of the parity corpus that need no loader files (`test/parity/expected/`), with their contexts |
+| `parity` | 3874 | the cases of the parity corpus that need no loader files (`test/parity/expected/`), with their contexts |
 | `chat` | 864 | the 72 chat templates of `test/chat_templates/templates/` with each of the 12 conversations |
 
 ```bash
@@ -280,20 +287,20 @@ table. Outcomes:
 
 - **accepted**: parsed and rendered; **rejected**: the engine reported an error. Neither is a
   quality grade: a template another dialect cannot parse is rejected, and an engine that accepts
-  almost everything (jinja.cpp rejects 142 of the 4746) is not more correct. Parity with
+  almost everything (jinja.cpp rejects 142 of the 4785) is not more correct. Parity with
   Python is what `run.py --engines` and the parity corpus measure.
 - **crash**: a signal, an ASan report or an abort (a stack overflow counts); **hang**: one input
   ran past 10 s; **memory**: `bad_alloc` or the 1 GiB resident cap.
 
-Result on master b44c3eb plus this change, clang 18, 4746 inputs (8 minutes):
+Result on master db80756, clang 18, 4785 inputs (the parity corpus grows, so the count moves; the `robustness` workflow's job summary and `docs/comparison.md` carry the current one; 10 minutes):
 
 | Engine | Accepted | Rejected | Crashes | Hangs | Memory blow-ups |
 |---|---:|---:|---:|---:|---:|
-| Jinja2C++ | 3329 | 1417 | 0 | 0 | 0 |
-| inja v3.5.0 | 196 | 4544 | 6 | 0 | 0 |
-| minja (2026-05-09) | 1749 | 2951 | 41 | 1 | 4 |
-| llama.cpp engine (b7756) | 1655 | 3033 | 53 | 2 | 3 |
-| jinja.cpp (2026-03-04) | 4493 | 142 | 4 | 3 | 104 |
+| Jinja2C++ | 3349 | 1436 | 0 | 0 | 0 |
+| inja v3.5.0 | 196 | 4583 | 6 | 0 | 0 |
+| minja (2026-05-09) | 1758 | 2981 | 41 | 1 | 4 |
+| llama.cpp engine (b7756) | 1665 | 3062 | 54 | 0 | 4 |
+| jinja.cpp (2026-03-04) | 4530 | 142 | 4 | 3 | 106 |
 
 Per set, the counts and the hangs are in `counts.json` (`--out`). Only counts are published, never
 an input that takes a rival down; `--reproducers-dir` writes them locally for the engine's

@@ -1,10 +1,10 @@
 ---
-status: open
+status: in-progress
 priority: high
 area: docs
 depends: [0247]
-touches: [bench/report.py, docs/comparison.md, "site:docs/comparison/"]
-shares: [bench/run.py]
+touches: [bench/report.py, bench/parity_matrix.py, docs/comparison.md, "site:docs/comparison/"]
+shares: [bench/run.py, bench/robustness/run.py, bench/robustness/robustness_driver.cpp]
 ---
 # A user-facing benchmark and feature-parity comparison with rival engines
 
@@ -37,3 +37,16 @@ Jinja2C++" to someone comparing implementations, before 2.0.
 **Done when.** The report is generated from one command, published for the 2.0 RC on the
 site, covers every engine of `bench/` and every 0247 case, and includes the per-area
 feature counts.
+
+**Progress (batch 30 R).** `bench/report.py` renders `docs/comparison.md` from four outputs: `bench/run.py --out`
+(Load and Render per case against Python Jinja2, inja, minja, MiniJinja and Tera, with Jinja2C++'s CV and a section of
+every case where an engine is faster), `bench/parity_matrix.py --out` (new: the parity corpus cases with the default
+environment, 2621 of 4378, through Jinja2C++ and each C++ rival with `robustness_driver --emit`, counted per area as
+identical to Python's output or error), `bench/robustness/run.py --out` and `injection_probe`. Versions come from the
+files that pin them. The `comparison` workflow builds both trees and produces the page on tags and on demand. First
+numbers, from a 4-core container on db80756: Jinja2C++ renders 2598 of 2621 corpus cases like Python (inja 919, minja
+1175, llama.cpp engine 1105, jinja.cpp 393) and is faster than Python Jinja2 on every case. Another engine is ahead on two rows only, both inside the noise
+(`Render/tera_teams` Tera 1.03x, `Load/strings` MiniJinja 1.05x); a first run on a busy container showed Tera ahead by
+1.3-1.6x on three rows, which a quiet rerun did not reproduce, so the page is generated from a quiet run and states the
+noise. Robustness on 4785 inputs: 0 crashes, hangs and memory outcomes for Jinja2C++ (`bench/README.md` had 4746, a count
+the corpus had outgrown; it now says the count moves). Left for 0702: the site page, Python module and thread rows, Hub headline, footprint (0615).
