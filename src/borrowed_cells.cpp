@@ -388,7 +388,7 @@ void CellLink::Unlist(const BorrowedCell& cell, uint64_t index) const noexcept
     const auto* last = links.back();
     if (last != this)
     {
-        links[index] = last;
+        links[static_cast<size_t>(index)] = last;
         last->m_state = (last->m_state & ~IndexBits) | index;
     }
     links.pop_back();
