@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:cd76218d-8507-5828-9dda-d4d20e10cc5a",
+  "serialNumber": "urn:uuid:18c32b8f-169d-5b8d-9adb-32cebfbe9ed2",
   "version": 1,
   "metadata": {
     "timestamp": "2026-10-18T00:00:00Z",
@@ -761,11 +761,11 @@
         },
         {
           "name": "jinja2cpp:file",
-          "value": "src/unicode_tables.h sha256:a000529820b1d4d1e140a01eac1ecb553dccc03b0e0904cccafc22746d771d41"
+          "value": "src/unicode_tables.h sha256:de29fddd75c786c3f46f9a2fa22bff0117e37b3f599ccfff5c7e3d6253b288b9"
         },
         {
           "name": "jinja2cpp:file",
-          "value": "src/unicode_case.h sha256:9fd2eab97654354b5869a4ba1ee09f52fc2594675d142634d337d3988823b968"
+          "value": "src/unicode_case.h sha256:eff85f39f28208612a773c67271ed69080294baf7a173641a8b0f88f712edd68"
         },
         {
           "name": "jinja2cpp:generator",
