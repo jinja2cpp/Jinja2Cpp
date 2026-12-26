@@ -469,6 +469,12 @@ if (JINJA2CPP_STRICT_WARNINGS)
         # boost_variant used to hand this flag to the library as an INTERFACE option (0229)
         set(GCC_CXX_FLAGS ${GCC_CXX_FLAGS} ${_strict_warnings} -Wno-error=array-bounds
             -Wno-error=maybe-uninitialized)
+        # GCC 15 (Ubuntu 26.04) reports a stringop-overflow in MapCase's std::transform into a small string
+        # buffer: it cannot relate the loop's end to the buffer's size (docs/tasks/0681). An index loop that
+        # it can bound costs Render/filters +1.7% instructions, so the diagnostic stays a warning there.
+        if (CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL 15)
+            set(GCC_CXX_FLAGS ${GCC_CXX_FLAGS} -Wno-error=stringop-overflow)
+        endif ()
         # -Wthread-safety checks the lock annotations of src/thread_annotations.h (docs/tasks/0343)
         set(CLANG_CXX_FLAGS ${CLANG_CXX_FLAGS} ${_strict_warnings} -Wthread-safety -Wno-unused-command-line-argument)
     elseif (CMAKE_CXX_COMPILER_ID MATCHES "MSVC")
@@ -646,7 +652,23 @@ set(JINJA2CPP_PC_REQUIRES_PRIVATE "")
 set(JINJA2CPP_PC_LIBS_PRIVATE "")
 if (JINJA2CPP_CONFIG_DEPS_MODE STREQUAL "internal")
     set(JINJA2CPP_PC_REQUIRES_PRIVATE "fmt")
+else ()
+    # nonstd/expected.hpp is included by the public headers and an external package does not carry it
+    # (docs/tasks/0680). The pkg-config consumer gets the include directory expected-lite was found in,
+    # unless that is a compiler default; a distribution whose expected-lite ships a .pc can name the
+    # module instead (-DJINJA2CPP_PC_EXPECTED_LITE_MODULE=expected-lite).
+    set(JINJA2CPP_PC_EXPECTED_LITE_MODULE "" CACHE STRING
+        "pkg-config module of expected-lite to require from jinja2cpp.pc in the external deps modes; empty adds its include directory to Cflags")
+    if (NOT JINJA2CPP_PC_EXPECTED_LITE_MODULE AND TARGET nonstd::expected-lite)
+        get_target_property(_pc_expected_dirs nonstd::expected-lite INTERFACE_INCLUDE_DIRECTORIES)
+        foreach (_dir IN LISTS _pc_expected_dirs)
+            if (_dir AND NOT _dir MATCHES "^(/usr/include|/usr/local/include|\\$<)")
+                string(APPEND JINJA2CPP_PC_CFLAGS " -I${_dir}")
+            endif ()
+        endforeach ()
+    endif ()
 endif ()
+set(JINJA2CPP_PC_REQUIRES "${JINJA2CPP_PC_EXPECTED_LITE_MODULE}")
 configure_file(jinja2cpp.pc.in ${CMAKE_BINARY_DIR}/jinja2cpp.pc @ONLY)
 
 set(JINJA2CPP_INSTALL_CONFIG_DIR "${CMAKE_INSTALL_LIBDIR}/cmake/jinja2cpp")

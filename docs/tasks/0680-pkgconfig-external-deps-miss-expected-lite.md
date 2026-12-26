@@ -22,3 +22,12 @@ doing so. Then drop the `CPLUS_INCLUDE_PATH` workaround from the shared row of `
 
 **Done when.** A pkg-config consumer of an installed external-deps build, shared or static, compiles with
 `pkg-config --cflags jinja2cpp` plus what the docs say, and the Conan shared row needs no extra environment.
+
+**Resolution.** In the external deps modes `jinja2cpp.pc` adds the include directory expected-lite was found in to
+`Cflags` (skipped when it is a compiler default such as `/usr/include`), and `-DJINJA2CPP_PC_EXPECTED_LITE_MODULE=<name>`
+makes it `Requires: <name>` instead, for a distribution whose expected-lite ships a `.pc` (the name differs between
+Conan's PkgConfigDeps, distributions and a source install, so it is an option and not a guess). The `CPLUS_INCLUDE_PATH`
+workaround stays in `conan-build.yml`: removing it turned all three Conan rows red because the CMake consumers lack the
+include path too (0695), so the Conan row cannot show this fix yet; it was checked locally in `external` mode (a `pkg-config
+--cflags jinja2cpp` consumer compiles, a plain `-I<prefix>/include` one does not). Not changed: the static external rows still skip the
+pkg-config consumer, since `Requires.private` names fmt in the internal mode only.

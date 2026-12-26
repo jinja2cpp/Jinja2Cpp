@@ -8,6 +8,7 @@ bigint=@JINJA2CPP_WITH_BIGINT@
 Name: jinja2cpp
 Description: C++ implementation of the Jinja2 template engine
 Version: @PROJECT_VERSION@
+Requires: @JINJA2CPP_PC_REQUIRES@
 Requires.private: @JINJA2CPP_PC_REQUIRES_PRIVATE@
 Libs: -L${libdir} -ljinja2cpp
 Libs.private: @JINJA2CPP_PC_LIBS_PRIVATE@

@@ -16,11 +16,11 @@ set (FMT_MODULE OFF CACHE BOOL "" FORCE)
 set (CMAKE_CXX_SCAN_FOR_MODULES OFF)
 FetchContent_Declare(
     fmt
-    URL https://github.com/fmtlib/fmt/archive/refs/tags/12.2.0.tar.gz
-    URL_HASH SHA256=8b852bb5aa6e7d8564f9e81394055395dd1d1936d38dfd3a17792a02bebd7af0
+    URL https://github.com/fmtlib/fmt/archive/refs/tags/12.2.1.tar.gz
+    URL_HASH SHA256=449374d74f31b67796dece454d59b93e6f1538efcce0e9ac78000c98142c139e
 )
 FetchContent_MakeAvailable(fmt)
-set(JINJA2CPP_FMT_VERSION 12.2.0)
+set(JINJA2CPP_FMT_VERSION 12.2.1)
 jinja2cpp_mark_system("${fmt_SOURCE_DIR}")
 
 # Decimal-to-double conversion that ignores the C locale (docs/tasks/0333). Header-only and
@@ -29,8 +29,8 @@ jinja2cpp_mark_system("${fmt_SOURCE_DIR}")
 set (FASTFLOAT_INSTALL OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(
     fast_float
-    URL https://github.com/fastfloat/fast_float/archive/refs/tags/v8.2.10.tar.gz
-    URL_HASH SHA256=76f958dd97b1cf4d8862d1f0986a47d4bdfa8845252bae15ef0f40de3b95961f
+    URL https://github.com/fastfloat/fast_float/archive/refs/tags/v9.0.1.tar.gz
+    URL_HASH SHA256=d17f29096a4a05562eff5f9480deac1173ba860c39c44e46e974de7536a5ae8c
 )
 FetchContent_MakeAvailable(fast_float)
 jinja2cpp_mark_system("${fast_float_SOURCE_DIR}")

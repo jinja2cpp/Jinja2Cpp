@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:15d96a69-8efd-515c-b8cc-21c9caf5c36b",
+  "serialNumber": "urn:uuid:d4e280e6-fef4-5289-94d3-e3fe4763d69c",
   "version": 1,
   "metadata": {
     "timestamp": "2026-10-18T00:00:00Z",
@@ -121,7 +121,7 @@
       "type": "library",
       "bom-ref": "fmt",
       "name": "fmt",
-      "version": "12.2.0",
+      "version": "12.2.1",
       "supplier": {
         "name": "Victor Zverovich and fmt contributors"
       },
@@ -129,7 +129,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "8b852bb5aa6e7d8564f9e81394055395dd1d1936d38dfd3a17792a02bebd7af0"
+          "content": "449374d74f31b67796dece454d59b93e6f1538efcce0e9ac78000c98142c139e"
         }
       ],
       "licenses": [
@@ -139,7 +139,7 @@
           }
         }
       ],
-      "purl": "pkg:github/fmtlib/fmt@12.2.0",
+      "purl": "pkg:github/fmtlib/fmt@12.2.1",
       "externalReferences": [
         {
           "type": "website",
@@ -147,7 +147,7 @@
         },
         {
           "type": "distribution",
-          "url": "https://github.com/fmtlib/fmt/archive/refs/tags/12.2.0.tar.gz"
+          "url": "https://github.com/fmtlib/fmt/archive/refs/tags/12.2.1.tar.gz"
         }
       ],
       "properties": [
@@ -185,7 +185,7 @@
         },
         {
           "name": "jinja2cpp:conan",
-          "value": "fmt/12.2.0"
+          "value": "fmt/12.2.1"
         }
       ]
     },
@@ -193,7 +193,7 @@
       "type": "library",
       "bom-ref": "fast-float",
       "name": "fast_float",
-      "version": "8.2.10",
+      "version": "9.0.1",
       "supplier": {
         "name": "Daniel Lemire and fast_float contributors"
       },
@@ -201,7 +201,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "76f958dd97b1cf4d8862d1f0986a47d4bdfa8845252bae15ef0f40de3b95961f"
+          "content": "d17f29096a4a05562eff5f9480deac1173ba860c39c44e46e974de7536a5ae8c"
         }
       ],
       "licenses": [
@@ -209,7 +209,7 @@
           "expression": "MIT OR Apache-2.0 OR BSL-1.0"
         }
       ],
-      "purl": "pkg:github/fastfloat/fast_float@v8.2.10",
+      "purl": "pkg:github/fastfloat/fast_float@v9.0.1",
       "externalReferences": [
         {
           "type": "website",
@@ -217,7 +217,7 @@
         },
         {
           "type": "distribution",
-          "url": "https://github.com/fastfloat/fast_float/archive/refs/tags/v8.2.10.tar.gz"
+          "url": "https://github.com/fastfloat/fast_float/archive/refs/tags/v9.0.1.tar.gz"
         }
       ],
       "properties": [
@@ -255,7 +255,7 @@
         },
         {
           "name": "jinja2cpp:conan",
-          "value": "fast_float/8.2.10"
+          "value": "fast_float/9.0.1"
         }
       ]
     },
@@ -263,7 +263,7 @@
       "type": "library",
       "bom-ref": "boost",
       "name": "boost",
-      "version": "1.92.0",
+      "version": "1.93.0",
       "supplier": {
         "name": "Boost.org"
       },
@@ -271,7 +271,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "9bed76128d4e46755dbe818487788c6fceb6f72b378f4daa49b7e1e600d9088d"
+          "content": "86e28244650fe9204838a7e74fd08e3a31ba4913cafe9cd9e4da30fa192646e5"
         }
       ],
       "licenses": [
@@ -281,7 +281,7 @@
           }
         }
       ],
-      "purl": "pkg:github/boostorg/boost@boost-1.92.0",
+      "purl": "pkg:github/boostorg/boost@boost-1.93.0",
       "externalReferences": [
         {
           "type": "website",
@@ -289,7 +289,7 @@
         },
         {
           "type": "distribution",
-          "url": "https://github.com/boostorg/boost/releases/download/boost-1.92.0/boost-1.92.0-cmake.tar.xz"
+          "url": "https://github.com/boostorg/boost/releases/download/boost-1.93.0/boost-1.93.0-cmake.tar.xz"
         }
       ],
       "properties": [
@@ -331,11 +331,7 @@
         },
         {
           "name": "jinja2cpp:conan",
-          "value": "boost/1.91.0"
-        },
-        {
-          "name": "jinja2cpp:conan-why",
-          "value": "ConanCenter has Boost 1.91.0 at most (checked 2026-10-24); conanfile.txt takes it header_only, and Boost is only an optional adapter dependency and test-only (0230)"
+          "value": "boost/1.93.0"
         },
         {
           "name": "jinja2cpp:transitive-libraries",
@@ -347,7 +343,7 @@
           "type": "library",
           "bom-ref": "boost-json",
           "name": "boost-json",
-          "version": "1.92.0",
+          "version": "1.93.0",
           "supplier": {
             "name": "Boost.org"
           },
@@ -359,7 +355,7 @@
               }
             }
           ],
-          "purl": "pkg:github/boostorg/json@boost-1.92.0",
+          "purl": "pkg:github/boostorg/json@boost-1.93.0",
           "externalReferences": [
             {
               "type": "website",
@@ -409,7 +405,7 @@
           "type": "library",
           "bom-ref": "boost-multiprecision",
           "name": "boost-multiprecision",
-          "version": "1.92.0",
+          "version": "1.93.0",
           "supplier": {
             "name": "Boost.org"
           },
@@ -417,7 +413,7 @@
           "hashes": [
             {
               "alg": "SHA-256",
-              "content": "9da997843edd802f9d5e25d53872a7676330f31a52a5e47a418d1c94ba3b01d0"
+              "content": "c8ac482c2376791d46a6109d0678aa91cb91f834e26f3198bc1b23aa6e77210b"
             }
           ],
           "licenses": [
@@ -427,7 +423,7 @@
               }
             }
           ],
-          "purl": "pkg:github/boostorg/multiprecision@boost-1.92.0",
+          "purl": "pkg:github/boostorg/multiprecision@boost-1.93.0",
           "externalReferences": [
             {
               "type": "website",
@@ -435,7 +431,7 @@
             },
             {
               "type": "distribution",
-              "url": "https://github.com/boostorg/multiprecision/archive/refs/tags/boost-1.92.0.tar.gz"
+              "url": "https://github.com/boostorg/multiprecision/archive/refs/tags/boost-1.93.0.tar.gz"
             }
           ],
           "properties": [
@@ -481,7 +477,7 @@
           "type": "library",
           "bom-ref": "boost-config",
           "name": "boost-config",
-          "version": "1.92.0",
+          "version": "1.93.0",
           "supplier": {
             "name": "Boost.org"
           },
@@ -489,7 +485,7 @@
           "hashes": [
             {
               "alg": "SHA-256",
-              "content": "b4171037f13373203ba79cbc141d612982052283e696a315185ab5bea46102a0"
+              "content": "40de758f348a4e1e2623b68fcbbd37794b6c8add4f2f10664ce0c46633a34286"
             }
           ],
           "licenses": [
@@ -499,7 +495,7 @@
               }
             }
           ],
-          "purl": "pkg:github/boostorg/config@boost-1.92.0",
+          "purl": "pkg:github/boostorg/config@boost-1.93.0",
           "externalReferences": [
             {
               "type": "website",
@@ -507,7 +503,7 @@
             },
             {
               "type": "distribution",
-              "url": "https://github.com/boostorg/config/archive/refs/tags/boost-1.92.0.tar.gz"
+              "url": "https://github.com/boostorg/config/archive/refs/tags/boost-1.93.0.tar.gz"
             }
           ],
           "properties": [
@@ -555,7 +551,7 @@
       "type": "library",
       "bom-ref": "boost-context-fcontext",
       "name": "boost-context-fcontext",
-      "version": "1.92.0",
+      "version": "1.93.0",
       "supplier": {
         "name": "Boost.org (Oliver Kowalke)"
       },
@@ -567,7 +563,7 @@
           }
         }
       ],
-      "purl": "pkg:github/boostorg/context@boost-1.92.0",
+      "purl": "pkg:github/boostorg/context@boost-1.93.0",
       "externalReferences": [
         {
           "type": "website",
@@ -575,7 +571,7 @@
         }
       ],
       "pedigree": {
-        "notes": "Unmodified copies of libs/context/src/asm from the Boost 1.92.0 release (the one thirdparty/thirdparty-internal.cmake pins); thirdparty/boost_context/README.md"
+        "notes": "Unmodified copies of libs/context/src/asm from the Boost 1.93.0 release (the one thirdparty/thirdparty-internal.cmake pins); thirdparty/boost_context/README.md"
       },
       "properties": [
         {
@@ -616,7 +612,7 @@
         },
         {
           "name": "jinja2cpp:modified",
-          "value": "Unmodified copies of libs/context/src/asm from the Boost 1.92.0 release (the one thirdparty/thirdparty-internal.cmake pins); thirdparty/boost_context/README.md"
+          "value": "Unmodified copies of libs/context/src/asm from the Boost 1.93.0 release (the one thirdparty/thirdparty-internal.cmake pins); thirdparty/boost_context/README.md"
         },
         {
           "name": "jinja2cpp:file",
@@ -636,7 +632,7 @@
         },
         {
           "name": "jinja2cpp:file",
-          "value": "thirdparty/boost_context/make_arm64_aapcs_elf_gas.S sha256:4391a1bf8033a984128baddd1aa3cdbe269d038349fa93d038a7fd409816de84"
+          "value": "thirdparty/boost_context/make_arm64_aapcs_elf_gas.S sha256:7efae19c62ca57f1925b3931974326edb06db6b13ddf3452fa290558664bcbfd"
         },
         {
           "name": "jinja2cpp:file",
@@ -644,11 +640,11 @@
         },
         {
           "name": "jinja2cpp:file",
-          "value": "thirdparty/boost_context/make_arm64_aapcs_macho_gas.S sha256:70f07951a0bd02415f8c36b0fec2007f6cd33f1e121e569396d313a637d399dd"
+          "value": "thirdparty/boost_context/make_arm64_aapcs_macho_gas.S sha256:e8b4c144555ea2f75e2a8c711f3817e6ed96a5eb3aa6b7f9de2aa2221c46442f"
         },
         {
           "name": "jinja2cpp:file",
-          "value": "thirdparty/boost_context/jump_arm64_aapcs_macho_gas.S sha256:948981fc56f53c319e709f17212d1b9c7a202c59ed3767a5b361cb5fa2b81f12"
+          "value": "thirdparty/boost_context/jump_arm64_aapcs_macho_gas.S sha256:6d02f56df6635188db5f574be021cb252ce392fffda6d53110864666ade9a41a"
         }
       ]
     },

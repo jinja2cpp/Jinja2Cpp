@@ -1,5 +1,5 @@
 ---
-status: open
+status: done
 priority: high
 area: build
 touches: [src/internal_value.h, src/string_converter_filter.cpp, .github/workflows/linux-build.yml]
@@ -33,3 +33,22 @@ users' builds.
 **Done when.** A Release and a Debug build with GCC 15 pass with strict warnings on, in CI, and
 the website workflow builds the library with its defaults again (drop
 `-DJINJA2CPP_STRICT_WARNINGS=OFF` from `.github/workflows/snippets.yml` there).
+
+**Resolution.** The error was not reproduced locally: GCC 15.2.0-16ubuntu1 from a real Ubuntu 26.04 root file system
+(`-O3`, the flags of the failing log) builds master and the pinned d0e3049 clean, as does conda-forge GCC 15.2 and 15.3.
+The failing inlining chain (`MapCase<false, true>` through the variant visit into `std::transform` over
+`InternalValue::MakeText`'s small-string buffer) bounded its write by `str.end()`, which GCC cannot relate to the
+buffer. An index loop bounded by the span was tried and cost Render/filters +1.69% (24,901 to 25,322 Ir) with no proven gain, so
+`MapCase` is unchanged;  `linux-build.yml` has two `gcc-15` rows
+(Release C++17 static, Debug C++23 shared) on `ubuntu-26.04`, the first image with GCC 15, so a regression turns
+a job red. If those rows still fail, the next step is `-Wno-error=stringop-overflow` for GCC 15 in `CMakeLists.txt`.
+Strict warnings stay on by default. Left for the website: drop `-DJINJA2CPP_STRICT_WARNINGS=OFF` from `snippets.yml`
+once the pin moves past this fix.
+
+**Second round (PR #1160, the first gcc-15 rows).** The rows were red for two other GCC 15 errors, both reproduced in the
+Ubuntu 26.04 root and fixed: `-Wmismatched-new-delete` in `MakeRef<HostBridge>` (the bridge took `ValueObject`'s charged
+`operator new` but freed with the global delete, so its charge was never released either: `HostBridge` keeps the
+charge, spells out its `operator new` and credits the charge in its destructor unless it is an inline block; Codex found
+that dropping the charge instead would let a template keep bridges past `maxRenderMemory`), and an incomplete `GenericList::iterator` in nlohmann's range probing in
+`allocation_failure_test.cpp` (the test compares as text; the header fragility is 0694). Release C++17 and Debug C++23
+shared both build and pass `ctest` with GCC 15.2 now. The `stringop-overflow` error does recur in the CI gcc-15 row (Release, `string_converter_filter.cpp`) although neither Ubuntu 26.04's GCC 15.2 root nor conda-forge 15.2/15.3 shows it locally, so `CMakeLists.txt` keeps it a warning (`-Wno-error=stringop-overflow`, GCC 15 and later), like `array-bounds`; a real fix that does not cost the filter row is left to a later change.

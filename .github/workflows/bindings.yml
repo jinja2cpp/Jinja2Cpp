@@ -200,7 +200,7 @@ jobs:
 
     - name: fmt, expected-lite and fast_float
       run: |
-        git clone --depth 1 --branch 12.2.0 https://github.com/fmtlib/fmt.git "$RUNNER_TEMP/fmt"
+        git clone --depth 1 --branch 12.2.1 https://github.com/fmtlib/fmt.git "$RUNNER_TEMP/fmt"
         # PIC: the shared jinja2cpp links this static fmt
         cmake -S "$RUNNER_TEMP/fmt" -B "$RUNNER_TEMP/fmt/build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
           -DFMT_TEST=OFF -DFMT_DOC=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON
@@ -210,7 +210,7 @@ jobs:
         cmake -S "$RUNNER_TEMP/expected-lite" -B "$RUNNER_TEMP/expected-lite/build" -G Ninja \
           -DEXPECTED_LITE_OPT_BUILD_TESTS=OFF -DEXPECTED_LITE_OPT_BUILD_EXAMPLES=OFF
         sudo cmake --install "$RUNNER_TEMP/expected-lite/build"
-        git clone --depth 1 --branch v8.2.10 https://github.com/fastfloat/fast_float.git "$RUNNER_TEMP/fast_float"
+        git clone --depth 1 --branch v9.0.1 https://github.com/fastfloat/fast_float.git "$RUNNER_TEMP/fast_float"
         cmake -S "$RUNNER_TEMP/fast_float" -B "$RUNNER_TEMP/fast_float/build" -G Ninja
         sudo cmake --install "$RUNNER_TEMP/fast_float/build"
 
