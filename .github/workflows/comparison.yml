@@ -147,6 +147,8 @@ jobs:
           ${hub:+--hub "$hub"} ${footprint:+--footprint "$footprint"} ${minsize:+--footprint-minsize "$minsize"} \
           --out comparison.md
         cat comparison.md >> "$GITHUB_STEP_SUMMARY"
+        # also in the log between markers, for a reader that cannot download artifacts
+        { echo "=====BEGIN comparison.md"; cat comparison.md; echo "=====END comparison.md"; }
 
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
       if: always()
