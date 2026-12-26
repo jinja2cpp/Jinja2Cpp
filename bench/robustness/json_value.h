@@ -17,8 +17,10 @@ inline jinja2::Value ToValue(const Json& j)
     case Json::value_t::boolean:
         return jinja2::Value(j.get<bool>());
     case Json::value_t::number_integer:
-    case Json::value_t::number_unsigned:
         return jinja2::Value(j.get<int64_t>());
+    case Json::value_t::number_unsigned:
+        // above INT64_MAX the Value holds a BigInt, as jinja2::ToValue does for the parity suite
+        return jinja2::Value(j.get<uint64_t>());
     case Json::value_t::number_float:
         return jinja2::Value(j.get<double>());
     case Json::value_t::string:

@@ -2,7 +2,7 @@
 // to each, for the robustness column of the engine comparison (docs/tasks/0613).
 //
 // Usage: robustness_driver --engine=<jinja2cpp|inja|minja|llama|jinjacpp> --inputs=<file.jsonl>
-//                          [--start=N] [--deadline-ms=5000] [--memory-mb=1024]
+//                          [--start=N] [--deadline-ms=5000] [--memory-mb=1024] [--emit]
 //
 // An input line is {"template_b64": "<base64 of the template bytes>", "context": {...},
 // "chat": false}; base64 keeps the fuzz inputs that are not valid UTF-8 byte for byte. For every input the
@@ -11,6 +11,8 @@
 //   rejected   the engine reported an error (any exception or error result)
 //   memory     std::bad_alloc
 //   hang       one input ran past --deadline-ms (a watchdog thread prints it and exits 0)
+// With --emit an accepted line carries a third field, the rendered text in base64, for the
+// feature-parity matrix of the comparison report (bench/parity_matrix.py, docs/tasks/0246).
 // A crash, a sanitizer report or the sanitizer's RSS cap ends the process without such a line:
 // bench/robustness/run.py attributes it to the first input that has none and restarts the
 // driver at the next one with --start, so one bad input costs one input and not the run.
@@ -37,6 +39,7 @@
 #include <new>
 #include <string>
 #include <thread>
+#include <utility>
 
 #include <sys/resource.h>
 #include <unistd.h>
@@ -79,7 +82,7 @@ std::string DecodeBase64(const std::string& text)
 }
 
 // Jinja2C++ with its defaults (limits on), and the chat-template preset for chat inputs
-bool Jinja2CppAccepts(const std::string& source, const Json& context, bool chat)
+bool Jinja2CppAccepts(const std::string& source, const Json& context, bool chat, std::string* output)
 {
     jinja2::TemplateEnv env;
     if (chat)
@@ -99,10 +102,15 @@ bool Jinja2CppAccepts(const std::string& source, const Json& context, bool chat)
             params.emplace(item.key(), ToValue(item.value()));
         }
     }
-    return tpl.RenderAsString(params).has_value();
+    auto rendered = tpl.RenderAsString(params);
+    if (rendered && output)
+    {
+        *output = *rendered;
+    }
+    return rendered.has_value();
 }
 
-bool OtherEngineAccepts(const std::string& engine, const std::string& source, const Json& context)
+bool OtherEngineAccepts(const std::string& engine, const std::string& source, const Json& context, std::string* output)
 {
     engine_bench::Case c;
     c.name = "input";
@@ -134,8 +142,44 @@ bool OtherEngineAccepts(const std::string& engine, const std::string& source, co
     {
         return false;
     }
-    (void)runner->Render();
+    std::string rendered = runner->Render();
+    if (output)
+    {
+        *output = std::move(rendered);
+    }
     return true;
+}
+
+std::string EncodeBase64(const std::string& bytes)
+{
+    static const char alphabet[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    std::string out;
+    out.reserve((bytes.size() + 2) / 3 * 4);
+    for (size_t i = 0; i < bytes.size(); i += 3)
+    {
+        const unsigned b0 = static_cast<unsigned char>(bytes[i]);
+        const unsigned b1 = i + 1 < bytes.size() ? static_cast<unsigned char>(bytes[i + 1]) : 0;
+        const unsigned b2 = i + 2 < bytes.size() ? static_cast<unsigned char>(bytes[i + 2]) : 0;
+        const unsigned triple = (b0 << 16) | (b1 << 8) | b2;
+        out.push_back(alphabet[(triple >> 18) & 63]);
+        out.push_back(alphabet[(triple >> 12) & 63]);
+        out.push_back(i + 1 < bytes.size() ? alphabet[(triple >> 6) & 63] : '=');
+        out.push_back(i + 2 < bytes.size() ? alphabet[triple & 63] : '=');
+    }
+    return out;
+}
+
+bool HasFlag(int argc, char** argv, const char* name)
+{
+    const std::string flag = std::string("--") + name;
+    for (int i = 1; i < argc; ++i)
+    {
+        if (flag == argv[i])
+        {
+            return true;
+        }
+    }
+    return false;
 }
 
 std::string TakeFlag(int argc, char** argv, const char* name, const std::string& defaultValue)
@@ -181,6 +225,7 @@ int main(int argc, char** argv)
     const std::string inputs = TakeFlag(argc, argv, "inputs", "");
     const long start = std::atol(TakeFlag(argc, argv, "start", "0").c_str());
     const long long deadlineMs = std::atoll(TakeFlag(argc, argv, "deadline-ms", "5000").c_str());
+    const bool emit = HasFlag(argc, argv, "emit");
     const long long memoryMb = std::atoll(TakeFlag(argc, argv, "memory-mb", "1024").c_str());
     if (engine.empty() || inputs.empty())
     {
@@ -206,6 +251,7 @@ int main(int argc, char** argv)
         }
         const long current = index - 1;
         const char* outcome = "accepted";
+        std::string output;
         try
         {
             const Json input = Json::parse(line);
@@ -213,8 +259,9 @@ int main(int argc, char** argv)
             const Json context = input.value("context", Json::object());
             g_startedMs = NowMs();
             g_current = current;
-            const bool ok = engine == "jinja2cpp" ? Jinja2CppAccepts(source, context, input.value("chat", false))
-                                                  : OtherEngineAccepts(engine, source, context);
+            std::string* sink = emit ? &output : nullptr;
+            const bool ok = engine == "jinja2cpp" ? Jinja2CppAccepts(source, context, input.value("chat", false), sink)
+                                                  : OtherEngineAccepts(engine, source, context, sink);
             outcome = ok ? "accepted" : "rejected";
         }
         catch (const std::bad_alloc&)
@@ -226,7 +273,14 @@ int main(int argc, char** argv)
             outcome = "rejected";
         }
         g_current = -1;
-        std::printf("%ld %s\n", current, outcome);
+        if (emit && std::strcmp(outcome, "accepted") == 0)
+        {
+            std::printf("%ld %s %s\n", current, outcome, EncodeBase64(output).c_str());
+        }
+        else
+        {
+            std::printf("%ld %s\n", current, outcome);
+        }
         std::fflush(stdout);
     }
     return 0;

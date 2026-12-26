@@ -166,6 +166,13 @@ set(_crt_args)
 if (_crt STREQUAL "/MT" AND CMAKE_HOST_WIN32)
     set(_crt_args "-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded$<$<CONFIG:Debug>:Debug>")
 endif ()
+# No compiler launcher (ccache) in the consumers' environment: CMake detects the compiler through it, and a cache hit
+# replays the verbose output of the run that filled the entry. A run with CPLUS_INCLUDE_PATH set (0680) taught ccache
+# that expected-lite's Conan include directory is a compiler default, so CMake dropped it from every consumer's
+# -isystem (docs/tasks/0695). The environment, not -DCMAKE_CXX_COMPILER_LAUNCHER=, because detection reads the
+# environment first
+unset(ENV{CMAKE_C_COMPILER_LAUNCHER})
+unset(ENV{CMAKE_CXX_COMPILER_LAUNCHER})
 
 file(WRITE "${PREFIX}-probe/src/CMakeLists.txt" [=[
 cmake_minimum_required(VERSION 3.23)

@@ -77,8 +77,11 @@ def classify_death(returncode, stderr):
     return "crash"
 
 
-def run_engine(driver, engine, lines, workdir, memory_mb, deadline, reproducers):
-    """{outcome: count} for one engine over one set; restarts the driver after each crash."""
+def run_engine(driver, engine, lines, workdir, memory_mb, deadline, reproducers, record=None):
+    """{outcome: count} for one engine over one set; restarts the driver after each crash.
+
+    With a dict as `record` the driver runs with --emit and record[index] = (outcome, text)
+    for every input, text being the rendered output of an accepted one (bench/parity_matrix.py)."""
     inputs = workdir / "inputs.jsonl"
     inputs.write_text("\n".join(lines) + "\n", encoding="utf-8")
     counts = collections.Counter()
@@ -93,7 +96,8 @@ def run_engine(driver, engine, lines, workdir, memory_mb, deadline, reproducers)
         errfile = tempfile.TemporaryFile()
         proc = subprocess.Popen(
             [driver, f"--engine={engine}", f"--inputs={inputs}", f"--start={nxt}",
-             f"--deadline-ms={int(deadline * 1000)}", f"--memory-mb={memory_mb}"],
+             f"--deadline-ms={int(deadline * 1000)}", f"--memory-mb={memory_mb}"]
+            + (["--emit"] if record is not None else []),
             stdout=subprocess.PIPE, stderr=errfile, env=env, text=True, errors="replace")
         selector = selectors.DefaultSelector()
         selector.register(proc.stdout, selectors.EVENT_READ)
@@ -107,8 +111,12 @@ def run_engine(driver, engine, lines, workdir, memory_mb, deadline, reproducers)
             line = proc.stdout.readline()
             if not line:
                 break
-            index, outcome = line.split()[:2]
+            fields = line.split()
+            index, outcome = fields[:2]
             counts[outcome] += 1
+            if record is not None:
+                record[int(index)] = (outcome, base64.b64decode(fields[2]).decode("utf-8", errors="replace")
+                                      if len(fields) > 2 else "")
             nxt = int(index) + 1
         proc.stdout.close()
         proc.wait()
@@ -122,6 +130,8 @@ def run_engine(driver, engine, lines, workdir, memory_mb, deadline, reproducers)
         # The input at nxt took the process down
         kind = "hang" if stalled else classify_death(proc.returncode, stderr)
         counts[kind] += 1
+        if record is not None:
+            record[nxt] = (kind, "")
         if reproducers:
             reproducers.mkdir(parents=True, exist_ok=True)
             (reproducers / f"{engine}-{kind}-{nxt}.json").write_text(lines[nxt], encoding="utf-8")

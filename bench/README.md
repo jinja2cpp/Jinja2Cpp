@@ -246,6 +246,13 @@ exception recorded) holds against llama.cpp's engine on every chat-template case
 than Jinja2C++ on all 22 rows it renders, 2.9x to 160x. The rows where Jinja2C++ is not ahead of every
 engine (`Load/plain_text` and the other tiny `Load` cases against inja, task 0131) do not involve it.
 
+## Comparison report (docs/tasks/0246)
+
+`docs/comparison.md` is generated, not written: `bench/report.py` joins the output of `run.py --out` (speed),
+`parity_matrix.py --out` (the parity corpus through each C++ engine, `robustness_driver --emit`), `robustness/run.py
+--out` and `injection_probe`. The page's "Reproduce" section lists the commands; the `comparison` workflow runs them on
+tags and on demand and uploads the page. The 0613 numbers below are the ones the page carries.
+
 ## Robustness column (docs/tasks/0613)
 
 Speed is only half of what an embedder weighs. minja's README says its use is "at your own
@@ -257,7 +264,7 @@ and one time cap per input, and counts the outcomes.
 | Set | Inputs | What |
 |---|---:|---|
 | `regressions` | 47 | `fuzz/regressions/*.j2`, the inputs that once broke Jinja2C++, rendered with an empty context |
-| `parity` | 3835 | the cases of the parity corpus that need no loader files (`test/parity/expected/`), with their contexts |
+| `parity` | 3874 | the cases of the parity corpus that need no loader files (`test/parity/expected/`), with their contexts |
 | `chat` | 864 | the 72 chat templates of `test/chat_templates/templates/` with each of the 12 conversations |
 
 ```bash
@@ -280,20 +287,20 @@ table. Outcomes:
 
 - **accepted**: parsed and rendered; **rejected**: the engine reported an error. Neither is a
   quality grade: a template another dialect cannot parse is rejected, and an engine that accepts
-  almost everything (jinja.cpp rejects 142 of the 4746) is not more correct. Parity with
+  almost everything (jinja.cpp rejects 142 of the 4785) is not more correct. Parity with
   Python is what `run.py --engines` and the parity corpus measure.
 - **crash**: a signal, an ASan report or an abort (a stack overflow counts); **hang**: one input
   ran past 10 s; **memory**: `bad_alloc` or the 1 GiB resident cap.
 
-Result on master b44c3eb plus this change, clang 18, 4746 inputs (8 minutes):
+Result on master db80756, clang 18, 4785 inputs (the parity corpus grows, so the count moves; the `robustness` workflow's job summary and `docs/comparison.md` carry the current one; 10 minutes):
 
 | Engine | Accepted | Rejected | Crashes | Hangs | Memory blow-ups |
 |---|---:|---:|---:|---:|---:|
-| Jinja2C++ | 3329 | 1417 | 0 | 0 | 0 |
-| inja v3.5.0 | 196 | 4544 | 6 | 0 | 0 |
-| minja (2026-05-09) | 1749 | 2951 | 41 | 1 | 4 |
-| llama.cpp engine (b7756) | 1655 | 3033 | 53 | 2 | 3 |
-| jinja.cpp (2026-03-04) | 4493 | 142 | 4 | 3 | 104 |
+| Jinja2C++ | 3349 | 1436 | 0 | 0 | 0 |
+| inja v3.5.0 | 196 | 4583 | 6 | 0 | 0 |
+| minja (2026-05-09) | 1758 | 2981 | 41 | 1 | 4 |
+| llama.cpp engine (b7756) | 1665 | 3062 | 54 | 0 | 4 |
+| jinja.cpp (2026-03-04) | 4530 | 142 | 4 | 3 | 106 |
 
 Per set, the counts and the hangs are in `counts.json` (`--out`). Only counts are published, never
 an input that takes a rival down; `--reproducers-dir` writes them locally for the engine's
@@ -350,6 +357,69 @@ mechanism differs, one capability is missing:
    typed `<|im_start|>`. A server that needs the verbatim text, or any other use of provenance,
    needs per-part marks in the output. Jinja2C++ has none (`RenderOptions::generationSpans` marks
    assistant output only); task 0678 records it.
+
+## Footprint and portability (docs/tasks/0615)
+
+LLM runtimes write their own engines mostly for footprint, build simplicity and license, so the
+first questions about Jinja2C++ are how big it is, how long it takes to build and what it needs.
+`bench/footprint/run.py` answers them with one command:
+
+```bash
+python3 bench/footprint/run.py --out table.md --json footprint.json     # about 20 minutes on 4 cores
+python3 bench/footprint/run.py --build-type MinSizeRel --only static inja minja "llama.cpp common/jinja" jinja.cpp
+```
+
+For each engine it builds the hello world of `bench/footprint/` (load `Hello {{ name }}!`, render it,
+check the output) and an empty program with the same output, and reports the size the engine adds
+(stripped program minus stripped empty program, the shared library added for the shared row), the
+seconds of a clean build of everything the program needs (ccache off), the non-system headers one
+translation unit includes, the third-party code and the license (`sbom/components.json`). Every
+program is compiled with `-ffunction-sections` and linked with `--gc-sections`, the flags of an
+embedder who cares about size. The rivals are the pins of `bench/engines/fetch.cmake`, the same as
+for the speed columns. `.github/workflows/footprint.yml` produces the table on the CI runner
+weekly and keeps it as an artifact, for the comparison report (task 0246).
+
+Measured on the 4-core container with GCC 13.3, Linux x86-64, commit db80756 (the 2026-12-26 master):
+
+| Engine | Added, Release -O3 (KiB) | Added, MinSizeRel -Os (KiB) | Clean build, Release (s) | Headers a program includes (count, KiB) | Needs besides the standard library | License |
+|---|---:|---:|---:|---:|---|---|
+| Jinja2C++ static | 9271 | 6475 | 177 | 17, 336 | expected-lite, fmt, fast_float, plus vendored unordered_dense, lexertk, value_types | MPL-2.0 |
+| Jinja2C++ shared (program + library) | 9720 | n/a | 184 | 17, 336 | the same | MPL-2.0 |
+| Jinja2C++ trimmed (no Unicode names, no chat preset) | 8803 | n/a | 165 | 17, 336 | the same | MPL-2.0 |
+| inja | 304 | 204 | 9 | 61, 1026 | nlohmann_json | MIT |
+| minja | 549 | 381 | 15 | 47, 1058 | nlohmann_json | MIT |
+| llama.cpp `common/jinja` | 444 | 296 | 8 | 52, 976 | nlohmann_json | MIT |
+| jinja.cpp | 268 | 176 | 7 | 3, 1042 | nlohmann_json | Apache-2.0 |
+
+Reading it honestly: Jinja2C++ is 17-35 times larger and 12-25 times slower to build than the four
+header-only rivals, and they win this table. What the numbers do not show is what the size buys: the
+rivals implement a subset (the robustness column and `docs/parity.md` count the rest), and Jinja2C++
+carries every filter, the sandbox, autoescape, narrow and wide strings, the cycle collector and the
+full Unicode and HTML tables. Of the 6.9 MB of code in the static program, symbols that name
+`wchar_t` take at least 1.6 MB (the filters and string methods exist once for `char` and once for `wchar_t`), exception
+tables 1.1 MB, and the Unicode name table 0.45 MB; the trimmed row shows that the two optional
+features are only 5% of it. The size is therefore code, not data, which task 0699 takes up. The
+header count favours Jinja2C++ only because its sources are compiled into the library: a consumer
+includes 17 headers where a header-only engine puts its whole implementation in the consumer's
+translation unit (the build-time column carries that cost).
+
+### Portability
+
+`.github/workflows/cross-build.yml` cross-builds the library and the same hello program for Android
+arm64 (NDK), the iOS simulator (arm64) and Emscripten, weekly and on every change to the CMake files.
+The Emscripten program is run under Node; the Android and iOS programs are built and linked but not
+run (no device on the runners, task 0700). The rivals are not cross-built: they are header-only C++
+and take whatever their consumer's compiler gives them; whether they do build on those targets is
+not measured here.
+
+### The license in plain terms
+
+Jinja2C++ is MPL-2.0 (`docs/licensing.md`). It has file-level copyleft: if you change one of its
+files and ship the result, you publish your change to that file under the MPL. Your own code that
+calls it, links to it or sits next to it stays yours and can be closed source, in a product you
+sell; you keep the license notice and `THIRD-PARTY-NOTICES.txt` with what you ship. inja, minja and
+llama.cpp's engine are MIT (keep the notice, nothing more), jinja.cpp is Apache-2.0 (keep the
+notice, with an explicit patent grant).
 
 ## Rust engines
 

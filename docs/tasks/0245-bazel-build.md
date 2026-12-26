@@ -1,9 +1,9 @@
 ---
-status: open
+status: in-progress
 priority: medium
 area: release
 depends: [0230]
-touches: [MODULE.bazel, BUILD.bazel, .bazelrc, .bazelversion, .github/workflows/bazel.yml]
+touches: [MODULE.bazel, BUILD.bazel, .bazelrc, .bazelversion, .bazelignore, .gitignore, bazel/, examples/bazel/, scripts/check_bazel_module.py, docs/bazel.md, README.md, .github/workflows/bazel.yml]
 ---
 # Bazel build and Bazel Central Registry module
 
@@ -26,3 +26,12 @@ step with CMake's `project(VERSION)` through a check script.
 example depends on the module through Bzlmod, and the BCR submission is linked with its
 actual status (submitted is not published). docs/release-2.0.md D15 records whether this
 is a 2.0 condition.
+
+**State (batch 30 Z).** The module is in: `MODULE.bazel` (BCR modules for fmt, nlohmann_json and googletest; expected-lite and
+fast_float as `http_archive` with the pins and hashes of `thirdparty/internal_deps.cmake`, BUILD files in `bazel/`),
+`BUILD.bazel` (`//:jinja2cpp`, `//:nlohmann_json`, `//:jinja2cpp_tests`; `version.h` and `features.h` from the CMake templates
+by `genrule`, with no CMake or Python at build time), `examples/bazel` (a downstream module through Bzlmod),
+`scripts/check_bazel_module.py` (version, pins, sources against CMake) and `.github/workflows/bazel.yml` (Linux, macOS,
+Windows). Run on Linux with GCC 13 and Bazel 8.4.2 only: the macOS and Windows rows are the first run of those platforms.
+The cases and targets it leaves out are 0697; the BCR submission, which follows the tag, is 0698. This task stays open until
+both platforms are green and 0698 records the submission.

@@ -336,6 +336,25 @@
       "evidence": [{"file": "test/json_test_suite_cases.inc", "contains": ["JSONTestSuite 1ef36fa01286573e846ac449e8683f8833c5b26a"]}]
     },
     {
+      "id": "bazel-rules-cc",
+      "name": "rules_cc",
+      "version": "0.2.28",
+      "license": "Apache-2.0",
+      "supplier": "The Bazel Authors",
+      "url": "https://github.com/bazelbuild/rules_cc",
+      "purl": "pkg:github/bazelbuild/rules_cc@0.2.28",
+      "delivery": "fetched",
+      "source": {"url": "https://github.com/bazelbuild/rules_cc/releases/download/0.2.28/rules_cc-0.2.28.tar.gz", "sha256": "0c51346fe5e7d2ee0b64a66623df0753bbb365877e6f85b8590e8de70448633e"},
+      "role": "tooling",
+      "phases": ["build"],
+      "exposure": "none",
+      "selected_by": "the Bazel build only (MODULE.bazel); Bazel fetches it from the Bazel Central Registry",
+      "used_for": "cc_library and cc_test of BUILD.bazel (docs/tasks/0245); build rules only, nothing of it enters the library",
+      "why": "Bazel 8 takes the C++ rules from this module",
+      "lighten": "Build-time only. The other Bazel dependencies (fmt, nlohmann_json, googletest) are the components of the same name, and expected-lite and fast_float are fetched from the archives listed here",
+      "evidence": [{"file": "MODULE.bazel", "contains": ["rules_cc", "0.2.28"]}]
+    },
+    {
       "id": "googletest",
       "name": "googletest",
       "version": "v1.18.0",
@@ -427,7 +446,7 @@
       "used_for": "engines_bench comparison",
       "why": "Competitor benchmark",
       "lighten": "Dev-only",
-      "evidence": [{"file": "bench/CMakeLists.txt", "contains": ["7d1b4600b68595085a949743331c2e5673f511ea"]}]
+      "evidence": [{"file": "bench/engines/fetch.cmake", "contains": ["7d1b4600b68595085a949743331c2e5673f511ea"]}]
     },
     {
       "id": "minja",
@@ -446,7 +465,7 @@
       "used_for": "engines_bench comparison",
       "why": "Competitor benchmark",
       "lighten": "Dev-only",
-      "evidence": [{"file": "bench/CMakeLists.txt", "contains": ["143465ab2f924f7729a8ca5313a12fb83a106d6d"]}]
+      "evidence": [{"file": "bench/engines/fetch.cmake", "contains": ["143465ab2f924f7729a8ca5313a12fb83a106d6d"]}]
     },
     {
       "id": "llama-cpp-jinja",
@@ -465,7 +484,7 @@
       "used_for": "engines_bench comparison and robustness_driver (only the six sources of common/jinja are compiled)",
       "why": "Competitor benchmark",
       "lighten": "Dev-only",
-      "evidence": [{"file": "bench/CMakeLists.txt", "contains": ["c15395f73c42805d9609a55749a1d4b5b2251379"]}]
+      "evidence": [{"file": "bench/engines/fetch.cmake", "contains": ["c15395f73c42805d9609a55749a1d4b5b2251379"]}]
     },
     {
       "id": "jinja-cpp",
@@ -484,7 +503,7 @@
       "used_for": "engines_bench comparison and robustness_driver",
       "why": "Competitor benchmark",
       "lighten": "Dev-only",
-      "evidence": [{"file": "bench/CMakeLists.txt", "contains": ["a1d18d5979b3582a17883aac9c2bed2e26c7a578"]}]
+      "evidence": [{"file": "bench/engines/fetch.cmake", "contains": ["a1d18d5979b3582a17883aac9c2bed2e26c7a578"]}]
     },
     {
       "id": "minijinja",

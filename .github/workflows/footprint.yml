@@ -1,0 +1,74 @@
+name: footprint
+
+# The footprint table of Jinja2C++ and the rival engines (docs/tasks/0615, bench/footprint/run.py,
+# bench/README.md "Footprint and portability"): stripped size added to a program, clean build time,
+# headers, third-party code and license, measured on this runner. The table goes to the job summary
+# and to the footprint artifact (table.md and footprint.json), which the comparison report of task
+# 0246 reads. Nothing is gated: the numbers move with the compilers and the rivals' pins.
+# Weekly, on demand and on pull requests that change the programs or the script.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    branches:
+      - master
+      - main
+    paths:
+      - 'bench/footprint/**'
+      - 'bench/engines/fetch.cmake'
+      - '.github/workflows/footprint.yml'
+  schedule:
+    - cron: '23 3 * * 4'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  table:
+    name: footprint table, gcc-14
+    runs-on: ubuntu-24.04
+    # Clean builds of nine programs, three of them of the whole library, on 4 cores (about 35
+    # minutes on the 4-core container the numbers were first taken on), twice for the two build types
+    timeout-minutes: 120
+
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+    - name: Install toolchain
+      uses: ./.github/actions/install-toolchain
+      with:
+        compiler: gcc-14
+
+    - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+      with:
+        python-version: '3.12'
+
+    # No ccache: the table measures clean builds
+    - name: Measure
+      run: |
+        python3 bench/footprint/run.py --out table.md --json footprint.json
+        python3 bench/footprint/run.py --build-type MinSizeRel --only static inja minja "llama.cpp common/jinja" jinja.cpp \
+          --out table-minsize.md --json footprint-minsize.json
+        {
+          echo '### Footprint, Release'
+          echo
+          cat table.md
+          echo
+          echo '### Footprint, MinSizeRel (-Os)'
+          echo
+          cat table-minsize.md
+        } >> "$GITHUB_STEP_SUMMARY"
+
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      with:
+        name: footprint
+        path: |
+          table.md
+          footprint.json
+          table-minsize.md
+          footprint-minsize.json
