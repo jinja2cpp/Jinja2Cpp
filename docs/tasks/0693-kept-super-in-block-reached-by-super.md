@@ -1,5 +1,6 @@
 ---
-status: open
+status: done
+pr: PRLINK
 priority: low
 area: parity
 depends: []
@@ -30,3 +31,9 @@ below, the body's captures hold it. Check that 0677's adoption is then still nee
 For the second, trace which capture the `self` stored makes super() read through first.
 
 **Done when.** The three divergence lines are gone and the 0529/0542 memory tests pass unchanged.
+
+**Resolution (batch 30 P).** The three divergence lines are gone. The frame of every block, not only of a scoped one's own
+context, ends with two copies when a capture sees only what the block's call sees: that part, and the names the body set
+over it. A block of a stored `self` or super() runs in a context that ends before the render, so what is kept from it
+takes a copy of its own, and its frame's top level is the copy it entered, which a block nested in it sees. 0677's
+adoption stays.

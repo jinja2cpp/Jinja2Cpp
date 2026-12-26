@@ -1,5 +1,6 @@
 ---
-status: open
+status: done
+pr: PRLINK
 priority: low
 area: parity
 depends: []
@@ -48,3 +49,12 @@ that it broke, now guarded by corpus cases (`statements.include_scoped_macro_*`,
 **Approach for next time.** Not a frame on the context: give the kept call's own body (its unscoped blocks, includes and
 `self`, not the closures it calls) the derived context, as RenderContext::InDerivedBlock does for a live scoped block,
 with the template's blocks found from the capture only where the call renders a block statement of its own body.
+
+**Resolution (batch 30 P).** The eight lines of the first two items are gone. Not a frame for the whole call, as tried
+above: a block statement asks whether the code running it sees a scope a kept closure entered whose copies include a
+scoped block's derived context (`RenderContext::FindKeptDerived`). If so it renders with that context: a scoped block over
+the scopes the macro sees, an unscoped one in a context of its own that holds the copy alone, with the template's blocks,
+which the capture keeps (`ClosureCapture::blocks`, no value and so no cycle). Closures of the caller that the call runs do
+not see that scope, so they keep their own template's blocks. Nothing is entered for a call whose body has no block.
+A macro of the running template that a closure of an ended include calls renders its blocks from its own template too
+(`RenderContext::IsOutsideEndedFrame`).

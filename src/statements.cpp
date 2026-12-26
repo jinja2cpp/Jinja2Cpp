@@ -3767,12 +3767,13 @@ void RenderContext::CaptureClosuresImpl(const FrameEnd& end) // NOLINT(readabili
     }
     if (bodyNames)
     {
-        // The derived context as a frame of its own, ended too, below the block's. A capture whose site sees none of the
-        // block's own scopes, the block's super(), homed below its body, stands for it: Jinja2 renders the parent block
-        // with the derived context, never with the names the child block set (docs/tasks/0687). The captures of the
-        // body's closures hold it as their frame below, so a super() a kept macro reads keeps its own copy; that copy
-        // holds no closure of the body, so no cycle (0542). Other frames (a block rendered through super()) share one
-        // copy, and a closure whose capture went takes its copy's (StrengthenCapture, docs/tasks/0677)
+        // What the block's call sees, a scoped block's derived context, as a frame of its own, ended too, below the
+        // body's. A capture whose site sees none of the body's scopes, the block's super(), homed below its body, stands
+        // for it: Jinja2 renders the parent block with that context, never with the names the child block set
+        // (docs/tasks/0687), also in a block rendered through super() (docs/tasks/0693). The captures of the body's
+        // closures hold it as their frame below, so a super() a kept macro reads keeps its own copy; that copy holds no
+        // closure of the body, so no cycle (0542). A closure whose capture went takes its copy's (StrengthenCapture,
+        // docs/tasks/0677)
         auto* const firstBelow = std::partition(ending.begin(), ending.end(), seesBody);
         std::shared_ptr<ClosureCapture> derived;
         for (auto* it = firstBelow; it != ending.end(); ++it)
