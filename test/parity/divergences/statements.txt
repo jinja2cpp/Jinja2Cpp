@@ -27,5 +27,3 @@ statements.include_scoped_macro_block_reads_self_block output 0675 as block_in_m
 statements.super_stored_in_block_reached_by_super_sees_its_names output 0693 a super() kept past a block that is itself rendered through super() renders the parent block with the names that block set: its frame has no derived split, so super()'s capture shares the block's copy
 statements.kept_macro_super_with_stored_self output 0693 a kept macro's super() renders the parent block with no names (`[]`, Jinja2 `[1]`) when the block also stored `self`
 statements.kept_super_of_include_nested_block_reads_include_names output 0693 a super() of an included template's block kept past the include renders a block nested in the parent block without the include's names
-statements.for_host_dict_changed_during_walk accepts  0688 a walk over a host's dict reads its keys when it starts; one the template changes (a copy) is not checked for size
-statements.for_host_dict_items_value_changed output   0688 an items() walk over a host's dict gives the items read when it started, not a value the template set since

@@ -1410,9 +1410,10 @@ ListAdapter ConvertToLoopList(const InternalValue& val, bool& isConverted)
         isConverted = true;
         return list->ToAdapter();
     }
-    // A dict the template owns is walked through a keys view, live as Python's dict iterator (docs/tasks/0538); an
-    // object stored as a map (namespace()) or one with an iteration of its own (`loop`) converts as before
-    if (const auto map = AsMap(val); map && map->GetMutableItems() && !map->GetObjectClass())
+    // A dict is walked through a keys view, live as Python's dict iterator (docs/tasks/0538): the host's too, whose
+    // copy the template writes to is then read (docs/tasks/0688); an object stored as a map (namespace()) or one with
+    // an iteration of its own (`loop`) converts as before
+    if (const auto map = AsMap(val); map && !map->GetObjectClass())
     {
         isConverted = true;
         if (ListAdapter items; map->GetIteration(items))
@@ -3844,7 +3845,10 @@ ListAdapter CreateValuesAdapter(InternalValueList&& values, IteratorKind iterato
         bool m_isSet;
     };
 
-    return ListAdapter(MakeRef<Adapter>(std::move(values), iteratorKind));
+    // Not MakeRef, which GCC put out of line when the dict walk's step changed (docs/tasks/0673): the tuple a template
+    // makes pays a call for it
+    // NOLINTNEXTLINE(cppcoreguidelines-owning-memory): owned by the intrusive pointer from here on
+    return ListAdapter(IntrusivePtr<Adapter>(new Adapter(std::move(values), iteratorKind)));
 }
 
 // The view dict.keys(), values() or items() returns: it keeps its dict (docs/tasks/0496) and reads
@@ -3930,7 +3934,12 @@ public:
         return map ? map->GetMutableItems() : nullptr;
     }
 
-    [[nodiscard]] std::optional<size_t> GetSize() const override { return LiveSize(); }
+    [[nodiscard]] std::optional<size_t> GetSize() const override
+    {
+        // A host mapping's size that it cannot calculate (IMapItemAccessor::GetSize) is none to the loop either
+        const auto size = LiveSize();
+        return size == std::numeric_limits<size_t>::max() ? std::optional<size_t>() : size;
+    }
     [[nodiscard]] std::optional<InternalValue> GetItem(int64_t idx) const override
     {
         // Not a sequence in Python: only the engine's own reads (first, last) index it. A dict the template owns is
@@ -3993,48 +4002,22 @@ public:
     }
     bool MoveNext() override
     {
+        return Step([this](InternalValue key, InternalValue value) { m_current = m_view->Item(std::move(key), std::move(value)); });
+    }
+    [[nodiscard]] bool YieldsPairs() const override
+    {
         if (!m_view)
         {
             return false;
         }
-        const auto* dict = m_view->OwnDict();
-        if (m_pos == InvalidPos)
-        {
-            m_startSize = m_view->LiveSize();
-            m_pos = 0;
-            m_done = false;
-            m_live = dict != nullptr;
-            if (!dict)
-            {
-                m_entries = m_view->Entries();
-                return TakeEntry();
-            }
-            return Take(*dict, dict->Items().begin());
-        }
-        if (m_done)
-        {
-            return false;
-        }
-        if (m_view->LiveSize() != m_startSize)
-        {
-            throw TemplateRuntimeError("dictionary changed size during iteration");
-        }
-        // A walk that started over a host mapping stays on its entries: a template that changes the host's dict
-        // changes a copy it made of it (docs/tasks/0538)
-        if (!m_live || !dict)
-        {
-            ++m_pos;
-            return TakeEntry();
-        }
-        const auto& entries = dict->Items();
-        const auto at = entries.find(m_token);
-        // The address alone cannot tell: an entry erased and added again can take the address it had (docs/tasks/0553)
-        if (at == entries.end() || NodeId(*at) != m_node || (dict->EraseEpoch() != m_epoch && dict->AddedEpoch(at) > m_epoch))
-        {
-            throw TemplateRuntimeError("dictionary keys changed during iteration");
-        }
-        ++m_pos;
-        return Take(*dict, std::next(at));
+        return m_view->GetIteratorKind() == IteratorKind::DictItems;
+    }
+    bool MoveNextPair(InternalValue& first, InternalValue& second) override
+    {
+        return Step([&first, &second](InternalValue key, InternalValue value) {
+            first = std::move(key);
+            second = std::move(value);
+        });
     }
     [[nodiscard]] InternalValue GetCurrent() const override { return m_current; }
     [[nodiscard]] std::optional<ListAccessorEnumeratorPtr> Clone() const override
@@ -4073,13 +4056,78 @@ public:
 
 private:
     static constexpr size_t InvalidPos = std::numeric_limits<size_t>::max();
+    // The size a host mapping reports when it cannot calculate it (GenericMap::GetSize)
+    static constexpr size_t NoSize = std::numeric_limits<size_t>::max();
 
     // The entry's address, kept as a number: it tells whether the entry found by the token is the one the walk
     // stopped at, and is never used to reach an entry
     static std::uintptr_t NodeId(const InternalDict::value_type& entry) noexcept { return reinterpret_cast<std::uintptr_t>(&entry); } // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast)
 
+    // Moves to the next entry and hands its key and value to `emit`, which makes the walk's item of them (MoveNext) or
+    // gives them as they are (MoveNextPair); false at the end
+    template<typename Emit>
+    bool Step(const Emit& emit)
+    {
+        if (!m_view)
+        {
+            return false;
+        }
+        const auto* dict = m_view->OwnDict();
+        if (m_pos == InvalidPos)
+        {
+            m_startSize = m_view->LiveSize();
+            m_pos = 0;
+            m_done = false;
+            m_live = dict != nullptr;
+            if (!dict)
+            {
+                m_entries = m_view->Entries();
+                return TakeEntry(emit);
+            }
+            return Take(*dict, dict->Items().begin(), emit);
+        }
+        if (m_done)
+        {
+            return false;
+        }
+        // A host mapping may report its size as not calculable, which then tells nothing (GoLive)
+        if (m_startSize != NoSize && m_view->LiveSize() != m_startSize)
+        {
+            throw TemplateRuntimeError("dictionary changed size during iteration");
+        }
+        if (!m_live)
+        {
+            // A walk over a host mapping reads the entries it took at the start while the template has not written
+            // to it; a template that writes to it writes to a copy the mapping adopts (docs/tasks/0049), which the
+            // walk then goes on over live from the entry it stands at, found again by its key (docs/tasks/0688)
+            if (!dict)
+            {
+                ++m_pos;
+                return TakeEntry(emit);
+            }
+            return GoLive(*dict, emit);
+        }
+        if (!dict)
+        {
+            // A template's dict the view no longer reads (a frozen cell): nothing more to give
+            m_current = InternalValue();
+            m_done = true;
+            return false;
+        }
+        const auto& entries = dict->Items();
+        const auto at = entries.find(m_token);
+        // The address alone cannot tell: an entry erased and added again can take the address it had (docs/tasks/0553)
+        if (at == entries.end() || NodeId(*at) != m_node || (dict->EraseEpoch() != m_epoch && dict->AddedEpoch(at) > m_epoch))
+        {
+            throw TemplateRuntimeError("dictionary keys changed during iteration");
+        }
+        ++m_pos;
+        return Take(*dict, std::next(at), emit);
+    }
+
     // Stops at the host entry m_pos, or ends the walk after the last one
-    bool TakeEntry()
+    template<typename Emit>
+    bool TakeEntry(const Emit& emit)
     {
         if (m_pos >= m_entries.size())
         {
@@ -4088,13 +4136,44 @@ private:
             return false;
         }
         auto& entry = m_entries[m_pos];
-        m_current = m_view->Item(std::move(entry.key), std::move(entry.value));
+        // The key stays, for GoLive
+        emit(entry.key, std::move(entry.value));
         return true;
+    }
+
+    // Goes on over `dict`, the copy of the host's mapping the template made, after the entry the walk stands at
+    template<typename Emit>
+    bool GoLive(const TemplateDict& dict, const Emit& emit)
+    {
+        // A host mapping that did not tell its size had as many entries as the walk took: the copy has as many unless
+        // the template changed its size
+        if (m_startSize == NoSize)
+        {
+            m_startSize = m_entries.size();
+            if (m_view->LiveSize() != m_startSize)
+            {
+                throw TemplateRuntimeError("dictionary changed size during iteration");
+            }
+        }
+        const auto token = m_pos < m_entries.size() ? MakeDictKey(m_entries[m_pos].key) : std::nullopt;
+        const auto& entries = dict.Items();
+        const auto at = token ? entries.find(*token) : entries.end();
+        // The copy's own entries were all added before its first erase (TemplateDict::AddedEpoch): one added since is the
+        // key erased and added again, which Python's walk fails on as it does on a key replaced (docs/tasks/0553)
+        if (at == entries.end() || dict.AddedEpoch(at) != 0)
+        {
+            throw TemplateRuntimeError("dictionary keys changed during iteration");
+        }
+        m_live = true;
+        m_entries.clear();
+        ++m_pos;
+        return Take(dict, std::next(at), emit);
     }
 
     // Stops at `at`, or ends the walk at the end of the dict. Python gives at most as many entries as the dict had
     // when the walk started, and fails when it finds one more (a key replaced by another)
-    bool Take(const TemplateDict& dict, InternalDict::const_iterator at)
+    template<typename Emit>
+    bool Take(const TemplateDict& dict, InternalDict::const_iterator at, const Emit& emit)
     {
         if (at == dict.Items().end())
         {
@@ -4109,7 +4188,7 @@ private:
         m_token = at->first;
         m_node = NodeId(*at);
         m_epoch = dict.EraseEpoch();
-        m_current = m_view->Item(dict.KeyOf(at->first), at->second);
+        emit(dict.KeyOf(at->first), at->second);
         return true;
     }
 
