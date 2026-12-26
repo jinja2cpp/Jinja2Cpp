@@ -1767,6 +1767,9 @@ private:
     }
     // CaptureClosures for a context that defined such closures. Defined in statements.cpp
     void CaptureClosuresImpl(const FrameEnd& end);
+    // A copy of what the template of a chain whose top level is at `depth` stored there, and of what it read there
+    // without storing it (BindChainAliases), as CollectNamesDownTo copies names. Throws std::bad_alloc
+    [[nodiscard]] std::shared_ptr<InternalValueMap> NamesOfChainTemplate(size_t depth, Span<const std::shared_ptr<ClosureCapture>> captures, const ClosureCapture* keeps) const;
     // Ends the captures among `ending` of the templates of an `extends` chain below the last parent, from `chainDepth`:
     // each takes a copy of its template's names, over that of the context the chain shared, `names` of `context`.
     // Leaves the others in `ending`

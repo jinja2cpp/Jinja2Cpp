@@ -3994,6 +3994,22 @@ void RenderContext::CollectNamesDownTo(InternalValueMap& collected, size_t lowes
     }
 }
 
+std::shared_ptr<InternalValueMap> RenderContext::NamesOfChainTemplate(size_t depth, Span<const std::shared_ptr<ClosureCapture>> captures, const ClosureCapture* keeps) const
+{
+    auto names = std::allocate_shared<InternalValueMap>(CountedAllocator<InternalValueMap>());
+    CollectNamesDownTo(*names, depth - 1, captures, keeps, depth);
+    const auto aliases = std::find_if(m_chainAliases.begin(), m_chainAliases.end(), [depth](const ChainAliases& entry) { return entry.depth == depth; });
+    if (aliases != m_chainAliases.end())
+    {
+        MacroStatement::SelfCopies copies;
+        for (const auto& [name, value] : aliases->names)
+        {
+            AddCollected(*names, name, value, captures, copies);
+        }
+    }
+    return names;
+}
+
 void RenderContext::CaptureChain(SmallVector<std::shared_ptr<ClosureCapture>, 4>& ending,
                                  size_t chainDepth,
                                  const ClosureCapture& keeps,
@@ -4040,22 +4056,7 @@ void RenderContext::CaptureChain(SmallVector<std::shared_ptr<ClosureCapture>, 4>
     for (auto* it = firstOfChild; it != ending.end(); ++it)
     {
         auto& capture = *it;
-        const size_t depth = capture->depth;
-        // What this template's top level stored, and what it read there without storing it
-        auto own = std::allocate_shared<InternalValueMap>(CountedAllocator<InternalValueMap>());
-        const auto* const reads = keeps.readsAll ? nullptr : &keeps;
-        CollectNamesDownTo(*own, depth - 1, ending, reads, depth);
-        for (const auto& aliases : m_chainAliases)
-        {
-            if (aliases.depth == depth)
-            {
-                MacroStatement::SelfCopies copies;
-                for (const auto& [name, value] : aliases.names)
-                {
-                    AddCollected(*own, name, value, ending, copies);
-                }
-            }
-        }
+        const auto own = NamesOfChainTemplate(capture->depth, ending, keeps.readsAll ? nullptr : &keeps);
         if (!IsEmpty(endedSelf))
         {
             own->emplace("self", endedSelf);
