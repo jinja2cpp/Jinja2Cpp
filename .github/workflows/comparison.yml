@@ -1,11 +1,16 @@
 name: comparison
 
 # Generates docs/comparison.md, the comparison with Python Jinja2 and the other template engines
-# (docs/tasks/0246, release gate G13 in docs/release-2.0.md): speed (bench/run.py), feature parity
-# (bench/parity_matrix.py), robustness (bench/robustness/run.py) and special-token injection
-# (injection_probe), rendered by bench/report.py. The page is an artifact of the run; the release
-# process copies the one of the release candidate into docs/comparison.md and the website
-# (docs/release-2.0.md). On tags, on demand, and on pull requests that change the generator. Shared
+# (docs/tasks/0246 and 0702, release gate G13 in docs/release-2.0.md): speed (bench/run.py, with the
+# Python module's column), multi-threaded throughput (jinja2cpp_bench --threads), feature parity
+# (bench/parity_matrix.py), the Python module's pass rate on the parity corpus, robustness
+# (bench/robustness/run.py) and special-token injection (injection_probe), rendered by
+# bench/report.py. The footprint table and the Hub sweep take hours or the Hugging Face Hub, so
+# they are not rerun here: this job downloads the artifacts of the latest successful run of
+# footprint.yml and hub-sweep.yml (dispatch both before a release candidate's run, or the sections
+# say they are missing). The page is an artifact of the run; the release process copies the one of
+# the release candidate into docs/comparison.md, and the website's sync (jinja2cpp.github.io,
+# bin/sync-library-docs) publishes it (docs/release-2.0.md). On tags, on demand, and on pull requests that change the generator. Shared
 # runners vary by 5-15% between runs, so the speed tables state the noise and nothing here gates.
 
 on:
@@ -26,6 +31,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -46,8 +52,10 @@ jobs:
       with:
         python-version-file: .python-version
 
-    - name: Install pinned jinja2
-      run: python -m pip install -r test/parity/requirements.txt
+    - name: Install pinned jinja2, pytest and nanobind
+      run: |
+        python -m pip install -r test/parity/requirements.txt -r python/tests/requirements.txt
+        python -m pip install "$(grep -o 'nanobind==[0-9.]*' pyproject.toml)"
 
     - name: Install toolchain
       uses: ./.github/actions/install-toolchain
@@ -76,11 +84,48 @@ jobs:
           -DJINJA2CPP_BUILD_BENCHMARKS=ON -DJINJA2CPP_BENCH_WITH_OTHER_ENGINES=ON
         cmake --build build-asan --parallel --target robustness_driver
 
+    # The Python module as the wheel builds it (pyproject.toml), Release, for its speed column and
+    # its pass rate on the parity corpus
+    - name: Build the Python module
+      run: |
+        cmake -S . -B build-py -G Ninja -DCMAKE_BUILD_TYPE=Release -DJINJA2CPP_DEPS_MODE=internal \
+          -DJINJA2CPP_BUILD_PYTHON=ON -DJINJA2CPP_BUILD_TESTS=OFF -DJINJA2CPP_WITH_BIGINT=boost \
+          -DJINJA2CPP_WITH_UNICODE_NAMES=ON "-DPython_EXECUTABLE=$(command -v python)"
+        cmake --build build-py --parallel
+
     - name: Speed
+      env:
+        PYTHONPATH: ${{ github.workspace }}/build-py/python
       run: |
         python bench/run.py --bench build-rel/bench/jinja2cpp_bench --engines build-rel/bench/engines_bench \
-          --engines build-rel/bench/rust/release/rust_engines_bench \
+          --engines build-rel/bench/rust/release/rust_engines_bench --python-module \
           --repetitions 5 --out results.json > speed.md
+
+    - name: Threads
+      run: |
+        build-rel/bench/jinja2cpp_bench --threads --benchmark_filter='^MT/' --benchmark_min_time=0.2s \
+          --benchmark_out=threads.json --benchmark_out_format=json > /dev/null
+
+    - name: Python module on the parity corpus
+      env:
+        PYTHONPATH: ${{ github.workspace }}/build-py/python
+      run: python -m pytest python/tests/test_parity_corpus.py -q --junitxml=module.xml
+
+    # The latest successful runs of the two slow workflows; a missing artifact leaves its section empty
+    - name: Footprint table and Hub sweep of the latest runs
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        for pair in footprint:footprint.yml hub-sweep:hub-sweep.yml; do
+          name=${pair%%:*}; workflow=${pair#*:}
+          id=$(gh run list --workflow "$workflow" --status success --limit 1 --json databaseId --jq '.[0].databaseId' || true)
+          if [ -n "$id" ]; then
+            gh run download "$id" --name "$name" --dir "dl-$name" || echo "::warning::no $name artifact in run $id"
+          else
+            echo "::warning::no successful $workflow run"
+          fi
+        done
+        find dl-* -type f | sort
 
     - name: Feature parity
       run: python bench/parity_matrix.py --driver build-rel/bench/robustness/robustness_driver --out parity.json
@@ -93,8 +138,14 @@ jobs:
 
     - name: Generate docs/comparison.md
       run: |
+        # the artifacts keep the paths of the run that uploaded them (hub-sweep: the runner's temp directory)
+        hub=$(find dl-hub-sweep -name report.json 2>/dev/null | head -1)
+        footprint=$(find dl-footprint -name footprint.json 2>/dev/null | head -1)
+        minsize=$(find dl-footprint -name footprint-minsize.json 2>/dev/null | head -1)
         python bench/report.py --bench results.json --parity parity.json --robustness counts.json \
-          --injection injection.txt --out comparison.md
+          --injection injection.txt --threads threads.json --module-tests module.xml \
+          ${hub:+--hub "$hub"} ${footprint:+--footprint "$footprint"} ${minsize:+--footprint-minsize "$minsize"} \
+          --out comparison.md
         cat comparison.md >> "$GITHUB_STEP_SUMMARY"
 
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -107,5 +158,7 @@ jobs:
           parity.json
           counts.json
           injection.txt
+          threads.json
+          module.xml
         if-no-files-found: ignore
         retention-days: 90

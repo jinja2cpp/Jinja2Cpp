@@ -234,6 +234,13 @@ Its remaining divergence is filed as 0412 (0415, 0435, 0433, 0434, 0436, 0456, 0
    python3 scripts/sbom.py --check && python3 scripts/task_index.py --check
    ```
 
+   **Comparison page (G13, task 0702).** On the candidate, dispatch `footprint` and `hub-sweep`, wait for
+   both, then dispatch `comparison` (it takes the latest successful run of each, builds the Python module
+   and measures speed, threads, parity, robustness and injection). Copy its `comparison.md` artifact to
+   `docs/comparison.md` in the candidate's docs commit, so the page names the commit it measured; a docs
+   change reruns only G6's snippets (step 3). The website serves it at `/docs/comparison/` once its pin
+   (`_data/library.yml`) moves to that commit and `bin/sync-library-docs` has run.
+
 3. **Changes after the freeze** produce a new candidate SHA. Gates whose inputs the change
    touched run again: any `src/`/`include/` change reruns G2, G3, G7, G8, G9 and the
    platform builds; packaging or CMake changes rerun G5; doc changes rerun G6's snippets.

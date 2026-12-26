@@ -8,8 +8,20 @@ The page is built from the outputs of four commands, so every number in it can b
   robustness/run.py --out counts.json crashes, hangs and memory outcomes per engine
   injection_probe > injection.txt   special tokens that leak out of user text (chat templates)
 
+and of four more that are optional, because they come from other workflows (comparison.yml
+downloads the artifacts of the latest successful run of each):
+
+  jinja2cpp_bench --threads --benchmark_filter=^MT/ --benchmark_out=threads.json
+                                    multi-threaded throughput of one shared template
+  pytest python/tests/test_parity_corpus.py --junitxml=module.xml
+                                    the Python module's pass rate on the parity corpus
+  scripts/hub_sweep.py report.json  the chat templates of the most-downloaded Hub models (hub-sweep.yml)
+  footprint/run.py --json footprint.json   size, build time, dependencies and license (footprint.yml)
+
   python3 bench/report.py --bench results.json [--parity parity.json] [--robustness counts.json]
-                          [--injection injection.txt] [--out docs/comparison.md]
+                          [--injection injection.txt] [--threads threads.json] [--module-tests module.xml]
+                          [--hub hub.json] [--footprint footprint.json] [--footprint-minsize minsize.json]
+                          [--out docs/comparison.md]
 
 Every input but --bench is optional; a section whose input is missing says so instead of
 disappearing. Versions and the pinned commits of the engines are read from bench/CMakeLists.txt,
@@ -29,6 +41,7 @@ import pathlib
 import re
 import subprocess
 import sys
+import xml.etree.ElementTree as ET
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -63,7 +76,11 @@ def git(*args):
 def pinned_versions():
     """{display name: version text} of the engines, from the files that pin them."""
     versions = {}
-    cmake = (HERE / "CMakeLists.txt").read_text(encoding="utf-8")
+    cmake = ""
+    for name in ("engines/fetch.cmake", "CMakeLists.txt"):  # the pins moved to fetch.cmake (0615)
+        path = HERE / name
+        if path.exists():
+            cmake += path.read_text(encoding="utf-8") + "\n"
     labels = {"inja": "inja", "minja": "minja (ochafik/minja)", "llamacpp": "llama.cpp engine (common/jinja)",
               "jinjacpp": "jinja.cpp"}
     for name, commit, note in re.findall(r"FetchContent_Declare\((\w+)[^)]*?GIT_TAG\s+(\w+)\s*#\s*([^\n]+)", cmake):
@@ -250,6 +267,135 @@ def robustness_section(robustness, injection, out):
     out.append("```\n")
 
 
+def threads_section(threads, out):
+    """Throughput of one shared template rendered from N threads (MT/Render/<case>/threads:N)."""
+    out.append("## Multi-threaded throughput\n")
+    if not threads:
+        out.append("*No thread benchmark output was given to the generator (`--threads`).*\n")
+        return
+    rates = {}
+    for b in threads.get("benchmarks", []):
+        m = re.match(r"MT/Render/(.+)/threads:(\d+)(?:/real_time)?$", b.get("run_name", b["name"]))
+        iteration = b.get("run_type", "iteration") == "iteration" and "aggregate_name" not in b
+        if m and b.get("items_per_second") and (iteration or b.get("aggregate_name") == "median"):
+            rates[(m.group(1), int(m.group(2)))] = b["items_per_second"]
+    counts = sorted({n for _, n in rates})
+    cases = sorted({c for c, _ in rates})
+    if not rates or 1 not in counts:
+        out.append("*The thread benchmark output has no `MT/Render` rows.*\n")
+        return
+    out.append("A server renders one loaded template from many threads. Each cell is renders per second of one "
+               "shared template (`jinja2cpp_bench --threads`, real time), and the last column is how many "
+               "times the one-thread rate the highest thread count reaches. Jinja2C++ shares nothing "
+               "mutable between renders (docs/api-2.0.md), so the rate should grow with the cores; a runner's "
+               "virtual CPUs share cores, so read the scaling against the physical core count. The rival "
+               "engines are not measured here: none of them documents rendering one template from several "
+               "threads.\n")
+    out.append("| Case |" + "".join(f" {n} thread{'s' if n > 1 else ''} |" for n in counts) + " Scaling at most |")
+    out.append("|---|" + "---:|" * len(counts) + "---:|")
+    best = []
+    for case in cases:
+        if (case, 1) not in rates:
+            continue
+        row = f"| {case} |"
+        for n in counts:
+            r = rates.get((case, n))
+            row += f" {r:,.0f}/s |" if r else " |"
+        top = max((n for n in counts if (case, n) in rates))
+        scale = rates[(case, top)] / rates[(case, 1)]
+        best.append(scale)
+        out.append(row + f" {scale:.1f}x at {top} |")
+    out.append("")
+    if best:
+        out.append(f"Median scaling at the highest thread count: {sorted(best)[len(best) // 2]:.1f}x "
+                   f"on {counts[-1]} threads.\n")
+
+
+def module_section(module_tests, out):
+    """The Python module's pass rate on the parity corpus (python/tests/test_parity_corpus.py)."""
+    out.append("## The Python module\n")
+    if not module_tests:
+        out.append("*No pytest report of the Python module was given to the generator (`--module-tests`).*\n")
+        return None
+    root = ET.fromstring(module_tests)
+    total = failed = skipped = 0
+    for case in root.iter("testcase"):
+        total += 1
+        if case.find("failure") is not None or case.find("error") is not None:
+            failed += 1
+        elif case.find("skipped") is not None:
+            skipped += 1
+    passed = total - failed - skipped
+    out.append("The `jinja2cpp` Python module is a drop-in for `jinja2` on the same C++ engine (`docs/python.md`). "
+               "Its column in the speed tables above is the same cases timed through the module, so the cost of "
+               "crossing from Python shows next to both engines. Its feature parity is the same corpus the "
+               "C++ suite runs, rendered through the module with Python callables, finalize and the fallback in "
+               "the loop (`python/tests/test_parity_corpus.py`): every case must end as the C++ suite ends it, "
+               "that is, rendering as Python Jinja2 renders unless a recorded divergence lists it.\n")
+    out.append(f"**{passed} of {total} corpus cases pass** ({failed} failed, {skipped} skipped).\n")
+    return passed, total
+
+
+def hub_section(hub, out):
+    """The Hub sweep (docs/tasks/0614): the chat templates of the most-downloaded models, against transformers."""
+    out.append("## Chat templates of Hugging Face models\n")
+    if not hub:
+        out.append("*No Hub sweep report was given to the generator (`--hub`).*\n")
+        return None
+    s = hub["summary"]
+    c = s["counts"]
+    versions = s.get("versions", {})
+    out.append("The point of an engine for LLM runtimes is the chat templates real models ship. "
+               "`scripts/hub_sweep.py` reads the templates of the most-downloaded text-generation models on the "
+               "Hugging Face Hub, keeps each distinct template once, and renders each with a fixed set of "
+               "conversations through Jinja2C++ (the `ConfigureForChatTemplates` preset) and through the pinned "
+               "`transformers`, whose output is the reference. Identical means byte for byte, including the "
+               "cases where both reject the input.\n")
+    out.append(f"**{c['identical']} of {s['unique_templates']} unique templates render byte-identically** "
+               f"({s['models_identical']} of {s['models_with_template']} models with a chat template); "
+               f"{c['divergent']} diverge, {c['rejected']} are rejected and {c['crashed']} crash "
+               f"({s['models']} models read, {s['source']}"
+               + (f", fetched {s['fetched']}" if s.get("fetched") else "")
+               + (f"; transformers {versions['transformers']}, Jinja2 {versions['jinja2']}" if versions else "")
+               + "). The sweep runs weekly and fails on a divergence that is not recorded in "
+               "`test/chat_templates/`.\n")
+    return c["identical"], s["unique_templates"], s["models_identical"], s["models_with_template"]
+
+
+def footprint_section(footprint, minsize, out):
+    out.append("## Footprint, build time and license\n")
+    if not footprint:
+        out.append("*No footprint table was given to the generator (`--footprint`).*\n")
+        return
+    small = {r["name"]: r["added_kib"] for r in (minsize or {}).get("rows", [])}
+    out.append("Runtimes pick an engine for what it adds to a program and for what it takes to build, so this is "
+               "the table where Jinja2C++ is behind. Each row is a hello-world program (load one template, "
+               "render it) built with `-ffunction-sections` and `--gc-sections`; *added* is the stripped size "
+               "minus the stripped empty program, and the clean build includes every library the program needs "
+               "(ccache off). Jinja2C++ is a compiled library with every filter, the sandbox, autoescape, "
+               "narrow and wide strings and the Unicode tables; the rivals are header-only and implement a "
+               "subset, which the parity and robustness sections count. Task 0699 is about the size.\n")
+    out.append("| Engine | Added, Release (KiB) | Added, -Os (KiB) | Clean build (s) | Headers (count, KiB) | "
+               "Needs besides the standard library | License |")
+    out.append("|---|---:|---:|---:|---:|---|---|")
+    for r in footprint["rows"]:
+        os_size = f"{small[r['name']]:.0f}" if r["name"] in small else "n/a"
+        out.append(f"| {r['name']} | {r['added_kib']:.0f} | {os_size} | {r['build_seconds']:.0f} | "
+                   f"{r['headers']}, {r['header_kib']:.0f} | {r['deps_text']} | {r['license']} |")
+    env = footprint.get("environment", {})
+    out.append("")
+    out.append(f"{env.get('compiler', 'compiler unknown')} on {env.get('system', 'unknown system')} "
+               f"({env.get('machine', '?')}), Jinja2C++ commit `{env.get('commit', '?')}`. A consumer of the "
+               "library includes a few headers where a header-only engine compiles its whole implementation into "
+               "the consumer's translation unit; the build-time column carries that cost. The three cross-builds "
+               "(Android arm64, the iOS simulator, Emscripten) are in `.github/workflows/cross-build.yml`.\n")
+    out.append("**License.** Jinja2C++ is MPL-2.0 (`docs/licensing.md`): file-level copyleft. If you change one "
+               "of its files and ship the result, you publish that change to the file; your own code that calls "
+               "or links the library stays yours and can be closed source, in a product you sell. You ship the "
+               "license notice and `THIRD-PARTY-NOTICES.txt` with it. inja, minja and llama.cpp's engine are MIT "
+               "and jinja.cpp is Apache-2.0: permissive, with no obligation to publish changes.\n")
+
+
 def how_to_rerun(out):
     out.append("## Reproduce\n")
     out.append("From the repository root, with CMake, Ninja, a C++17 compiler, Python 3 with `jinja2==3.1.6` and "
@@ -265,15 +411,22 @@ def how_to_rerun(out):
     out.append("# robustness needs AddressSanitizer: the build of bench/README.md \"Robustness column\"")
     out.append("python3 bench/robustness/run.py --driver build-asan/bench/robustness/robustness_driver --out counts.json")
     out.append("build-rel/bench/robustness/injection_probe > injection.txt")
+    out.append("build-rel/bench/jinja2cpp_bench --threads --benchmark_filter='^MT/' --benchmark_out=threads.json")
+    out.append("PYTHONPATH=build-py/python python3 -m pytest python/tests/test_parity_corpus.py --junitxml=module.xml")
+    out.append("python3 scripts/hub_sweep.py --top 500 --work hub   # needs the Hugging Face Hub; writes hub/report.json")
+    out.append("python3 bench/footprint/run.py --json footprint.json      # about 20 minutes")
+    out.append("python3 bench/footprint/run.py --build-type MinSizeRel --only static inja minja \\")
+    out.append("  \"llama.cpp common/jinja\" jinja.cpp --json footprint-minsize.json")
     out.append("python3 bench/report.py --bench results.json --parity parity.json --robustness counts.json \\")
-    out.append("  --injection injection.txt --out docs/comparison.md")
+    out.append("  --injection injection.txt --threads threads.json --module-tests module.xml --hub hub/report.json \\")
+    out.append("  --footprint footprint.json --footprint-minsize footprint-minsize.json --out docs/comparison.md")
     out.append("```\n")
     out.append("`bench/README.md` has the details of each step: the cases and where each came from, how the noise is "
                "kept down, and the instruction-count method (`bench/count.py`) that the project's own performance "
                "gate uses instead of wall-clock time.\n")
 
 
-def headline(results, summary, columns, parity, robustness, out):
+def headline(results, summary, columns, parity, robustness, module, hub, footprint, out):
     out.append("## Summary\n")
     bullets = []
     for kind, py_ratios, ratios in summary:
@@ -300,6 +453,19 @@ def headline(results, summary, columns, parity, robustness, out):
             bad = sum(s[o] for s in mine.values() for o in ("crash", "hang", "memory"))
             bullets.append(f"**Robustness:** {bad} crashes, hangs or memory blow-ups for Jinja2C++ on "
                            f"{sum(robustness['inputs'].values())} inputs.")
+    if module:
+        bullets.append(f"**Python module:** {module[0]} of {module[1]} parity corpus cases pass through the `jinja2cpp` module.")
+    if hub:
+        bullets.append(f"**Hugging Face chat templates:** {hub[0]} of {hub[1]} unique templates of the most-downloaded "
+                       f"models render byte-identically to `transformers` ({hub[2]} of {hub[3]} models).")
+    if footprint:
+        rows = {r["name"]: r for r in footprint["rows"]}
+        mine = rows.get("Jinja2C++ static")
+        rivals = [r["added_kib"] for n, r in rows.items() if not n.startswith("Jinja2C++")]
+        if mine and rivals:
+            bullets.append(f"**Where Jinja2C++ is behind, footprint:** a static program adds {mine['added_kib'] / 1024:.1f} MiB "
+                           f"where the header-only rivals add {min(rivals) / 1024:.2f}-{max(rivals) / 1024:.2f} MiB, "
+                           f"and takes {mine['build_seconds']:.0f} s to build clean (MPL-2.0 against their MIT and Apache-2.0).")
     out.extend(f"- {b}" for b in bullets)
     out.append("")
 
@@ -310,6 +476,11 @@ def main():
     ap.add_argument("--parity", type=pathlib.Path, help="parity.json of bench/parity_matrix.py --out")
     ap.add_argument("--robustness", type=pathlib.Path, help="counts.json of bench/robustness/run.py --out")
     ap.add_argument("--injection", type=pathlib.Path, help="the output of injection_probe")
+    ap.add_argument("--threads", type=pathlib.Path, help="Google Benchmark JSON of jinja2cpp_bench --threads")
+    ap.add_argument("--module-tests", type=pathlib.Path, help="JUnit XML of python/tests/test_parity_corpus.py")
+    ap.add_argument("--hub", type=pathlib.Path, help="report.json of scripts/hub_sweep.py")
+    ap.add_argument("--footprint", type=pathlib.Path, help="footprint.json of bench/footprint/run.py")
+    ap.add_argument("--footprint-minsize", type=pathlib.Path, help="the same for --build-type MinSizeRel")
     ap.add_argument("--commit", default="", help="commit the numbers were measured on (default: git HEAD)")
     ap.add_argument("--date", default="", help="date of the run, YYYY-MM-DD (default: today)")
     ap.add_argument("--out", type=pathlib.Path)
@@ -319,12 +490,18 @@ def main():
     parity = json.loads(args.parity.read_text(encoding="utf-8")) if args.parity else None
     robustness = json.loads(args.robustness.read_text(encoding="utf-8")) if args.robustness else None
     injection = args.injection.read_text(encoding="utf-8") if args.injection else ""
+    def load(path):
+        return json.loads(path.read_text(encoding="utf-8")) if path else None
+
+    threads, hub = load(args.threads), load(args.hub)
+    footprint, minsize = load(args.footprint), load(args.footprint_minsize)
+    module_tests = args.module_tests.read_text(encoding="utf-8") if args.module_tests else ""
     commit = args.commit or git("rev-parse", "--short=9", "HEAD") or "unknown"
     date = args.date or datetime.date.today().isoformat()
     ctx = results.get("cpp_context", {})
 
     out = ["<!-- Generated by bench/report.py from bench/run.py, bench/parity_matrix.py and "
-           "bench/robustness/run.py output. Do not edit by hand: regenerate it (see Reproduce). -->",
+           "bench/robustness/run.py output (and the thread, module, Hub and footprint reports). Do not edit by hand: regenerate it (see Reproduce). -->",
            "# Jinja2C++ compared with other template engines\n",
            f"Measured {date} on commit `{commit}`. "
            f"{ctx.get('num_cpus', '?')} CPUs at {ctx.get('mhz_per_cpu', '?')} MHz, "
@@ -341,9 +518,14 @@ def main():
     parity_section(parity, parity_out)
     robust = []
     robustness_section(robustness, injection, robust)
+    thread_out, module_out, hub_out, foot_out = [], [], [], []
+    threads_section(threads, thread_out)
+    module = module_section(module_tests, module_out)
+    hub_numbers = hub_section(hub, hub_out)
+    footprint_section(footprint, minsize, foot_out)
     head = []
-    headline(results, summary, columns, parity, robustness, head)
-    sections = head + speed + wins + parity_out + robust
+    headline(results, summary, columns, parity, robustness, module, hub_numbers, footprint, head)
+    sections = head + speed + thread_out + wins + parity_out + module_out + hub_out + robust + foot_out
 
     out.extend(sections)
     out.append("## Engines and versions\n")
@@ -354,7 +536,7 @@ def main():
         out.append(f"| {label} | {version} |")
     out.append("")
     out.append("Each engine runs at the version above, built and configured as its own documentation describes "
-               "(`bench/CMakeLists.txt`, `bench/rust/Cargo.toml`). Python Jinja2 and the Python module are timed "
+               "(`bench/engines/fetch.cmake`, `bench/rust/Cargo.toml`). Python Jinja2 and the Python module are timed "
                "by the same harness (`bench/python_bench.py`, `python/bench/bench_module.py`). Where a rival is "
                "told to render with different settings than its default (the chat-template cases drop the HTML "
                "escapes of `tojson`, as Hugging Face's environment does), `bench/run.py` says so in its source.\n")
