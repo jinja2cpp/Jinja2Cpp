@@ -2867,6 +2867,27 @@ std::shared_ptr<SelfBlocks> OwnerOfBlocks(const TemplateFrame& frame, IRendererC
     return owner;
 }
 
+// Gives `frame`, made for a call of a block of `site` whose template or frames have ended, the `self` of the blocks of
+// `owner` that sees what the block does. Made once for the site, not on every call: a template with many blocks would
+// make one callable per block on each call (docs/tasks/0639). A `self` of an ended stack (one stored past an include or
+// a module) whose site keeps nothing has nothing to cache it in
+void SetSelfOfSite(TemplateFrame& frame, const std::shared_ptr<SelfBlocks>& owner, const ClosureSite& site, std::string_view templateName)
+{
+    if (const auto capture = site.Capture())
+    {
+        if (IsEmpty(capture->frameSelf))
+        {
+            capture->frameSelf = MakeSelfOf(*frame.blocks, owner, site, templateName, false);
+        }
+        frame.self = capture->frameSelf;
+        frame.selfKeepsNothing = true;
+    }
+    else
+    {
+        frame.self = MakeSelfOf(*frame.blocks, owner, site, templateName, true);
+    }
+}
+
 // A block of `self` (MakeTemplateSelf), named `name`: renders it in the template `self` came
 // from while that runs, else where the comment of MakeTemplateSelf says
 struct SelfBlockCall
@@ -2933,22 +2954,7 @@ struct SelfBlockCall
             // Its scopes have ended too: a `self` in the block renders the ended blocks, seeing what this one sees. The
             // blocks' own owner renders them, which holds the table they resolve in: one made of the stack it ended
             // with would hold the calling render's, and the trees the blocks are in could go (docs/tasks/0580)
-            // Made once for the site, not on every call: a template with many blocks would make one callable per block
-            // on each call (docs/tasks/0639). A `self` of an ended stack (one stored past an include or a module) whose
-            // site keeps nothing has nothing to cache it in
-            if (const auto capture = site.Capture())
-            {
-                if (IsEmpty(capture->frameSelf))
-                {
-                    capture->frameSelf = MakeSelfOf(*endedFrame.blocks, owner, site, templateName, false);
-                }
-                endedFrame.self = capture->frameSelf;
-                endedFrame.selfKeepsNothing = true;
-            }
-            else
-            {
-                endedFrame.self = MakeSelfOf(*endedFrame.blocks, owner, site, templateName, true);
-            }
+            SetSelfOfSite(endedFrame, owner, site, templateName);
             frame = &endedFrame;
         }
         if (!frame)
@@ -3038,6 +3044,10 @@ struct SuperBlockCall
             if (chain)
             {
                 ownFrame.name = chain->name;
+            }
+            if (seesCopy)
+            {
+                SetSelfOfSite(ownFrame, owner, site, ownFrame.name);
             }
             superContext.SetTemplateFrame(&ownFrame);
         }
