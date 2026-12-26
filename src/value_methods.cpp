@@ -697,7 +697,9 @@ struct StrOps
             return atStart ? window.substr(0, affix->size()) == View(*affix) : window.substr(window.size() - affix->size()) == View(*affix);
         };
         const auto& affixes = params.posParams[0];
-        if (auto list = AsList(affixes))
+        // A dictsort pair is a tuple of two
+        InternalValue pairStorage;
+        if (auto list = AsList(PairAsTuple(affixes, pairStorage)))
         {
             if (!list->IsTuple())
             {
@@ -1049,6 +1051,11 @@ struct StrOps
             return map->FindItem(key);
         }
         const auto list = AsList(table);
+        if (table.Kind() == ValueKind::KeyValuePair)
+        {
+            // A dictsort pair: a tuple of two
+            return cp < 2 ? std::optional<InternalValue>(Subscript(table, key, &context)) : std::nullopt;
+        }
         if (list && table.Kind() == ValueKind::List && list->GetIteratorKind() == IteratorKind::None)
         {
             const auto size = list->GetSize();

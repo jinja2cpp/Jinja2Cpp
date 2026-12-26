@@ -142,6 +142,57 @@ GenericList MakeList(std::vector<Value> items, bool indexable = true)
     return GenericList(std::make_shared<const ListOf>(std::move(items), indexable));
 }
 
+// A host-built tuple: the same items as ListOf, but IsTuple() answers true (docs/tasks/0421)
+class TupleOf final : public IListItemAccessor
+    , public IIndexBasedAccessor
+{
+public:
+    explicit TupleOf(std::vector<Value> items)
+        : m_items(std::move(items))
+    {
+    }
+    [[nodiscard]] const IIndexBasedAccessor* GetIndexer() const override { return this; }
+    [[nodiscard]] std::optional<ListEnumeratorPtr> CreateEnumerator() const override { return MakeEnumerator<Enumerator>(m_items); }
+    [[nodiscard]] std::optional<size_t> GetSize() const override { return m_items.size(); }
+    [[nodiscard]] bool IsTuple() const override { return true; }
+    [[nodiscard]] Value GetItemByIndex(int64_t idx) const override { return m_items[static_cast<size_t>(idx)]; }
+
+private:
+    class Enumerator final : public IListEnumerator
+    {
+    public:
+        explicit Enumerator(const std::vector<Value>& items)
+            : m_items(items)
+        {
+        }
+        void Reset() override { m_next = 0; }
+        bool MoveNext() override
+        {
+            if (m_next == m_items.size())
+            {
+                return false;
+            }
+            m_current = m_next++;
+            return true;
+        }
+        [[nodiscard]] Value GetCurrent() const override { return m_items[m_current]; }
+        [[nodiscard]] ListEnumeratorPtr Clone() const override { return MakeEnumerator<Enumerator>(m_items); }
+        ListEnumeratorPtr Move() override { return MakeEnumerator<Enumerator>(m_items); }
+
+    private:
+        const std::vector<Value>& m_items;
+        size_t m_next = 0;
+        size_t m_current = 0;
+    };
+
+    std::vector<Value> m_items;
+};
+
+GenericList MakeTuple(std::vector<Value> items)
+{
+    return GenericList(std::make_shared<const TupleOf>(std::move(items)));
+}
+
 class ToyObject final : public IHostObject
 {
 public:
@@ -3293,4 +3344,21 @@ TEST(PublicHostObjectTest, ALentMacroKeepsATextTheHostLentAsAView)
                                   return fn->callable(args);
                               }) } };
     ExpectBoth(std::string(40, 'h') + "|" + std::string(39, 'h'), "{% set ns = namespace() %}{% macro keep(a, b) %}{% set ns.a = a %}{% set ns.b = b %}{% endmacro %}{{ call(keep) }}{{ ns.a }}|{{ ns.b[0] }}", params);
+}
+
+// A tuple the host builds (GenericList::IsTuple) is a tuple in the template, returned, passed on, or nested (0421)
+TEST(PublicHostObjectTest, AHostBuiltTupleStaysATuple)
+{
+    const ValuesMap params{
+        { "two", Probe([](const UserCallableParams&) { return Value(MakeTuple({ Value(1), Value(2) })); }) },
+        { "one", Probe([](const UserCallableParams&) { return Value(MakeTuple({ Value(1) })); }) },
+        { "nested", Probe([](const UserCallableParams&) { return Value(ValuesList{ Value(MakeTuple({ Value(1), Value(2) })), Value(MakeList({ Value(3) })) }); }) },
+        { "tup", MakeTuple({ Value(1), Value(2) }) },
+        { "lst", MakeList({ Value(1), Value(2) }) },
+    };
+    ExpectBoth("(1, 2)", "{{ two() }}", params);
+    ExpectBoth("(1,)", "{{ one() }}", params);
+    ExpectBoth("[(1, 2), [3]]", "{{ nested() }}", params);
+    ExpectBoth("(1, 2)|[1, 2]", "{{ tup }}|{{ lst }}", params);
+    ExpectBoth("tuple|list", "{{ tup.__class__.__name__ }}|{{ lst.__class__.__name__ }}", params);
 }

@@ -1653,6 +1653,11 @@ InternalValue StringConverter::ApplyUrlEncode(const InternalValue& baseVal, Rend
     // too, and a host object that has no __iter__) is quoted as str()
     auto* callback = context.GetRendererCallback();
     auto asText = [callback](const InternalValue& val) { return IsStringValue(val) ? AsString(val) : AsString(InternalValue(callback->GetAsTargetString(val))); };
+    if (baseVal.Kind() == ValueKind::KeyValuePair)
+    {
+        // A dictsort pair is a tuple of two, whose first item `k, v` cannot unpack (docs/tasks/0689)
+        return ApplyUrlEncode(PairAsTuple(baseVal), context);
+    }
     // An undefined value iterates as nothing (StrictUndefined refuses)
     if (baseVal.IsUndefined())
     {
@@ -1911,6 +1916,11 @@ InternalValue StringConverter::TruncateNonString(const InternalValue& baseVal, R
     {
         size = map->GetSize();
     }
+    else if (baseVal.Kind() == ValueKind::KeyValuePair)
+    {
+        // A dictsort pair is a tuple of two
+        size = 2;
+    }
     else if (auto list = AsList(baseVal); list && !IteratorTypeName(list->GetIteratorKind()))
     {
         // A generator has no len() (docs/tasks/0401), a dict view has (docs/tasks/0489)
@@ -2039,6 +2049,7 @@ TargetString StringConverter::ApplyUrlize(const InternalValue& baseVal, RenderCo
         }
 
         std::vector<String> extraSchemes;
+        InternalValue pairStorage;
         bool schemesGiven = false;
         auto schemesVal = this->GetArgumentValue("extra_schemes", context, schemesGiven);
         // A string is iterated too, one scheme per character, none of them valid
@@ -2072,7 +2083,7 @@ TargetString StringConverter::ApplyUrlize(const InternalValue& baseVal, RenderCo
                 addScheme(entry.key);
             }
         }
-        else if (auto list = AsList(schemesVal))
+        else if (const auto list = AsList(PairAsTuple(schemesVal, pairStorage)))
         {
             for (const auto& item : *list)
             {
