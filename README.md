@@ -1,6 +1,6 @@
 # Benchmark trend
 
-Instruction and allocation counts per iteration on master, one record per commit (319 so far, latest [d84f0e3](https://github.com/jinja2cpp/Jinja2Cpp/commit/d84f0e31e3e69757cd62cfd35421aca2c5c657ce) on 2026-12-26). Written by the `trend` job of `.github/workflows/benchmark.yml` with `bench/trend.py`; the data is `history.jsonl`.
+Instruction and allocation counts per iteration on master, one record per commit (320 so far, latest [5539e05](https://github.com/jinja2cpp/Jinja2Cpp/commit/5539e05d0eb77a1e5dd8f2d1924e0531c418a410) on 2026-12-26). Written by the `trend` job of `.github/workflows/benchmark.yml` with `bench/trend.py`; the data is `history.jsonl`.
 
 Memory is the bytes a loaded template keeps for `Load/*` and the peak heap use of one render for `Render/*`; vs first compares with the first record that has it.
 
