@@ -45,7 +45,7 @@ jinja2cpp render TEMPLATE [--data FILE.json|-] [--data-format json|yaml] [--set 
   use) and 100 levels of nesting, and must be valid UTF-8: a "billion laughs" document, or an anchor that contains
   itself, is rejected with the line and column.
 - Limits of the YAML reader, which are deliberate (docs/tasks/0692): yaml-cpp's parser is more lenient than PyYAML's
-  for `! 42` (a string), `k: =`, `[,]`, a redefined anchor, a tab after the colon, a trailing empty `---` document and
+  for `! 42` (a string), `k: =`, `[,]`, a redefined anchor, a tab after the colon, a trailing empty `---` document (yaml-cpp 0.9.0; 0.8.0 reports an error) and
   `!!map [1]` (read as a list); these documents are read where PyYAML would stop with an error, and none of them changes
   the value of a document that PyYAML accepts. Nesting past what yaml-cpp reads (about 250 levels) is reported as
   "nested deeper than 100 levels". A float past the range of a double is infinity, as in Python; `0b_` and `0x_` are
