@@ -146,8 +146,11 @@ def jinja2cpp_deps(components):
             if c.get("role") == "mandatory" and not c["name"].startswith(DATA_COMPONENTS)]
 
 
-def environment():
-    cxx = run(["c++", "--version"], stdout=subprocess.PIPE).stdout.splitlines()[0]
+def environment(build):
+    """The compiler is the one CMake picked for `build` (CXX, the initial cache), not whatever `c++` is."""
+    cache = (Path(build) / "CMakeCache.txt").read_text()
+    compiler = re.search(r"^CMAKE_CXX_COMPILER:\w+=(.+)$", cache, re.M).group(1)
+    cxx = run([compiler, "--version"], stdout=subprocess.PIPE).stdout.splitlines()[0]
     commit = run(["git", "-C", str(ROOT), "rev-parse", "--short", "HEAD"], stdout=subprocess.PIPE).stdout.strip()
     return {"compiler": cxx, "machine": platform.machine(), "system": platform.platform(), "commit": commit}
 
@@ -186,7 +189,7 @@ def main():
     wanted = set(args.only) if args.only else None
     pick = lambda n: wanted is None or n in wanted
     flags = [f"-DCMAKE_CXX_FLAGS={args.cxx_flags}"] if args.cxx_flags else []
-    env = environment()
+    env = None
     rows = []
     mine = ", ".join(jinja2cpp_deps(components))
     
@@ -202,6 +205,7 @@ def main():
         build = work / key
         cmake_configure(ROOT / "bench" / "footprint", build, flags + extra, args.build_type)
         m = measure(build, "footprint_jinja2cpp", "footprint_baseline", args.jobs, shared=key == "shared")
+        env = env or environment(build)
         rows.append(dict(name=name, deps_text=mine, license=own_license, deps=mine.split(", "), **m))
 
     if any(pick(n) for n in RIVALS):
@@ -209,6 +213,7 @@ def main():
         cmake_configure(ROOT, build, flags + ["-DJINJA2CPP_BUILD_TESTS=ON", "-DJINJA2CPP_BUILD_BENCHMARKS=ON",
                                               "-DJINJA2CPP_BENCH_WITH_OTHER_ENGINES=ON"],
                         args.build_type)
+        env = env or environment(build)
         for name, (sbom_id, deps) in RIVALS.items():
             if not pick(name):
                 continue
