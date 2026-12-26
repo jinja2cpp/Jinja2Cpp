@@ -882,8 +882,8 @@ public:
         return CurrentScopeRef();
     }
 
-    // Leaves the innermost scope, handing its map with its names and storage to `map`
-    void ExitScope(InternalValueMap& map)
+    // Leaves the innermost scope, handing its map with its names and storage to `map`. Inline: every loop ends with it
+    JINJA2CPP_HOT_INLINE void ExitScope(InternalValueMap& map)
     {
         // A view attached to the scope would attach to the next scope pushed at its index
         JINJA2CPP_ASSERT(m_views.empty() || m_views.back().scopeIndex < m_scopes.size() - 1);
@@ -945,8 +945,12 @@ public:
     // exports see what the context holds (docs/tasks/0672). Throws std::bad_alloc
     void BindChainAliases(Span<const SlotName> names);
     // Whether the innermost scope has such aliases
-    [[nodiscard]] bool HasChainAliases() const { return !m_chainAliases.empty() && m_chainAliases.back().depth == GetScopesCount(); }
-    void DropChainAliases() { m_chainAliases.pop_back(); }
+    [[nodiscard]] bool HasChainAliases() const { return m_extras && m_extras->chainAliases && m_extras->chainAliases->depth == GetScopesCount(); }
+    void DropChainAliases()
+    {
+        m_extras->chainAliases = std::move(m_extras->chainAliases->next);
+        NewEpoch();
+    }
     // Whether the innermost scope that has `name` holds an undefined value there that stands for Jinja2's `missing`
     // (IsPassedOverAt), or none has it. Defined in expression_evaluator.cpp
     [[nodiscard]] bool IsPassedOver(const HashedName& name) const;
@@ -1132,9 +1136,9 @@ public:
         {
             visit(m_scopes[idx]);
         }
-        for (const auto& aliases : m_chainAliases)
+        for (const auto* aliases = FirstChainAliases(); aliases; aliases = aliases->next.get())
         {
-            visit(aliases.names);
+            visit(aliases->names);
         }
     }
     // The frame `end` ends: the closures defined in it that something outside holds keep
@@ -1155,6 +1159,7 @@ public:
     [[nodiscard]] bool ClosuresRead(size_t count, std::size_t hash) const;
     // The first of the context's own scopes, below which it sees another context's
     [[nodiscard]] size_t FirstOwnScope() const { return m_parentDepth + 1; }
+    [[nodiscard]] bool EndsWithItsCall() const { return m_endsBeforeRender; }
     // Whether this context, or one it was made from, ends before the render (SetEndsBeforeRender): a closure made
     // here may be called once its frames have ended
     [[nodiscard]] bool EndsBeforeRender() const
@@ -1999,15 +2004,21 @@ private:
     // The alias `val` has in the template whose top-level scope is `depth - 1`
     [[nodiscard]] LookupResult FindChainAlias(size_t depth, const HashedName& val) const
     {
-        for (const auto& aliases : m_chainAliases)
+        const auto* aliases = FindChainAliases(depth);
+        const auto* p = aliases ? FindIn(*aliases, val) : nullptr;
+        return p ? LookupResult(p->second) : LookupResult();
+    }
+    // All of them, null when it has none
+    [[nodiscard]] const InternalValueMap* FindChainAliases(size_t depth) const
+    {
+        for (const auto* aliases = FirstChainAliases(); aliases; aliases = aliases->next.get())
         {
-            if (aliases.depth == depth)
+            if (aliases->depth == depth)
             {
-                const auto* p = FindIn(aliases.names, val);
-                return p ? LookupResult(p->second) : LookupResult();
+                return &aliases->names;
             }
         }
-        return {};
+        return nullptr;
     }
     // The scope at `depth` below the running template's top level, in the context that owns it
     [[nodiscard]] const InternalValueMap& ScopeAt(size_t depth) const
@@ -2557,20 +2568,35 @@ private:
         size_t pruneAt = 16;
     };
     std::unique_ptr<ClosureCaptures> m_captures;
-    // The aliases of the templates of a chain (BindChainAliases), by the depth of their top-level scope, the outermost
-    // first; not copied
+    // The aliases of the templates of a chain (BindChainAliases), by the depth of their top-level scope, the innermost
+    // first, as many as the chain has templates
     struct ChainAliases
     {
         size_t depth;
         InternalValueMap names;
+        std::unique_ptr<ChainAliases> next;
     };
-    std::vector<ChainAliases> m_chainAliases;
+    // What few contexts have, out of line for the others; not copied
+    struct Extras
+    {
+        // The `self` of the block call this context runs, when it sees more than its template's top level (FindSelf);
+        // empty until made
+        InternalValue blockSelf;
+        std::unique_ptr<ChainAliases> chainAliases;
+    };
+    std::unique_ptr<Extras> m_extras;
+    Extras& MakeExtras()
+    {
+        if (!m_extras)
+        {
+            m_extras = std::make_unique<Extras>();
+        }
+        return *m_extras;
+    }
+    [[nodiscard]] const ChainAliases* FirstChainAliases() const { return m_extras ? m_extras->chainAliases.get() : nullptr; }
     // The innermost of this context's own among the first `link` scopes that a call of a kept closure entered its
     // copies in; null when none. Defined in statements.cpp
     [[nodiscard]] const ClosureCaptures::Kept* KeptScopeBelow(size_t link) const;
-    // The `self` of the block call this context runs, when it sees more than its template's
-    // top level (FindSelf); not copied
-    std::unique_ptr<InternalValue> m_blockSelf;
     ScopeStack m_scopes;
     SlotFrame m_frame;
     // The frame views attached to this context's scopes, by scope index

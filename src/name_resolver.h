@@ -226,7 +226,7 @@ public:
     void MoveResets(ArenaSpan<SlotName> from, ArenaSpan<SlotName> to, std::size_t shift);
     // The names a template that extends another reads at its top level, or stores in a branch there, that a macro of it
     // reads too: Jinja2 resolves each as the template starts, into a local of its root function, which its macros read
-    // whatever a parent sets later (TemplateRenderer::SetAliases, docs/tasks/0672). `root` is the template's own frame.
+    // whatever a parent sets later (ChainAliasesStatement, docs/tasks/0672). `root` is the template's own frame.
     // Called after the parse. Empty without a macro
     [[nodiscard]] ArenaSpan<SlotName> TopLevelAliases(FrameId root, NodeArena& nodes) const { return m_lastMacro == NoFrame ? ArenaSpan<SlotName>() : MakeTopLevelAliases(root, nodes); }
 

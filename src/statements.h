@@ -481,6 +481,8 @@ public:
     void RenderBody(OutStream& os, RenderContext& values, size_t depth) const;
     // Calls the block `name` of `frame`, the one `values` runs in, seeing what a block written there sees
     void RenderCall(OutStream& os, RenderContext& values, const TemplateFrame& frame, std::string_view name) const;
+    // The same in a closure kept past the scoped block call `kept`, whose derived context it renders with
+    void RenderInKept(OutStream& os, RenderContext& values, const RenderContext::KeptDerived& kept, std::string_view name) const;
     // The slots a call of the body takes (0117 P1)
     void SetUnitLayout(UnitLayout layout) { m_unitLayout = layout; }
     // The body stores `self` before it reads it: it has no `self` of its own (NodeArena::SelfUse)
@@ -623,7 +625,6 @@ public:
     {
         refs(m_body);
         refs(m_blocks);
-        detail::VisitSlotNameRefs(refs, m_aliases);
     }
 
     TemplateRenderer() = default;
@@ -632,8 +633,6 @@ public:
     // The blocks the template defines, each name once
     void SetBlocks(ArenaSpan<NodeRef<BlockStatement>> blocks) { m_blocks = blocks; }
     void SetHasExtends() { m_hasExtends = true; }
-    // The names of a template that extends another its macros read as its top level found them (NameResolver::TopLevelAliases)
-    void SetAliases(ArenaSpan<SlotName> names) { m_aliases = names; }
     // The source has the word `loop` somewhere, or `extends`: only then can the template (or its
     // parent) read the `loop` of an including loop
     void SetMentionsLoop() { m_mentionsLoop = true; }
@@ -683,7 +682,6 @@ private:
 
     NodeRef<ComposedRenderer> m_body;
     ArenaSpan<NodeRef<BlockStatement>> m_blocks;
-    ArenaSpan<SlotName> m_aliases;
     bool m_hasExtends = false;
     bool m_mentionsLoop = false;
     bool m_selfFromContext = false;
@@ -1344,6 +1342,27 @@ public:
 private:
     ArenaSpan<SlotName> m_names;
     ArenaSpan<SlotName> m_aliases;
+};
+
+// The last statement of a template with an `extends` whose macros read names its top level reads and does not store:
+// once the template has a parent, which runs next, what the parents set is not what those macros read
+// (RenderContext::BindChainAliases, docs/tasks/0672). A statement, so that the other templates pay nothing for it
+class ChainAliasesStatement final : public Statement
+{
+public:
+    static constexpr NodeKind Kind = NodeKind::ChainAliasesStmt;
+    void VisitRefs(detail::RefChecker& refs) const { detail::VisitSlotNameRefs(refs, m_names); }
+
+    explicit ChainAliasesStatement(ArenaSpan<SlotName> names)
+        : m_names(names)
+    {
+    }
+
+    void Render(OutStream&, RenderContext&) override;
+
+private:
+    // NameResolver::TopLevelAliases
+    ArenaSpan<SlotName> m_names;
 };
 
 // An output tag (text, `{{ }}`, `trans`) at a template's top level after an `extends` in an

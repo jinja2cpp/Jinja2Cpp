@@ -219,7 +219,8 @@ void RenderContext::BindFromBelow(ScopeRef& scope, Span<const SlotName> names)
         // A copy of no value, Jinja2's `missing`, is one too: an include passes over it (docs/tasks/0668)
         if (auto* undefined = GetIf<UndefinedValue>(&value))
         {
-            undefined->atEntry = !found || IsPassedOver(name);
+            // Also of an alias of a chain's template, which is in no scope (BindChainAliases, docs/tasks/0672)
+            undefined->atEntry = !found || IsEntryBinding(*undefined, name.hash) || IsPassedOver(name);
             undefined->entryHash = static_cast<std::uint32_t>(name.hash);
             if (undefined->atEntry)
             {
@@ -227,34 +228,6 @@ void RenderContext::BindFromBelow(ScopeRef& scope, Span<const SlotName> names)
             }
         }
         scope.ForName(name) = std::move(value);
-    }
-}
-
-void RenderContext::BindChainAliases(Span<const SlotName> names)
-{
-    ChainAliases aliases{ GetScopesCount(), {} };
-    for (const auto& slotName : names)
-    {
-        const HashedName name{ Nodes().Text(slotName.name), slotName.hash };
-        // One the top level did store is its own
-        if (m_currentScope->find(name) == m_currentScope->end())
-        {
-            const auto found = FindValue(name);
-            InternalValue value = found ? InternalValue(*found) : MakeUndefined(*this, std::string(name.name));
-            // In the copy a macro kept past an include reads, an include or a scoped block passes over it (BindFromBelow)
-            if (auto* undefined = GetIf<UndefinedValue>(&value))
-            {
-                undefined->atEntry = !found || IsPassedOver(name);
-                undefined->entryHash = static_cast<std::uint32_t>(name.hash);
-            }
-            aliases.names.emplace(std::string(name.name), std::move(value));
-        }
-    }
-    if (!aliases.names.empty())
-    {
-        m_chainAliases.push_back(std::move(aliases));
-        // An include or a block in a macro passes over them
-        SetHasEntryBindings();
     }
 }
 

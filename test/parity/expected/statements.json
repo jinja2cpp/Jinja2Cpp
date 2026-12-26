@@ -6778,6 +6778,217 @@
    "output": "<"
   },
   {
+   "id": "statements.extends_child_macro_alias_kept_caller",
+   "template": "{% set ns = namespace() %}{% extends 'root' %}{{ p }}{% macro w() %}{% set ns.g = caller %}{{ caller() }}{% endmacro %}{% call w() %}{{ p }}{% endcall %}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "root": "{{ ns.g() }}"
+   },
+   "output": ""
+  },
+  {
+   "id": "statements.extends_kept_super_self_reads_copy",
+   "template": "{% set ns = namespace() %}{% extends 'base' %}{% block x %}{% set ns.f = super %}{% endblock %}{% block y scoped %}<{{ b }}>{% endblock %}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "base": "{% block x scoped %}{% set k = self %}{% set b = 'b2' %}{% endblock %}{{ ns.f() }}{{ self.y() }}"
+   },
+   "output": "<>"
+  },
+  {
+   "id": "statements.kept_include_block_run_again_macro_self",
+   "template": "{% set ns = namespace() %}{% include 'i' %}{{ ns.h() }}{{ ns.f() }}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "i": "{% extends 'j' %}{% block v %}V{% endblock %}{% block w %}{{ super() }}{% endblock %}",
+    "j": "{% block w scoped %}{% macro h() %}h{{ self.w() }}{% endmacro %}{% set ns.h = h %}{% macro f() %}f{{ self.v is defined }}{% endmacro %}{% set ns.f = f %}{% endblock %}"
+   },
+   "output": "hfTrue"
+  },
+  {
+   "id": "statements.kept_include_scoped_block_run_again_macro_self",
+   "template": "{% set ns = namespace() %}{% include 'i' %}{{ ns.f() }}{{ ns.h() }}{{ ns.f() }}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "i": "{% block w scoped %}{% macro h() %}h{{ self.w() }}{% endmacro %}{% set ns.h = h %}{% macro f() %}f{{ self.v is defined }}{% endmacro %}{% set ns.f = f %}{% endblock %}{% block v %}V{% endblock %}"
+   },
+   "output": "VfTruehfTrue"
+  },
+  {
+   "id": "statements.extends_child_macro_alias_copied_scoped_block",
+   "template": "{% extends 'root' %}{{ c }}{% macro m() %}{% macro n() %}{{ c }}{% endmacro %}{% block x scoped %}{{ c }}{% endblock %}{% set c = 1 %}{% endmacro %}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "root": "{% set c = 'r' %}{{ m() }}"
+   },
+   "output": "r"
+  },
+  {
    "id": "statements.block_macro_reads_name_block_read",
    "template": "{% set ns = namespace() %}{% block y %}{% macro m() %}{{ c }}{% endmacro %}{% set ns.h = m %}{{ c }}{% endblock %}{% set c = 5 %}{{ ns.h() }}",
    "context": {
