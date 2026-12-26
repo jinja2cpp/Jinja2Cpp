@@ -1903,7 +1903,7 @@ InternalValue CallJsonDumps(const UserCallable& dumps, const InternalValue& valu
     const auto escapes = static_cast<uint64_t>(std::count_if(text->begin(), text->end(), [](char ch) { return ch == '<' || ch == '>' || ch == '&' || ch == '\''; }));
     CheckSequenceSize(static_cast<uint64_t>(text->size()) + (5 * escapes), "a JSON document");
     std::string escaped;
-    escaped.reserve(text->size() + (5 * escapes));
+    escaped.reserve(static_cast<size_t>(text->size() + (5 * escapes)));
     for (const char ch : *text)
     {
         switch (ch)

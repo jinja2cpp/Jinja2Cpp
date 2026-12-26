@@ -2,13 +2,14 @@ name: cross-build
 
 # Portability of the library (docs/tasks/0615): it is cross-built for Android arm64 (NDK), the iOS
 # simulator and Emscripten, each with the smoke program of bench/footprint/hello_jinja2cpp.cpp (load
-# one template, render it, compare the output). The Emscripten program is run under Node; the
-# Android and iOS programs are built and linked but not run, because the runners have no device
-# (an emulator or a booted simulator is a later step, task 0615). The configuration is the
-# standalone project bench/footprint, which adds the repository without its tests, so a pull
-# request that changes the CMake files or cmake/ finds out here whether a target still builds.
-# The library is not -Werror clean on these targets yet (32-bit size_t on wasm32, a newer Clang on the
-# NDK: task 0701), so the jobs build with JINJA2CPP_STRICT_WARNINGS=OFF; the warnings stay in the log.
+# one template, render it, compare the output). The Emscripten program is run under Node. The Android
+# and iOS programs are built in one job and run in a second one (docs/tasks/0700): on an x86_64
+# emulator for Android, and on a booted simulator for iOS. The run jobs are separate so that a flaky
+# emulator does not hide the build result. The configuration is the standalone project
+# bench/footprint, which adds the repository without its tests, so a pull request that changes the
+# CMake files or cmake/ finds out here whether a target still builds.
+# The jobs build with the strict warnings on, as the other workflows do: 32-bit size_t on wasm32 and a
+# newer Clang on the NDK found real conversion defects (task 0701).
 # Weekly, on demand and on pull requests that touch the build.
 
 on:
@@ -23,6 +24,7 @@ on:
       - 'thirdparty/**'
       - 'bench/footprint/**'
       - '.github/workflows/cross-build.yml'
+      - '.github/scripts/android-smoke.sh'
   schedule:
     - cron: '41 4 * * 3'
   workflow_dispatch:
@@ -53,11 +55,46 @@ jobs:
         cmake -S bench/footprint -B .build -G Ninja \
           -DCMAKE_BUILD_TYPE=Release \
           -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
-          -DJINJA2CPP_STRICT_WARNINGS=OFF \
           -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-24 -DANDROID_STL=c++_static
         cmake --build .build --parallel --target footprint_jinja2cpp
         file .build/footprint_jinja2cpp
         ls -l .build/footprint_jinja2cpp
+
+  android-emulator:
+    name: Android x86_64 (emulator run)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+    - uses: ./.github/actions/setup-ccache
+      with:
+        key: cross-android-x86_64
+
+    - name: Build the smoke program for the emulator's ABI
+      run: |
+        ndk="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_ROOT}"
+        cmake -S bench/footprint -B .build -G Ninja \
+          -DCMAKE_BUILD_TYPE=Release \
+          -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
+          -DANDROID_ABI=x86_64 -DANDROID_PLATFORM=android-24 -DANDROID_STL=c++_static
+        cmake --build .build --parallel --target footprint_jinja2cpp
+        file .build/footprint_jinja2cpp
+
+    - name: Enable KVM
+      run: |
+        echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+        sudo udevadm control --reload-rules
+        sudo udevadm trigger --name-match=kvm
+
+    - name: Run it on an emulator
+      uses: reactivecircus/android-emulator-runner@e93c997dcab69054e999e3924af3d21c4a736e13 # v2.9.0
+      with:
+        api-level: 30
+        arch: x86_64
+        target: google_apis
+        disable-animations: true
+        script: bash .github/scripts/android-smoke.sh .build/footprint_jinja2cpp
 
   ios-simulator:
     name: iOS simulator (arm64)
@@ -73,7 +110,7 @@ jobs:
     - name: Build the library and the smoke program
       run: |
         cmake -S bench/footprint -B .build -G Ninja \
-          -DCMAKE_BUILD_TYPE=Release -DJINJA2CPP_STRICT_WARNINGS=OFF \
+          -DCMAKE_BUILD_TYPE=Release \
           -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphonesimulator \
           -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0
         cmake --build .build --parallel --target footprint_jinja2cpp
@@ -81,6 +118,48 @@ jobs:
         echo "program: $exe"
         lipo -info "$exe"
         ls -l "$exe"
+
+  ios-simulator-run:
+    name: iOS simulator (run)
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+    - uses: ./.github/actions/setup-ccache
+      with:
+        key: cross-ios-simulator-run
+
+    - name: Build the smoke program
+      run: |
+        cmake -S bench/footprint -B .build -G Ninja \
+          -DCMAKE_BUILD_TYPE=Release \
+          -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphonesimulator \
+          -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0
+        cmake --build .build --parallel --target footprint_jinja2cpp
+
+    - name: Run it on a booted simulator
+      run: |
+        exe=$(find .build -name footprint_jinja2cpp -type f | head -1)
+        echo "program: $exe"
+        udid=$(xcrun simctl list devices available -j | python3 -c "
+        import json, sys
+        for runtime, devices in json.load(sys.stdin)['devices'].items():
+            if 'iOS' not in runtime:
+                continue
+            for d in devices:
+                if d['name'].startswith('iPhone'):
+                    print(d['udid'])
+                    sys.exit(0)
+        sys.exit('no iPhone simulator is installed')
+        ")
+        echo "simulator: $udid"
+        xcrun simctl boot "$udid"
+        xcrun simctl bootstatus "$udid"
+        out=$(xcrun simctl spawn "$udid" "$PWD/$exe")
+        echo "output: $out"
+        xcrun simctl shutdown "$udid" || true
+        test "$out" = "Hello World!"
 
   emscripten:
     name: Emscripten (Node)
@@ -104,7 +183,7 @@ jobs:
         # turns them off unless asked
         emcmake cmake -S bench/footprint -B .build -G Ninja \
           -DCMAKE_BUILD_TYPE=Release \
-          -DJINJA2CPP_STRICT_WARNINGS=OFF -DCMAKE_CXX_FLAGS=-fexceptions -DCMAKE_EXE_LINKER_FLAGS=-fexceptions
+          -DCMAKE_CXX_FLAGS=-fexceptions -DCMAKE_EXE_LINKER_FLAGS=-fexceptions
         cmake --build .build --parallel --target footprint_jinja2cpp
         ls -l .build/footprint_jinja2cpp*
         node .build/footprint_jinja2cpp.js | tee out.txt

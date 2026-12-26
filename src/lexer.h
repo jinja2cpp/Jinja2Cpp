@@ -820,7 +820,7 @@ private:
     {
         if (ch >= '0' && ch <= '9')
         {
-            return ch - '0' < radix;
+            return static_cast<int>(ch - '0') < radix;
         }
         return radix == 16 && ((ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F'));
     }
