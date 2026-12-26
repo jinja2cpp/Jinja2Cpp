@@ -601,7 +601,10 @@ public:
         }
     }
 
-    // The bridge and the object after it are one block
+    // The bridge and the object after it are one block, from the global allocation function either way:
+    // MakeRef would otherwise take ValueObject's charged operator new and this delete would never
+    // release the charge, and GCC 15 reports the mismatch (-Wmismatched-new-delete, 0681)
+    static void* operator new(size_t size) { return ::operator new(size); }         // NOLINT(misc-new-delete-overloads)
     static void operator delete(void* block) noexcept { ::operator delete(block); } // NOLINT(misc-new-delete-overloads): allocated by NewInlineBridge
 
     [[nodiscard]] const IHostObject& Object() const noexcept { return *m_engine.Object(); }

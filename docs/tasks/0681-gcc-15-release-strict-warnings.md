@@ -43,3 +43,10 @@ buffer. `MapCase` now bounds its loop by the span it is handed, and `linux-build
 a job red. If those rows still fail, the next step is `-Wno-error=stringop-overflow` for GCC 15 in `CMakeLists.txt`.
 Strict warnings stay on by default. Left for the website: drop `-DJINJA2CPP_STRICT_WARNINGS=OFF` from `snippets.yml`
 once the pin moves past this fix.
+
+**Second round (PR #1160, the first gcc-15 rows).** The rows were red for two other GCC 15 errors, both reproduced in the
+Ubuntu 26.04 root and fixed: `-Wmismatched-new-delete` in `MakeRef<HostBridge>` (the bridge took `ValueObject`'s charged
+`operator new` but freed with the global delete, so its charge was never released as well: `HostBridge` now allocates from
+the global function, like its inline path), and an incomplete `GenericList::iterator` in nlohmann's range probing in
+`allocation_failure_test.cpp` (the test compares as text; the header fragility is 0694). Release C++17 and Debug C++23
+shared both build and pass `ctest` with GCC 15.2 now. Whether the `MapCase` change was needed stays unknown.
