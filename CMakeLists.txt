@@ -469,6 +469,12 @@ if (JINJA2CPP_STRICT_WARNINGS)
         # boost_variant used to hand this flag to the library as an INTERFACE option (0229)
         set(GCC_CXX_FLAGS ${GCC_CXX_FLAGS} ${_strict_warnings} -Wno-error=array-bounds
             -Wno-error=maybe-uninitialized)
+        # GCC 15 (Ubuntu 26.04) reports a stringop-overflow in MapCase's std::transform into a small string
+        # buffer: it cannot relate the loop's end to the buffer's size (docs/tasks/0681). An index loop that
+        # it can bound costs Render/filters +1.7% instructions, so the diagnostic stays a warning there.
+        if (CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL 15)
+            set(GCC_CXX_FLAGS ${GCC_CXX_FLAGS} -Wno-error=stringop-overflow)
+        endif ()
         # -Wthread-safety checks the lock annotations of src/thread_annotations.h (docs/tasks/0343)
         set(CLANG_CXX_FLAGS ${CLANG_CXX_FLAGS} ${_strict_warnings} -Wthread-safety -Wno-unused-command-line-argument)
     elseif (CMAKE_CXX_COMPILER_ID MATCHES "MSVC")
