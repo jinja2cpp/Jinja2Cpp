@@ -22,4 +22,4 @@ indentation then has to follow the column the object starts at.
 
 **Done when.** Narrow and wide rows for these types in python/tests/test_values.py match Jinja2.
 
-**Result.** `IHostObject::Items()` and `IHostObject::PrettyPrint()` (approved by Ruslan 2026-12-26); the module answers both. Layout for exact types only; subclasses are 0704, leftovers 0703.
+**Result.** `IHostObject::Items()` and `IHostObject::PrettyPrint()` (approved by Ruslan 2026-12-26); the module answers both. Layout for exact types only; subclasses are 0708, leftovers 0707.

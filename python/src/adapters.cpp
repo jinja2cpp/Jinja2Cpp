@@ -326,7 +326,7 @@ bool PyHost::SetItem(const jinja2::Value& key, const jinja2::Value& value) const
 // `x.items()` of a mapping whose type overrides `items` (docs/tasks/0685): what Jinja2's dictsort, xmlattr, items, tojson,
 // pprint and urlencode read, where the engine would take the keys of iter(x) and x[key]. An `items` that is dict's or
 // Mapping's leaves the engine's reading, which differs from it only for a dict subclass that overrides __iter__ or
-// __getitem__ (docs/tasks/0703)
+// __getitem__ (docs/tasks/0707)
 std::optional<std::vector<std::pair<jinja2::Value, jinja2::Value>>> PyHost::Items() const
 {
     if (m_kind != Kind::Other || !IsMapping())
