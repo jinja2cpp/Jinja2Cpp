@@ -34,13 +34,13 @@ Snapshot of `python3 test/parity/generate.py --report` (Jinja2 3.1.6, Nov 2026):
 | output | 38 | 38 | 0 | 0 | 0 | 0 | 0 | 0 |  |
 | policies | 43 | 43 | 0 | 0 | 0 | 0 | 0 | 0 |  |
 | sequences | 47 | 47 | 0 | 0 | 0 | 0 | 0 | 0 |  |
-| statements | 956 | 930 | 25 | 1 | 0 | 0 | 0 | 0 | 0165, 0214, 0366, 0390, 0399, 0446, 0545, 0672, 0675, 0693 |
+| statements | 1002 | 980 | 17 | 4 | 1 | 0 | 0 | 0 | 0165, 0214, 0366, 0390, 0399, 0446, 0545, 0675, 0703, 0704 |
 | string_filters | 544 | 544 | 0 | 0 | 0 | 0 | 0 | 0 |  |
 | subscripts | 168 | 167 | 0 | 1 | 0 | 0 | 0 | 0 | 0536 |
 | tests | 95 | 92 | 2 | 1 | 0 | 0 | 0 | 0 | 0101, 0653 |
 | undefined | 168 | 168 | 0 | 0 | 0 | 0 | 0 | 0 |  |
 | whitespace | 59 | 59 | 0 | 0 | 0 | 0 | 0 | 0 |  |
-| **total** | **4378** | **4327** | **34** | **12** | **5** | **0** | **0** | **0** | |
+| **total** | **4424** | **4377** | **26** | **15** | **6** | **0** | **0** | **0** | |
 
 *output*: both render, text differs. *rejects*: C++ errors on a valid template.
 *accepts*: C++ renders a template Jinja2 rejects. *unsupported*: needs an Environment
