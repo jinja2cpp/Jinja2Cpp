@@ -316,8 +316,8 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0242](0242-site-content-refresh.md) | Website: 2.0 content refresh and compiled snippets | docs | high | in-progress |
 | [0243](0243-site-reference-pages.md) | Website: reference pages for 2.0 features | docs | medium | open |
 | [0244](0244-wasm-playground.md) | A browser playground built with WebAssembly | docs | low | open |
-| [0245](0245-bazel-build.md) | Bazel build and Bazel Central Registry module | release | medium | open |
-| [0246](0246-public-comparison-report.md) | A user-facing benchmark and feature-parity comparison with rival engines | docs | high | open |
+| [0245](0245-bazel-build.md) | Bazel build and Bazel Central Registry module | release | medium | in-progress |
+| [0246](0246-public-comparison-report.md) | A user-facing benchmark and feature-parity comparison with rival engines | docs | high | in-progress |
 | [0247](0247-rival-benchmark-coverage.md) | Cover the rival engines' own benchmark cases, then close the gaps | perf | high | in-progress |
 | [0248](0248-python-drop-in-replacement.md) | Jinja2C++ as a drop-in replacement for Python Jinja2 in common cases | api | medium | open |
 | [0249](0249-implicit-conversion-sanitizer.md) | Run the sanitizer CI with `-fsanitize=implicit-conversion` | robustness | medium | done |
@@ -634,7 +634,7 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0573](0573-cycle-through-owned-argument-cell.md) | A cycle through the cell of a module call's owned argument keeps it for the module's life | robustness | medium | done |
 | [0574](0574-make-module-shared-without-engine-globals.md) | `make_module(shared=True)` keeps the engine's own globals | parity | low | done |
 | [0575](0575-module-object-parity-leftovers.md) | What a live module object still lacks of Jinja2's, short of shared mutable data | parity | low | done |
-| [0576](0576-fuzz-render-pr-timeout.md) | The pull-request `fuzz render` job runs close to its 45-minute timeout | ci | medium | open |
+| [0576](0576-fuzz-render-pr-timeout.md) | The pull-request `fuzz render` job runs close to its 45-minute timeout | ci | medium | done |
 | [0577](0577-big-int-radix-ops-slower-than-python.md) | Huge-integer bit_count and power-of-two formatting are slower than Python | perf | medium | done |
 | [0578](0578-loop-dict-view-fixed-cost.md) | Win back the for-loop start cost that the live dict views added | perf | medium | done |
 | [0579](0579-render-fixed-cost-creep-2026-11.md) | Render rows crept +1-2% in the week to 2026-11-23, in steps under the bar | perf | low | done |
@@ -673,7 +673,7 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0612](0612-scheduled-fuzz-health-and-alerts.md) | Triage the nightly fuzz findings and alert on red scheduled runs | robustness | high | done |
 | [0613](0613-rival-refresh-and-robustness-column.md) | Compare with today's rivals, including llama.cpp's own engine, and add a robustness column | perf | high | done |
 | [0614](0614-hub-chat-template-sweep.md) | Sweep the chat templates of the most-used Hugging Face models | parity | high | done |
-| [0615](0615-footprint-and-portability-report.md) | Measure footprint and portability against the rivals | build | medium | open |
+| [0615](0615-footprint-and-portability-report.md) | Measure footprint and portability against the rivals | build | medium | in-progress |
 | [0616](0616-count-based-linearity-tests.md) | Check linearity by counting work instead of timing it | ci | medium | done |
 | [0617](0617-public-roadmap.md) | Publish a public roadmap | docs | medium | done |
 | [0618](0618-stable-c-api.md) | A stable C API for bindings and C++-ABI-averse hosts | api | medium | done |
@@ -738,7 +738,7 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0677](0677-kept-super-loses-its-capture.md) | A `super()` read by a kept macro loses its context once another holder of `super` lets go | parity | medium | done |
 | [0678](0678-output-provenance-spans.md) | Tell the host which parts of a rendered prompt came from untrusted values | perf | low | open |
 | [0679](0679-robustness-column-in-ci.md) | Run the robustness column on a schedule and on the release candidate | ci | low | done |
-| [0680](0680-pkgconfig-external-deps-miss-expected-lite.md) | jinja2cpp.pc of an external-deps build does not find expected-lite | release | medium | open |
+| [0680](0680-pkgconfig-external-deps-miss-expected-lite.md) | jinja2cpp.pc of an external-deps build does not find expected-lite | release | medium | done |
 | [0681](0681-gcc-15-release-strict-warnings.md) | Release build fails with GCC 15 under the default strict warnings | build | high | done |
 | [0682](0682-cli-reads-yaml-data.md) | `jinja2cpp render --data` reads YAML | build | low | done |
 | [0683](0683-cli-check-lints-unknown-filter-in-condition.md) | `jinja2cpp check` lints an unknown filter or test in a condition | build | low | done |
@@ -752,6 +752,12 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0691](0691-conan-pins-follow-conancenter.md) | Move the pins ConanCenter is ahead on: fmt 12.2.1, fast_float 9.0.1, Boost 1.93.0 | ci | medium | done |
 | [0692](0692-cli-yaml-reader-leftovers.md) | `jinja2cpp` YAML reader: leftovers of 0682 | build | low | open |
 | [0693](0693-kept-super-in-block-reached-by-super.md) | Kept super(): a block rendered through super(), a block that also stores `self`, a nested block after an include | parity | low | open |
-| [0694](0694-generic-list-incomplete-iterator-gcc15.md) | `GenericList::begin()` with an incomplete iterator breaks nlohmann's range probing under GCC 15 | api | medium | open |
-| [0695](0695-conan-cmake-consumers-miss-expected-lite.md) | Conan rows: the CMake consumers of the installed package do not see expected-lite either | release | medium | open |
+| [0694](0694-generic-list-incomplete-iterator-gcc15.md) | `GenericList::begin()` with an incomplete iterator breaks nlohmann's range probing under GCC 15 | api | medium | done |
+| [0695](0695-conan-cmake-consumers-miss-expected-lite.md) | Conan rows: the CMake consumers of the installed package do not see expected-lite either | release | medium | done |
 | [0696](0696-two-item-tuple-one-allocation.md) | A tuple of two the template makes costs three allocations | perf | low | open |
+| [0697](0697-bazel-test-gaps.md) | Bazel: the test cases and targets the first module leaves out | build | low | open |
+| [0698](0698-bazel-central-registry-submission.md) | Publish the Jinja2C++ module to the Bazel Central Registry | release | medium | open |
+| [0699](0699-library-size-code-not-data.md) | A static Jinja2C++ program adds 9.3 MB; the rivals add 0.3-0.5 MB | perf | medium | open |
+| [0700](0700-run-cross-built-smoke-programs.md) | Run the Android and iOS smoke programs, not only build them | ci | low | open |
+| [0701](0701-werror-clean-on-ndk-and-wasm.md) | Make the library -Werror clean for Android (NDK Clang) and Emscripten | build | medium | open |
+| [0702](0702-comparison-report-remaining-sections.md) | Comparison report: publish it on the site and add the sections 0246 left out | docs | medium | open |
