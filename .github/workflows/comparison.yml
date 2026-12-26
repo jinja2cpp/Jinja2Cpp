@@ -125,7 +125,7 @@ jobs:
             echo "::warning::no successful $workflow run"
           fi
         done
-        find dl-* -type f | sort
+        find dl-* -type f 2>/dev/null | sort || true
 
     - name: Feature parity
       run: python bench/parity_matrix.py --driver build-rel/bench/robustness/robustness_driver --out parity.json
@@ -139,9 +139,9 @@ jobs:
     - name: Generate docs/comparison.md
       run: |
         # the artifacts keep the paths of the run that uploaded them (hub-sweep: the runner's temp directory)
-        hub=$(find dl-hub-sweep -name report.json 2>/dev/null | head -1)
-        footprint=$(find dl-footprint -name footprint.json 2>/dev/null | head -1)
-        minsize=$(find dl-footprint -name footprint-minsize.json 2>/dev/null | head -1)
+        hub=$(find dl-hub-sweep -name report.json 2>/dev/null | head -1 || true)
+        footprint=$(find dl-footprint -name footprint.json 2>/dev/null | head -1 || true)
+        minsize=$(find dl-footprint -name footprint-minsize.json 2>/dev/null | head -1 || true)
         python bench/report.py --bench results.json --parity parity.json --robustness counts.json \
           --injection injection.txt --threads threads.json --module-tests module.txt \
           ${hub:+--hub "$hub"} ${footprint:+--footprint "$footprint"} ${minsize:+--footprint-minsize "$minsize"} \
