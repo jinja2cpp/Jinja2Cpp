@@ -79,6 +79,10 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/src/fiber/fiber.cmake")
 target_link_libraries(_jinja2cpp PRIVATE ${LIB_TARGET_NAME} jinja2cpp_fiber)
 target_include_directories(_jinja2cpp PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_compile_options(_jinja2cpp PRIVATE ${JINJA2CPP_TARGET_CXX_FLAGS})
+if (MSVC)
+    # C4714 (a __forceinline function not inlined) is reported for nanobind's borrow/steal at -WX; it names no defect
+    target_compile_options(_jinja2cpp PRIVATE /wd4714)
+endif ()
 set_target_properties(_jinja2cpp PROPERTIES
     CXX_STANDARD ${JINJA2CPP_CXX_STANDARD}
     CXX_STANDARD_REQUIRED ON

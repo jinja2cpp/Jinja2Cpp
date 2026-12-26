@@ -74,7 +74,7 @@ jobs:
       shell: bash
       run: |
         ls -l wheelhouse
-        test "$(ls wheelhouse/*.whl | wc -l)" = 1
+        test "$(ls wheelhouse/*.whl | wc -l | tr -d ' ')" = 1
         case "$(ls wheelhouse/*.whl)" in
           wheelhouse/jinja2cpp-*-cp312-abi3-*.whl) ;;
           *) echo "not a cp312-abi3 wheel"; exit 1 ;;
