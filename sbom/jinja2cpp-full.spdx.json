@@ -1228,6 +1228,27 @@
       "comment": "role: tooling; phases: ci; exposure: none; delivery: ci; selected-by: always; used-for: CodeQL analysis; why: CI; lighten: Pinned by commit SHA with the release tag in a comment; sha: 9b3254085494b55a0f7c4c2b3d2d52cc712ce370"
     },
     {
+      "SPDXID": "SPDXRef-Package-gha-cibuildwheel",
+      "name": "pypa/cibuildwheel",
+      "versionInfo": "v4.4.0",
+      "supplier": "Organization: Python Packaging Authority",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/pypa/cibuildwheel",
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "BSD-2-Clause",
+      "copyrightText": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:githubactions/pypa/cibuildwheel@v4.4.0"
+        }
+      ],
+      "primaryPackagePurpose": "APPLICATION",
+      "comment": "role: tooling; phases: ci; exposure: none; delivery: ci; selected-by: always; used-for: Python wheels (.github/workflows/python-wheels.yml); why: CI; lighten: Pinned by commit SHA with the release tag in a comment; third-party, builds the wheels with a read-only workflow token; sha: c00fd09edf27d24e38c7ca523f71e198115bee93"
+    },
+    {
       "SPDXID": "SPDXRef-Package-gha-ccache-action",
       "name": "hendrikmuhs/ccache-action",
       "versionInfo": "v1.2.24",
@@ -1537,6 +1558,11 @@
       "relatedSpdxElement": "SPDXRef-Package-jinja2cpp"
     },
     {
+      "spdxElementId": "SPDXRef-Package-gha-cibuildwheel",
+      "relationshipType": "DEV_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-Package-jinja2cpp"
+    },
+    {
       "spdxElementId": "SPDXRef-Package-gha-ccache-action",
       "relationshipType": "DEV_TOOL_OF",
       "relatedSpdxElement": "SPDXRef-Package-jinja2cpp"
@@ -1547,5 +1573,5 @@
       "relatedSpdxElement": "SPDXRef-Package-jinja2cpp"
     }
   ],
-  "documentNamespace": "https://github.com/jinja2cpp/Jinja2Cpp/sbom/jinja2cpp-2.0.0-full-45e05f5ef713138d"
+  "documentNamespace": "https://github.com/jinja2cpp/Jinja2Cpp/sbom/jinja2cpp-2.0.0-full-89660c4e64b60903"
 }
