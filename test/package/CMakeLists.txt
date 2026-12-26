@@ -21,7 +21,6 @@ foreach (_t nonstd::expected-lite expected-lite::expected-lite jinja2cpp::jinja2
         message(STATUS "DIAG ${_t} missing")
     endif ()
 endforeach ()
-message(STATUS "DIAG implicit '${CMAKE_CXX_IMPLICIT_INCLUDE_DIRECTORIES}' CPATH '$ENV{CPATH}' launcher '${CMAKE_CXX_COMPILER_LAUNCHER}' find_pkg_name '${CMAKE_FIND_PACKAGE_NAME}'")
 message(STATUS "DIAG build type '${CMAKE_BUILD_TYPE}' prefix '${CMAKE_PREFIX_PATH}' expected-lite_DIR '${expected-lite_DIR}' INCLUDE_PATH env '$ENV{CPLUS_INCLUDE_PATH}'")
 
 file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/templates/hello.j2 "Hello {{ name }}!")
@@ -125,9 +124,3 @@ if (JINJA2CPP_CHECK_PKGCONFIG AND PKG_CONFIG_FOUND AND NOT WIN32 AND (JINJA2CPP_
         add_test(NAME component_${_comp}_pc COMMAND component_${_comp}_pc)
     endforeach ()
 endif ()
-
-# DIAG 0695 (temporary)
-add_library(diag_probe INTERFACE)
-target_link_libraries(diag_probe INTERFACE jinja2cpp::jinja2cpp)
-file(GENERATE OUTPUT ${CMAKE_BINARY_DIR}/diag.txt CONTENT "includes: $<TARGET_PROPERTY:consumer,INCLUDE_DIRECTORIES>\nlink-closure: $<TARGET_PROPERTY:consumer,LINK_LIBRARIES>\neval: $<TARGET_GENEX_EVAL:consumer,$<TARGET_PROPERTY:nonstd::expected-lite,INTERFACE_INCLUDE_DIRECTORIES>>\n")
-add_custom_target(diag_show ALL COMMAND ${CMAKE_COMMAND} -E cat ${CMAKE_BINARY_DIR}/diag.txt)
