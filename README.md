@@ -1,6 +1,6 @@
 # Benchmark trend
 
-Instruction and allocation counts per iteration on master, one record per commit (320 so far, latest [5539e05](https://github.com/jinja2cpp/Jinja2Cpp/commit/5539e05d0eb77a1e5dd8f2d1924e0531c418a410) on 2026-12-26). Written by the `trend` job of `.github/workflows/benchmark.yml` with `bench/trend.py`; the data is `history.jsonl`.
+Instruction and allocation counts per iteration on master, one record per commit (321 so far, latest [9c10bb5](https://github.com/jinja2cpp/Jinja2Cpp/commit/9c10bb51375ffcefa9e8bc48dbf71e3008e156aa) on 2026-12-27). Written by the `trend` job of `.github/workflows/benchmark.yml` with `bench/trend.py`; the data is `history.jsonl`.
 
 Memory is the bytes a loaded template keeps for `Load/*` and the peak heap use of one render for `Render/*`; vs first compares with the first record that has it.
 
@@ -47,7 +47,7 @@ Memory is the bytes a loaded template keeps for `Load/*` and the peak heap use o
 | [Load/hf_smollm3](#loadhf_smollm3) | 281,804 | 0% |  | 42 | 0% |  | 15,240 | 0% | 0% |
 | [Render/hf_smollm3](#renderhf_smollm3) | 63,928 | 0% |  | 55 | 0% |  | 1,952 | 0% | 0% |
 | [Load/html_autoescape](#loadhtml_autoescape) | 187,664 | 0% |  | 42 | 0% |  | 12,728 | 0% | -48.43% |
-| [Render/html_autoescape](#renderhtml_autoescape) | 1,141,039 | 0% |  | 674 | 0% |  | 46,352 | 0% | +14.78% |
+| [Render/html_autoescape](#renderhtml_autoescape) | 1,140,945 | -0.01% |  | 674 | 0% |  | 46,352 | 0% | +14.78% |
 | [Load/inheritance](#loadinheritance) | 21,359 | 0% | -81.28% | 6 | 0% | -94.39% | 1,368 | 0% | -52.37% |
 | [Render/inheritance](#renderinheritance) | 128,961 | 0% | -82.76% | 12 | 0% | -98.07% | 7,032 | 0% | +16.89% |
 | [Load/inja_medium_template](#loadinja_medium_template) | 43,014 | 0% |  | 9 | 0% |  | 3,520 | 0% | 0% |
@@ -101,7 +101,7 @@ Memory is the bytes a loaded template keeps for `Load/*` and the peak heap use o
 | [Load/tera_big_table](#loadtera_big_table) | 17,577 | 0% |  | 6 | 0% |  | 1,560 | 0% | 0% |
 | [Render/tera_big_table](#rendertera_big_table) | 3,953,801 | 0% |  | 4 | 0% |  | 117,456 | 0% | 0% |
 | [Load/tera_realistic](#loadtera_realistic) | 20,665 | 0% |  | 6 | 0% |  | 1,432 | 0% | 0% |
-| [Render/tera_realistic](#rendertera_realistic) | 43,294 | 0% |  | 22 | 0% |  | 7,624 | 0% | +3.36% |
+| [Render/tera_realistic](#rendertera_realistic) | 43,249 | -0.10% |  | 22 | 0% |  | 7,624 | 0% | +3.36% |
 | [Load/tera_teams](#loadtera_teams) | 28,219 | 0% |  | 6 | 0% |  | 2,360 | 0% | 0% |
 | [Render/tera_teams](#rendertera_teams) | 9,545 | 0% |  | 4 | 0% |  | 816 | 0% | 0% |
 
@@ -115,12 +115,12 @@ Misses per iteration in callgrind's cache model (`count.py --cache-sim`: 32 KB 8
 | Render/big_int_radix | 364,325 | 0% | 351,023 | 0% | 0 |  | 4,638 | 0% |
 | Load/chat_llama | 774 | 0% | 775 | 0% | 0 |  | 9,107 | 0% |
 | Render/chat_llama | 1,183 | 0% | 539 | 0% | 0 |  | 4,599 | 0% |
-| Load/chat_mistral | 1,147 | 0% | 1,106 | 0% | 0 |  | 10,222 | 0% |
-| Render/chat_mistral | 2,006 | 0% | 631 | 0% | 0 |  | 11,245 | 0% |
+| Load/chat_mistral | 1,145 | -0.17% | 1,106 | 0% | 0 |  | 10,222 | 0% |
+| Render/chat_mistral | 2,007 | +0.05% | 630 | -0.16% | 0 |  | 11,245 | 0% |
 | Load/chat_qwen | 555 | 0% | 660 | 0% | 0 |  | 5,701 | 0% |
 | Render/chat_qwen | 1,072 | 0% | 440 | 0% | 0 |  | 3,814 | 0% |
-| Load/config_file | 215 | 0% | 198 | 0% | 0 |  | 2,936 | 0% |
-| Render/config_file | 6,667 | 0% | 1,704 | 0% | 0 |  | 46,456 | 0% |
+| Load/config_file | 216 | +0.47% | 198 | 0% | 0 |  | 2,936 | 0% |
+| Render/config_file | 6,624 | -0.64% | 1,689 | -0.88% | 0 |  | 46,456 | 0% |
 | Load/cycler_methods | 39 | 0% | 46 | 0% | 0 |  | 1,430 | 0% |
 | Render/cycler_methods | 71 | 0% | 37 | 0% | 0 |  | 4,790 | 0% |
 | Load/dict_ops | 39 | 0% | 24 | 0% | 0 |  | 1,468 | 0% |
@@ -130,7 +130,7 @@ Misses per iteration in callgrind's cache model (`count.py --cache-sim`: 32 KB 8
 | Load/filters | 93 | 0% | 52 | 0% | 0 |  | 2,116 | 0% |
 | Render/filters | 9 | 0% | 3 | 0% | 0 |  | 716 | 0% |
 | Load/for_filter_if | 20 | 0% | 16 | 0% | 0 |  | 1,134 | 0% |
-| Render/for_filter_if | 1,714 | 0% | 82 | 0% | 0 |  | 143 | 0% |
+| Render/for_filter_if | 1,714 | 0% | 81 | -1.22% | 0 |  | 143 | 0% |
 | Load/for_loop_vars | 30 | 0% | 17 | 0% | 0 |  | 1,175 | 0% |
 | Render/for_loop_vars | 3 | 0% | 1 | 0% | 0 |  | 104 | 0% |
 | Load/for_range | 6 | 0% | 9 | 0% | 0 |  | 809 | 0% |
@@ -139,7 +139,7 @@ Misses per iteration in callgrind's cache model (`count.py --cache-sim`: 32 KB 8
 | Render/hf_deepseek_v31 | 356 | 0% | 87 | 0% | 0 |  | 1,542 | 0% |
 | Load/hf_gpt_oss | 4,790 | 0% | 3,431 | 0% | 0 |  | 28,286 | 0% |
 | Render/hf_gpt_oss | 1,269 | 0% | 416 | 0% | 0 |  | 5,001 | 0% |
-| Load/hf_hermes2pro | 1,810 | 0% | 1,497 | 0% | 0 |  | 13,140 | 0% |
+| Load/hf_hermes2pro | 1,808 | -0.11% | 1,497 | 0% | 0 |  | 13,140 | 0% |
 | Render/hf_hermes2pro | 793 | 0% | 220 | 0% | 0 |  | 4,500 | 0% |
 | Load/hf_mistral_nemo | 1,417 | 0% | 1,310 | 0% | 0 |  | 11,443 | 0% |
 | Render/hf_mistral_nemo | 839 | 0% | 251 | 0% | 0 |  | 3,881 | 0% |
@@ -151,10 +151,10 @@ Misses per iteration in callgrind's cache model (`count.py --cache-sim`: 32 KB 8
 | Render/hf_qwen3 | 681 | 0% | 217 | 0% | 0 |  | 2,854 | 0% |
 | Load/hf_smollm3 | 519 | 0% | 614 | 0% | 0 |  | 5,280 | 0% |
 | Render/hf_smollm3 | 169 | 0% | 27 | 0% | 0 |  | 1,251 | 0% |
-| Load/html_autoescape | 478 | 0% | 546 | 0% | 0 |  | 4,769 | 0% |
-| Render/html_autoescape | 4,761 | 0% | 1,628 | 0% | 0 |  | 35,421 | 0% |
+| Load/html_autoescape | 476 | -0.42% | 545 | -0.18% | 0 |  | 4,769 | 0% |
+| Render/html_autoescape | 5,398 | +13.38% | 1,723 | +5.84% | 0 |  | 35,417 | -0.01% |
 | Load/inheritance | 1 | 0% | 3 | 0% | 0 |  | 705 | 0% |
-| Render/inheritance | 573 | 0% | 113 | 0% | 0 |  | 798 | 0% |
+| Render/inheritance | 576 | +0.52% | 113 | 0% | 0 |  | 798 | 0% |
 | Load/inja_medium_template | 36 | 0% | 22 | 0% | 0 |  | 1,052 | 0% |
 | Render/inja_medium_template | 110 | 0% | 320 | 0% | 0 |  | 148 | 0% |
 | Load/int_arith | 84 | 0% | 77 | 0% | 0 |  | 2,414 | 0% |
@@ -206,7 +206,7 @@ Misses per iteration in callgrind's cache model (`count.py --cache-sim`: 32 KB 8
 | Load/tera_big_table | 1 | 0% | 3 | 0% | 0 |  | 644 | 0% |
 | Render/tera_big_table | 6,686 | 0% | 1,654 | 0% | 0 |  | 70 | 0% |
 | Load/tera_realistic | 1 | 0% | 3 | 0% | 0 |  | 568 | 0% |
-| Render/tera_realistic | 246 | 0% | 94 | 0% | 0 |  | 1,163 | 0% |
+| Render/tera_realistic | 219 | -10.98% | 91 | -3.19% | 0 |  | 1,163 | 0% |
 | Load/tera_teams | 21 | 0% | 11 | 0% | 0 |  | 1,120 | 0% |
 | Render/tera_teams | 3 | 0% | 1 | 0% | 0 |  | 106 | 0% |
 
