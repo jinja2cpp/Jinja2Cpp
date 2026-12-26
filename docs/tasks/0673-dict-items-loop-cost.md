@@ -1,5 +1,6 @@
 ---
-status: open
+status: in-progress
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1148
 priority: medium
 area: perf
 depends: [0247]
@@ -22,3 +23,26 @@ Keep the lifetime rules for items lent from a host dict (0572, 0573).
 
 **Done when.** `Render/minijinja_map_items` is at least level with Python Jinja2 and under 1,000 Ir per item, with no
 more than one allocation per item, and the instruction-count gate shows no other row above its bar.
+
+
+## Progress (batch 28 P)
+
+`Render/minijinja_map_items` went from 32.7 M to 16.4 M instructions (1,640 Ir an item) and from 40,005 to 30,004
+allocations (three an item); 1.22 ms against Python Jinja2's 1.10 ms on the same machine (0.90x; it was 0.45x).
+- A walk over a host mapping reads its entries once and makes each item when it reaches it, instead of making every
+  tuple up front (peak memory of the case 2.97 MB to 0.81 MB).
+- A two-name target over a tuple of two the template made binds both items in place (`RenderLoopInSlots`), and
+  `AssignTo` reads a plain list's items without making an enumerator (`PlainListItems`): one allocation and about
+  1,000 Ir an item fewer, for every `for a, b` and `set a, b` over a template's own list or tuple.
+
+- Found on the way (the Python module's corpus run): `truncate` of a host sequence (a Python tuple, a deque, the
+  pair of a Python dict's `items()`) raised "has no len()"; it reads the host's `len()` now, as `length` does.
+
+**Tried and dropped.** Making the item a `KeyValuePair` (dictsort's pair, one allocation, 946 Ir an item, 1.4x Python)
+broke the item as a tuple wherever a consumer asks `AsList`: `%` formatting, `truncate`, `startswith`, `urlencode`,
+lending a macro inside it to a host callable, and module exports (verifier round 1). Those gaps exist for dictsort pairs
+already and are filed as 0689.
+
+**Still open.** The three allocations are the tuple itself (`CreateValuesAdapter`: the adapter, its shared storage, the
+vector). A two-item tuple with its items inline would be one allocation, but it is a list accessor of its own that every
+`GetMutableItems` reader would have to accept: a value-model change for a design review, not this perf round.

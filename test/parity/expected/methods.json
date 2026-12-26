@@ -851,6 +851,274 @@
    "output": "a=1;b=2;"
   },
   {
+   "id": "methods.dict_items_pairs",
+   "template": "{% for p in d.items() %}{{ p }}|{{ p[0] }}{{ p[-1] }}|{{ p|list }}|{{ p is sequence }}|{{ p|length }}|{{ p == (p[0], p[1]) }}|{{ p.index(p[1]) }}|{{ p[:1] }};{% endfor %}",
+   "context": {
+    "s": "Hello World",
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "csv": "a,b,,c",
+    "pad": "  x  "
+   },
+   "env": {},
+   "templates": {},
+   "output": "('a', 1)|a1|['a', 1]|True|2|True|1|('a',);('b', 2)|b2|['b', 2]|True|2|True|1|('b',);"
+  },
+  {
+   "id": "methods.dict_items_first_last",
+   "template": "{{ d.items()|first }}|{{ d.items()|last }}|{{ d.items()|map('last')|list }}|{{ d.items()|list|tojson }}|{{ d.items()|sort(reverse=true) }}",
+   "context": {
+    "s": "Hello World",
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "csv": "a,b,,c",
+    "pad": "  x  "
+   },
+   "env": {},
+   "templates": {},
+   "output": "('a', 1)|('b', 2)|[1, 2]|[[\"a\", 1], [\"b\", 2]]|[('b', 2), ('a', 1)]"
+  },
+  {
+   "id": "methods.dict_literal_items_pairs",
+   "template": "{% set x = {'a': 1, 'b': [2]} %}{% for p in x.items() %}{{ p }}{{ p + (3,) }}{{ p * 2 }}{{ p in x.items() }}{{ p|pprint }};{% endfor %}",
+   "context": {
+    "s": "Hello World",
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "csv": "a,b,,c",
+    "pad": "  x  "
+   },
+   "env": {},
+   "templates": {},
+   "output": "('a', 1)('a', 1, 3)('a', 1, 'a', 1)True('a', 1);('b', [2])('b', [2], 3)('b', [2], 'b', [2])True('b', [2]);"
+  },
+  {
+   "id": "methods.dict_items_pair_key",
+   "template": "{% set p = d.items()|first %}{{ {p: 1}[p] }}|{{ [p, ('a', 1)]|unique|list }}|{{ p in [('a', 1)] }}",
+   "context": {
+    "s": "Hello World",
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "csv": "a,b,,c",
+    "pad": "  x  "
+   },
+   "env": {},
+   "templates": {},
+   "output": "1|[('a', 1)]|True"
+  },
+  {
+   "id": "methods.dict_items_unpack_other",
+   "template": "{% for k, v in d.items() %}{% set a, b = (v, k) %}{{ a }}{{ b }}{% endfor %}|{% for p in d.items() %}{% set k, v = p %}{{ k }}{{ v }}{% endfor %}",
+   "context": {
+    "s": "Hello World",
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "csv": "a,b,,c",
+    "pad": "  x  "
+   },
+   "env": {},
+   "templates": {},
+   "output": "1a2b|a1b2"
+  },
+  {
+   "id": "methods.dict_items_pair_no_attrs",
+   "template": "{% for p in d.items() %}{{ p.key is defined }}{{ p.value is defined }}{{ p|tojson }}{% endfor %}",
+   "context": {
+    "s": "Hello World",
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "csv": "a,b,,c",
+    "pad": "  x  "
+   },
+   "env": {},
+   "templates": {},
+   "output": "FalseFalse[\"a\", 1]FalseFalse[\"b\", 2]"
+  },
+  {
+   "id": "methods.dict_items_host_changed_during_walk",
+   "template": "{% for p in d.items() %}{% do d.update({'c': 3}) %}{{ p }};{% endfor %}",
+   "context": {
+    "s": "Hello World",
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "csv": "a,b,,c",
+    "pad": "  x  "
+   },
+   "env": {
+    "extensions": [
+     "do"
+    ]
+   },
+   "templates": {},
+   "error": {
+    "phase": "render",
+    "type": "RuntimeError",
+    "message": "dictionary changed size during iteration"
+   }
+  },
+  {
+   "id": "methods.dict_items_percent_format",
+   "template": "{% for p in d.items() %}{{ '%s=%s;' % p }}{{ p|truncate(3) }}{% endfor %}",
+   "context": {
+    "s": "Hello World",
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "csv": "a,b,,c",
+    "pad": "  x  "
+   },
+   "env": {},
+   "templates": {},
+   "output": "a=1;('a', 1)b=2;('b', 2)"
+  },
+  {
+   "id": "methods.pair_unpack_lists",
+   "template": "{% for a, b in [[1, 2], (3, 4)] %}{{ a }}{{ b }}{% endfor %}|{% set x, y = [5, 6] %}{{ x }}{{ y }}",
+   "context": {
+    "s": "Hello World",
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "csv": "a,b,,c",
+    "pad": "  x  "
+   },
+   "env": {},
+   "templates": {},
+   "output": "1234|56"
+  },
+  {
+   "id": "methods.pair_unpack_too_many",
+   "template": "{% for a, b in [[1, 2, 3]] %}{{ a }}{% endfor %}",
+   "context": {
+    "s": "Hello World",
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "csv": "a,b,,c",
+    "pad": "  x  "
+   },
+   "env": {},
+   "templates": {},
+   "error": {
+    "phase": "render",
+    "type": "ValueError",
+    "message": "too many values to unpack (expected 2)"
+   }
+  },
+  {
+   "id": "methods.pair_unpack_too_few",
+   "template": "{% for a, b in [(1,)] %}{{ a }}{% endfor %}",
+   "context": {
+    "s": "Hello World",
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "csv": "a,b,,c",
+    "pad": "  x  "
+   },
+   "env": {},
+   "templates": {},
+   "error": {
+    "phase": "render",
+    "type": "ValueError",
+    "message": "not enough values to unpack (expected 2, got 1)"
+   }
+  },
+  {
+   "id": "methods.dict_items_loop_peek",
+   "template": "{% for k, v in d.items() %}{{ loop.previtem }}/{{ loop.nextitem }}/{{ k }}{{ v }};{% endfor %}",
+   "context": {
+    "s": "Hello World",
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "csv": "a,b,,c",
+    "pad": "  x  "
+   },
+   "env": {},
+   "templates": {},
+   "output": "/('b', 2)/a1;('a', 1)//b2;"
+  },
+  {
    "id": "methods.dict_setdefault",
    "template": "{{ d.setdefault('z', 9) }}",
    "context": {

@@ -165,6 +165,18 @@ struct SlotSink
 // body that makes no cached lookup must not do (HomeCall::Run): no set statement may run there
 static_assert(!detail::NeedsNoContext(NodeKind::SetLineStmt) && !detail::NeedsNoContext(NodeKind::SetRawBlockStmt) && !detail::NeedsNoContext(NodeKind::SetFilteredBlockStmt));
 
+// The items of a plain list or tuple the template owns, which a walk would give in this order; null for anything else
+// (a set, a view, a generator, a host's list the template has not written to)
+const InternalValueList* PlainListItems(const InternalValue& value)
+{
+    const auto list = AsList(value);
+    if (!list || list->GetIteratorKind() != IteratorKind::None || !list->HasMutableItems())
+    {
+        return nullptr;
+    }
+    return list->GetMutableItems();
+}
+
 // Python's assignment to a target: a name takes the value; a tuple `a, (b, c)` iterates
 // the value, which must yield exactly as many items as the tuple has targets, and assigns
 // them in turn, so a dict gives its keys. A host object (a reflected struct or another
@@ -243,6 +255,13 @@ void AssignTo(TargetNodes target, InternalValue value, Sink& sink, RenderContext
     {
         items.push_back(pair->key);
         items.push_back(pair->value);
+    }
+    else if (const auto* own = PlainListItems(value))
+    {
+        // A list or a tuple the template made (an item of dict.items() too): its items read in place, with no
+        // enumerator made to walk them (docs/tasks/0673)
+        const auto taken = std::min(own->size(), count + 1);
+        items.assign(own->begin(), std::next(own->begin(), static_cast<std::ptrdiff_t>(taken)));
     }
     else
     {
@@ -2223,6 +2242,12 @@ void ForStatement::RenderLoopInSlots(const InternalValue& loopVal, OutStream& os
                 // `for k, v in d|dictsort` (or d.items()): no list of items to unpack through
                 values.BindSlot(slots[target[1].slot.value], target[1].hash, pair->key);
                 values.BindSlot(slots[target[2].slot.value], target[2].hash, pair->value);
+            }
+            else if (const auto* own = isPair ? PlainListItems(curValue) : nullptr; own && own->size() == 2)
+            {
+                // A tuple of two the template made, as an item of dict.items() is (docs/tasks/0673)
+                values.BindSlot(slots[target[1].slot.value], target[1].hash, (*own)[0]);
+                values.BindSlot(slots[target[2].slot.value], target[2].hash, (*own)[1]);
             }
             else
             {
@@ -4308,7 +4333,9 @@ void TemplateRenderer::PushBlocks(IRendererCallback& callback, const ArenaView& 
         return;
     }
     const auto tpl = callback.Templates().Add(nodes);
-    for (const auto block : nodes[m_blocks])
+    const auto blocks = nodes[m_blocks];
+    stack.blocks.reserve(stack.blocks.size() + blocks.size());
+    for (const auto block : blocks)
     {
         stack.blocks[nodes[block].GetName(nodes)].push_back({ tpl, block });
     }
