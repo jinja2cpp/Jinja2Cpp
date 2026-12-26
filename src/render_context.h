@@ -1100,7 +1100,38 @@ public:
     // That record while the module's top level runs; null elsewhere
     // Whether a module's top level imported a name it has not bound again: one test for the rest
     [[nodiscard]] bool HasModuleImports() const { return m_moduleImports != nullptr && !m_moduleImports->empty(); }
-    [[nodiscard]] ModuleImports* TopLevelModuleImports() const { return m_moduleImports && GetScopesCount() == 1 ? m_moduleImports : nullptr; }
+    [[nodiscard]] ModuleImports* TopLevelModuleImports() const { return m_moduleImports && GetScopesCount() == TopLevelDepth() + 1 ? m_moduleImports : nullptr; }
+    // The names of this context's own scopes, an inner one's over those around it, but not one bound only at the entry
+    // of its template, which no context holds. Throws std::bad_alloc
+    [[nodiscard]] InternalValueMap NamesOfOwnScopes() const
+    {
+        InternalValueMap names;
+        for (size_t idx = m_scopes.size(); idx-- != 0;)
+        {
+            for (const auto& [name, value] : m_scopes[idx])
+            {
+                if (!IsEntryBinding(value, HashedName::Hash(name)))
+                {
+                    names.emplace(name, value);
+                }
+            }
+        }
+        return names;
+    }
+    // Calls `visit` with each map of values this context's own scopes hold: the scopes, and the aliases of the templates
+    // of a chain (BindChainAliases)
+    template<typename Visit>
+    void ForEachOwnScope(const Visit& visit) const
+    {
+        for (size_t idx = 0; idx != m_scopes.size(); ++idx)
+        {
+            visit(m_scopes[idx]);
+        }
+        for (const auto& aliases : m_chainAliases)
+        {
+            visit(aliases.names);
+        }
+    }
     // The frame `end` ends: the closures defined in it that something outside holds keep
     // what they see there (ClosureCapture). Cheap when none was defined: a macro call's or a
     // loop's end checks it inline

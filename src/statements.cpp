@@ -4670,17 +4670,17 @@ void TemplateRenderer::RenderAsParent(OutStream& os, RenderContext& values, Bloc
     // The parent's top level has a scope of its own above the child's, as Jinja2's root functions have locals of their
     // own: what it stores is not what the child's macros read, and a name it stores later is undefined in a frame inside
     // it until then, whatever the child set. What it does not store it reads from the child's scope, as Jinja2 reads the
-    // context they share. A child that set nothing leaves its scope to the parent. So does one in a module, whose names
-    // are those of one scope (ImportedModule::Names; docs/tasks/0672)
-    const bool ownScope = frame != nullptr && (!scope.Map().empty() || values.HasChainAliases()) && !values.IsModuleContext();
+    // context they share. A child that set nothing leaves its scope to the parent
+    const bool ownScope = frame != nullptr && (!scope.Map().empty() || values.HasChainAliases());
     if (ownScope)
     {
         values.EnterScope();
     }
     const ParentRender asParent{ childSelf ? &*childSelf : (frame ? frame->ChildSelf() : nullptr), (frame ? frame->ChildScopes() : 0) + (ownScope ? 1U : 0U) };
     RenderBody(os, values, &stack, childName, &asParent);
-    // Closures kept past the context's end keep the names of both scopes, which end with it (CaptureClosures)
-    if (ownScope && !values.KeepsClosures())
+    // Closures kept past the context's end keep the names of both scopes, which end with it (CaptureClosures). So does a
+    // module, whose macros run in its context (ImportedModule::KeepChain)
+    if (ownScope && !values.KeepsClosures() && !values.IsModuleContext())
     {
         values.ExitScope();
         if (values.HasChainAliases())
@@ -4744,7 +4744,7 @@ void TemplateRenderer::RenderBody(OutStream& os, RenderContext& values, BlocksSt
         {
             // What the parents set is not what the macros of this template read for a name its top level resolved itself
             // (docs/tasks/0672)
-            if (const auto aliases = values.Nodes()[m_aliases]; !aliases.empty() && !values.IsModuleContext())
+            if (const auto aliases = values.Nodes()[m_aliases]; !aliases.empty())
             {
                 values.BindChainAliases(aliases);
             }
@@ -5287,6 +5287,21 @@ void ImportedModule::Render(const Tpl& tpl, OutStream& os)
     m_context.ResetAutoescape(m_context.Nodes()[tpl.GetRenderer()].IsAutoescape());
     // Only the names the template, and the ones it extends, define are imported, as in Jinja2
     m_context.Nodes()[tpl.GetRenderer()].RenderAsModule(os, m_context, m_blocks, tpl.SelfName());
+    if (m_context.GetScopesCount() != m_frame.baseDepth)
+    {
+        KeepChain(m_frame.baseDepth);
+    }
+}
+
+void ImportedModule::KeepChain(size_t firstDepth)
+{
+    auto chain = std::make_unique<Chain>();
+    chain->names = m_context.NamesOfOwnScopes();
+    chain->asParent.childScopes = static_cast<std::uint32_t>(m_context.GetScopesCount() - firstDepth);
+    m_chain = std::move(chain);
+    // From now on the module is as its last parent running: a macro of it reads the names of all, one of a child its own
+    m_frame.asParent = &m_chain->asParent;
+    m_frame.baseDepth = m_context.GetScopesCount();
 }
 
 template void ImportedModule::Render(const TemplateImpl<char>& tpl, OutStream& os);
@@ -5634,12 +5649,15 @@ void ImportedModule::ForEachHeldValue(const Note& note) const
     {
         note(m_object);
     }
-    for (const auto& [name, value] : Names())
+    ForEachOwnValue(note);
+    if (hasObject)
     {
-        note(value);
-        if (hasObject && ExportsToObject(name, value))
+        for (const auto& [name, value] : Names())
         {
-            note(value);
+            if (ExportsToObject(name, value))
+            {
+                note(value);
+            }
         }
     }
     for (const auto& [name, value] : m_importerNames)
@@ -5671,10 +5689,7 @@ bool ImportedModule::TreeHeldOnlyByModules(const void* tree, long loads, const s
         }
         owner = &module->m_treeOwner;
         ++holders;
-        for (const auto& [name, value] : module->Names())
-        {
-            noteBody(value);
-        }
+        module->ForEachOwnValue(noteBody);
         for (const auto& [name, value] : module->m_importerNames)
         {
             noteBody(value);
@@ -5873,8 +5888,9 @@ bool ImportedModule::ReachedFromOutside() const
     // Its top level failed in a scope it left (a loop, a `with`), or its `self` was read: what holds those is not among
     // the values below. A module with many names stays, so that the check costs little on each import
     constexpr std::size_t maxNames = 64;
-    const auto& names = Names();
-    if (m_context.GetScopesCount() != m_frame.baseDepth || (m_frame.self && detail::InternalValueAccess::Object(*m_frame.self)) || names.size() > maxNames)
+    std::size_t names = m_chain ? m_chain->names.size() : 0;
+    m_context.ForEachOwnScope([&names](const InternalValueMap& scope) { names += scope.size(); });
+    if (m_context.GetScopesCount() != m_frame.baseDepth || (m_frame.self && detail::InternalValueAccess::Object(*m_frame.self)) || names > maxNames)
     {
         return true;
     }
@@ -5900,12 +5916,15 @@ bool ImportedModule::ReachedFromOutside() const
     {
         note(m_object);
     }
-    for (const auto& [name, value] : names)
+    ForEachOwnValue(note);
+    if (moduleObject)
     {
-        note(value);
-        if (moduleObject && ExportsToObject(name, value))
+        for (const auto& [name, value] : Names())
         {
-            note(value);
+            if (ExportsToObject(name, value))
+            {
+                note(value);
+            }
         }
     }
     // Every closure made on it is one of its names: a macro set again, a `caller`, a `self` or one of its blocks, a

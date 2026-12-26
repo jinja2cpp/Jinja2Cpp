@@ -726,8 +726,35 @@ public:
     // As above, writing the output to `os` (Template::MakeModule)
     template<typename Tpl>
     void Render(const Tpl& tpl, OutStream& os);
-    // The names the module's top level set
-    [[nodiscard]] const InternalValueMap& Names() const { return m_context.GetCurrentScope(); }
+    // The names the module's top level set, those of the templates it extends over its own
+    [[nodiscard]] const InternalValueMap& Names() const { return m_chain ? m_chain->names : m_context.GetCurrentScope(); }
+    // Calls `note` with each value the module's names hold: those of each template of an `extends` chain, which the
+    // macros of that template read, and those of Names() where that is a map of its own (docs/tasks/0672)
+    template<typename Note>
+    void ForEachOwnValue(const Note& note) const
+    {
+        const auto noteAll = [&note](const InternalValueMap& names) {
+            for (const auto& entry : names)
+            {
+                note(entry.second);
+            }
+        };
+        m_context.ForEachOwnScope(noteAll);
+        if (m_chain)
+        {
+            noteAll(m_chain->names);
+        }
+    }
+    // The number of its context's scopes once its top level has run
+    [[nodiscard]] size_t TopLevelScopes() const noexcept { return m_frame.baseDepth; }
+    // The module's context is about to end, before an outer render (RenderContext::CaptureClosures)
+    void NoteContextEnds()
+    {
+        if (m_chain)
+        {
+            m_context.NoteEndedTopLevel(m_frame.baseDepth - m_frame.ChildScopes());
+        }
+    }
     // Whether the module exports `name`, one of Names(): not when its top level imported it and
     // did not set it again, as Jinja2 does not (docs/tasks/0299). Names that start with an
     // underscore are the caller's to leave out
@@ -794,6 +821,9 @@ private:
     // object exports one) and the importer's names it sees (HeldOnlyBy)
     template<typename Note>
     void ForEachHeldValue(const Note& note) const;
+    // Keeps the scopes the templates of the module's chain left for their macros, and makes Names() of them
+    void KeepChain(size_t firstDepth);
+
     // Whether only its `loads` loads, the modules of `all` made from it and their macros hold the tree `tree`. Throws
     // std::bad_alloc
     [[nodiscard]] static bool TreeHeldOnlyByModules(const void* tree, long loads, const std::vector<std::unique_ptr<ImportedModule>>& all);
@@ -805,6 +835,15 @@ private:
     BlocksStack m_blocks;
     // The module's template, for its macros' `self`
     TemplateFrame m_frame;
+    // Of a module whose template extends others, each of which has names of its own; null for the others
+    struct Chain
+    {
+        // As a running parent's frame has it (TemplateFrame::asParent)
+        ParentRender asParent;
+        // What the templates' context holds
+        InternalValueMap names;
+    };
+    std::unique_ptr<Chain> m_chain;
     // What its top level imported (RenderContext::SetModuleImports); before the context, which
     // refers to it
     ModuleImports m_imports;
