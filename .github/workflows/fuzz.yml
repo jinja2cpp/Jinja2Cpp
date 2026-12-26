@@ -60,7 +60,9 @@ jobs:
     name: fuzz ${{ matrix.target }}
     runs-on: ubuntu-24.04
     # Nightly: an hour of fuzzing, then at most 45 minutes of minimizing (resumed the next night when it does not finish),
-    # so that the corpus is always saved
+    # so that the corpus is always saved. A pull request needs 6-10 minutes to build with a cold compiler cache and
+    # about 1-2 minutes to replay the minimized corpus (measured over PR runs of 2026-12-25 and 26, 33 minutes of
+    # headroom; the 21,600-input corpus of 2026-11 took up to 36 minutes, docs/tasks/0576, 0648); 45 stays
     timeout-minutes: ${{ github.event_name == 'pull_request' && 45 || 150 }}
 
     strategy:
@@ -101,9 +103,13 @@ jobs:
       with:
         compiler: clang-18
 
+    # The library objects are the same for every target built with no big-integer backend and no C API (the eight
+    # others), so they share one cache entry: eight entries of 0.1 GB became one, and a pull request found its cache
+    # for two of ten targets only, the rest evicted by the repository's 10 GB limit (docs/tasks/0576). The jobs that
+    # save it add only their small fuzz target; render (Boost big integers) and c_api compile the library differently
     - uses: ./.github/actions/setup-ccache
       with:
-        key: fuzz-clang-18-${{ matrix.target }}-${{ matrix.target == 'render' && 'bigint' || 'none' }}
+        key: fuzz-clang-18-${{ (matrix.target == 'render' || matrix.target == 'c_api') && format('{0}-{1}', matrix.target, matrix.target == 'render' && 'bigint' || 'none') || 'shared-none' }}
 
     - name: Configure
       run: |
