@@ -52,13 +52,22 @@ inline TokenizerConfig ReadTokenizerConfig(const std::filesystem::path& configPa
     }
     TokenizerConfig result;
     result.specials = chat_example::ReadSpecials(config);
+    // As transformers (and scripts/hub_sweep.py) load it: chat_template.jinja beside the config wins over the
+    // legacy "chat_template" key of the config
+    const auto sidecar = configPath.parent_path() / "chat_template.jinja";
     const auto found = config.is_object() ? config.find("chat_template") : config.end();
-    if (found != config.end() && found->is_string())
+    if (std::filesystem::exists(sidecar))
+    {
+        result.defaultTemplate = ReadFile(sidecar);
+    }
+    else if (found != config.end() && found->is_string())
     {
         result.defaultTemplate = found->get<std::string>();
     }
     else if (found != config.end() && found->is_array())
     {
+        // Named templates: "default" is the default and "tool_use" the one for requests with tools; other names
+        // are not used unless the host selects them itself
         for (const auto& entry : *found)
         {
             const auto name = entry.find("name");
@@ -67,12 +76,15 @@ inline TokenizerConfig ReadTokenizerConfig(const std::filesystem::path& configPa
             {
                 continue;
             }
-            (name->get<std::string>() == "tool_use" ? result.toolUseTemplate : result.defaultTemplate) = text->get<std::string>();
+            if (name->get<std::string>() == "default")
+            {
+                result.defaultTemplate = text->get<std::string>();
+            }
+            else if (name->get<std::string>() == "tool_use")
+            {
+                result.toolUseTemplate = text->get<std::string>();
+            }
         }
-    }
-    else if (const auto sidecar = configPath.parent_path() / "chat_template.jinja"; std::filesystem::exists(sidecar))
-    {
-        result.defaultTemplate = ReadFile(sidecar);
     }
     if (result.defaultTemplate.empty())
     {

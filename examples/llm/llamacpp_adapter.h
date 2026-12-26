@@ -17,6 +17,7 @@
 
 #include <chrono>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -56,7 +57,8 @@ struct TemplatesInputs
     bool addGenerationPrompt = true;
     std::vector<ChatTool> tools;
     bool enableThinking = true;
-    std::chrono::system_clock::time_point now = std::chrono::system_clock::now();
+    // llama.cpp's field defaults to the time of the call; here empty means the same, read at the render
+    std::optional<std::chrono::system_clock::time_point> now;
     std::map<std::string, std::string> chatTemplateKwargs; // values are JSON texts or plain strings
 };
 
@@ -140,7 +142,10 @@ inline ChatResult Apply(ChatTemplate& tmpl, const TemplatesInputs& inputs)
     {
         request.extra[name] = detail::ParseOrKeep(value);
     }
-    tmpl.now = inputs.now;
+    if (inputs.now)
+    {
+        tmpl.now = inputs.now; // a fixed time: render with a ChatTemplate that one thread uses
+    }
     return tmpl.Apply(request);
 }
 

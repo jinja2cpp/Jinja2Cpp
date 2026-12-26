@@ -22,6 +22,7 @@
 #include <chrono>
 #include <map>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -58,7 +59,7 @@ public:
 };
 
 // A chat template loaded for one model. Load it once, render it for every request: the render does not
-// change it, so one ChatTemplate serves many threads as long as `now` is not changed while they render
+// change it, so one ChatTemplate serves many threads as long as `now` is left empty (or not changed while they render)
 class ChatTemplate
 {
 public:
@@ -70,7 +71,7 @@ public:
         try
         {
             jinja2::ChatTemplateOptions options;
-            options.now = [this] { return now; };
+            options.now = [this] { return now.value_or(std::chrono::system_clock::now()); };
             options.promptSafeParams = m_specials.names;
             jinja2::ConfigureForChatTemplates(m_env, std::move(options));
             auto& settings = m_env.GetSettings();
@@ -99,8 +100,9 @@ public:
     ChatTemplate(ChatTemplate&&) = delete;
     ChatTemplate& operator=(ChatTemplate&&) = delete;
 
-    // The clock strftime_now() reads (llama.cpp's `now` input). Default: the system clock
-    std::chrono::system_clock::time_point now = std::chrono::system_clock::now();
+    // A fixed time for strftime_now() (llama.cpp's `now` input); empty: the system clock at each render. Set it
+    // only on a ChatTemplate that one thread renders with: it is read by every render
+    std::optional<std::chrono::system_clock::time_point> now;
 
     ChatResult Apply(const ChatRequest& request) const
     {

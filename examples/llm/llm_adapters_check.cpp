@@ -10,7 +10,9 @@
 #include <chrono>
 #include <ctime>
 #include <exception>
+#include <system_error>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <string>
 
@@ -122,6 +124,32 @@ void CheckLoaderAndGenAi(const std::filesystem::path& data)
     Check(Throws([&] { tokenizer.ApplyChatTemplate("", "{}", "", true); }), "messages that are not an array is a ChatError");
 }
 
+void CheckNamedTemplatesAndClock()
+{
+    namespace fs = std::filesystem;
+    const auto dir = fs::temp_directory_path() / "jinja2cpp_llm_example_named";
+    fs::create_directories(dir);
+    const auto write = [&](const char* name, const std::string& text) { std::ofstream(dir / name, std::ios::binary) << text; };
+    // "default" is the default even when another named template follows it
+    write("tokenizer_config.json", R"({"chat_template": [{"name": "default", "template": "A"}, {"name": "other", "template": "B"},
+                                                        {"name": "tool_use", "template": "T"}]})");
+    auto config = llm_example::ReadTokenizerConfig(dir / "tokenizer_config.json");
+    Check(config.SelectTemplate(false) == "A" && config.SelectTemplate(true) == "T", "named templates: default, tool_use");
+    // A chat_template.jinja beside the config wins over its legacy key
+    write("chat_template.jinja", "S");
+    config = llm_example::ReadTokenizerConfig(dir / "tokenizer_config.json");
+    Check(config.SelectTemplate(false) == "S", "the sidecar template wins over the config's key");
+    std::error_code ignored;
+    fs::remove_all(dir, ignored);
+
+    // Without a fixed time every render reads the clock again (a long-lived ChatTemplate must not keep its load date)
+    llm_example::ChatTemplate clock("{{ strftime_now('%Y') }}", ChatMLSpecials());
+    clock.now = std::chrono::system_clock::from_time_t(std::time_t{ 1000000000 }); // September 2001
+    Check(clock.Apply({}).prompt == "2001", "a fixed `now` is used");
+    clock.now.reset();
+    Check(clock.Apply({}).prompt != "2001", "an empty `now` reads the system clock again");
+}
+
 void CheckErrors()
 {
     Check(Throws([] { llm_example::ChatTemplate("{% if %}", ChatMLSpecials()); }), "a template that does not load is a ChatError");
@@ -132,7 +160,10 @@ void CheckErrors()
     llm_example::ChatTemplate loop("{% for i in range(100001) %}{% endfor %}", ChatMLSpecials());
     Check(Throws([&] { loop.Apply({}); }), "range() is capped as the sandbox caps it");
     llm_example::ChatTemplate chatml(kChatML, ChatMLSpecials());
-    { const auto empty = chatml.Apply({}).prompt; Check(empty == "<|im_start|>assistant", "an empty request renders", empty); }
+    {
+        const auto empty = chatml.Apply({}).prompt;
+        Check(empty == "<|im_start|>assistant", "an empty request renders", empty);
+    }
 }
 } // namespace
 
@@ -147,6 +178,7 @@ int main(int argc, char** argv)
     {
         CheckLlamaCpp();
         CheckLoaderAndGenAi(argv[1]);
+        CheckNamedTemplatesAndClock();
         CheckErrors();
     }
     catch (const std::exception& e)

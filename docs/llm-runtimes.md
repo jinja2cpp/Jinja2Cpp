@@ -72,7 +72,7 @@ auto [prompt, generation] = tmpl.Apply(request);
 ```
 
 `ChatTemplate::Apply` is `const`, so one object serves all request threads (the library's
-thread-safety rule for rendering a loaded template). Keep a request's JSON alive for the duration of
+thread-safety rule for rendering a loaded template); leave `now` empty for that, or give a fixed time only to an object one thread uses. Keep a request's JSON alive for the duration of
 the call: the render reads it in place instead of copying it.
 
 ### Mapping your structures
@@ -84,13 +84,13 @@ the call: the render reads it in place instead of copying it.
 | tool-call `arguments` | `tool_calls[].arguments`, a JSON text | inside the messages | pass an **object**, as `transformers` does; a template that calls `arguments|items` fails on a string. The adapter parses the text and keeps it as a string when it is not JSON |
 | `add_generation_prompt` | `add_generation_prompt` | `add_generation_prompt` | |
 | `enable_thinking` and other kwargs | `enable_thinking`, `chat_template_kwargs` | not in the call | extra variables; values are JSON texts or plain strings |
-| `strftime_now()` | `now` | system clock | `ChatTemplate::now`; set it per request when you need a fixed date |
+| `strftime_now()` | `now` | system clock | `ChatTemplate::now`; empty reads the system clock at each render |
 | `bos_token`, `eos_token`, ... | from the tokenizer | from `tokenizer_config.json` | plain params named in `promptSafeParams` are prompt-safe (below) |
 
 Three things stay on your side because they are not template work: grammars and tool-call parsing
 of the reply, adding or stripping BOS (the template prints `bos_token` itself, so a runtime whose
 tokenizer also adds one must strip it), and the choice between a model's `default` and `tool_use`
-named template (`TokenizerConfig::SelectTemplate` does what `transformers` does).
+named template (`TokenizerConfig::SelectTemplate` does what `transformers` does; a `chat_template.jinja` beside the config wins over its `chat_template` key).
 
 ### Special-token injection
 

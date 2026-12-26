@@ -40,7 +40,7 @@ public:
         request.addGenerationPrompt = addGenerationPrompt;
 
         const std::string source = (templateStr != nullptr && *templateStr != '\0') ? std::string(templateStr)
-                                                                                     : m_config.SelectTemplate(hasTools);
+                                                                                    : m_config.SelectTemplate(hasTools);
         // A template given by the caller is a different template from the cached one: load it for this call
         if (templateStr != nullptr && *templateStr != '\0')
         {
