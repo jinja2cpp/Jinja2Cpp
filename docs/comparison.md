@@ -17,7 +17,7 @@ This page is generated, not written: the tables are the output of the commands u
 - **Load vs minja:** faster on 16 of 16 cases both render identically to Python Jinja2, 13.53x on the geometric mean.
 - **Load vs MiniJinja:** faster on 27 of 28 cases both render identically to Python Jinja2, 1.35x on the geometric mean.
 - **Load vs Tera:** faster on 16 of 16 cases both render identically to Python Jinja2, 3.66x on the geometric mean.
-- **Parity with Python Jinja2:** Jinja2C++ renders 2598 of 2621 corpus cases identically (inja 919, minja 1175, llama.cpp engine 1105, jinja.cpp 393).
+- **Parity with Python Jinja2:** Jinja2C++ renders 2599 of 2621 corpus cases identically (inja 919, minja 1175, llama.cpp engine 1105, jinja.cpp 393).
 - **Robustness:** 0 crashes, hangs or memory blow-ups for Jinja2C++ on 4785 inputs.
 
 ## Speed
@@ -144,7 +144,7 @@ The 2621 cases of the parity corpus (`test/parity/cases/`) that use the default 
 | fuzz | 29 | 29 | 21 | 24 | 23 | 4 |
 | globals | 101 | 99 | 32 | 40 | 34 | 18 |
 | i18n | 2 | 2 | 2 | 2 | 2 | 0 |
-| literals | 159 | 157 | 61 | 65 | 68 | 17 |
+| literals | 159 | 158 | 61 | 65 | 68 | 17 |
 | loader | 1 | 1 | 0 | 0 | 0 | 0 |
 | methods | 249 | 245 | 101 | 123 | 116 | 45 |
 | operators | 271 | 268 | 117 | 144 | 140 | 49 |
@@ -158,7 +158,7 @@ The 2621 cases of the parity corpus (`test/parity/cases/`) that use the default 
 | tests | 95 | 92 | 27 | 37 | 45 | 19 |
 | undefined | 77 | 77 | 39 | 45 | 34 | 10 |
 | whitespace | 26 | 26 | 8 | 15 | 12 | 7 |
-| **all** | **2621** | **2598** (99.1%) | **919** (35.1%) | **1175** (44.8%) | **1105** (42.2%) | **393** (15.0%) |
+| **all** | **2621** | **2599** (99.2%) | **919** (35.1%) | **1175** (44.8%) | **1105** (42.2%) | **393** (15.0%) |
 
 ## Robustness
 

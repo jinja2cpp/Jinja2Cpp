@@ -44,7 +44,7 @@ every case where an engine is faster), `bench/parity_matrix.py --out` (new: the 
 environment, 2621 of 4378, through Jinja2C++ and each C++ rival with `robustness_driver --emit`, counted per area as
 identical to Python's output or error), `bench/robustness/run.py --out` and `injection_probe`. Versions come from the
 files that pin them. The `comparison` workflow builds both trees and produces the page on tags and on demand. First
-numbers, from a 4-core container on db80756: Jinja2C++ renders 2598 of 2621 corpus cases like Python (inja 919, minja
+numbers, from a 4-core container on db80756: Jinja2C++ renders 2599 of 2621 corpus cases like Python (inja 919, minja
 1175, llama.cpp engine 1105, jinja.cpp 393) and is faster than Python Jinja2 on every case. Another engine is ahead on two rows only, both inside the noise
 (`Render/tera_teams` Tera 1.03x, `Load/strings` MiniJinja 1.05x); a first run on a busy container showed Tera ahead by
 1.3-1.6x on three rows, which a quiet rerun did not reproduce, so the page is generated from a quiet run and states the
