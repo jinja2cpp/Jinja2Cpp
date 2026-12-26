@@ -1,0 +1,89 @@
+name: robustness
+
+# The robustness column of the engine comparison (docs/tasks/0613, 0679): the fuzz regressions, the
+# parity corpus and the chat templates replayed through Jinja2C++ and four rival engines, each built
+# with AddressSanitizer, under a 1 GiB and 10 s cap per input (bench/robustness/run.py,
+# bench/README.md "Robustness column"). The job fails when Jinja2C++ has a crash, a hang or a memory
+# outcome (--expect-clean jinja2cpp). The rivals' counts are reported in the job summary and in
+# counts.json but not gated: they move with the rivals' releases, which stay pinned in
+# bench/CMakeLists.txt. Release gate G13 (docs/release-2.0.md) names a run of this workflow on the
+# candidate commit. Weekly, on demand and on pull requests that change the column.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    branches:
+      - master
+      - main
+    paths:
+      - 'bench/robustness/**'
+      - 'bench/engines/**'
+      - 'bench/CMakeLists.txt'
+      - '.github/workflows/robustness.yml'
+  schedule:
+    - cron: '17 3 * * 2'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  column:
+    name: robustness column, clang-18 ASan
+    runs-on: ubuntu-24.04
+    # 15 minutes of cold build and 8 of replay on 4 cores, with room for a slow mirror
+    timeout-minutes: 90
+
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+    - name: Install toolchain
+      uses: ./.github/actions/install-toolchain
+      with:
+        compiler: clang-18
+
+    - uses: ./.github/actions/setup-ccache
+      with:
+        key: robustness-clang-18
+
+    # The flags of bench/README.md. The sanitizer goes through the global flags, not
+    # JINJA2CPP_WITH_SANITIZERS, which does not reach the fetched engines.
+    - name: Build robustness_driver
+      run: |
+        cmake -S . -B .build -G Ninja \
+          -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+          -DCMAKE_CXX_FLAGS="-fsanitize=address -fno-omit-frame-pointer" \
+          -DCMAKE_EXE_LINKER_FLAGS=-fsanitize=address \
+          -DJINJA2CPP_DEPS_MODE=internal \
+          -DJINJA2CPP_BUILD_BENCHMARKS=ON \
+          -DJINJA2CPP_BENCH_WITH_OTHER_ENGINES=ON
+        cmake --build .build --parallel --target robustness_driver
+
+    - name: Replay the inputs
+      run: |
+        set -o pipefail
+        python3 bench/robustness/run.py --driver .build/bench/robustness/robustness_driver \
+          --out counts.json --expect-clean jinja2cpp | tee table.md
+        status=$?
+        {
+          echo '### Robustness column'
+          echo
+          echo "Commit ${GITHUB_SHA::7}, clang-18, AddressSanitizer, 1 GiB and 10 s per input. Only Jinja2C++ is gated."
+          echo
+          cat table.md
+        } >> "$GITHUB_STEP_SUMMARY"
+        exit $status
+      shell: bash {0}
+
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      if: always()
+      with:
+        name: robustness-counts
+        path: |
+          counts.json
+          table.md
+        if-no-files-found: ignore

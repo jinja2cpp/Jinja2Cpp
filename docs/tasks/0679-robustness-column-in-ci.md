@@ -1,10 +1,11 @@
 ---
-status: open
+status: done
 priority: low
 area: ci
 depends: [0613]
 touches: [.github/workflows/, bench/robustness/]
 shares: [docs/release-2.0.md]
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1156
 ---
 # Run the robustness column on a schedule and on the release candidate
 
@@ -20,3 +21,5 @@ gate G13 (docs/release-2.0.md) names the run on the candidate commit. The rivals
 rivals' releases, which stay pinned in `bench/CMakeLists.txt`.
 
 **Done when.** The workflow is green on master, its summary shows the table, and G13 cites it.
+
+**Landed.** `.github/workflows/robustness.yml` (weekly Tuesday 03:17 UTC, `workflow_dispatch`, and pull requests that touch the column): clang-18 ASan build of `robustness_driver`, `run.py --out counts.json --expect-clean jinja2cpp`, the table in the job summary, `counts.json` and `table.md` uploaded. G13 in docs/release-2.0.md cites it. The first run is the PR's own check.
