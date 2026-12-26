@@ -5,7 +5,7 @@ MODULE.bazel and BUILD.bazel repeat facts that CMake owns. This script fails whe
 
 * the module version, and JINJA2CPP_VERSION in BUILD.bazel, equal project(VERSION) in CMakeLists.txt;
 * the expected-lite and fast_float archives (URL and SHA-256) are the ones thirdparty/internal_deps.cmake fetches;
-* the fmt and nlohmann_json Registry versions are the pinned ones (the Registry's own `.bcr.N` revisions allowed);
+* the fmt, nlohmann_json and googletest Registry versions are the pinned ones (the Registry's own `.bcr.N` revisions allowed);
 * the library's globbed sources are the sources CMake lists (src/*.cpp), so a new file builds in both.
 
     scripts/check_bazel_module.py
@@ -17,6 +17,9 @@ import base64
 import re
 import sys
 from pathlib import Path
+
+# Where the Registry's version of a dependency cannot follow the pin (see the check in main)
+GOOGLETEST_REGISTRY_LAG = "1.17.0"
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -80,6 +83,15 @@ def main():
         dep = search(rf'bazel_dep\(name\s*=\s*"{name}",\s*version\s*=\s*"([^"]+)"', module, f"the {name} bazel_dep")
         if re.sub(r"\.bcr\.[0-9]+$", "", dep) != pinned:
             problems.append(f"MODULE.bazel {name} {dep} != the pin {pinned} of internal_deps.cmake")
+
+    gtest_pin = search(r"googletest/archive/refs/tags/v([0-9][^/]*?)\.tar\.gz", read("thirdparty/CMakeLists.txt"), "the googletest pin")
+    gtest_dep = search(r'bazel_dep\(name\s*=\s*"googletest",\s*version\s*=\s*"([^"]+)"', module, "the googletest bazel_dep")
+    # The Registry's googletest 1.18.0 requires abseil-cpp 20260526, which the protobuf of Bazel 8.4 (an
+    # abseil 20250814 module) cannot share; the tests of both builds run the same suite on 1.17 and 1.18
+    gtest_bazel = re.sub(r"\.bcr\.[0-9]+$", "", gtest_dep)
+    if gtest_bazel not in (gtest_pin, GOOGLETEST_REGISTRY_LAG):
+        problems.append(f"MODULE.bazel googletest {gtest_dep} is neither the pin {gtest_pin} of thirdparty/CMakeLists.txt "
+                        f"nor the recorded {GOOGLETEST_REGISTRY_LAG}")
 
     cmake_sources = set(re.findall(r"\bsrc/[A-Za-z0-9_]+\.cpp\b", search(r"set\(JINJA2CPP_SOURCES(.*?)\n\)", cmake, "JINJA2CPP_SOURCES")))
     cmake_sources.add("src/chat_template.cpp")  # added when JINJA2CPP_WITH_CHAT_TEMPLATES is ON, the default
