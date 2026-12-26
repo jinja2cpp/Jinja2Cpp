@@ -22,8 +22,9 @@ bazel_dep(name = "nlohmann_json", version = "3.12.0.bcr.3")
 
 bazel_dep(name = "googletest", version = "1.17.0.bcr.2", dev_dependency = True)
 
-# The command-line tool (tools/cli) and the Boost.Multiprecision adapter with its test: not needed by a library user
-bazel_dep(name = "yaml-cpp", version = "0.9.0.bcr.1")
+# The command-line tool (tools/cli): a library user does not build it. The Boost.Multiprecision adapter
+# (@jinja2cpp//:boost_multiprecision) is a public target, so its dependency is a regular one
+bazel_dep(name = "yaml-cpp", version = "0.9.0.bcr.1", dev_dependency = True)
 bazel_dep(name = "boost.multiprecision", version = "1.93.0")
 
 # Not in the Registry at the pinned version (fast_float) or at all (expected-lite): the same release
