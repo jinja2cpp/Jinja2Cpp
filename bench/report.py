@@ -274,7 +274,7 @@ def threads_section(threads, out):
         return
     rates = {}
     for b in threads.get("benchmarks", []):
-        m = re.match(r"MT/Render/(.+)/threads:(\d+)(?:/real_time)?$", b.get("run_name", b["name"]))
+        m = re.match(r"MT/Render/(.+?)(?:/real_time)?/threads:(\d+)(?:/real_time)?$", b.get("run_name", b["name"]))
         iteration = b.get("run_type", "iteration") == "iteration" and "aggregate_name" not in b
         if m and b.get("items_per_second") and (iteration or b.get("aggregate_name") == "median"):
             rates[(m.group(1), int(m.group(2)))] = b["items_per_second"]

@@ -1,5 +1,5 @@
 ---
-status: open
+status: in-progress
 priority: medium
 area: docs
 depends: [0246]
@@ -26,3 +26,14 @@ another task's output or a decision, and it is not on the website yet.
 
 **Done when.** The page is live at `/docs/comparison/` on the site, carries the module, thread, Hub and footprint
 sections, and the release steps name the regeneration.
+
+**Progress (batch 31 W).** `bench/report.py` takes four more optional inputs: `--threads` (items 3), `--module-tests` (item 2: the
+pass rate from the pytest output of `test_parity_corpus.py`), `--hub` (item 3, the `hub-sweep` report) and `--footprint` /
+`--footprint-minsize` (item 4). `comparison.yml` builds the Python module for `run.py --python-module`, runs the thread
+benchmark and the module test, and takes the footprint and Hub files from the artifacts of the latest successful `footprint`
+and `hub-sweep` runs (the footprint build takes about 20 minutes and the sweep needs the Hub). The generator also read the rival pins
+from `bench/CMakeLists.txt` after 0615 moved them to `bench/engines/fetch.cmake`; fixed. The release step is in
+`docs/release-2.0.md` section 7. `docs/comparison.md` is the page of a dispatched run on this branch (Python module 4332 of
+4378, Hub 106 of 106 templates, footprint 9.3 MiB against 0.26-0.56 MiB). The site entry is jinja2cpp.github.io PR 15; item 1
+is done when its pin moves to the commit of this PR. Open: the page names the commit of the run, not of the merge.
+
