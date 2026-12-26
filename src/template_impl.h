@@ -1420,6 +1420,7 @@ private:
             {
                 if (module)
                 {
+                    module->NoteContextEnds();
                     module->Context().CaptureClosures(FrameEnd{ 0, true, 0, 0 });
                 }
             }
@@ -1435,8 +1436,7 @@ private:
             {
                 if (module)
                 {
-                    auto& moduleContext = module->Context();
-                    moduleContext.EndScopesLeftByFailure(moduleContext.FirstOwnScope());
+                    module->Context().EndScopesLeftByFailure(module->TopLevelScopes());
                 }
             }
         }
@@ -1649,13 +1649,14 @@ private:
             for (auto p = mark.modules; p != modules.size(); ++p)
             {
                 auto& context = modules[p]->Context();
-                if (context.GetScopesCount() == context.FirstOwnScope() || !EndsWithCall(modules[p].get(), isKept))
+                const auto topLevel = modules[p]->TopLevelScopes();
+                if (context.GetScopesCount() == topLevel || !EndsWithCall(modules[p].get(), isKept))
                 {
                     continue;
                 }
                 try
                 {
-                    context.EndScopesLeftByFailure(context.FirstOwnScope());
+                    context.EndScopesLeftByFailure(topLevel);
                 }
                 catch (const std::bad_alloc&) // NOLINT(bugprone-empty-catch): the comment above says what happens
                 {
@@ -2206,10 +2207,7 @@ private:
             // that fails, the modules stay until a later call
             for (const auto* module : ending)
             {
-                for (const auto& [name, value] : module->Names())
-                {
-                    CycleCollector::NoteStore(value);
-                }
+                module->ForEachOwnValue([](const InternalValue& value) { CycleCollector::NoteStore(value); });
             }
             EndGroup(ending, staying, imports, forget);
             return true;

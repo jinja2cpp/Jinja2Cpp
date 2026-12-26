@@ -219,7 +219,8 @@ void RenderContext::BindFromBelow(ScopeRef& scope, Span<const SlotName> names)
         // A copy of no value, Jinja2's `missing`, is one too: an include passes over it (docs/tasks/0668)
         if (auto* undefined = GetIf<UndefinedValue>(&value))
         {
-            undefined->atEntry = !found || IsPassedOver(name);
+            // Also of an alias of a chain's template, which is in no scope (BindChainAliases, docs/tasks/0672)
+            undefined->atEntry = !found || IsEntryBinding(*undefined, name.hash) || IsPassedOver(name);
             undefined->entryHash = static_cast<std::uint32_t>(name.hash);
             if (undefined->atEntry)
             {

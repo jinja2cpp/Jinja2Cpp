@@ -773,10 +773,7 @@ struct TemplateModuleState : std::enable_shared_from_this<TemplateModuleState<Ch
         {
             try
             {
-                for (const auto& [name, value] : module->Names())
-                {
-                    CycleCollector::NoteStore(value);
-                }
+                module->ForEachOwnValue([](const InternalValue& value) { CycleCollector::NoteStore(value); });
             }
             catch (const std::bad_alloc&) // NOLINT(bugprone-empty-catch): best effort, the comment above says what is lost
             {
@@ -1053,12 +1050,11 @@ struct TemplateModuleState : std::enable_shared_from_this<TemplateModuleState<Ch
     static void LiveRoots(const void* state, std::vector<const ValueObject*>& roots)
     {
         const auto& self = *static_cast<const TemplateModuleState*>(state);
-        for (const auto& [name, value] : self.module->Names())
-        {
+        self.module->ForEachOwnValue([&roots](const InternalValue& value) {
             const auto* object = detail::InternalValueAccess::Object(value);
             if (!object)
             {
-                continue;
+                return;
             }
             roots.push_back(object);
             const auto own = OwnObjectOf(value);
@@ -1070,7 +1066,7 @@ struct TemplateModuleState : std::enable_shared_from_this<TemplateModuleState<Ch
             {
                 own->Traverse([&roots](const ValueObject* attribute) { roots.push_back(attribute); });
             }
-        }
+        });
     }
 
     // A template callable of the module found in a value handed to the host, whose errors name
