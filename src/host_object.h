@@ -141,6 +141,10 @@ public:
     [[nodiscard]] virtual HostReprKind ReprKind() const { return HostReprKind::Own; }
     // x[key] = value; false for an object that takes no item (docs/tasks/0672)
     [[nodiscard]] virtual bool SetItem(const InternalValue& /*key*/, const InternalValue& /*value*/) const { return false; }
+    // x.items() of a mapping whose own `items` is not the container's (IHostObject::Items); nullopt reads Iterate and GetItem
+    [[nodiscard]] virtual std::optional<std::vector<KeyValuePair>> Items() const { return std::nullopt; }
+    // pformat of the object laid out for a column (IHostObject::PrettyPrint); nullopt prints Repr
+    [[nodiscard]] virtual std::optional<std::string> PrettyPrint(size_t /*indent*/, size_t /*allowance*/, size_t /*width*/, size_t /*level*/) const { return std::nullopt; }
 };
 
 // The map accessor that carries a host object into the engine's values. Reading it as a map
@@ -160,6 +164,7 @@ public:
     [[nodiscard]] InternalValue GetItem(const std::string& name) const override;
     [[nodiscard]] std::vector<std::string> GetKeys() const override;
     [[nodiscard]] std::vector<KeyValuePair> GetEntries() const override;
+    [[nodiscard]] std::vector<KeyValuePair> GetItemEntries() const override;
     [[nodiscard]] InternalValueList GetKeyValues() const override;
     [[nodiscard]] std::optional<InternalValue> FindItem(const InternalValue& key) const override;
     [[nodiscard]] GenericMap CreateGenericMap() const override;

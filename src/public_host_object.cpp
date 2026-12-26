@@ -223,6 +223,16 @@ bool IHostObject::SetItem(const Value& /*key*/, const Value& /*value*/) const
     return false;
 }
 
+std::optional<std::vector<std::pair<Value, Value>>> IHostObject::Items() const
+{
+    return std::nullopt;
+}
+
+std::optional<std::string> IHostObject::PrettyPrint(size_t /*indent*/, size_t /*allowance*/, size_t /*width*/, size_t /*level*/) const
+{
+    return std::nullopt;
+}
+
 std::optional<size_t> IHostObject::Hash() const
 {
     return std::hash<const void*>()(Identity());
@@ -523,6 +533,25 @@ public:
     [[nodiscard]] std::optional<InternalValue> ToFloat() const override { return ToEngine(m_object->ToFloat()); }
     [[nodiscard]] HostReprKind ReprKind() const override { return m_object->ReprKind(); }
     [[nodiscard]] bool SetItem(const InternalValue& key, const InternalValue& value) const override { return m_object->SetItem(ToHostValue(key), ToHostValue(value)); }
+    [[nodiscard]] std::optional<std::vector<KeyValuePair>> Items() const override
+    {
+        auto pairs = m_object->Items();
+        if (!pairs)
+        {
+            return std::nullopt;
+        }
+        std::vector<KeyValuePair> entries;
+        entries.reserve(pairs->size());
+        for (auto& [key, value] : *pairs)
+        {
+            entries.push_back(KeyValuePair{ HostResultToInternal(std::move(key)), HostResultToInternal(std::move(value)) });
+        }
+        return entries;
+    }
+    [[nodiscard]] std::optional<std::string> PrettyPrint(size_t indent, size_t allowance, size_t width, size_t level) const override
+    {
+        return m_object->PrettyPrint(indent, allowance, width, level);
+    }
 
 private:
     [[nodiscard]] ListAdapter ByIndex() const

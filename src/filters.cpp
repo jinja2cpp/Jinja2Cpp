@@ -704,7 +704,7 @@ InternalValue DictSort::Filter(const InternalValue& baseVal, RenderContext& cont
     bool sortByKey = false;
     bool keysAreStrings = true;
 
-    auto entries = map->GetEntries();
+    auto entries = map->GetItemEntries();
 
     if (AsString(byVal) == "key") // Sort by key
     {
@@ -2809,7 +2809,7 @@ InternalValue ValueConverter::Items(const InternalValue& baseVal, RenderContext&
         context.GetRendererCallback()->ThrowRuntimeError(ErrorCode::InvalidValueType, ValuesList{});
     }
     InternalValueList items;
-    for (auto& [key, value] : map->GetEntries())
+    for (auto& [key, value] : map->GetItemEntries())
     {
         items.emplace_back(ListAdapter::CreateAdapter(InternalValueList{ std::move(key), std::move(value) }).MarkAsTuple());
     }

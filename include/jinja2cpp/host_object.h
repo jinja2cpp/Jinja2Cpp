@@ -16,6 +16,7 @@
 #include <tuple>
 #include <type_traits>
 #include <utility>
+#include <vector>
 
 JINJA2CPP_SUPPRESS_DLL_INTERFACE_WARNINGS_BEGIN
 
@@ -398,6 +399,26 @@ public:
      * item assignment"). An object that refuses this key or value throws
      */
     [[nodiscard]] virtual bool SetItem(const Value& key, const Value& value) const;
+    /*!
+     * \brief The pairs of `x.items()`, when the object's own `items` is not the container's
+     *
+     * Jinja2's `items`, `dictsort`, `xmlattr`, `tojson`, `pprint` and, for a dict, `urlencode` call `x.items()`, where the
+     * engine reads a mapping's entries as the keys \ref Iterate gives, each with \ref GetItem (docs/tasks/0685). A dict
+     * subclass that overrides `items` has to say what it gives: return the pairs in order, a key and its value each. The
+     * default, nullopt, keeps the engine's reading. Only an object with \ref IsMapping is asked.
+     */
+    [[nodiscard]] virtual std::optional<std::vector<std::pair<Value, Value>>> Items() const;
+    /*!
+     * \brief The text of `pprint.pformat` for this object, when its layout is not a list's, a tuple's or a dict's
+     *
+     * Python's `pprint` has a layout of its own for `UserDict`, `OrderedDict`, `defaultdict`, `Counter`, `ChainMap`, `deque`
+     * and others, which \ref ReprKind cannot name (docs/tasks/0686). The engine asks an object that is too wide for its
+     * line, the one it counts from `indent` columns in with `allowance` more reserved at the end of the last line; the answer
+     * is what `PrettyPrinter(width=width)._format(x, stream, indent, allowance, {}, level)` writes, `level` counting the containers around the object (0 at the top; `UserString` parenthesizes its text
+     * at 1), whose first line starts at the
+     * current column and whose other lines carry their own `indent` spaces. nullopt, the default, prints \ref Repr.
+     */
+    [[nodiscard]] virtual std::optional<std::string> PrettyPrint(size_t indent, size_t allowance, size_t width, size_t level) const;
 };
 
 /*!

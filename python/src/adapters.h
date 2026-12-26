@@ -60,6 +60,8 @@ public:
     [[nodiscard]] std::optional<bool> Contains(const jinja2::Value& item) const override;
     [[nodiscard]] jinja2::HostReprKind ReprKind() const override;
     [[nodiscard]] bool SetItem(const jinja2::Value& key, const jinja2::Value& value) const override;
+    [[nodiscard]] std::optional<std::vector<std::pair<jinja2::Value, jinja2::Value>>> Items() const override;
+    [[nodiscard]] std::optional<std::string> PrettyPrint(size_t indent, size_t allowance, size_t width, size_t level) const override;
     [[nodiscard]] std::optional<size_t> Len() const override;
     [[nodiscard]] bool Truth() const override;
     [[nodiscard]] std::optional<bool> Equals(const jinja2::Value& other) const override;
@@ -90,6 +92,8 @@ private:
     // -1 unknown, else whether the object has __html__, and is a collections.abc.Mapping
     mutable signed char m_markupLike = -1;
     mutable signed char m_mapping = -1;
+    // -1 unknown, else whether the type's `items` is not dict's nor Mapping's (docs/tasks/0685)
+    mutable signed char m_ownItems = -1;
     mutable std::string m_typeName;
 };
 

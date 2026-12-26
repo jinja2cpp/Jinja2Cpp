@@ -1682,7 +1682,7 @@ InternalValue StringConverter::ApplyUrlEncode(const InternalValue& baseVal, Rend
     // A mappingproxy is no dict to it: its keys are the pairs to unpack (docs/tasks/0538)
     if (objectMap && !objectIterates && !objectMap->GetProxiedMapping())
     {
-        for (auto& [key, value] : objectMap->GetEntries())
+        for (auto& [key, value] : objectMap->GetItemEntries())
         {
             appendPair(key, value);
         }

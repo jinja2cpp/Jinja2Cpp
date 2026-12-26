@@ -71,6 +71,10 @@ struct ToySpec
     const char* typeName = "Toy";
     // Whose repr it kept, for pprint (task 0453)
     HostReprKind reprKind = HostReprKind::Own;
+    // Its own items() (task 0685), and the layout pprint takes from it past one line (task 0686); the columns it was asked for
+    std::optional<std::vector<std::pair<Value, Value>>> pairs;
+    std::optional<std::string> layout;
+    std::shared_ptr<std::vector<size_t>> layoutAsked = std::make_shared<std::vector<size_t>>();
     // Its __setitem__ stores here (task 0672); no item assignment when null. A key "bad" makes it throw
     std::shared_ptr<std::map<std::string, Value>> stored;
     std::optional<Value> toInt;
@@ -340,6 +344,12 @@ public:
     [[nodiscard]] const void* Identity() const override { return m_spec.get(); }
     [[nodiscard]] bool IsMapping() const override { return m_spec->mapping; }
     [[nodiscard]] HostReprKind ReprKind() const override { return m_spec->reprKind; }
+    [[nodiscard]] std::optional<std::vector<std::pair<Value, Value>>> Items() const override { return m_spec->pairs; }
+    [[nodiscard]] std::optional<std::string> PrettyPrint(size_t indent, size_t allowance, size_t width, size_t level) const override
+    {
+        *m_spec->layoutAsked = { indent, allowance, width, level };
+        return m_spec->layout;
+    }
     [[nodiscard]] bool SetItem(const Value& key, const Value& value) const override
     {
         if (!m_spec->stored)
@@ -2652,6 +2662,37 @@ TEST(PublicHostObjectTest, MappingPrettyPrints)
     const std::string wide(76, 'w');
     EXPECT_EQ("['" + wide + "',\n <redacted>]", Render("{{ ['" + wide + "', own]|pprint }}", params));
     EXPECT_EQ(L"[<redacted>]", RenderW(L"{{ [own]|pprint }}", params));
+}
+
+// A mapping that answers Items is read through it by the filters that call x.items() (0685), and keeps its keys for the rest
+TEST(PublicHostObjectTest, MappingWithItemsOfItsOwn)
+{
+    ToySpec spec;
+    spec.mapping = true;
+    spec.reprKind = HostReprKind::Dict;
+    spec.len = 1;
+    spec.iteration = std::vector<Value>{ Value("a") };
+    spec.items.emplace("a", Value(1));
+    spec.pairs = std::vector<std::pair<Value, Value>>{ { Value("q"), Value(2) }, { Value("b"), Value(3) } };
+    const ValuesMap params{ { "d", MakeToy(spec) } };
+    EXPECT_EQ("[('b', 3), ('q', 2)] [('q', 2), ('b', 3)]", Render("{{ d|dictsort }} {{ d|items|list }}", params));
+    EXPECT_EQ(" q=\"2\" b=\"3\" q=2&amp;b=3 {\"b\": 3, \"q\": 2} {'b': 3, 'q': 2}", Render("{{ d|xmlattr }} {{ d|urlencode|e }} {{ d|tojson }} {{ d|pprint }}", params));
+    // Everything else reads the keys of iter(x)
+    EXPECT_EQ("a 1 1", Render("{% for k in d %}{{ k }} {{ d[k] }}{% endfor %} {{ d|length }}", params));
+}
+
+// An object may lay itself out (0686): at the column the engine reached, the first line unindented
+TEST(PublicHostObjectTest, ObjectLaysItselfOut)
+{
+    ToySpec spec;
+    spec.repr = std::string(90, 'r');
+    spec.layout = "L(\n   1)";
+    const ValuesMap params{ { "o", MakeToy(spec) } };
+    const std::string wide(60, 'w');
+    EXPECT_EQ("L(\n   1)", Render("{{ o|pprint }}", params));
+    EXPECT_EQ((std::vector<size_t>{ 0, 0, 80, 0 }), *spec.layoutAsked);
+    EXPECT_EQ("['" + wide + "',\n L(\n   1)]", Render("{{ ['" + wide + "', o]|pprint }}", params));
+    EXPECT_EQ((std::vector<size_t>{ 1, 1, 80, 1 }), *spec.layoutAsked);
 }
 
 // A block set into an attribute is Jinja2's `x['v'] = ...`: the object stores the item, or refuses (0672)
