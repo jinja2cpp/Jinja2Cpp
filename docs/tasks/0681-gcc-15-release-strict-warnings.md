@@ -46,7 +46,8 @@ once the pin moves past this fix.
 
 **Second round (PR #1160, the first gcc-15 rows).** The rows were red for two other GCC 15 errors, both reproduced in the
 Ubuntu 26.04 root and fixed: `-Wmismatched-new-delete` in `MakeRef<HostBridge>` (the bridge took `ValueObject`'s charged
-`operator new` but freed with the global delete, so its charge was never released as well: `HostBridge` now allocates from
-the global function, like its inline path), and an incomplete `GenericList::iterator` in nlohmann's range probing in
+`operator new` but freed with the global delete, so its charge was never released either: `HostBridge` keeps the
+charge, spells out its `operator new` and credits the charge in its destructor unless it is an inline block; Codex found
+that dropping the charge instead would let a template keep bridges past `maxRenderMemory`), and an incomplete `GenericList::iterator` in nlohmann's range probing in
 `allocation_failure_test.cpp` (the test compares as text; the header fragility is 0694). Release C++17 and Debug C++23
 shared both build and pass `ctest` with GCC 15.2 now. Whether the `MapCase` change was needed stays unknown.

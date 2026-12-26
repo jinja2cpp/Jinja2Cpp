@@ -6,6 +6,7 @@
 #include "host_views.h"
 #include "internal_value.h"
 #include "intrusive_ptr.h"
+#include "recursion_guard.h"
 #include "undefined.h"
 
 #include <jinja2cpp/generic_list_iterator.h>
@@ -599,13 +600,17 @@ public:
         {
             m_engine.DestroyInline();
         }
+        else
+        {
+            // Made by MakeRef: charged to the render by operator new below, credited here (the inline block is not charged)
+            ReleaseRenderMemory(sizeof(HostBridge));
+        }
     }
 
-    // The bridge and the object after it are one block, from the global allocation function either way:
-    // MakeRef would otherwise take ValueObject's charged operator new and this delete would never
-    // release the charge, and GCC 15 reports the mismatch (-Wmismatched-new-delete, 0681)
-    static void* operator new(size_t size) { return ::operator new(size); }         // NOLINT(misc-new-delete-overloads)
-    static void operator delete(void* block) noexcept { ::operator delete(block); } // NOLINT(misc-new-delete-overloads): allocated by NewInlineBridge
+    // MakeRef's bridge is charged like every ValueObject; the block is freed by the global function either way, so
+    // the pair is spelled out here (GCC 15 reports ValueObject's operator new against this delete, 0681)
+    static void* operator new(size_t size) { return ValueObject::operator new(size); } // NOLINT(misc-new-delete-overloads)
+    static void operator delete(void* block) noexcept { ::operator delete(block); }    // NOLINT(misc-new-delete-overloads): allocated by NewInlineBridge
 
     [[nodiscard]] const IHostObject& Object() const noexcept { return *m_engine.Object(); }
     // The description when the object is MakeUndefined's, else null
