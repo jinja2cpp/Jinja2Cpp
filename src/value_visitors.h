@@ -1379,37 +1379,31 @@ struct BinaryMathOperation : BaseVisitor<>
         }
     }
 
+    // The TypeError of an operand pair the operator does not take. The template only gathers what
+    // the message needs from the two types; the message is built out of line, so the thousands of
+    // (left, right) pairs the visitors instantiate share one copy of it (docs/tasks/0699)
     template<typename L, typename R>
     [[noreturn]] void ThrowUnsupported(const L& left, const R& right) const
     {
-        const std::string leftType = PythonTypeName(left);
-        const std::string rightType = PythonTypeName(right);
-        using namespace std::string_literals;
-        if (IsOrdering())
-        {
-            throw TemplateRuntimeError("'"s + OperatorName() + "' not supported between instances of '" + leftType + "' and '" + rightType + "'");
-        }
-        if (m_oper == BinaryExpression::Plus && leftType == "str")
-        {
-            throw TemplateRuntimeError("can only concatenate str (not \"" + rightType + "\") to str");
-        }
-        // A list or tuple on the left, as Python's sq_concat says it (a host object that declined `+`, task 0582)
+        // A list or tuple on the left concatenates as Python's sq_concat says it (a host object that
+        // declined `+`, task 0582)
+        bool leftConcatenates = false;
         if constexpr (std::is_same_v<L, ListRef>)
         {
-            if (m_oper == BinaryExpression::Plus && !left.GetRangeInfo() && left.GetIteratorKind() == IteratorKind::None)
-            {
-                throw TemplateRuntimeError("can only concatenate "s + leftType + " (not \"" + rightType + "\") to " + leftType);
-            }
+            leftConcatenates = !left.GetRangeInfo() && left.GetIteratorKind() == IteratorKind::None;
         }
         // Python tries the left operand's sequence repeat, then the right's (docs/tasks/0420); an
         // int beyond int64 is an OverflowError there
         constexpr bool hasBigInt = std::is_same_v<L, BigIntView> || std::is_same_v<R, BigIntView>;
-        if (!hasBigInt && m_oper == BinaryExpression::Mul && (IsRepeatable(left) || IsRepeatable(right)))
-        {
-            throw TemplateRuntimeError(TemplateRuntimeError::PythonClass::TypeError, "can't multiply sequence by non-int of type '" + (IsRepeatable(left) ? rightType : leftType) + "'");
-        }
-        throw TemplateRuntimeError("unsupported operand type(s) for "s + OperatorName() + ": '" + leftType + "' and '" + rightType + "'");
+        ThrowUnsupportedOperands(m_oper, PythonTypeName(left), PythonTypeName(right), leftConcatenates, !hasBigInt && IsRepeatable(left), !hasBigInt && IsRepeatable(right));
     }
+
+    [[noreturn]] static void ThrowUnsupportedOperands(BinaryExpression::Operation oper,
+                                                      const char* leftType,
+                                                      const char* rightType,
+                                                      bool leftConcatenates,
+                                                      bool leftRepeats,
+                                                      bool rightRepeats);
 
     // An operand of a set's `-` that is no list but iterates: a str's characters, a dict's keys
     template<typename T>
@@ -2840,10 +2834,30 @@ inline double ConvertToDouble(const InternalValue& val, double def = 0)
     return Apply<visitors::DoubleEvaluator>(val, def);
 }
 
+// Calls `fn` with the text of a string value, as a std::string_view or std::wstring_view, and
+// returns its result; any other value gives a default-constructed result. With the default
+// converter this reads the text in place instead of visiting the variant: a visit instantiated
+// a dispatch stub per alternative for every `fn`, about 1500 stubs in all (docs/tasks/0699)
 template<template<typename> class Cvt = visitors::StringConverterImpl, typename Fn>
 auto ApplyStringConverter(const InternalValue& str, Fn&& fn)
 {
-    return Apply<Cvt<Fn>>(str, std::forward<Fn>(fn));
+    if constexpr (std::is_same_v<Cvt<Fn>, visitors::StringConverterImpl<Fn>>)
+    {
+        using R = typename visitors::StringConverterImpl<Fn>::R;
+        if (const auto narrow = AsStringView<char>(str))
+        {
+            return R(fn(*narrow));
+        }
+        if (const auto wide = AsStringView<wchar_t>(str))
+        {
+            return R(fn(*wide));
+        }
+        return R();
+    }
+    else
+    {
+        return Apply<Cvt<Fn>>(str, std::forward<Fn>(fn));
+    }
 }
 
 template<typename CharT>

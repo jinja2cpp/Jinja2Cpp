@@ -41,6 +41,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <cstring>
 #include <exception>
 #include <functional>
 #include <iterator>
@@ -71,6 +72,34 @@ void ThrowSequenceTooLong(uint64_t size, const char* what)
     }
     throw ResourceLimitError("maxSequenceSize",
                              std::string(what) + " of length " + std::to_string(size) + " is longer than " + std::to_string(detail::t_renderLimits.maxSequenceSize));
+}
+
+void visitors::BinaryMathOperation::ThrowUnsupportedOperands(BinaryExpression::Operation oper,
+                                                             const char* leftType,
+                                                             const char* rightType,
+                                                             bool leftConcatenates,
+                                                             bool leftRepeats,
+                                                             bool rightRepeats)
+{
+    using namespace std::string_literals;
+    const BinaryMathOperation op(oper);
+    if (op.IsOrdering())
+    {
+        throw TemplateRuntimeError("'"s + op.OperatorName() + "' not supported between instances of '" + leftType + "' and '" + rightType + "'");
+    }
+    if (oper == BinaryExpression::Plus && std::strcmp(leftType, "str") == 0)
+    {
+        throw TemplateRuntimeError("can only concatenate str (not \""s + rightType + "\") to str");
+    }
+    if (oper == BinaryExpression::Plus && leftConcatenates)
+    {
+        throw TemplateRuntimeError("can only concatenate "s + leftType + " (not \"" + rightType + "\") to " + leftType);
+    }
+    if (oper == BinaryExpression::Mul && (leftRepeats || rightRepeats))
+    {
+        throw TemplateRuntimeError(TemplateRuntimeError::PythonClass::TypeError, "can't multiply sequence by non-int of type '"s + (leftRepeats ? rightType : leftType) + "'");
+    }
+    throw TemplateRuntimeError("unsupported operand type(s) for "s + op.OperatorName() + ": '" + leftType + "' and '" + rightType + "'");
 }
 
 namespace

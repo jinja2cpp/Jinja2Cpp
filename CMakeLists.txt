@@ -495,6 +495,20 @@ target_compile_options(${LIB_TARGET_NAME} PRIVATE ${JINJA2CPP_TARGET_CXX_FLAGS})
 if (JINJA2CPP_TLS_INITIAL_EXEC AND UNIX AND NOT APPLE AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(${LIB_TARGET_NAME} PRIVATE -ftls-model=initial-exec)
 endif ()
+# Every function and object in a section of its own, so that a program linked with --gc-sections
+# (-dead_strip on Apple) drops the parts of the library it never reaches, and the shared library
+# drops them itself. The static hello world of bench/footprint: 6126 -> 5294 KiB with GCC 13
+# (docs/tasks/0699). MSVC's /O2 already implies /Gy, and its linker's /OPT:REF is on in Release
+if (CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(${LIB_TARGET_NAME} PRIVATE -ffunction-sections -fdata-sections)
+    if (JINJA2CPP_BUILD_SHARED)
+        if (APPLE)
+            target_link_options(${LIB_TARGET_NAME} PRIVATE -Wl,-dead_strip)
+        else ()
+            target_link_options(${LIB_TARGET_NAME} PRIVATE -Wl,--gc-sections)
+        endif ()
+    endif ()
+endif ()
 # Calls between the shared library's own exported functions go direct, not through the PLT, and may be
 # inlined: a program cannot interpose them (LD_PRELOAD), as it cannot the hidden ones. Load/plain_text
 # -4% (docs/tasks/0514)
