@@ -69,7 +69,7 @@ jobs:
         CIBW_BUILD: ${{ matrix.build }}
         CIBW_ARCHS: ${{ matrix.archs }}
 
-    # The tag must say abi3 and the platform the job targets; the symbols of a Linux module stay hidden
+    # The tag must say abi3 and the job must make exactly one wheel
     - name: Check the wheel
       shell: bash
       run: |

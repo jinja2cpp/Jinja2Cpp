@@ -883,7 +883,7 @@ bool NameResolver::IsDeclared(FrameId frameId, std::string_view name, std::size_
 
 std::size_t NameResolver::FrameNameHash::operator()(const FrameName& key) const noexcept
 {
-    return std::hash<std::string_view>()(key.second) ^ (std::size_t{ key.first } * 0x9E3779B97F4A7C15ULL);
+    return std::hash<std::string_view>()(key.second) ^ (static_cast<std::size_t>(key.first) * static_cast<std::size_t>(0x9E3779B97F4A7C15ULL));
 }
 
 NameResolver::DeclarationIndex NameResolver::MakeDeclarationIndex(const NodeArena& nodes) const

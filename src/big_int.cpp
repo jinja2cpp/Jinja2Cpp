@@ -579,7 +579,7 @@ std::string WordsDigits(LimbSpan words, int base)
         {
             window |= uint64_t{ words[word + 1] } << (32 - shift);
         }
-        result[count - 1 - idx] = alphabet[window & mask];
+        result[count - 1 - idx] = alphabet[static_cast<size_t>(window & mask)];
     }
     return result;
 }

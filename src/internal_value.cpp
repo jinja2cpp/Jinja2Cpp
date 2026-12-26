@@ -3954,7 +3954,7 @@ public:
                 {
                     return std::optional<InternalValue>();
                 }
-                const auto at = pos < entries.size() / 2 ? std::next(entries.begin(), idx) : std::prev(entries.end(), static_cast<std::ptrdiff_t>(entries.size() - pos));
+                const auto at = pos < entries.size() / 2 ? std::next(entries.begin(), static_cast<std::ptrdiff_t>(idx)) : std::prev(entries.end(), static_cast<std::ptrdiff_t>(entries.size() - pos));
                 return Item(dict->KeyOf(at->first), at->second);
             }
         }

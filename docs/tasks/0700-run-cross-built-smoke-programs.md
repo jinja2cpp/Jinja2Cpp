@@ -1,9 +1,9 @@
 ---
-status: open
+status: in-progress
 priority: low
 area: ci
 depends: [0615]
-touches: [.github/workflows/cross-build.yml]
+touches: [.github/workflows/cross-build.yml, .github/scripts/android-smoke.sh]
 ---
 # Run the Android and iOS smoke programs, not only build them
 
