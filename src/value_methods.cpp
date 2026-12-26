@@ -2798,7 +2798,7 @@ InternalValue ListPop(const InternalValue& self, const CallParams& params, Rende
     }
     CycleCollector::NoteDropped(items[static_cast<size_t>(idx)]);
     auto result = std::move(items[static_cast<size_t>(idx)]);
-    items.erase(items.begin() + idx);
+    items.erase(items.begin() + static_cast<std::ptrdiff_t>(idx));
     return result;
 }
 
