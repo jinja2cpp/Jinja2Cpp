@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:3ef25f07-d47e-5583-9d03-a7c141f50e07",
+  "serialNumber": "urn:uuid:7fc6716b-0a5b-5432-b1eb-873aeda30c39",
   "version": 1,
   "metadata": {
     "timestamp": "2026-10-18T00:00:00Z",
@@ -3569,7 +3569,7 @@
       "type": "application",
       "bom-ref": "gha-android-emulator-runner",
       "name": "reactivecircus/android-emulator-runner",
-      "version": "v2.9.0",
+      "version": "v2.38.0",
       "supplier": {
         "name": "ReactiveCircus"
       },
@@ -3581,7 +3581,7 @@
           }
         }
       ],
-      "purl": "pkg:githubactions/reactivecircus/android-emulator-runner@v2.9.0",
+      "purl": "pkg:githubactions/reactivecircus/android-emulator-runner@v2.38.0",
       "externalReferences": [
         {
           "type": "website",
@@ -3623,7 +3623,7 @@
         },
         {
           "name": "jinja2cpp:sha",
-          "value": "e93c997dcab69054e999e3924af3d21c4a736e13"
+          "value": "a421e43855164a8197daf9d8d40fe71c6996bb0d"
         }
       ]
     }

@@ -88,7 +88,7 @@ jobs:
         sudo udevadm trigger --name-match=kvm
 
     - name: Run it on an emulator
-      uses: reactivecircus/android-emulator-runner@e93c997dcab69054e999e3924af3d21c4a736e13 # v2.9.0
+      uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
       with:
         api-level: 30
         arch: x86_64

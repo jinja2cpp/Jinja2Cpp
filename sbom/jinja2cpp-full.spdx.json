@@ -1272,7 +1272,7 @@
     {
       "SPDXID": "SPDXRef-Package-gha-android-emulator-runner",
       "name": "reactivecircus/android-emulator-runner",
-      "versionInfo": "v2.9.0",
+      "versionInfo": "v2.38.0",
       "supplier": "Organization: ReactiveCircus",
       "downloadLocation": "NOASSERTION",
       "filesAnalyzed": false,
@@ -1284,11 +1284,11 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:githubactions/reactivecircus/android-emulator-runner@v2.9.0"
+          "referenceLocator": "pkg:githubactions/reactivecircus/android-emulator-runner@v2.38.0"
         }
       ],
       "primaryPackagePurpose": "APPLICATION",
-      "comment": "role: tooling; phases: ci; exposure: none; delivery: ci; selected-by: always; used-for: Runs the Android smoke program on an emulator (cross-build.yml); why: CI; lighten: Pinned by commit SHA with the release tag in a comment; third-party, runs with the workflow token; sha: e93c997dcab69054e999e3924af3d21c4a736e13"
+      "comment": "role: tooling; phases: ci; exposure: none; delivery: ci; selected-by: always; used-for: Runs the Android smoke program on an emulator (cross-build.yml); why: CI; lighten: Pinned by commit SHA with the release tag in a comment; third-party, runs with the workflow token; sha: a421e43855164a8197daf9d8d40fe71c6996bb0d"
     }
   ],
   "relationships": [
@@ -1573,5 +1573,5 @@
       "relatedSpdxElement": "SPDXRef-Package-jinja2cpp"
     }
   ],
-  "documentNamespace": "https://github.com/jinja2cpp/Jinja2Cpp/sbom/jinja2cpp-2.0.0-full-2903cae5fa03dd93"
+  "documentNamespace": "https://github.com/jinja2cpp/Jinja2Cpp/sbom/jinja2cpp-2.0.0-full-0ef7aee2a305c867"
 }
