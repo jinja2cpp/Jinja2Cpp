@@ -1,0 +1,88 @@
+name: CI-python-wheels
+
+# The wheels of the Python module jinja2cpp (docs/python.md, docs/tasks/0356), built with cibuildwheel
+# (settings in pyproject.toml, [tool.cibuildwheel]): one cp312-abi3 wheel, which runs on CPython 3.12
+# and later, for manylinux_2_28 (x86_64, aarch64), musllinux_1_2 (x86_64), macOS (arm64, x86_64)
+# and Windows (x64). Each wheel is installed in a clean environment and runs the parity corpus.
+# The wheels are artifacts of the run; publishing them to PyPI follows the 2.0 tag (docs/release-2.0.md).
+# Runs on tags, weekly, on changes to python/ and the wheel settings, and on demand. A pull request
+# runs only CI-python's Linux job (python.yml), except one that edits the wheel settings.
+on:
+  push:
+    branches:
+      - master
+      - main
+    tags:
+      - 'v*'
+    paths:
+      - 'python/**'
+      - 'src/**'
+      - 'include/**'
+      - 'pyproject.toml'
+      - 'CMakeLists.txt'
+      - 'thirdparty/**'
+      - 'cmake/**'
+      - '.github/workflows/python-wheels.yml'
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    branches:
+      - master
+      - main
+    paths:
+      - 'pyproject.toml'
+      - '.github/workflows/python-wheels.yml'
+  schedule:
+    - cron: '17 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event.pull_request.draft }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  wheels:
+    name: Wheel ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    timeout-minutes: 90
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: manylinux x86_64,  os: ubuntu-24.04,     build: 'cp312-manylinux_x86_64',  archs: x86_64 }
+          - { name: manylinux aarch64, os: ubuntu-24.04-arm, build: 'cp312-manylinux_aarch64', archs: aarch64 }
+          - { name: musllinux x86_64,  os: ubuntu-24.04,     build: 'cp312-musllinux_x86_64',  archs: x86_64 }
+          - { name: macOS arm64,       os: macos-15,         build: 'cp312-macosx_arm64',      archs: arm64 }
+          - { name: macOS x86_64,      os: macos-15-intel,   build: 'cp312-macosx_x86_64',     archs: x86_64 }
+          - { name: Windows x64,       os: windows-2025,     build: 'cp312-win_amd64',         archs: AMD64 }
+
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+    - name: Build and test the wheel
+      uses: pypa/cibuildwheel@c00fd09edf27d24e38c7ca523f71e198115bee93 # v4.4.0
+      env:
+        CIBW_BUILD: ${{ matrix.build }}
+        CIBW_ARCHS: ${{ matrix.archs }}
+
+    # The tag must say abi3 and the platform the job targets; the symbols of a Linux module stay hidden
+    - name: Check the wheel
+      shell: bash
+      run: |
+        ls -l wheelhouse
+        test "$(ls wheelhouse/*.whl | wc -l | tr -d ' ')" = 1
+        case "$(ls wheelhouse/*.whl)" in
+          wheelhouse/jinja2cpp-*-cp312-abi3-*.whl) ;;
+          *) echo "not a cp312-abi3 wheel"; exit 1 ;;
+        esac
+
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      with:
+        name: wheel-${{ matrix.build }}
+        path: wheelhouse/*.whl
+        if-no-files-found: error
+        retention-days: 30

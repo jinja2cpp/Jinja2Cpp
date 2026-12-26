@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:7454ad2b-302f-5ca0-af60-29280086bcb7",
+  "serialNumber": "urn:uuid:cd1bffb4-b83f-54fe-81d6-c942cb2b24a7",
   "version": 1,
   "metadata": {
     "timestamp": "2026-10-18T00:00:00Z",
@@ -3443,6 +3443,68 @@
     },
     {
       "type": "application",
+      "bom-ref": "gha-cibuildwheel",
+      "name": "pypa/cibuildwheel",
+      "version": "v4.4.0",
+      "supplier": {
+        "name": "Python Packaging Authority"
+      },
+      "scope": "excluded",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-2-Clause"
+          }
+        }
+      ],
+      "purl": "pkg:githubactions/pypa/cibuildwheel@v4.4.0",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/pypa/cibuildwheel"
+        }
+      ],
+      "properties": [
+        {
+          "name": "jinja2cpp:role",
+          "value": "tooling"
+        },
+        {
+          "name": "jinja2cpp:phases",
+          "value": "ci"
+        },
+        {
+          "name": "jinja2cpp:exposure",
+          "value": "none"
+        },
+        {
+          "name": "jinja2cpp:delivery",
+          "value": "ci"
+        },
+        {
+          "name": "jinja2cpp:selected-by",
+          "value": "always"
+        },
+        {
+          "name": "jinja2cpp:used-for",
+          "value": "Python wheels (.github/workflows/python-wheels.yml)"
+        },
+        {
+          "name": "jinja2cpp:why",
+          "value": "CI"
+        },
+        {
+          "name": "jinja2cpp:lighten",
+          "value": "Pinned by commit SHA with the release tag in a comment; third-party, builds the wheels with a read-only workflow token"
+        },
+        {
+          "name": "jinja2cpp:sha",
+          "value": "c00fd09edf27d24e38c7ca523f71e198115bee93"
+        }
+      ]
+    },
+    {
+      "type": "application",
       "bom-ref": "gha-ccache-action",
       "name": "hendrikmuhs/ccache-action",
       "version": "v1.2.24",
@@ -3619,6 +3681,7 @@
         "gha-scorecard",
         "gha-cache",
         "gha-codeql",
+        "gha-cibuildwheel",
         "gha-ccache-action",
         "gha-msvc-dev-cmd"
       ]

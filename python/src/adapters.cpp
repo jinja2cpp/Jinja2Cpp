@@ -1270,6 +1270,9 @@ nb::object StubClass(const char* name)
     return Steal(PyObject_CallFunction(reinterpret_cast<PyObject*>(&PyType_Type), builtin ? "s(O){s:s}" : "s(O){}", name, reinterpret_cast<PyObject*>(&PyBaseObject_Type), "__module__", "builtins"));
 }
 
+// Namespace scope: MSVC does not see a local constexpr in the generic lambda that uses it (C3493)
+constexpr size_t kLongText = 4096;
+
 nb::object Stub(const char* name)
 {
     return Steal(PyObject_CallNoArgs(StubClass(name).ptr()));
@@ -1342,13 +1345,12 @@ nb::object Representative(const jinja2::Value& obj, bool& synthetic) // NOLINT(r
     }
     // A long string, likewise, is an empty one of its type (str or Markup): a refused name read in a loop would
     // otherwise copy it into Python each time. A custom is_safe_attribute sees the value itself up to this length
-    constexpr size_t longText = 4096;
     auto empty = std::visit(
         [](const auto& data) -> std::optional<jinja2::Value> {
             using T = std::decay_t<decltype(data)>;
             if constexpr (std::is_same_v<T, std::string> || std::is_same_v<T, std::string_view> || std::is_same_v<T, std::wstring> || std::is_same_v<T, std::wstring_view> || std::is_same_v<T, jinja2::Markup> || std::is_same_v<T, jinja2::WMarkup>)
             {
-                if (data.size() > longText)
+                if (data.size() > kLongText)
                 {
                     return jinja2::Value(T{});
                 }

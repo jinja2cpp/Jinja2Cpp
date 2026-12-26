@@ -43,5 +43,23 @@ JINJA2CPP_WITH_UNICODE_NAMES = "ON"
 # Python's int: arithmetic beyond int64 is exact, with the built-in big-integer backend (0248 D4)
 JINJA2CPP_WITH_BIGINT = "boost"
 
+# The wheels (.github/workflows/python-wheels.yml, docs/tasks/0356): one cp312-abi3 wheel per platform,
+# which runs on CPython 3.12 and later. cibuildwheel builds it with the oldest interpreter, so one
+# build selector is enough; the workflow picks the platform and architecture of each job
+[tool.cibuildwheel]
+build = "cp312-*"
+build-verbosity = 1
+manylinux-x86_64-image = "manylinux_2_28"
+manylinux-aarch64-image = "manylinux_2_28"
+musllinux-x86_64-image = "musllinux_1_2"
+# The parity corpus through the installed wheel (python/tests/test_parity_corpus.py): each outcome must
+# be the one of the C++ ParityTest. The oracle and pytest pins are those of CI-python
+before-test = "python -m pip install -r {project}/test/parity/requirements.txt -r {project}/python/tests/upstream/requirements.txt"
+test-command = "python -m pytest -p no:cacheprovider -q -ra {project}/python/tests/test_parity_corpus.py"
+
+[tool.cibuildwheel.macos]
+# std::filesystem and shared_mutex need 10.15; 11.0 is the first release of an arm64 Mac
+environment = { MACOSX_DEPLOYMENT_TARGET = "11.0" }
+
 [tool.pytest.ini_options]
 testpaths = ["python/tests"]
