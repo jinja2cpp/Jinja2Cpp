@@ -745,8 +745,8 @@ public:
             noteAll(m_chain->names);
         }
     }
-    // The number of its context's scopes once its top level has run
-    [[nodiscard]] size_t TopLevelScopes() const noexcept { return m_frame.baseDepth; }
+    // The number of its context's scopes once its top level has run, one before
+    [[nodiscard]] size_t TopLevelScopes() const noexcept { return std::max(m_frame.baseDepth, m_context.FirstOwnScope()); }
     // The module's context is about to end, before an outer render (RenderContext::CaptureClosures)
     void NoteContextEnds()
     {
