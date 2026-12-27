@@ -148,13 +148,16 @@ private:
         return m_line;
     }
 
-    void Add(bool isTest, std::size_t pos, std::string_view name)
+    // linePos is the position whose line is reported: Jinja2 gives a test the line of its `is`
+    void Add(bool isTest, std::size_t pos, std::string_view name, std::size_t linePos)
     {
         NameUse use;
         use.isTest = isTest;
         use.name = std::string(name);
-        use.line = LineAt(pos);
-        use.column = static_cast<unsigned>(pos - m_lineStart + 1);
+        use.line = LineAt(linePos);
+        const std::size_t lineStart = m_lineStart;
+        // The column is the name's when it is on that line, else the `is`'s
+        use.column = static_cast<unsigned>((LineAt(pos) == use.line ? pos : linePos) - lineStart + 1);
         m_uses.push_back(std::move(use));
     }
 
@@ -226,7 +229,7 @@ private:
         if (name < m_src.size() && IsIdentStart(m_src[name]))
         {
             const std::string_view word = DottedNameAt(name);
-            Add(false, name, word);
+            Add(false, name, word, name);
             return name + word.size();
         }
         return i;
@@ -264,7 +267,7 @@ private:
         if (name < m_src.size() && IsIdentStart(m_src[name]))
         {
             const std::string_view test = DottedNameAt(name);
-            Add(true, name, test);
+            Add(true, name, test, i);
             return name + test.size();
         }
         return next;
