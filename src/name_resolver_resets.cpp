@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -83,6 +84,63 @@ ArenaSpan<SlotName> NameResolver::NamesResetAtEnd(FrameId frameId, NodeArena& no
         m_pendingResets.push_back(PendingResets{ span, static_cast<std::uint32_t>(stored.size() + 1), frameId });
     }
     return span;
+}
+
+ArenaSpan<SlotName> NameResolver::MakeTopLevelAliases(FrameId root, NodeArena& nodes) const
+{
+    // Whether a frame sees the top level's locals from inside a macro: a block, and what is in it, sees the context only.
+    // A frame comes after the ones around it
+    enum class Sees : std::uint8_t
+    {
+        Nothing,
+        Locals,
+        LocalsInMacro
+    };
+    std::vector<Sees> sees(m_frames.size(), Sees::Nothing);
+    sees[root] = Sees::Locals;
+    for (auto idx = std::size_t{ root } + 1; idx < m_frames.size(); ++idx)
+    {
+        const auto& frame = m_frames[idx];
+        if (!frame.isBlock && frame.parent != NoFrame)
+        {
+            sees[idx] = frame.isMacro && sees[frame.parent] != Sees::Nothing ? Sees::LocalsInMacro : sees[frame.parent];
+        }
+    }
+    std::unordered_set<std::string_view> inMacros;
+    for (std::size_t idx = 0; idx != m_reads.size(); ++idx)
+    {
+        if (sees[ReadFrame(idx)] == Sees::LocalsInMacro)
+        {
+            inMacros.insert(ReadName(idx, nodes).name);
+        }
+    }
+    SmallVector<SlotName, 8> names;
+    const auto add = [&inMacros, &names, &nodes](std::string_view name) {
+        // Each name once
+        if (name != "loop" && inMacros.erase(name) != 0)
+        {
+            names.push_back({ nodes.MakeText(name), HashedName::Hash(name) });
+        }
+    };
+    if (inMacros.empty())
+    {
+        return {};
+    }
+    for (std::size_t idx = 0; idx != m_reads.size(); ++idx)
+    {
+        if (ReadFrame(idx) == root)
+        {
+            add(ReadName(idx, nodes).name);
+        }
+    }
+    for (const auto& store : m_stores)
+    {
+        if (store.frame == root && store.kind == StoreKind::Branch)
+        {
+            add(store.name);
+        }
+    }
+    return nodes.MakeSpan(names);
 }
 
 void NameResolver::MoveResets(ArenaSpan<SlotName> from, ArenaSpan<SlotName> to, std::size_t shift)
