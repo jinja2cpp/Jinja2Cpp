@@ -21,7 +21,7 @@ struct CodePointRange
 };
 
 // Python \w above ASCII: str.isalnum()
-constexpr CodePointRange WordRanges[] = {
+inline constexpr CodePointRange WordRanges[] = {
     { 0x00AA, 0x00AA },
     { 0x00B2, 0x00B3 },
     { 0x00B5, 0x00B5 },
@@ -769,7 +769,7 @@ constexpr CodePointRange WordRanges[] = {
 };
 
 // Python \d above ASCII: str.isdecimal()
-constexpr CodePointRange DecimalRanges[] = {
+inline constexpr CodePointRange DecimalRanges[] = {
     { 0x0660, 0x0669 },
     { 0x06F0, 0x06F9 },
     { 0x07C0, 0x07C9 },
@@ -836,7 +836,7 @@ constexpr CodePointRange DecimalRanges[] = {
 };
 
 // Python \s and str.strip() above ASCII: str.isspace()
-constexpr CodePointRange SpaceRanges[] = {
+inline constexpr CodePointRange SpaceRanges[] = {
     { 0x0085, 0x0085 },
     { 0x00A0, 0x00A0 },
     { 0x1680, 0x1680 },
@@ -848,7 +848,7 @@ constexpr CodePointRange SpaceRanges[] = {
 };
 
 // Digit above ASCII: str.isdigit()
-constexpr CodePointRange DigitRanges[] = {
+inline constexpr CodePointRange DigitRanges[] = {
     { 0x00B2, 0x00B3 },
     { 0x00B9, 0x00B9 },
     { 0x0660, 0x0669 },
@@ -934,7 +934,7 @@ constexpr CodePointRange DigitRanges[] = {
 };
 
 // Numeric above ASCII: str.isnumeric()
-constexpr CodePointRange NumericRanges[] = {
+inline constexpr CodePointRange NumericRanges[] = {
     { 0x00B2, 0x00B3 },
     { 0x00B9, 0x00B9 },
     { 0x00BC, 0x00BE },
@@ -1146,7 +1146,7 @@ constexpr CodePointRange NumericRanges[] = {
 };
 
 // XID_Start above ASCII: the first character of str.isidentifier()
-constexpr CodePointRange XidStartRanges[] = {
+inline constexpr CodePointRange XidStartRanges[] = {
     { 0x00AA, 0x00AA },
     { 0x00B5, 0x00B5 },
     { 0x00BA, 0x00BA },
@@ -1814,7 +1814,7 @@ constexpr CodePointRange XidStartRanges[] = {
 };
 
 // XID_Continue above ASCII: the other characters of str.isidentifier()
-constexpr CodePointRange XidContinueRanges[] = {
+inline constexpr CodePointRange XidContinueRanges[] = {
     { 0x00AA, 0x00AA },
     { 0x00B5, 0x00B5 },
     { 0x00B7, 0x00B7 },

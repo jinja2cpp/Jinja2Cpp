@@ -757,7 +757,7 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0696](0696-two-item-tuple-one-allocation.md) | A tuple of two the template makes costs three allocations | perf | low | open |
 | [0697](0697-bazel-test-gaps.md) | Bazel: the test cases and targets the first module leaves out | build | low | done |
 | [0698](0698-bazel-central-registry-submission.md) | Publish the Jinja2C++ module to the Bazel Central Registry | release | medium | open |
-| [0699](0699-library-size-code-not-data.md) | A static Jinja2C++ program adds 9.3 MB; the rivals add 0.3-0.5 MB | perf | medium | open |
+| [0699](0699-library-size-code-not-data.md) | A static Jinja2C++ program adds 9.3 MB; the rivals add 0.3-0.5 MB | perf | medium | in-progress |
 | [0700](0700-run-cross-built-smoke-programs.md) | Run the Android and iOS smoke programs, not only build them | ci | low | in-progress |
 | [0701](0701-werror-clean-on-ndk-and-wasm.md) | Make the library -Werror clean for Android (NDK Clang) and Emscripten | build | medium | in-progress |
 | [0702](0702-comparison-report-remaining-sections.md) | Comparison report: publish it on the site and add the sections 0246 left out | docs | medium | in-progress |
@@ -766,3 +766,5 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0705](0705-python-free-threaded-wheel.md) | Python module: free-threaded (cp314t) wheel after a TSan run | build | low | open |
 | [0707](0707-host-items-leftovers.md) | Leftovers of the host `items()` reading (0685) | parity | low | open |
 | [0708](0708-pprint-layout-of-collections-subclasses.md) | `pprint` layout of a subclass of OrderedDict, Counter, deque and the rest | parity | low | open |
+| [0709](0709-gcc-inline-budget-hot-helpers.md) | Render speed rests on GCC's per-file inline budget | perf | medium | open |
+| [0710](0710-narrow-only-build-option.md) | A narrow-only build: JINJA2CPP_WITH_WIDE_STRINGS=OFF | api | high | open |

@@ -30,7 +30,7 @@ def ranges(pred):
 
 def table(name, comment, rows):
     body = "\n".join("    {{ 0x{:04X}, 0x{:04X} }},".format(a, b) for a, b in rows)
-    return "// {}\nconstexpr CodePointRange {}[] = {{\n{}\n}};\n".format(comment, name, body)
+    return "// {}\ninline constexpr CodePointRange {}[] = {{\n{}\n}};\n".format(comment, name, body)
 
 
 def main():
