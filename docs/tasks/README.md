@@ -750,12 +750,12 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0689](0689-dictsort-pair-as-tuple-argument.md) | A dictsort pair is no tuple to the consumers that take one by `AsList` | parity | low | done |
 | [0690](0690-conan-online-pin-check-red-on-master.md) | The `--online` Conan pin check is red on master | ci | medium | done |
 | [0691](0691-conan-pins-follow-conancenter.md) | Move the pins ConanCenter is ahead on: fmt 12.2.1, fast_float 9.0.1, Boost 1.93.0 | ci | medium | done |
-| [0692](0692-cli-yaml-reader-leftovers.md) | `jinja2cpp` YAML reader: leftovers of 0682 | build | low | open |
+| [0692](0692-cli-yaml-reader-leftovers.md) | `jinja2cpp` YAML reader: leftovers of 0682 | build | low | done |
 | [0693](0693-kept-super-in-block-reached-by-super.md) | Kept super(): a block rendered through super(), a block that also stores `self`, a nested block after an include | parity | low | done |
 | [0694](0694-generic-list-incomplete-iterator-gcc15.md) | `GenericList::begin()` with an incomplete iterator breaks nlohmann's range probing under GCC 15 | api | medium | done |
 | [0695](0695-conan-cmake-consumers-miss-expected-lite.md) | Conan rows: the CMake consumers of the installed package do not see expected-lite either | release | medium | done |
 | [0696](0696-two-item-tuple-one-allocation.md) | A tuple of two the template makes costs three allocations | perf | low | open |
-| [0697](0697-bazel-test-gaps.md) | Bazel: the test cases and targets the first module leaves out | build | low | open |
+| [0697](0697-bazel-test-gaps.md) | Bazel: the test cases and targets the first module leaves out | build | low | done |
 | [0698](0698-bazel-central-registry-submission.md) | Publish the Jinja2C++ module to the Bazel Central Registry | release | medium | open |
 | [0699](0699-library-size-code-not-data.md) | A static Jinja2C++ program adds 9.3 MB; the rivals add 0.3-0.5 MB | perf | medium | open |
 | [0700](0700-run-cross-built-smoke-programs.md) | Run the Android and iOS smoke programs, not only build them | ci | low | in-progress |

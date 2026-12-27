@@ -109,6 +109,8 @@ constexpr std::string_view kUsage =
 render: renders TEMPLATE ('-' reads it from standard input) and writes the output.
   --data FILE        Top-level params from a JSON file ('-' is standard input), or from a YAML
                      file named *.yaml or *.yml (PyYAML's rules, see docs/cli.md)
+  --data-format F    json or yaml: how --data is read (the default goes by the file name; standard
+                     input and other names are JSON)
   --set KEY=VALUE    A string param; given after --data it wins; may be repeated
   -o, --output FILE  Write the output to FILE instead of standard output
   --chat FILE        Chat template mode (Hugging Face chat templates, see docs/chat-templates.md):
@@ -126,6 +128,7 @@ check: parses each template and reports syntax errors with their location, unkno
   tests, undeclared variables and includes that are not found next to the template.
   --format text|json Report format (default text); json is meant for editors and CI
   --data FILE        Names of its top-level keys count as declared variables
+  --data-format F    json or yaml, as for render
   --var NAME         Declare a variable; may be repeated
   --chat             Check as a chat template (declares messages, tools, documents,
                      add_generation_prompt, bos_token and eos_token)
@@ -140,6 +143,7 @@ struct Options
     std::string command;
     std::vector<std::string> templates;
     std::string dataFile;
+    std::string dataFormat; // "yaml", "json" or empty: by the file name
     std::vector<std::pair<std::string, std::string>> sets;
     std::vector<std::string> vars;
     std::string outputFile;
@@ -174,6 +178,7 @@ struct OptionSpec
 
 constexpr OptionSpec kOptions[] = {
     { "--data", true, true, true },
+    { "--data-format", true, true, true },
     { "--strict", false, true, true },
     { "--extension", true, true, true },
     { "--set", true, true, false },
@@ -218,6 +223,14 @@ void ApplyOption(Options& opts, const std::string& name, const std::string& valu
     if (name == "--data")
     {
         opts.dataFile = value;
+    }
+    else if (name == "--data-format")
+    {
+        if (value != "json" && value != "yaml")
+        {
+            throw UsageError{ "unknown data format '" + value + "' (json, yaml)" };
+        }
+        opts.dataFormat = value;
     }
     else if (name == "--strict")
     {
@@ -363,14 +376,15 @@ bool HasSuffixNoCase(std::string text, std::string_view suffix)
 
 // A JSON file as a document (a YAML file, by its name, is read as the JSON it converts to); prints the
 // reason and gives nullopt when it cannot be had
-std::optional<nlohmann::ordered_json> ReadJson(const std::string& path, std::istream& in, std::ostream& err)
+// `format` is the --data-format value: "yaml" or "json" decide, "" goes by the file name
+std::optional<nlohmann::ordered_json> ReadJson(const std::string& path, std::istream& in, std::ostream& err, const std::string& format = std::string())
 {
     auto text = ReadAll(path, in, err);
     if (!text)
     {
         return std::nullopt;
     }
-    if (HasSuffixNoCase(path, ".yaml") || HasSuffixNoCase(path, ".yml"))
+    if (format == "yaml" || (format.empty() && (HasSuffixNoCase(path, ".yaml") || HasSuffixNoCase(path, ".yml"))))
     {
         std::string reason;
         auto doc = ParseYaml(*text, reason);
@@ -435,7 +449,7 @@ std::optional<ValuesMap> BuildParams(const Options& opts, std::istream& in, std:
     ValuesMap params;
     if (!opts.dataFile.empty())
     {
-        auto doc = ReadJson(opts.dataFile, in, err);
+        auto doc = ReadJson(opts.dataFile, in, err, opts.dataFormat);
         auto data = doc ? ToParams(*doc, opts.dataFile, err) : std::nullopt;
         if (!data)
         {
@@ -787,7 +801,7 @@ int RunCheck(const Options& opts, std::istream& in, std::ostream& out, std::ostr
     }
     if (!opts.dataFile.empty())
     {
-        auto doc = ReadJson(opts.dataFile, in, err);
+        auto doc = ReadJson(opts.dataFile, in, err, opts.dataFormat);
         if (!doc)
         {
             return ExitUsage;

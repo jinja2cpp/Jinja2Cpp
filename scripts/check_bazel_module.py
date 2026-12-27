@@ -77,12 +77,20 @@ def main():
     registry = {
         "fmt": r"fmtlib/fmt/archive/refs/tags/([0-9][^/]*?)\.tar\.gz",
         "nlohmann_json": r"nlohmann/json/archive/refs/tags/v([0-9][^/]*?)\.tar\.gz",
+        # The command-line tool (0697)
+        "yaml-cpp": r"jbeder/yaml-cpp/archive/refs/tags/yaml-cpp-([0-9][^/]*?)\.tar\.gz",
     }
     for name, pattern in registry.items():
         pinned = search(pattern, deps, f"the {name} pin")
         dep = search(rf'bazel_dep\(name\s*=\s*"{name}",\s*version\s*=\s*"([^"]+)"', module, f"the {name} bazel_dep")
         if re.sub(r"\.bcr\.[0-9]+$", "", dep) != pinned:
             problems.append(f"MODULE.bazel {name} {dep} != the pin {pinned} of internal_deps.cmake")
+
+    # The Boost.Multiprecision adapter's test: the Registry module of the Boost release that thirdparty/CMakeLists.txt fetches
+    boost_pin = search(r"boostorg/multiprecision/archive/refs/tags/boost-([0-9][^/]*?)\.tar\.gz", read("thirdparty/CMakeLists.txt"), "the Boost.Multiprecision pin")
+    boost_dep = search(r'bazel_dep\(name\s*=\s*"boost\.multiprecision",\s*version\s*=\s*"([^"]+)"', module, "the boost.multiprecision bazel_dep")
+    if re.sub(r"\.bcr\.[0-9]+$", "", boost_dep) != boost_pin:
+        problems.append(f"MODULE.bazel boost.multiprecision {boost_dep} != the pin {boost_pin} of thirdparty/CMakeLists.txt")
 
     gtest_pin = search(r"googletest/archive/refs/tags/v([0-9][^/]*?)\.tar\.gz", read("thirdparty/CMakeLists.txt"), "the googletest pin")
     gtest_dep = search(r'bazel_dep\(name\s*=\s*"googletest",\s*version\s*=\s*"([^"]+)"', module, "the googletest bazel_dep")
@@ -100,6 +108,12 @@ def main():
         problems.append(f"{name} is globbed by BUILD.bazel but not listed in CMakeLists.txt")
     for name in sorted(cmake_sources - disk):
         problems.append(f"{name} is listed in CMakeLists.txt but missing")
+
+    # BUILD.bazel globs test/*.cpp: a source CMake does not list would run only here (the main of fs_tests is Bazel's own)
+    cmake_tests = set(re.findall(r"\btest/[A-Za-z0-9_]+\.cpp\b", cmake))
+    disk_tests = {p.relative_to(ROOT).as_posix() for p in (ROOT / "test").glob("*.cpp")}
+    for name in sorted(disk_tests - cmake_tests - {"test/bazel_writable_cwd_main.cpp"}):
+        problems.append(f"{name} is globbed by BUILD.bazel but not listed in CMakeLists.txt")
 
     if problems:
         print("\n".join(problems), file=sys.stderr)

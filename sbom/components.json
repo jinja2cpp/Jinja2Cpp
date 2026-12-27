@@ -355,6 +355,25 @@
       "evidence": [{"file": "MODULE.bazel", "contains": ["rules_cc", "0.2.28"]}]
     },
     {
+      "id": "bazel-platforms",
+      "name": "platforms",
+      "version": "1.0.0",
+      "license": "Apache-2.0",
+      "supplier": "The Bazel Authors",
+      "url": "https://github.com/bazelbuild/platforms",
+      "purl": "pkg:github/bazelbuild/platforms@1.0.0",
+      "delivery": "fetched",
+      "source": {"url": "https://github.com/bazelbuild/platforms/releases/download/1.0.0/platforms-1.0.0.tar.gz", "sha256": "3384eb1c30762704fbe38e440204e114154086c8fc8a8c2e3e28441028c019a8"},
+      "role": "tooling",
+      "phases": ["build"],
+      "exposure": "none",
+      "selected_by": "the Bazel build only (MODULE.bazel); Bazel fetches it from the Bazel Central Registry",
+      "used_for": "The operating-system constraints that BUILD.bazel selects on (Windows, macOS, Linux); constraint definitions only, nothing of it enters the library",
+      "why": "The C API's shared library and its allocation tests are not built on every operating system",
+      "lighten": "Build-time only, and a dependency of rules_cc already",
+      "evidence": [{"file": "MODULE.bazel", "contains": ["platforms", "1.0.0"]}]
+    },
+    {
       "id": "googletest",
       "name": "googletest",
       "version": "v1.18.0",
