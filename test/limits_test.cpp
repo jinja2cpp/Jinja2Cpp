@@ -1590,6 +1590,8 @@ nonstd::expected<std::basic_string<CharT>, BasicErrorInfo<CharT>> RenderWithModu
     env.SetSettings(settings);
     auto fs = std::make_shared<MemoryFileSystem>();
     fs->AddFile("x", "{% macro f() %}{% endmacro %}{% set a = 1 %}");
+    // A chain, whose templates each keep their names for their macros (docs/tasks/0672)
+    fs->AddFile("y", "{% extends 'x' %}{% set a = 2 %}{% macro g() %}{{ a }}{% endmacro %}");
     env.AddFilesystemHandler("", fs);
     BasicTemplate<CharT> tpl(&env);
     EXPECT_TRUE(tpl.Load(std::basic_string<CharT>(source.begin(), source.end())).has_value());
@@ -1610,7 +1612,8 @@ TEST_F(LimitsEnvTest, KeptModulesCountAgainstTheBudget)
     ASSERT_TRUE(plain.has_value()) << plain.error().ToString();
     EXPECT_EQ("done", *plain);
     EXPECT_TRUE(RenderWithModuleX<wchar_t>(loop, std::uint64_t{ 1 } << 20).has_value());
-    for (const char* body : { "{% import 'x' as m with context %}{{ m.f() }}", "{% from 'x' import f with context %}{{ f() }}" })
+    for (const char* body : { "{% import 'x' as m with context %}{{ m.f() }}", "{% from 'x' import f with context %}{{ f() }}",
+                              "{% import 'y' as m with context %}{% if m.g() != '2' %}x{% endif %}{{ m.f() }}" })
     {
         auto called = RenderWithModuleX<char>(std::string("{% for i in range(20000) %}") + body + "{% endfor %}done", std::uint64_t{ 1 } << 20);
         ASSERT_TRUE(called.has_value()) << body << ": " << called.error().ToString();

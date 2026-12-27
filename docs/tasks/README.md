@@ -730,10 +730,10 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0669](0669-entry-binding-stored-back-from-namespace.md) | A top-level entry binding stored back from a namespace stays an entry binding | parity | low | done |
 | [0670](0670-view-into-a-map-a-callable-made.md) | A string view read from a map a callable made can outlive the map | robustness | medium | done |
 | [0671](0671-ci-toolchain-install-slow-ubuntu-mirror.md) | CI jobs die in the toolchain install when the Azure Ubuntu mirror is slow | ci | low | done |
-| [0672](0672-chain-scope-of-modules-and-aliases.md) | Inheritance chains in a module, in closures kept past an include, and names a child's top level only reads | parity | low | open |
+| [0672](0672-chain-scope-of-modules-and-aliases.md) | Inheritance chains in a module, in closures kept past an include, and names a child's top level only reads | parity | low | done |
 | [0673](0673-dict-items-loop-cost.md) | `for k, v in dict.items()` over a large dict costs 3,300 instructions and 4 allocations an item | perf | medium | done |
 | [0674](0674-extends-macro-render-vs-tera.md) | Small `extends` + macro pages render 1-13% behind Tera | perf | low | done |
-| [0675](0675-kept-closure-blocks-and-rerun-frames.md) | Kept closures: a block in a macro of a scoped block, and a frame that runs again | parity | low | open |
+| [0675](0675-kept-closure-blocks-and-rerun-frames.md) | Kept closures: a block in a macro of a scoped block, and a frame that runs again | parity | low | done |
 | [0676](0676-entry-binding-load-time-quadratic.md) | Load time of entry bindings grows with reads times nesting, and with parameters times stores | perf | low | done |
 | [0677](0677-kept-super-loses-its-capture.md) | A `super()` read by a kept macro loses its context once another holder of `super` lets go | parity | medium | done |
 | [0678](0678-output-provenance-spans.md) | Tell the host which parts of a rendered prompt came from untrusted values | perf | low | open |
@@ -751,13 +751,15 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0690](0690-conan-online-pin-check-red-on-master.md) | The `--online` Conan pin check is red on master | ci | medium | done |
 | [0691](0691-conan-pins-follow-conancenter.md) | Move the pins ConanCenter is ahead on: fmt 12.2.1, fast_float 9.0.1, Boost 1.93.0 | ci | medium | done |
 | [0692](0692-cli-yaml-reader-leftovers.md) | `jinja2cpp` YAML reader: leftovers of 0682 | build | low | open |
-| [0693](0693-kept-super-in-block-reached-by-super.md) | Kept super(): a block rendered through super(), a block that also stores `self`, a nested block after an include | parity | low | open |
+| [0693](0693-kept-super-in-block-reached-by-super.md) | Kept super(): a block rendered through super(), a block that also stores `self`, a nested block after an include | parity | low | done |
 | [0694](0694-generic-list-incomplete-iterator-gcc15.md) | `GenericList::begin()` with an incomplete iterator breaks nlohmann's range probing under GCC 15 | api | medium | done |
 | [0695](0695-conan-cmake-consumers-miss-expected-lite.md) | Conan rows: the CMake consumers of the installed package do not see expected-lite either | release | medium | done |
 | [0696](0696-two-item-tuple-one-allocation.md) | A tuple of two the template makes costs three allocations | perf | low | open |
 | [0697](0697-bazel-test-gaps.md) | Bazel: the test cases and targets the first module leaves out | build | low | open |
 | [0698](0698-bazel-central-registry-submission.md) | Publish the Jinja2C++ module to the Bazel Central Registry | release | medium | open |
 | [0699](0699-library-size-code-not-data.md) | A static Jinja2C++ program adds 9.3 MB; the rivals add 0.3-0.5 MB | perf | medium | open |
-| [0700](0700-run-cross-built-smoke-programs.md) | Run the Android and iOS smoke programs, not only build them | ci | low | open |
-| [0701](0701-werror-clean-on-ndk-and-wasm.md) | Make the library -Werror clean for Android (NDK Clang) and Emscripten | build | medium | open |
+| [0700](0700-run-cross-built-smoke-programs.md) | Run the Android and iOS smoke programs, not only build them | ci | low | in-progress |
+| [0701](0701-werror-clean-on-ndk-and-wasm.md) | Make the library -Werror clean for Android (NDK Clang) and Emscripten | build | medium | in-progress |
 | [0702](0702-comparison-report-remaining-sections.md) | Comparison report: publish it on the site and add the sections 0246 left out | docs | medium | open |
+| [0703](0703-block-body-name-aliases.md) | Kept closures: a name a block only reads, and a block called from one | parity | low | open |
+| [0704](0704-extends-leftovers.md) | `self` of a child template, `super.super`, a tuple block set with an attribute, and the cost of 0659 | parity | low | open |

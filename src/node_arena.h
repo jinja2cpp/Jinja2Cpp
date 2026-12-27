@@ -122,6 +122,7 @@ enum class NodeKind : std::uint8_t
     FilterStmt,
     AutoescapeStmt,
     BindUndefinedStmt,
+    ChainAliasesStmt,
     OutputCheckStmt,
     // Objects the arena moves through their own vptr (ArenaObjectBase)
     FilterObject,
@@ -1237,8 +1238,11 @@ public:
         if (!m_heapSymbols)
         {
             // Few names: a search of the ones in place, which need no clearing
-            const auto found = std::find_if(m_inlineSymbols.begin(), m_inlineSymbols.begin() + m_symbolCount, [hash](const SymbolEntry& e) { return e.hash == hash; });
-            entry = found != m_inlineSymbols.begin() + m_symbolCount ? &*found : nullptr;
+            // Pointers, not iterators: the offset is a size_t whichever library's iterator type this is
+            SymbolEntry* const inlineBegin = m_inlineSymbols.data();
+            SymbolEntry* const inlineEnd = inlineBegin + m_symbolCount;
+            auto* const found = std::find_if(inlineBegin, inlineEnd, [hash](const SymbolEntry& e) { return e.hash == hash; });
+            entry = found != inlineEnd ? found : nullptr;
         }
         else
         {

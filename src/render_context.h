@@ -63,6 +63,7 @@ template<typename CharT>
 class TemplateImpl;
 
 struct BlocksStack;
+struct SelfBlocks;
 class TemplateRenderer; // NOLINT(cppcoreguidelines-virtual-class-destructor): forward declaration, the class is defined elsewhere (task 0600)
 class ImportedModule;
 class RenderContext;
@@ -102,6 +103,12 @@ struct TemplateFrame
     // `self` is a stored self's cached one (ClosureCapture::frameSelf), whose blocks keep nothing: a name reading it gets
     // one whose blocks keep the capture, so a block stored from it outlives the callable that ran (docs/tasks/0639)
     bool selfKeepsNothing = false;
+    // Of an ended template, entered for a call of one of its closures on the caller's own context, whose frame is
+    // `outer` (EnterEndedTemplateFrame)
+    bool isEnded = false;
+    // Of one call of a kept `self` or super(), whose top level is the copy that call sees: not the frame of the template,
+    // which may run still, for what sees that live (SelfBlockCall::LiveFrame)
+    bool seesCopy = false;
     // The name `self` prints (Jinja2's context name): the template's own, the first of an
     // inheritance chain's for its parents; empty for a template loaded from a string. In the
     // tree of that template, which the render keeps
@@ -382,6 +389,8 @@ struct FrameEnd
     // The names a loop or a `with`, `filter` or `autoescape` body stores, which its closures read as
     // undefined once it has ended, besides those its scopes hold then (NameResolver::NamesResetAtEnd)
     Span<const SlotName> resets{}; // NOLINT(readability-redundant-member-init): GCC warns of the aggregate inits that omit it
+    // A block call's: below it is its template's context (ClosureCapture::isOfBlock)
+    bool isBlock = false;
 
     // A macro call's scope `count - 1`, which sees the scopes below `link`
     // (ScopeView::NoLink: below its own)
@@ -876,8 +885,8 @@ public:
         return CurrentScopeRef();
     }
 
-    // Leaves the innermost scope, handing its map with its names and storage to `map`
-    void ExitScope(InternalValueMap& map)
+    // Leaves the innermost scope, handing its map with its names and storage to `map`. Inline: every loop ends with it
+    JINJA2CPP_HOT_INLINE void ExitScope(InternalValueMap& map)
     {
         // A view attached to the scope would attach to the next scope pushed at its index
         JINJA2CPP_ASSERT(m_views.empty() || m_views.back().scopeIndex < m_scopes.size() - 1);
@@ -933,6 +942,18 @@ public:
     // (docs/tasks/0551). Defined in expression_evaluator.cpp, out of the translation unit of the statements: the inline
     // lookup there shifts how the compiler inlines a macro call (Render/macros +0.5%). Throws std::bad_alloc
     void BindFromBelow(ScopeRef& scope, Span<const SlotName> names);
+    // As a template's top level, whose scope is the innermost, ends and the parent it extends is to run: gives its
+    // macros what the names `names`, which it reads and does not store, stand for now, as Jinja2 resolves them into
+    // locals of its root function when it starts. Not in the scope: an include, a block, the parents and a module's
+    // exports see what the context holds (docs/tasks/0672). Throws std::bad_alloc
+    void BindChainAliases(Span<const SlotName> names);
+    // Whether the innermost scope has such aliases
+    [[nodiscard]] bool HasChainAliases() const { return m_extras && m_extras->chainAliases && m_extras->chainAliases->depth == GetScopesCount(); }
+    void DropChainAliases()
+    {
+        m_extras->chainAliases = std::move(m_extras->chainAliases->next);
+        NewEpoch();
+    }
     // Whether the innermost scope that has `name` holds an undefined value there that stands for Jinja2's `missing`
     // (IsPassedOverAt), or none has it. Defined in expression_evaluator.cpp
     [[nodiscard]] bool IsPassedOver(const HashedName& name) const;
@@ -1091,7 +1112,38 @@ public:
     // That record while the module's top level runs; null elsewhere
     // Whether a module's top level imported a name it has not bound again: one test for the rest
     [[nodiscard]] bool HasModuleImports() const { return m_moduleImports != nullptr && !m_moduleImports->empty(); }
-    [[nodiscard]] ModuleImports* TopLevelModuleImports() const { return m_moduleImports && GetScopesCount() == 1 ? m_moduleImports : nullptr; }
+    [[nodiscard]] ModuleImports* TopLevelModuleImports() const { return m_moduleImports && GetScopesCount() == TopLevelDepth() + 1 ? m_moduleImports : nullptr; }
+    // The names of this context's own scopes, an inner one's over those around it, but not one bound only at the entry
+    // of its template, which no context holds. Throws std::bad_alloc
+    [[nodiscard]] InternalValueMap NamesOfOwnScopes() const
+    {
+        InternalValueMap names;
+        for (size_t idx = m_scopes.size(); idx-- != 0;)
+        {
+            for (const auto& [name, value] : m_scopes[idx])
+            {
+                if (!IsEntryBinding(value, HashedName::Hash(name)))
+                {
+                    names.emplace(name, value);
+                }
+            }
+        }
+        return names;
+    }
+    // Calls `visit` with each map of values this context's own scopes hold: the scopes, and the aliases of the templates
+    // of a chain (BindChainAliases)
+    template<typename Visit>
+    void ForEachOwnScope(const Visit& visit) const
+    {
+        for (size_t idx = 0; idx != m_scopes.size(); ++idx)
+        {
+            visit(m_scopes[idx]);
+        }
+        for (const auto* aliases = FirstChainAliases(); aliases; aliases = aliases->next.get())
+        {
+            visit(aliases->names);
+        }
+    }
     // The frame `end` ends: the closures defined in it that something outside holds keep
     // what they see there (ClosureCapture). Cheap when none was defined: a macro call's or a
     // loop's end checks it inline
@@ -1110,6 +1162,7 @@ public:
     [[nodiscard]] bool ClosuresRead(size_t count, std::size_t hash) const;
     // The first of the context's own scopes, below which it sees another context's
     [[nodiscard]] size_t FirstOwnScope() const { return m_parentDepth + 1; }
+    [[nodiscard]] bool EndsWithItsCall() const { return m_endsBeforeRender; }
     // Whether this context, or one it was made from, ends before the render (SetEndsBeforeRender): a closure made
     // here may be called once its frames have ended
     [[nodiscard]] bool EndsBeforeRender() const
@@ -1133,6 +1186,21 @@ public:
         m_captures->endedSelf = std::make_unique<InternalValue>(std::move(self));
         m_captures->endedSelfCapture = std::move(capture);
     }
+    // Whether a parent of the template that ends made it
+    [[nodiscard]] bool HasEndedSelf() const { return m_captures && m_captures->endedSelf; }
+    // The template whose top level is at `depth` has ended, its parents before it (ClosureCaptures::chainDepth); 0 for
+    // one that failed, whose parents' scopes have ended
+    void NoteEndedTopLevel(size_t depth)
+    {
+        if (m_captures)
+        {
+            m_captures->chainDepth = depth;
+        }
+    }
+    // Whether this context entered the frame of an ended template at `baseDepth` (EnterEndedTemplateFrame) and the running
+    // code is none of that template's closures: it sees neither the frame's scope nor one of a closure's copies above it
+    // (EnterCapturedScope). Defined in statements.cpp
+    [[nodiscard]] bool IsOutsideEndedFrame(size_t baseDepth) const;
     // The end of the context's own scopes, of a `with` or `filter` body
     void CaptureClosuresAtSoftEnd(Span<const SlotName> resets = {})
     {
@@ -1671,8 +1739,21 @@ public:
     // Records that the innermost scope holds what a kept closure of `capture` saw, `resets` being the hashes of the
     // names its frames reset, sorted (ClosureCaptures::Kept). Throws std::bad_alloc
     void NoteKeptScope(const std::shared_ptr<ClosureCapture>& capture, SmallVector<std::size_t, 4> resets);
+    // The derived context of a scoped block call that has ended, when the code running here is of a closure kept past
+    // it, called now, or of one defined in such a call: its capture, and the depth of the scope that holds the
+    // closure's copies. Found in the scopes the code sees, so not for a closure of the caller that the kept one calls.
+    // Null when the code's context is live, or an ended template's (EnterEndedTemplateFrame)
+    struct KeptDerived
+    {
+        std::shared_ptr<ClosureCapture> capture;
+        size_t depth = 0;
+    };
+    [[nodiscard]] KeptDerived FindKeptDerived() const { return HasKeptScopes() ? FindKeptDerivedImpl() : KeptDerived{}; }
 
 private:
+    // Defined in statements.cpp
+    [[nodiscard]] KeptDerived FindKeptDerivedImpl() const;
+
     // A closure records where it was defined, and its calls run there
     friend class ClosureSite;
     friend class HomeCall;
@@ -1694,6 +1775,27 @@ private:
     }
     // CaptureClosures for a context that defined such closures. Defined in statements.cpp
     void CaptureClosuresImpl(const FrameEnd& end);
+    // A copy of what the template of a chain whose top level is at `depth` stored there, and of what it read there
+    // without storing it (BindChainAliases), as CollectNamesDownTo copies names. Throws std::bad_alloc
+    [[nodiscard]] std::shared_ptr<InternalValueMap> NamesOfChainTemplate(size_t depth, Span<const std::shared_ptr<ClosureCapture>> captures, const ClosureCapture* keeps) const;
+    // The names of the aliases of that template, as ClosureCapture::aliases; null when it has none. Throws std::bad_alloc
+    [[nodiscard]] std::shared_ptr<const std::vector<std::size_t>> AliasHashes(size_t depth) const;
+    // Ends the captures among `ending` of the templates of an `extends` chain below the last parent, from `chainDepth`:
+    // each takes a copy of its template's names, over that of the context the chain shared, `names` of `context`.
+    // Leaves the others in `ending`
+    void CaptureChain(SmallVector<std::shared_ptr<ClosureCapture>, 4>& ending, size_t chainDepth, const ClosureCapture& keeps, const std::shared_ptr<InternalValueMap>& names);
+    // Whether this context, or one it sees scopes of, holds what a kept closure sees (NoteKeptScope)
+    [[nodiscard]] bool HasKeptScopes() const
+    {
+        for (const auto* ctx = this; ctx; ctx = ctx->m_parent)
+        {
+            if (ctx->m_captures && !ctx->m_captures->kept.empty())
+            {
+                return true;
+            }
+        }
+        return false;
+    }
     // Adds to `collected` what a lookup here sees in the scopes from the innermost down to
     // scope `lowest`, frame views included, as CollectVisibleNames does but keeping `loop` and
     // the names bound at entry this context does not pass over: the copy for `captures`. The
@@ -1831,6 +1933,19 @@ private:
         const size_t base = m_templateFrame ? m_templateFrame->baseDepth : 0;
         return base == 0 ? 0 : base - 1;
     }
+    // The depth of the last template's top level that has started in the chain the top level at `depth` is of: what a
+    // block called there sees, as its context (docs/tasks/0659)
+    [[nodiscard]] size_t ChainTopOf(size_t depth) const
+    {
+        for (const auto* frame = m_templateFrame; frame; frame = frame->outer)
+        {
+            if (depth < frame->baseDepth && depth + frame->ChildScopes() >= frame->baseDepth && GetScopesCount() >= frame->baseDepth)
+            {
+                return frame->baseDepth;
+            }
+        }
+        return depth;
+    }
     // The depth of the first scope the templates of the running one's chain bind their top-level names in: TopLevelDepth,
     // or below it in a parent whose child set names (ParentRender::childScopes)
     [[nodiscard]] size_t ChainDepth() const { return TopLevelDepth() - (m_templateFrame ? m_templateFrame->ChildScopes() : 0); }
@@ -1874,7 +1989,8 @@ private:
         }
         return false;
     }
-    // `val` in those scopes. A name a running parent only bound at its entry is in no context yet
+    // `val` in those scopes, or the alias the closure's template has of it (BindChainAliases), which no context holds.
+    // A name a running parent only bound at its entry is in no context yet
     [[nodiscard]] JINJA2CPP_NOINLINE_INLINE LookupResult FindInChainOfLink(size_t link, const HashedName& val, size_t entryPassDepth) const
     {
         LookupResult result;
@@ -1882,12 +1998,32 @@ private:
             const auto* p = FindIn(*scope, val);
             if (!p || (depth >= link ? IsEntryBinding(p->second, val.hash) : depth < entryPassDepth && IsPassedOverAt(depth, p->second, val.hash)))
             {
-                return false;
+                result = depth + 1 == link && depth >= entryPassDepth ? FindChainAlias(link, val) : LookupResult();
+                return static_cast<bool>(result);
             }
             result = LookupResult(p->second);
             return true;
         });
         return result;
+    }
+    // The alias `val` has in the template whose top-level scope is `depth - 1`
+    [[nodiscard]] LookupResult FindChainAlias(size_t depth, const HashedName& val) const
+    {
+        const auto* aliases = FindChainAliases(depth);
+        const auto* p = aliases ? FindIn(*aliases, val) : nullptr;
+        return p ? LookupResult(p->second) : LookupResult();
+    }
+    // All of them, null when it has none
+    [[nodiscard]] const InternalValueMap* FindChainAliases(size_t depth) const
+    {
+        for (const auto* aliases = FirstChainAliases(); aliases; aliases = aliases->next.get())
+        {
+            if (aliases->depth == depth)
+            {
+                return &aliases->names;
+            }
+        }
+        return nullptr;
     }
     // The scope at `depth` below the running template's top level, in the context that owns it
     [[nodiscard]] const InternalValueMap& ScopeAt(size_t depth) const
@@ -2256,11 +2392,11 @@ private:
     }
     // Whether a context passing over entry bindings (PassOverEntryBindings) passes over `value`, found under the
     // name with hash `hash` in the scope at `index` of the stack this context sees: the undefined a frame bound
-    // there at its entry, or one a frame around a kept closure reset (EnterCapturedScope, docs/tasks/0663)
+    // there at its entry, or a value a frame around a kept closure reset (EnterCapturedScope, docs/tasks/0663) or its
+    // template only had an alias of (ClosureCapture::aliases)
     [[nodiscard]] bool IsPassedOverAt(size_t index, const InternalValue& value, std::size_t hash) const
     {
-        const auto* undefined = GetIf<UndefinedValue>(&value);
-        return undefined != nullptr && (IsEntryBinding(*undefined, hash) || IsResetAt(index, hash));
+        return IsEntryBinding(value, hash) || IsResetAt(index, hash);
     }
     // IsPassedOverAt for the scope `depth - 1`, which this context owns; `hasKept` when it has kept-closure scopes
     template<bool hasKept>
@@ -2268,8 +2404,7 @@ private:
     {
         if constexpr (hasKept)
         {
-            const auto* undefined = GetIf<UndefinedValue>(&value);
-            return undefined != nullptr && (IsEntryBinding(*undefined, hash) || (m_captures && IsOwnReset(depth, hash)));
+            return IsEntryBinding(value, hash) || (m_captures && IsOwnReset(depth, hash));
         }
         else
         {
@@ -2277,8 +2412,8 @@ private:
             return IsEntryBinding(value, hash);
         }
     }
-    // Whether the undefined value under `hash` in the scope at `index` of the stack this context sees is one the frames
-    // a kept closure was defined in reset (EnterCapturedScope). Out of line: only a render that keeps closures past a
+    // Whether the value under `hash` in the scope at `index` of the stack this context sees is one an include in a kept
+    // closure passes over (EnterCapturedScope). Out of line: only a render that keeps closures past a
     // loop finds one
     [[nodiscard]] JINJA2CPP_NOINLINE_INLINE bool IsResetAt(size_t index, std::size_t hash) const
     {
@@ -2428,18 +2563,44 @@ private:
         // The capture its blocks find the names by, until the closures that end take theirs: none of them shares it when
         // they are all of another scope of an `extends` chain (docs/tasks/0659)
         std::shared_ptr<ClosureCapture> endedSelfCapture;
+        // The depth of the top level of the outermost child of the template that ended, 0 before: the scopes from there
+        // up are those of the templates of an `extends` chain, each with names of its own (docs/tasks/0672)
+        size_t chainDepth = 0;
         // The `self` of a scoped block's call for the closures its body's end copies the names for (CaptureBlockClosures)
         std::unique_ptr<InternalValue> blockSelf;
         // The ones whose closure or frame is gone are dropped when there are this many
         size_t pruneAt = 16;
     };
     std::unique_ptr<ClosureCaptures> m_captures;
+    // The aliases of the templates of a chain (BindChainAliases), by the depth of their top-level scope, the innermost
+    // first, as many as the chain has templates
+    struct ChainAliases
+    {
+        size_t depth;
+        InternalValueMap names;
+        std::unique_ptr<ChainAliases> next;
+    };
+    // What few contexts have, out of line for the others; not copied
+    struct Extras
+    {
+        // The `self` of the block call this context runs, when it sees more than its template's top level (FindSelf);
+        // empty until made
+        InternalValue blockSelf;
+        std::unique_ptr<ChainAliases> chainAliases;
+    };
+    std::unique_ptr<Extras> m_extras;
+    Extras& MakeExtras()
+    {
+        if (!m_extras)
+        {
+            m_extras = std::make_unique<Extras>();
+        }
+        return *m_extras;
+    }
+    [[nodiscard]] const ChainAliases* FirstChainAliases() const { return m_extras ? m_extras->chainAliases.get() : nullptr; }
     // The innermost of this context's own among the first `link` scopes that a call of a kept closure entered its
     // copies in; null when none. Defined in statements.cpp
     [[nodiscard]] const ClosureCaptures::Kept* KeptScopeBelow(size_t link) const;
-    // The `self` of the block call this context runs, when it sees more than its template's
-    // top level (FindSelf); not copied
-    std::unique_ptr<InternalValue> m_blockSelf;
     ScopeStack m_scopes;
     SlotFrame m_frame;
     // The frame views attached to this context's scopes, by scope index
@@ -2714,6 +2875,12 @@ struct ClosureCapture
     // The closures that see the scope read every name there (an include with context, `self`):
     // the copy keeps them all, else only `reads`
     bool readsAll = false;
+    // The scope is the top level of a template that another one of its chain extended, whose copy holds that template's
+    // names over those of the context, `outer` (RenderContext::CaptureChain)
+    bool isOfChild = false;
+    // The frame is a block call's, below which the closures see the context, with the names of every template of the
+    // chain, not those of the template the block ran in (docs/tasks/0672)
+    bool isOfBlock = false;
     // What its copy stands for (EnterCapturedScope)
     CapturedFrame kind = CapturedFrame::Locals;
     // The hashes of the names the closures that see the scope read, sorted, unique: the closures
@@ -2728,6 +2895,13 @@ struct ClosureCapture
     // docs/tasks/0639): one per kept site, not one per call. Its blocks keep no capture either, as the call's `self`
     // keeps this one while it runs
     InternalValue frameSelf;
+    // A scoped block call's (CapturedFrame::Derived), when its closures read every name: the blocks of its template.
+    // Jinja2's derived context has them, and a block in a macro kept past the call renders with that context
+    // (BlockStatement::Render, docs/tasks/0675). Holds no value, so no cycle
+    std::shared_ptr<SelfBlocks> blocks;
+    // The hashes, sorted, of the names in the copy that are aliases (RenderContext::BindChainAliases), which are in no
+    // context: an include or a block in one of the closures passes over them. Null when it has none
+    std::shared_ptr<const std::vector<std::size_t>> aliases;
 
     // Adds the names of `hashes`, sorted and unique; NameResolver::AllNames among them reads all
     void AddReads(Span<const std::size_t> hashes);
@@ -2883,6 +3057,8 @@ public:
     [[nodiscard]] static std::shared_ptr<RenderContext> LiveHome(const ClosureCapture& capture);
     // What a call `home` resolved to sees of the closure's ended frames (ClosureHome::kept)
     [[nodiscard]] ClosureKept Kept(const ClosureHome& home) const;
+    // The copies of the ended frames from `capture`'s on, down to the first one still there
+    [[nodiscard]] static ClosureKept KeptOf(std::shared_ptr<ClosureCapture> capture);
     // Makes the closure keep what it sees of its frames when they end (ClosureCapture). For a
     // site OutlivesItsFrames, made in `context` just now. The site holds the capture weakly:
     // the callable made of it keeps the result (Callable::SetKeepAlive), so that the copy of
