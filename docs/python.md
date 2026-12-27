@@ -3,8 +3,9 @@
 `jinja2cpp` is a Python module that renders Jinja2 templates with the Jinja2C++ engine. Its
 API is Jinja2's, so `import jinja2cpp as jinja2` works for the subset below, and what is outside
 the subset goes to real Jinja2 when it is installed (see "Fallback"). This page describes phases
-P1b and P2 of docs/tasks/0248 (docs/tasks/0353, 0354). Streaming and the wheels are later phases
-(0355, 0356); since 0357 the module is built on the library's public API only.
+P1b and P2 of docs/tasks/0248 (docs/tasks/0353, 0354). Streaming and the validation are 0355; the wheels are 0356, built by
+`.github/workflows/python-wheels.yml` (one `cp312-abi3` wheel for Linux glibc and musl, macOS and
+Windows, published to PyPI after the 2.0 tag); since 0357 the module is built on the library's public API only.
 
 ## Install and test
 

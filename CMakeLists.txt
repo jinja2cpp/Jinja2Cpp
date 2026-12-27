@@ -113,11 +113,11 @@ endif ()
 # with "cannot allocate memory in static TLS block", and this option set OFF is the fix.
 # On by default for a shared library with glibc (the C API is one too), whose loader keeps that reserve; musl's refuses
 # initial-exec TLS in a library loaded with dlopen at all, so elsewhere it stays opt-in.
-# JINJA2CPP_BUILD_PYTHON turns it on for the wheel's static copy, and a static library installed for
+# JINJA2CPP_BUILD_PYTHON turns it on for the wheel's static copy (not with musl, whose loader refuses it), and a static library installed for
 # python/ built alone should set it.
 # Off by default with sanitizers: GCC's UBSan tests an initial-exec address for null with the flags of the `add` that
 # computes it, and in an executable the linker turns that `add` into a `lea`, which sets none, so the check misfires
-if ((JINJA2CPP_BUILD_SHARED OR JINJA2CPP_BUILD_C_API) AND UNIX AND NOT APPLE)
+if ((JINJA2CPP_BUILD_SHARED OR JINJA2CPP_BUILD_C_API OR JINJA2CPP_BUILD_PYTHON) AND UNIX AND NOT APPLE)
     include(CheckCXXSourceCompiles)
     check_cxx_source_compiles("#include <features.h>
 #ifndef __GLIBC__
@@ -143,7 +143,10 @@ if (JINJA2CPP_BUILD_PYTHON)
         message(FATAL_ERROR "JINJA2CPP_BUILD_PYTHON builds the wheel's module, which links the library statically")
     endif ()
     set(JINJA2CPP_PIC ON)
-    set(JINJA2CPP_TLS_INITIAL_EXEC ON)
+    # Not with musl (a musllinux wheel): its loader refuses initial-exec TLS in a module loaded with dlopen
+    if (NOT UNIX OR APPLE OR JINJA2CPP_GLIBC_TARGET)
+        set(JINJA2CPP_TLS_INITIAL_EXEC ON)
+    endif ()
 endif ()
 if (JINJA2CPP_TLS_INITIAL_EXEC AND UNIX AND NOT APPLE)
     # Keeps the large lookup cache on the heap (src/render_context.h), so the static block stays small
