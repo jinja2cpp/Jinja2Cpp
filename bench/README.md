@@ -417,8 +417,9 @@ the program carries without any of it (9271 to 5947 KiB at Release, 6475 to 3855
 | not taken yet: the operator TypeError out of line (task 0709) | -930 | +4 to +8% with GCC, until the hot helpers it un-inlines are marked |
 
 What is left, measured with `nm --size-sort` on the unstripped program: 4.5 MB of code spread over
-thousands of functions (no single family above 0.2 MB once 0709 lands), 0.68 MB of it naming
-`wchar_t` (mostly the wide string forms of the value model; `TemplateW` itself is about 30 KB),
+thousands of functions (no single family above 0.2 MB once 0709 lands), 0.68 MB of it in symbols
+naming `wchar_t` (about half of that is narrow code whose mangled names mention a wide type: a
+prototype without wide text saves 324 KiB, task 0710; `TemplateW` itself is about 30 KB),
 0.5 MB of unwind tables, and the 0.45 MB Unicode name table, which `-DJINJA2CPP_WITH_UNICODE_NAMES=OFF`
 removes. The header count favours Jinja2C++ only because its sources are compiled into the library:
 a consumer includes 18 headers where a header-only engine puts its whole implementation in the
