@@ -476,6 +476,10 @@ TEST_F(CliTest, YamlLeftovers)
         EXPECT_EQ(result.code, 0) << result.err;
         EXPECT_NE(result.out.find("e+21"), std::string::npos) << result.out;
     }
+    // A base-60 value that still fits 64 bits stays exact, whatever its first part; `0_` is an octal zero
+    EXPECT_EQ(yamlValue("9999999999999:59:59").out, "35999999999999999");
+    EXPECT_EQ(yamlValue("0_").out, "0");
+    EXPECT_EQ(yamlValue("0__").out, "0");
     // `0b_` and `0x_` match PyYAML's int pattern and then fail in int('')
     for (const char* bad : { "0b_", "0x_", "0x__" })
     {

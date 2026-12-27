@@ -300,7 +300,7 @@ nlohmann::ordered_json ResolvePlain(const std::string& text)
     {
         return Json(text);
     }
-    if (base != 60 && StripUnderscores(digits).empty())
+    if ((base == 2 || base == 16) && StripUnderscores(digits).empty())
     {
         // `0b_`, `0x_`: PyYAML matches the pattern and then int('') raises
         throw YamlError{ "the integer '" + text + "' has no digits", YAML::Mark::null_mark() };
@@ -335,8 +335,10 @@ nlohmann::ordered_json ResolvePlain(const std::string& text)
                 partApprox = partApprox * 10 + static_cast<long double>(clean[i] - '0');
                 if (!partBig)
                 {
-                    part = part * 10 + static_cast<std::uint64_t>(clean[i] - '0');
-                    partBig = part > 1'000'000'000'000ULL;
+                    const auto digit = static_cast<std::uint64_t>(clean[i] - '0');
+                    // Past 64 bits the part has no exact integer; below that push() decides
+                    partBig = part > (std::numeric_limits<std::uint64_t>::max() - digit) / 10;
+                    part = partBig ? part : part * 10 + digit;
                 }
             }
             if (partBig)
