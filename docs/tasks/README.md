@@ -425,7 +425,7 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0353](0353-python-module-core.md) | Python module P1b: build, Environment/Template/render, value crossing | api | medium | done |
 | [0354](0354-python-module-subset.md) | Python module P2: the supported subset, sandbox and fallback | api | medium | done |
 | [0355](0355-python-module-proof.md) | Python module P3: upstream test suite, parity corpus, chat templates, bench row | parity | medium | done |
-| [0356](0356-python-module-wheels.md) | Python module P4: wheels for Linux, macOS and Windows; free-threaded audit | build | medium | open |
+| [0356](0356-python-module-wheels.md) | Python module P4: wheels for Linux, macOS and Windows; free-threaded audit | build | medium | done |
 | [0357](0357-python-module-public-api.md) | Python module: move from the private seam to the public API before the G1 freeze | api | medium | done |
 | [0358](0358-prompt-autoescape.md) | Prompt autoescape: `fence`, `neutralize` and an escaping mode for LLM prompts | api | medium | done |
 | [0359](0359-token-budget-filters.md) | Token budget filters: `count_tokens`, `truncate_tokens` and `pack` | api | medium | done |
@@ -678,7 +678,7 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0617](0617-public-roadmap.md) | Publish a public roadmap | docs | medium | done |
 | [0618](0618-stable-c-api.md) | A stable C API for bindings and C++-ABI-averse hosts | api | medium | done |
 | [0619](0619-cli-render-and-check.md) | A command-line tool: `jinja2cpp render` and `jinja2cpp check` | build | medium | done |
-| [0620](0620-llm-runtime-integration-kit.md) | An integration kit for LLM runtimes | docs | medium | open |
+| [0620](0620-llm-runtime-integration-kit.md) | An integration kit for LLM runtimes | docs | medium | in-progress |
 | [0621](0621-supply-chain-trust-signals.md) | Supply-chain trust signals: Scorecard, signed provenance, SBOM on the release | release | medium | in-progress |
 | [0622](0622-more-package-managers.md) | Recipes for more package managers | release | low | open |
 | [0623](0623-release-launch-plan.md) | A launch plan for 2.0 | release | medium | open |
@@ -743,8 +743,8 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0682](0682-cli-reads-yaml-data.md) | `jinja2cpp render --data` reads YAML | build | low | done |
 | [0683](0683-cli-check-lints-unknown-filter-in-condition.md) | `jinja2cpp check` lints an unknown filter or test in a condition | build | low | done |
 | [0684](0684-cli-windows-non-ascii-paths.md) | `jinja2cpp` on Windows reads non-ASCII paths | build | low | done |
-| [0685](0685-dict-subclass-own-items.md) | A host `dict` subclass that overrides `items()` | parity | low | open |
-| [0686](0686-pprint-userdict-and-friends.md) | `pprint` of `UserDict`, `OrderedDict`, `defaultdict` and `ChainMap` wider than a line | parity | low | open |
+| [0685](0685-dict-subclass-own-items.md) | A host `dict` subclass that overrides `items()` | parity | low | done |
+| [0686](0686-pprint-userdict-and-friends.md) | `pprint` of `UserDict`, `OrderedDict`, `defaultdict` and `ChainMap` wider than a line | parity | low | done |
 | [0687](0687-kept-super-sees-child-block-names.md) | A `super()` kept past its block sees the names the child block set | parity | medium | done |
 | [0688](0688-host-dict-walk-reads-live.md) | A walk over a host's dict does not see the template's changes to it | parity | low | done |
 | [0689](0689-dictsort-pair-as-tuple-argument.md) | A dictsort pair is no tuple to the consumers that take one by `AsList` | parity | low | done |
@@ -760,6 +760,9 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0699](0699-library-size-code-not-data.md) | A static Jinja2C++ program adds 9.3 MB; the rivals add 0.3-0.5 MB | perf | medium | open |
 | [0700](0700-run-cross-built-smoke-programs.md) | Run the Android and iOS smoke programs, not only build them | ci | low | in-progress |
 | [0701](0701-werror-clean-on-ndk-and-wasm.md) | Make the library -Werror clean for Android (NDK Clang) and Emscripten | build | medium | in-progress |
-| [0702](0702-comparison-report-remaining-sections.md) | Comparison report: publish it on the site and add the sections 0246 left out | docs | medium | open |
+| [0702](0702-comparison-report-remaining-sections.md) | Comparison report: publish it on the site and add the sections 0246 left out | docs | medium | in-progress |
 | [0703](0703-block-body-name-aliases.md) | Kept closures: a name a block only reads, and a block called from one | parity | low | open |
 | [0704](0704-extends-leftovers.md) | `self` of a child template, `super.super`, a tuple block set with an attribute, and the cost of 0659 | parity | low | open |
+| [0705](0705-python-free-threaded-wheel.md) | Python module: free-threaded (cp314t) wheel after a TSan run | build | low | open |
+| [0707](0707-host-items-leftovers.md) | Leftovers of the host `items()` reading (0685) | parity | low | open |
+| [0708](0708-pprint-layout-of-collections-subclasses.md) | `pprint` layout of a subclass of OrderedDict, Counter, deque and the rest | parity | low | open |
