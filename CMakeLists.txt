@@ -888,6 +888,10 @@ if (JINJA2CPP_BUILD_TESTS)
             -DJINJA2CPP_CHAT_TEMPLATES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/test/chat_templates"
     )
 
+    # Adapters for LLM runtimes (docs/tasks/0620): built and run so that they cannot rot
+    if (JINJA2CPP_WITH_CHAT_TEMPLATES AND "nlohmann_json" IN_LIST JINJA2CPP_TEST_BINDINGS)
+        add_subdirectory(examples/llm)
+    endif ()
 endif ()
 
 if (JINJA2CPP_BUILD_C_API)
