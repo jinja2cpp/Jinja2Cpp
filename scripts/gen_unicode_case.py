@@ -96,7 +96,7 @@ def is_title(cp):
 
 def run_table(name, comment, runs):
     body = "\n".join("    {{ 0x{:04X}, 0x{:04X}, {}, {} }},".format(f, l, s, d) for f, l, s, d in runs)
-    return "// {}\nconstexpr CaseRun {}Runs[] = {{\n{}\n}};\n".format(comment, name, body)
+    return "// {}\ninline constexpr CaseRun {}Runs[] = {{\n{}\n}};\n".format(comment, name, body)
 
 
 def multi_table(name, comment, rows):
@@ -104,12 +104,12 @@ def multi_table(name, comment, rows):
         cps = m + [0] * (3 - len(m))
         return "    {{ 0x{:04X}, {{ 0x{:04X}, 0x{:04X}, 0x{:04X} }} }},".format(cp, *cps)
 
-    return "// {}\nconstexpr CaseMulti {}Multi[] = {{\n{}\n}};\n".format(comment, name, "\n".join(row(cp, m) for cp, m in rows))
+    return "// {}\ninline constexpr CaseMulti {}Multi[] = {{\n{}\n}};\n".format(comment, name, "\n".join(row(cp, m) for cp, m in rows))
 
 
 def range_table(name, comment, rows):
     body = "\n".join("    {{ 0x{:04X}, 0x{:04X} }},".format(a, b) for a, b in rows)
-    return "// {}\nconstexpr CodePointRange {}Ranges[] = {{\n{}\n}};\n".format(comment, name, body)
+    return "// {}\ninline constexpr CodePointRange {}Ranges[] = {{\n{}\n}};\n".format(comment, name, body)
 
 
 HELPERS = """// Maps cp with the single-code-point runs and the multi-code-point rows; returns how many

@@ -34,7 +34,7 @@ struct CaseMulti
 };
 
 // str.upper() of one code point, single code point results
-constexpr CaseRun UpperRuns[] = {
+inline constexpr CaseRun UpperRuns[] = {
     { 0x0061, 0x007A, 1, -32 },
     { 0x00B5, 0x00B5, 1, 743 },
     { 0x00E0, 0x00F6, 1, -32 },
@@ -235,7 +235,7 @@ constexpr CaseRun UpperRuns[] = {
 };
 
 // str.upper() of one code point, longer results
-constexpr CaseMulti UpperMulti[] = {
+inline constexpr CaseMulti UpperMulti[] = {
     { 0x00DF, { 0x0053, 0x0053, 0x0000 } },
     { 0x0149, { 0x02BC, 0x004E, 0x0000 } },
     { 0x01F0, { 0x004A, 0x030C, 0x0000 } },
@@ -341,7 +341,7 @@ constexpr CaseMulti UpperMulti[] = {
 };
 
 // str.lower() of one code point, single code point results
-constexpr CaseRun LowerRuns[] = {
+inline constexpr CaseRun LowerRuns[] = {
     { 0x0041, 0x005A, 1, 32 },
     { 0x00C0, 0x00D6, 1, 32 },
     { 0x00D8, 0x00DE, 1, 32 },
@@ -526,12 +526,12 @@ constexpr CaseRun LowerRuns[] = {
 };
 
 // str.lower() of one code point, longer results
-constexpr CaseMulti LowerMulti[] = {
+inline constexpr CaseMulti LowerMulti[] = {
     { 0x0130, { 0x0069, 0x0307, 0x0000 } },
 };
 
 // str.title() of one code point, single code point results
-constexpr CaseRun TitleRuns[] = {
+inline constexpr CaseRun TitleRuns[] = {
     { 0x0061, 0x007A, 1, -32 },
     { 0x00B5, 0x00B5, 1, 743 },
     { 0x00E0, 0x00F6, 1, -32 },
@@ -734,7 +734,7 @@ constexpr CaseRun TitleRuns[] = {
 };
 
 // str.title() of one code point, longer results
-constexpr CaseMulti TitleMulti[] = {
+inline constexpr CaseMulti TitleMulti[] = {
     { 0x00DF, { 0x0053, 0x0073, 0x0000 } },
     { 0x0149, { 0x02BC, 0x004E, 0x0000 } },
     { 0x01F0, { 0x004A, 0x030C, 0x0000 } },
@@ -786,7 +786,7 @@ constexpr CaseMulti TitleMulti[] = {
 };
 
 // str.casefold() of one code point, single code point results
-constexpr CaseRun FoldRuns[] = {
+inline constexpr CaseRun FoldRuns[] = {
     { 0x0041, 0x005A, 1, 32 },
     { 0x00B5, 0x00B5, 1, 775 },
     { 0x00C0, 0x00D6, 1, 32 },
@@ -985,7 +985,7 @@ constexpr CaseRun FoldRuns[] = {
 };
 
 // str.casefold() of one code point, longer results
-constexpr CaseMulti FoldMulti[] = {
+inline constexpr CaseMulti FoldMulti[] = {
     { 0x00DF, { 0x0073, 0x0073, 0x0000 } },
     { 0x0130, { 0x0069, 0x0307, 0x0000 } },
     { 0x0149, { 0x02BC, 0x006E, 0x0000 } },
@@ -1093,7 +1093,7 @@ constexpr CaseMulti FoldMulti[] = {
 };
 
 // Cased and not Case_Ignorable
-constexpr CodePointRange CasedRanges[] = {
+inline constexpr CodePointRange CasedRanges[] = {
     { 0x0041, 0x005A },
     { 0x0061, 0x007A },
     { 0x00AA, 0x00AA },
@@ -1247,7 +1247,7 @@ constexpr CodePointRange CasedRanges[] = {
 };
 
 // Case_Ignorable (cased or not)
-constexpr CodePointRange CaseIgnorableRanges[] = {
+inline constexpr CodePointRange CaseIgnorableRanges[] = {
     { 0x0027, 0x0027 },
     { 0x002E, 0x002E },
     { 0x003A, 0x003A },
@@ -1688,7 +1688,7 @@ constexpr CodePointRange CaseIgnorableRanges[] = {
 };
 
 // Uppercase: str.isupper() of one character
-constexpr CodePointRange UppercaseRanges[] = {
+inline constexpr CodePointRange UppercaseRanges[] = {
     { 0x0041, 0x005A },
     { 0x00C0, 0x00D6 },
     { 0x00D8, 0x00DE },
@@ -2343,7 +2343,7 @@ constexpr CodePointRange UppercaseRanges[] = {
 };
 
 // Lowercase: str.islower() of one character
-constexpr CodePointRange LowercaseRanges[] = {
+inline constexpr CodePointRange LowercaseRanges[] = {
     { 0x0061, 0x007A },
     { 0x00AA, 0x00AA },
     { 0x00B5, 0x00B5 },
@@ -3018,7 +3018,7 @@ constexpr CodePointRange LowercaseRanges[] = {
 };
 
 // Titlecase: str.istitle() of one character that is not uppercase
-constexpr CodePointRange TitlecaseRanges[] = {
+inline constexpr CodePointRange TitlecaseRanges[] = {
     { 0x01C5, 0x01C5 },
     { 0x01C8, 0x01C8 },
     { 0x01CB, 0x01CB },
