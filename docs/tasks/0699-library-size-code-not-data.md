@@ -59,7 +59,7 @@ Tried and not landed:
   a value-model change; an opt-in OFF switch keeps the default build's exports, so it is additive.
   Ruslan chose on 0699's decision card (2026-12-26) to build it before the freeze: task 0710.
   Correction (2026-12-27): 0710's prototype saves 324 KiB, not 0.68 MB; half of those symbols are
-  narrow code whose names mention a wide type.
+  narrow code whose names mention a wide type. Ruslan postponed it past 2.0 the same day.
 - `-fno-exceptions`: unchanged reason above; unwind tables are now 0.5 MB.
 
 So the "half of 9.3 MB" bar (4635 KiB) is not reached at Release (5947; it is at MinSizeRel), and

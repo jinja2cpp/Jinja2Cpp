@@ -1,6 +1,6 @@
 ---
 status: open
-priority: high
+priority: low
 area: api
 depends: [0699]
 touches: [CMakeLists.txt, include/jinja2cpp/, src/internal_value.h, src/]
@@ -8,6 +8,8 @@ touches: [CMakeLists.txt, include/jinja2cpp/, src/internal_value.h, src/]
 # A narrow-only build: JINJA2CPP_WITH_WIDE_STRINGS=OFF
 
 **Decision.** Ruslan, 2026-12-26 (0699's decision card): build it before the 2.0 API freeze.
+**Changed 2026-12-27** (Ruslan, decision card): postponed past 2.0, because the measured gain is half
+of the estimate and the option is additive, so the freeze does not wait for it.
 
 **Problem.** After 0699 the static hello world of `bench/footprint` adds 5947 KiB at Release.
 Symbols naming `wchar_t` are 0.68 MB of its 4.5 MB of code, and most of them are not `TemplateW`
