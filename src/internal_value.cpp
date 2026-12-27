@@ -4660,6 +4660,11 @@ void IListAccessor::ForEach(ItemVisitor fn) const
     }
 }
 
+std::vector<KeyValuePair> IMapAccessor::GetItemEntries() const
+{
+    return GetEntries();
+}
+
 std::vector<KeyValuePair> IMapAccessor::GetEntries() const
 {
     std::vector<KeyValuePair> result;
@@ -5254,6 +5259,7 @@ public:
         return accessor ? accessor->GetKeys() : std::vector<std::string>();
     }
     [[nodiscard]] std::vector<KeyValuePair> GetEntries() const override { return Dict().GetEntries(); }
+    [[nodiscard]] std::vector<KeyValuePair> GetItemEntries() const override { return Dict().GetItemEntries(); }
     [[nodiscard]] InternalValueList GetKeyValues() const override { return Dict().GetKeyValues(); }
     [[nodiscard]] std::optional<InternalValue> FindItem(const InternalValue& key) const override { return Dict().FindItem(key); }
     [[nodiscard]] GenericMap CreateGenericMap() const override { return Dict().CreateGenericMap(); }

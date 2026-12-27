@@ -669,6 +669,114 @@ def test_pprint_breaks_python_sequences_as_pformat(value):
     assert_same("{{ v|pprint }}", {"v": value})
 
 
+class OwnItemsDict(dict):
+    """items() gives other pairs than the keys of iter() and d[key] do (0685)"""
+
+    def items(self):
+        return [("q", 1), ("a", 2)]
+
+
+class OwnItemsMapping(collections.abc.Mapping):
+    def __getitem__(self, key):
+        return {"k": 1}[key]
+
+    def __iter__(self):
+        return iter(["k"])
+
+    def __len__(self):
+        return 1
+
+    def __repr__(self):
+        return "<OwnItemsMapping>"
+
+    def items(self):
+        return iter([("z", "<1>"), ("b", None)])
+
+
+class ItemsFromKeys(dict):
+    """A subclass that keeps dict.items: the engine's own reading, as before"""
+
+
+def _wide_dicts():
+    # One longer than a line, so that pprint has to break it
+    return {"w" + str(i): "x" * 10 for i in range(8)}
+
+
+# Jinja2 calls x.items() for items, dictsort, xmlattr, tojson, pprint and a dict's urlencode (0685); the rest of the
+# template reads the keys of iter(x) and x[key]
+@pytest.mark.parametrize(
+    "source",
+    [
+        "{{ d|items|list }}",
+        "{{ d|dictsort }}",
+        "{{ d|dictsort(by='value', reverse=true) }}",
+        "{{ d|xmlattr }}",
+        "{{ d|urlencode }}",
+        "{{ d|pprint }}",
+        "{{ [d]|pprint }}",
+        "{{ d|string }}",
+        "{% for k in d %}{{ k }}={{ d[k] }};{% endfor %} {{ d|length }} {{ d.items()|list }} {{ d|list }}",
+    ],
+)
+@pytest.mark.parametrize("make", [OwnItemsDict, OwnItemsMapping, ItemsFromKeys])
+def test_mapping_with_its_own_items(source, make):
+    value = make(k=1) if make is not OwnItemsMapping else make()
+    assert_same(source, {"d": value})
+
+
+# json.dumps takes a dict's items() and refuses any other Mapping
+@pytest.mark.parametrize("make", [OwnItemsDict, ItemsFromKeys])
+def test_tojson_reads_the_items_of_a_dict(make):
+    assert_same("{{ d|tojson }} {{ d|tojson(indent=1) }}", {"d": make(k=1)})
+
+
+@pytest.mark.parametrize("make", [OwnItemsDict, ItemsFromKeys])
+def test_pprint_of_a_wide_dict_with_its_own_items(make):
+    class Wide(make):
+        def items(self):
+            return [(key, value) for key, value in sorted(_wide_dicts().items(), reverse=True)] if make is OwnItemsDict else super().items()
+
+    assert_same("{{ d|pprint }} {{ [d, d]|pprint }}", {"d": Wide(_wide_dicts())})
+
+
+# pprint breaks a collections type by its own layout (0686): wide, narrow, nested under a list and a dict
+def _layout_values():
+    wide = {"key" + str(i): "v" * 12 for i in range(10)}
+    narrow = {"b": 1, "a": 2}
+    yield collections.OrderedDict(wide)
+    yield collections.OrderedDict(narrow)
+    yield collections.UserDict(wide)
+    yield collections.UserDict(narrow)
+    yield collections.defaultdict(list, wide)
+    yield collections.defaultdict(int, narrow)
+    yield collections.Counter("ab" * 20 + "".join(chr(97 + i) * (i + 1) for i in range(12)))
+    yield collections.Counter("aab")
+    yield collections.ChainMap(wide, narrow)
+    yield collections.ChainMap(narrow)
+    yield collections.deque(range(60))
+    yield collections.deque(range(5), maxlen=10)
+    yield collections.UserList(range(60))
+    yield collections.UserList([1, 2])
+    yield collections.UserString("x" * 100 + " " + "y" * 100)
+    yield collections.UserString("hi")
+    yield [collections.OrderedDict(wide), collections.deque(range(60))]
+    yield {"k": collections.UserDict(wide), "j": (collections.Counter("a" * 50 + "b" * 40),)}
+
+
+@pytest.mark.parametrize("value", list(_layout_values()), ids=lambda value: type(value).__name__)
+def test_pprint_of_collections_types_wider_than_a_line(value):
+    assert_same("{{ v|pprint }}|{{ [1, v]|pprint }}|{{ {'a': v}|pprint }}", {"v": value})
+
+
+# A subclass keeps what its repr shows: its own layout is not asked for
+def test_pprint_of_a_collections_subclass_prints_its_repr():
+    class Odd(collections.OrderedDict):
+        def __repr__(self):
+            return "<odd>"
+
+    assert_same("{{ v|pprint }}", {"v": Odd({"k" + str(i): "v" * 20 for i in range(8)})})
+
+
 # A deep copy of a subclass with its own __iter__ is rebuilt from it, so each engine gets objects of its own (0453)
 def _containers_that_hold_themselves():
     class L(list):

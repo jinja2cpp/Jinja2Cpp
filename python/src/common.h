@@ -94,6 +94,12 @@ struct PyNames
     nb::object numberType;  // numbers.Number
     nb::object dequeType;   // collections.deque
     nb::object arrayType;   // array.array
+    nb::object ioStringType;      // io.StringIO
+    nb::object prettyPrinterType; // pprint.PrettyPrinter
+    nb::object dictItems;         // dict.items
+    nb::object mappingItems;      // collections.abc.Mapping.items
+    // A set of the types whose pprint layout is their own (_dispatch of pprint): the exact collections types below
+    nb::object layoutTypes;
     // A weakref.WeakValueDictionary of the module objects Python holds (template_module.cpp, LiveModuleObjects)
     nb::object liveModuleObjects;
 };

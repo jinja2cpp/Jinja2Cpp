@@ -102,6 +102,20 @@ std::vector<KeyValuePair> HostObjectAccessor::GetEntries() const
     return entries;
 }
 
+// x.items(): the host's own pairs where its `items` is not the container's, else the entries above
+std::vector<KeyValuePair> HostObjectAccessor::GetItemEntries() const
+{
+    const auto* host = GetHostObject();
+    if (host->IsMapping())
+    {
+        if (auto items = host->Items())
+        {
+            return std::move(*items);
+        }
+    }
+    return GetEntries();
+}
+
 InternalValueList HostObjectAccessor::GetKeyValues() const
 {
     const auto* host = GetHostObject();

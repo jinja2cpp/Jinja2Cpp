@@ -1119,6 +1119,16 @@ Recommend A now, C only if someone asks.
      default returns false, Python's `TypeError`, so a host object stays read-only unless it opts
      in; the Python module does. `Settings::immutableContainers` refuses the write without asking,
      where Jinja2's immutable sandbox lets it through. Two vtable slots before the freeze.
+   - **The items and the pprint layout of a host object (tasks 0685 and 0686, before the freeze; the
+     card to Ruslan 2026-12-26).** `IHostObject::Items()` returns the pairs of `x.items()` for a
+     mapping whose own `items` is not the container's (nullopt, the default, keeps the engine's
+     reading: the keys `Iterate` gives, each with `GetItem`). Jinja2's `items`, `dictsort`,
+     `xmlattr`, `tojson`, `pprint` and a dict's `urlencode` call it; the loop, `length` and the
+     rest still read the keys. `IHostObject::PrettyPrint(indent, allowance, width, level)` returns
+     what `pprint` writes for an object whose type has a layout of its own (`UserDict`,
+     `OrderedDict`, `defaultdict`, `Counter`, `ChainMap`, `deque`, `UserList`, `UserString`) when
+     it is too wide for its line; nullopt, the default, prints `Repr()`. The Python module answers
+     both. Two vtable slots before the freeze.
    - **Attributes of a module macro (task 0434, before the freeze; decided by Ruslan 2026-11-12).**
      `jinja2::MacroAttributes(const UserCallable&)` returns the attributes Jinja2's `Macro` has for
      a macro a module exports: `name`, `arguments` (a `ValuesList`), `catch_kwargs`,

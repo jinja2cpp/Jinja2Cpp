@@ -323,6 +323,72 @@ bool PyHost::SetItem(const jinja2::Value& key, const jinja2::Value& value) const
     return true;
 }
 
+// `x.items()` of a mapping whose type overrides `items` (docs/tasks/0685): what Jinja2's dictsort, xmlattr, items, tojson,
+// pprint and urlencode read, where the engine would take the keys of iter(x) and x[key]. An `items` that is dict's or
+// Mapping's leaves the engine's reading, which differs from it only for a dict subclass that overrides __iter__ or
+// __getitem__ (docs/tasks/0707)
+std::optional<std::vector<std::pair<jinja2::Value, jinja2::Value>>> PyHost::Items() const
+{
+    if (m_kind != Kind::Other || !IsMapping())
+    {
+        return std::nullopt;
+    }
+    if (m_ownItems < 0)
+    {
+        const auto own = Steal(PyObject_GetAttrString(reinterpret_cast<PyObject*>(Py_TYPE(m_object)), "items"));
+        m_ownItems = !own.is(Names().dictItems) && !own.is(Names().mappingItems) ? 1 : 0;
+    }
+    if (m_ownItems == 0)
+    {
+        return std::nullopt;
+    }
+    const auto items = Steal(PyObject_CallMethod(m_object, "items", nullptr));
+    const auto iterator = Steal(PyObject_GetIter(items.ptr()));
+    std::vector<std::pair<jinja2::Value, jinja2::Value>> pairs;
+    while (const auto item = nb::steal(PyIter_Next(iterator.ptr())))
+    {
+        CheckSequenceSize(pairs.size() + 1);
+        // `for k, v in value.items()` unpacks any iterable of two
+        const auto pair = Steal(PySequence_Tuple(item.ptr()));
+        if (PyTuple_Size(pair.ptr()) != 2)
+        {
+            PyErr_SetString(PyExc_ValueError, "items() must give pairs");
+            ThrowPending();
+        }
+        pairs.emplace_back(ToEngine(nb::borrow(PyTuple_GetItem(pair.ptr(), 0))), ToEngine(nb::borrow(PyTuple_GetItem(pair.ptr(), 1))));
+    }
+    if (PyErr_Occurred())
+    {
+        ThrowPending();
+    }
+    return pairs;
+}
+
+// The layout pprint gives the collections types it has one for (docs/tasks/0686): its own PrettyPrinter, at the column the
+// engine reached, so the result is what pformat writes there. An exact type only: a subclass may hide in its repr what
+// the layout reads
+std::optional<std::string> PyHost::PrettyPrint(size_t indent, size_t allowance, size_t width, size_t level) const
+{
+    if (m_kind != Kind::Other)
+    {
+        return std::nullopt;
+    }
+    const int known = PySet_Contains(Names().layoutTypes.ptr(), reinterpret_cast<PyObject*>(Py_TYPE(m_object)));
+    if (known < 0)
+    {
+        ThrowPending();
+    }
+    if (known == 0)
+    {
+        return std::nullopt;
+    }
+    const auto printer = Steal(PyObject_CallFunction(Names().prettyPrinterType.ptr(), "ii", 1, static_cast<int>(width)));
+    const auto stream = Steal(PyObject_CallObject(Names().ioStringType.ptr(), nullptr));
+    const auto context = Steal(PyDict_New());
+    Steal(PyObject_CallMethod(printer.ptr(), "_format", "OOnnOn", m_object, stream.ptr(), static_cast<Py_ssize_t>(indent), static_cast<Py_ssize_t>(allowance), context.ptr(), static_cast<Py_ssize_t>(level)));
+    return Utf8(Steal(PyObject_CallMethod(stream.ptr(), "getvalue", nullptr)));
+}
+
 nb::object PyHost::Attribute(std::string_view name) const
 {
     if (m_kind != Kind::Other)
