@@ -224,6 +224,11 @@ public:
     // A recursive loop's resets are copied after its reads (ForStatement::SetRecursiveBody): the copy at `to`, whose
     // first `shift` entries are not from `from`, is the one Resolve finishes
     void MoveResets(ArenaSpan<SlotName> from, ArenaSpan<SlotName> to, std::size_t shift);
+    // The names a template that extends another reads at its top level, or stores in a branch there, that a macro of it
+    // reads too: Jinja2 resolves each as the template starts, into a local of its root function, which its macros read
+    // whatever a parent sets later (ChainAliasesStatement, docs/tasks/0672). `root` is the template's own frame.
+    // Called after the parse. Empty without a macro
+    [[nodiscard]] ArenaSpan<SlotName> TopLevelAliases(FrameId root, NodeArena& nodes) const { return m_lastMacro == NoFrame ? ArenaSpan<SlotName>() : MakeTopLevelAliases(root, nodes); }
 
     // Assigns the slots; called once, after a parse without errors. A template with no entry
     // binding and no macro or loop that binds slots has nothing to resolve
@@ -419,6 +424,7 @@ private:
         return isDefault ? static_cast<FrameId>(next) : frame;
     }
     NodeRef<BindUndefinedStatement> MakeEntryBinding(FrameId frameId, NodeArena& nodes);
+    [[nodiscard]] ArenaSpan<SlotName> MakeTopLevelAliases(FrameId root, NodeArena& nodes) const;
     void ResolveSlots(NodeArena& nodes);
     // The slot `ref` reads, Dynamic when it is looked up by name
     [[nodiscard]] std::pair<SlotIndex, UnitId> Find(const NodeArena& nodes, NodeRef<ValueRefExpression> ref, FrameId frame, const StoreIndex* stores) const;

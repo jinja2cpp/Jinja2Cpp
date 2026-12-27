@@ -135,6 +135,25 @@ TEST_F(TemplateModuleTest, ExportsAndBody)
     }
 }
 
+// Each template of a chain has names of its own, which its macros read, also once the module's other calls have run; the
+// exports are those of the last template that set them (docs/tasks/0672)
+TEST_F(TemplateModuleTest, ExtendingModuleKeepsTheNamesOfEachTemplate)
+{
+    AddFile("root", "{% set a = 3 %}{% set l = [3] %}{% macro r() %}{{ a }}{{ l }}{{ self.b() }}{% endmacro %}{% block b %}<{{ a }}>{% endblock %}");
+    AddFile("mid", "{% extends 'root' %}{% set a = 2 %}{% macro m() %}{{ a }}{% set _ = l.append(1) %}{{ l }}{% endmacro %}");
+    auto module = Make("{% extends 'mid' %}{{ u }}{% set a = 1 %}{% set l = [1] %}{% macro c() %}{{ a }}{{ u }}{{ l }}{{ self.b() }}{% endmacro %}{% set u2 = u %}");
+    EXPECT_EQ("a,c,l,m,r,u2", Names(module.exports));
+    EXPECT_EQ(3, module.exports["a"].AsInt());
+    for (int call = 1; call != 3; ++call)
+    {
+        SCOPED_TRACE(call);
+        EXPECT_EQ("1[1]<3>", Call(module.exports["c"]).AsString());
+        const std::string items = call == 1 ? "[3, 1]" : "[3, 1, 1]";
+        EXPECT_EQ("2" + items, Call(module.exports["m"]).AsString());
+        EXPECT_EQ("3" + items + "<3>", Call(module.exports["r"]).AsString());
+    }
+}
+
 // ModuleOptions::builtinGlobals off is Jinja2's make_module(vars, shared=True): the params alone, also in an include
 // and an import with context; an include or import without context sees the engine's globals (docs/tasks/0574)
 TEST_F(TemplateModuleTest, WithoutBuiltinGlobals)
