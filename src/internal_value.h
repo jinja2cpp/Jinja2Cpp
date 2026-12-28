@@ -1971,9 +1971,11 @@ MapAdapter CreateNamespaceAdapter(TemplateDict&& values);
 MapAdapter CreateObjectAdapter(InternalValueMap&& values, const char* className);
 // An object of `className` that prints as <className repr(reprArgument)>
 MapAdapter CreateObjectAdapter(InternalValueMap&& values, const char* className, InternalValue reprArgument);
-// As above, the object being `identity` for `is` and ==, which must live as long as it does: the copies of one object
-// that a frame's copy rebuilds with other values stay the same object (docs/tasks/0529)
-MapAdapter CreateObjectAdapter(InternalValueMap&& values, const char* className, InternalValue reprArgument, const void* identity);
+// As above, the object being `identity` for `is` and ==: the copies of one object that a frame's copy rebuilds with other
+// values stay the same object (docs/tasks/0529)
+MapAdapter CreateObjectAdapter(InternalValueMap&& values, const char* className, InternalValue reprArgument, std::shared_ptr<const void> identity);
+// The `identity` such an object was made with, else null
+std::shared_ptr<const void> ObjectIdentityOf(const MapRef& map);
 // Python's read-only mappingproxy of `dict`, a dict view's `mapping` (docs/tasks/0523): it reads the dict live and
 // has only the dict's reading methods
 MapAdapter CreateMappingProxy(InternalValue dict);
@@ -2362,6 +2364,7 @@ public:
 
     void SetKeepAlive(std::shared_ptr<const void> keepAlive) { m_keepAlive = std::move(keepAlive); }
     [[nodiscard]] const void* GetKeepAlive() const { return m_keepAlive.get(); }
+    [[nodiscard]] std::shared_ptr<const void> ShareKeepAlive() const { return m_keepAlive; }
     // Whether another Callable shares the body, as `f.__call__` does (docs/tasks/0312)
     [[nodiscard]] bool SharesBody() const noexcept { return m_callable && m_callable.use_count() != 1; } // use_count: read on the thread that runs the module's calls, which holds its lock
 

@@ -10,6 +10,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <type_traits>
 #include <unordered_map>
 #include <utility>
@@ -100,6 +101,13 @@ public:
     // A string key; end() when absent
     [[nodiscard]] const_iterator FindString(const std::string& name) const;
     [[nodiscard]] iterator FindString(const std::string& name);
+    // A key that is a name of the template's text, which needs no escape: a small dict looks it up with no string made
+    // (docs/tasks/0704). Erasing an empty range turns the iterator into a mutable one
+    [[nodiscard]] iterator FindName(std::string_view name)
+    {
+        const auto pos = std::as_const(m_items).find(name);
+        return m_items.erase(pos, pos);
+    }
     // Any key; end() when absent or unhashable (the caller checks UnhashableType where Python raises)
     [[nodiscard]] const_iterator Find(const InternalValue& key) const;
     [[nodiscard]] iterator Find(const InternalValue& key);

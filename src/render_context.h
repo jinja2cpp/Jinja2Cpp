@@ -106,9 +106,9 @@ struct TemplateFrame
     // Of an ended template, entered for a call of one of its closures on the caller's own context, whose frame is
     // `outer` (EnterEndedTemplateFrame)
     bool isEnded = false;
-    // Of one call of a kept `self` or super(), whose top level is the copy that call sees: not the frame of the template,
-    // which may run still, for what sees that live (SelfBlockCall::LiveFrame)
-    bool seesCopy = false;
+    // Of one call of a kept `self` or super(), whose top level is this copy, which that call sees: not the frame of the
+    // template, which may run still, for what sees that live (SelfBlockCall::LiveFrame); else null
+    const InternalValueMap* copy = nullptr;
     // The name `self` prints (Jinja2's context name): the template's own, the first of an
     // inheritance chain's for its parents; empty for a template loaded from a string. In the
     // tree of that template, which the render keeps
@@ -388,6 +388,8 @@ struct FrameEnd
     size_t continuation = 0;
     // The names a loop or a `with`, `filter` or `autoescape` body stores, which its closures read as
     // undefined once it has ended, besides those its scopes hold then (NameResolver::NamesResetAtEnd)
+    // A block call's: the names Jinja2 resolves into locals of the block as it starts, which its closures keep
+    // (NameResolver::MakeAliases)
     Span<const SlotName> resets{}; // NOLINT(readability-redundant-member-init): GCC warns of the aggregate inits that omit it
     // A block call's: below it is its template's context (ClosureCapture::isOfBlock)
     bool isBlock = false;
@@ -947,6 +949,9 @@ public:
     // locals of its root function when it starts. Not in the scope: an include, a block, the parents and a module's
     // exports see what the context holds (docs/tasks/0672). Throws std::bad_alloc
     void BindChainAliases(Span<const SlotName> names);
+    // As a template's top level ends and the parent it extends is to run: keeps the `self` it set, which the parent has
+    // not, for its macros (FindChildSelf, docs/tasks/0704). Throws std::bad_alloc
+    void BindChainSelf(const InternalValue& self);
     // Whether the innermost scope has such aliases
     [[nodiscard]] bool HasChainAliases() const { return m_extras && m_extras->chainAliases && m_extras->chainAliases->depth == GetScopesCount(); }
     void DropChainAliases()
@@ -1010,6 +1015,14 @@ public:
     // wins, else the template itself, made on first use (Jinja2's TemplateReference). Defined
     // with TemplateFrame in statements.cpp
     LookupResult FindSelf(const std::string& name);
+    // `self` for code of a child template that a running parent calls: the child's frame, the running one for other
+    // code, and the `self` the child's top level set, if any (BindChainSelf)
+    struct ChildSelf
+    {
+        const TemplateFrame* frame = nullptr;
+        LookupResult value;
+    };
+    [[nodiscard]] ChildSelf FindChildSelf(const std::string& name) const;
     // The context a `self` made here at `depth` runs in (FindSelf): the one whose scopes the template's top level set,
     // or a scoped block saw, which may run below this one. Defined in statements.cpp
     RenderContext* SelfHome(size_t depth);
@@ -1201,6 +1214,10 @@ public:
     // code is none of that template's closures: it sees neither the frame's scope nor one of a closure's copies above it
     // (EnterCapturedScope). Defined in statements.cpp
     [[nodiscard]] bool IsOutsideEndedFrame(size_t baseDepth) const;
+    // The same of the frame of a call of a kept `self` or super() too (TemplateFrame::copy)
+    [[nodiscard]] bool IsOutsideFrame(const TemplateFrame& frame) const;
+    // Whether a name looked up here is looked for in `scope`
+    [[nodiscard]] bool SeesScope(const InternalValueMap* scope) const;
     // The end of the context's own scopes, of a `with` or `filter` body
     void CaptureClosuresAtSoftEnd(Span<const SlotName> resets = {})
     {
@@ -1780,6 +1797,13 @@ private:
     [[nodiscard]] std::shared_ptr<InternalValueMap> NamesOfChainTemplate(size_t depth, Span<const std::shared_ptr<ClosureCapture>> captures, const ClosureCapture* keeps) const;
     // The names of the aliases of that template, as ClosureCapture::aliases; null when it has none. Throws std::bad_alloc
     [[nodiscard]] std::shared_ptr<const std::vector<std::size_t>> AliasHashes(size_t depth) const;
+    // Adds to `copy`, the copy of the names a block's body set, what the names `names` stand for that the block resolved
+    // as it started and its body has none of its own of (FrameEnd::resets); gives their hashes, as AliasHashes. Throws
+    // std::bad_alloc
+    [[nodiscard]] std::shared_ptr<const std::vector<std::size_t>> AddBlockAliases(InternalValueMap& copy, Span<const SlotName> names, Span<const std::shared_ptr<ClosureCapture>> captures, const ClosureCapture* keeps) const;
+    // What `name`, which no scope of its own binds, stands for as an alias: a value an include passes over when it is
+    // no value (BindFromBelow)
+    [[nodiscard]] InternalValue AliasValue(const HashedName& name) const;
     // Ends the captures among `ending` of the templates of an `extends` chain below the last parent, from `chainDepth`:
     // each takes a copy of its template's names, over that of the context the chain shared, `names` of `context`.
     // Leaves the others in `ending`
@@ -3170,6 +3194,9 @@ struct HomeCallSaved
 // names only, linked below `link`: an unscoped block sees those, not the names of the frames around the closure
 // (docs/tasks/0560). Defined in statements.cpp. Throws std::bad_alloc
 void EnterEndedTemplateFrame(RenderContext& context, std::shared_ptr<ClosureCapture> capture, HomeCallSaved& saved, size_t link);
+// `name` or `super` of a block's reference, `self.b` or super() (Jinja2's BlockReference); empty for the `super` of the
+// last block of its chain, and for any other callable (docs/tasks/0704). Defined in statements.cpp
+InternalValue BlockReferenceAttribute(const Callable& callable, std::string_view field);
 
 // Runs a closure's body on its home context (ClosureSite::Resolve) for the duration of one
 // call: switches the lookup cache epoch, the loop control, the template frame and the

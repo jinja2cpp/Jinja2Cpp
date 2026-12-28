@@ -1,5 +1,6 @@
 ---
-status: open
+status: in-progress
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1193
 priority: low
 area: parity
 depends: [0672, 0675]
@@ -23,3 +24,14 @@ of nested blocks, macros, includes and imports; all the same on master db80756.
 the block's scope, so that an include and a nested block pass over them. Only blocks that have such names pay.
 
 **Done when.** The three divergence lines are gone, with `bench/count.py` flat on the block rows.
+
+**Resolution (batch 32 P).** The three divergence lines are gone.
+- `NameResolver::MakeAliases` lists, in one pass over the frames, the names a block reads (or stores in a branch) that a
+  macro of it reads too; the block's node holds them (`BlockStatement::SetAliases`). When the block's call ends with a
+  closure kept, `RenderContext::AddBlockAliases` puts their values in the copy that the closures read and marks them as
+  aliases, so that an include and a nested block pass over them. A block with no such name pays nothing.
+- `TemplateFrame::copy` is the scope a call of a kept `self` or super() sees. A block that a macro of the running
+  template holds leaves that frame when the macro does not see the scope (`RenderContext::IsOutsideFrame`), and finds
+  its own template's blocks.
+
+What a wider random comparison still finds is 0716.
