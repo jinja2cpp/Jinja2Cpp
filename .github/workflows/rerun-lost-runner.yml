@@ -25,7 +25,16 @@ jobs:
         GH_TOKEN: ${{ github.token }}
         REPO: ${{ github.repository }}
         RUN_ID: ${{ github.event.workflow_run.id }}
+        WORKFLOW_ID: ${{ github.event.workflow_run.workflow_id }}
+        BRANCH: ${{ github.event.workflow_run.head_branch }}
       run: |
+        # A run that a newer run of the same workflow and branch cancelled (the concurrency group of
+        # macos-build) is not a runner outage, and a re-run would cancel the newer run in turn
+        newer=$(gh api "repos/$REPO/actions/workflows/$WORKFLOW_ID/runs?branch=$BRANCH&per_page=20" --jq "[.workflow_runs[] | select(.id > $RUN_ID)] | length")
+        if [ "$newer" -gt 0 ]; then
+          echo "superseded by $newer newer run(s): not re-running"
+          exit 0
+        fi
         # A job that never got a runner: concluded cancelled, no runner, and no step started
         lost=$(gh api "repos/$REPO/actions/runs/$RUN_ID/jobs?per_page=100" --jq '
           [.jobs[] | select(.conclusion == "cancelled" and ((.runner_name // "") == "")
