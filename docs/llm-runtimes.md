@@ -31,16 +31,16 @@ The rivals win this table, and you should know it before you read on.
 
 | | Jinja2C++ | inja, minja, llama.cpp `common/jinja`, jinja.cpp |
 |---|---|---|
-| Added to a hello-world program, stripped, GCC -O3 | 9.3 MB static (6.5 MB at -Os) | 0.27 to 0.55 MB |
+| Added to a hello-world program, stripped, GCC -O3 | 5.9 MB static (3.9 MB at -Os) | 0.27 to 0.55 MB |
 | Clean build | 177 s on 4 cores | 7 to 15 s |
 | Needs besides the standard library | `expected-lite`, `fmt`, `fast_float` (fetched or from your package manager); a JSON library only if you want `Reflect` of JSON documents | nlohmann_json |
 | License | MPL-2.0 | MIT (jinja.cpp Apache-2.0) |
 | Delivery | compiled library, CMake / Conan / Bazel module | one or two headers |
 
-The size is code, not data: the filters and string methods exist once for `char` and once for
-`wchar_t`, and the library carries every Jinja2 filter, the sandbox and the Unicode tables. Task
-[0699](tasks/0699-library-size-code-not-data.md) works on it; a build that is narrow-only would cut the
-largest part of it, and until that lands, a runtime on a phone should weigh these 9 MB. The numbers and
+The size is code, not data: the library carries every Jinja2 filter, the sandbox and the Unicode
+tables. Task [0699](tasks/0699-library-size-code-not-data.md) cut it from 9271 to 5947 KiB, and a
+runtime on a phone should weigh what is left. Leaving out wide text would save only about 5% more
+([0710](tasks/0710-narrow-only-build-option.md)). The numbers and
 the method are in `bench/README.md` "Footprint and portability" (task
 [0615](tasks/0615-footprint-and-portability-report.md)).
 
