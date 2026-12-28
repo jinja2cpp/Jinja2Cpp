@@ -683,6 +683,7 @@ public:
     void RenderAsModule(OutStream& os, RenderContext& values, BlocksStack& stack, std::string_view name);
     // Adds this template's blocks below the ones already on `stack`; `nodes` is its tree
     void PushBlocks(IRendererCallback& callback, const ArenaView& nodes, BlocksStack& stack) const;
+    [[nodiscard]] ArenaSpan<NodeRef<BlockStatement>> Blocks() const { return m_blocks; }
 
 private:
     // `stack` is null for a template that defines no blocks and extends nothing

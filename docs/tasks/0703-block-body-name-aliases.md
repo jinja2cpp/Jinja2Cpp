@@ -33,4 +33,4 @@ the block's scope, so that an include and a nested block pass over them. Only bl
   template holds leaves that frame when the macro does not see the scope (`RenderContext::IsOutsideFrame`), and finds
   its own template's blocks.
 
-What a wider random comparison still finds is 0715.
+What a wider random comparison still finds is 0716.

@@ -8826,6 +8826,222 @@
    "output": "QTrueQTrue"
   },
   {
+   "id": "statements.include_kept_self_without_blocks_is_itself",
+   "template": "{% set ns = namespace() %}{% include 'c' %}{{ ns.k() }}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "c": "{% set s = self %}{% set ns.s = s %}{% macro k() %}{{ s is sameas ns.s }}{% endmacro %}{% set ns.k = k %}{% extends 'p' %}",
+    "p": "{% block x %}R{% endblock %}"
+   },
+   "output": "RTrue"
+  },
+  {
+   "id": "statements.include_kept_self_with_block_is_itself",
+   "template": "{% set ns = namespace() %}{% include 'c' %}{{ ns.k() }}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "c": "{% set s = self %}{% set ns.s = s %}{% macro k() %}{{ s is sameas ns.s }}{{ s.x() }}{% endmacro %}{% set ns.k = k %}{% extends 'mid' %}{% block z %}{% endblock %}",
+    "mid": "{% extends 'p' %}",
+    "p": "{% block x %}R{% endblock %}"
+   },
+   "output": "RTrueR"
+  },
+  {
+   "id": "statements.extends_child_macro_self_called_in_include_of_parent",
+   "template": "{% extends 'b' %}{% macro m() %}[{{ self }}]{% endmacro %}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "b": "{% for self in [] %}{% endfor %}{% include 'inc' %}",
+    "inc": "{{ m() }}"
+   },
+   "output": "[<TemplateReference None>]"
+  },
+  {
+   "id": "statements.extends_child_macro_self_called_by_imported_macro",
+   "template": "{% extends 'b' %}{% macro m() %}[{{ self }}]{% endmacro %}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "b": "{% set self = 'P' %}{% from 'h' import call %}{{ call(m) }}",
+    "h": "{% macro call(f) %}{{ f() }}{% endmacro %}"
+   },
+   "output": "[<TemplateReference None>]"
+  },
+  {
+   "id": "statements.extends_child_reads_self_chain_without_blocks",
+   "template": "{% extends 'mid' %}{% set s = self %}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "mid": "{% extends 'root' %}",
+    "root": "{{ s }}"
+   },
+   "output": "<TemplateReference None>"
+  },
+  {
    "id": "statements.extends_child_nested_macro_keeps_name_macro_read",
    "template": "{% set ns = namespace() %}{% extends 'r' %}{% macro m() %}{{ c }}{% macro n() %}{{ c }}{% endmacro %}{% set ns.h = n %}{% endmacro %}",
    "context": {
@@ -9115,6 +9331,134 @@
     "root": "{{ ns.s.w() }}{{ ns.s.w.super is defined }}{% block w %}W{% endblock %}"
    },
    "output": "[]False[W]"
+  },
+  {
+   "id": "statements.block_kept_self_no_own_self",
+   "template": "{% set ns = namespace() %}{% include 't1' %}|{{ ns.b.x() }}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "t1": "{% set ns.b = self %}{% block x %}{% for self in [] %}{% endfor %}[{{ self is defined }}]{% endblock %}"
+   },
+   "output": "[False]|[False]"
+  },
+  {
+   "id": "statements.include_kept_self_super_reads_parent_name_after",
+   "template": "{% set ns = namespace() %}{% include 'ch' %}|{{ ns.k.super() }}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "ch": "{% extends 'b' %}{% set ns.k = self.x %}{% set v = 2 %}{% block x %}c{% endblock %}",
+    "b": "{% block x %}R{{ v }}{% endblock %}{% set v = 'V' %}"
+   },
+   "output": "c|RV"
+  },
+  {
+   "id": "statements.super_kept_past_block_called_under_autoescape",
+   "template": "{% autoescape true %}{% set v = '<x>' %}{% set ns = namespace() %}{% include 'c' %}{{ ns.s() }}{% endautoescape %}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "c": "{% extends 'p' %}{% block b %}{% set ns.s = super %}{% endblock %}",
+    "p": "{% block b %}<p>{{ v }}</p>{% endblock %}"
+   },
+   "output": "&lt;p&gt;&lt;x&gt;&lt;/p&gt;"
   },
   {
    "id": "statements.block_set_dict_attribute",

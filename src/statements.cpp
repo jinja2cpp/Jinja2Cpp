@@ -2948,9 +2948,6 @@ struct SelfBlockCall
     // Owned: the name is the template's, whose tree has no slot when only its parent defines the blocks, so a module
     // may free it while `self` is stored (docs/tasks/0482)
     std::string templateName;
-    // Who the `self` this block is of is (CreateObjectAdapter), shared by its blocks: a copy of it a frame's copy
-    // rebuilds stays `sameas` it (docs/tasks/0529)
-    std::shared_ptr<const void> identity;
 
     void operator()(const CallParams& params, OutStream& stream, RenderContext& context) const
     {
@@ -3130,17 +3127,14 @@ InternalValue MakeSelfOf(const BlocksStack& stack, const std::shared_ptr<SelfBlo
     // What the site keeps (ClosureSite::CaptureOnEnd), while the `self` lives; the caller holds it
     const std::shared_ptr<const void> keepAlive = keepsCapture ? site.Capture() : nullptr;
     InternalValueMap self;
-    std::shared_ptr<const void> identity;
-    if (!stack.blocks.empty())
-    {
-        identity = std::make_shared<char>();
-    }
     for (const auto& block : stack.blocks)
     {
         std::string blockName(block.first);
-        self[blockName] = MakeWrapped(WithKeepAlive(Callable(Callable::Macro, SelfBlockCall{ blockName, owner, site, std::string(templateName), identity }), keepAlive));
+        self[blockName] = MakeWrapped(WithKeepAlive(Callable(Callable::Macro, SelfBlockCall{ blockName, owner, site, std::string(templateName) }), keepAlive));
     }
-    return CreateObjectAdapter(std::move(self), "TemplateReference", templateName.empty() ? InternalValue(NoneValue()) : InternalValue(std::string(templateName)), identity.get());
+    // Who it is, which a copy of it that a frame's copy rebuilds shares, to stay `sameas` it (docs/tasks/0529)
+    return CreateObjectAdapter(
+        std::move(self), "TemplateReference", templateName.empty() ? InternalValue(NoneValue()) : InternalValue(std::string(templateName)), std::make_shared<char>());
 }
 
 InternalValue MakeTemplateSelf(const BlocksStack& stack, const ClosureSite& site, std::string_view templateName, IRendererCallback* callback, bool keepsCapture)
@@ -3370,13 +3364,13 @@ RenderContext::ChildSelf RenderContext::FindChildSelf(const std::string& name) c
         {
             if (ctx->HidesParentScopes(link))
             {
-                // The frame of that template, above those of its parents
+                // The frame of that template, past those of its parents and of the includes that call the code
                 const auto* child = m_templateFrame->outer;
-                while (child && child->blocks == m_templateFrame->blocks && child->baseDepth > link)
+                while (child && (child->blocks != m_templateFrame->blocks || child->baseDepth > link))
                 {
                     child = child->outer;
                 }
-                return { child && child->blocks == m_templateFrame->blocks ? child : m_templateFrame, ctx->FindChainAlias(link, hashed) };
+                return { child ? child : m_templateFrame, ctx->FindChainAlias(link, hashed) };
             }
             if (link > ctx->m_parentDepth)
             {
@@ -5206,11 +5200,16 @@ Result VisitTemplateImpl(Arg&& tpl, bool throwError, const Fn& fn)
 
 namespace
 {
-// Adds the blocks a parent just loaded added to the stack of `frame` to the `self` of each template of its chain that has
+// Adds the blocks of `parent`, just loaded into the stack of `frame`, to the `self` of each template of its chain that has
 // one: Jinja2's TemplateReference finds a block when it is asked for it (docs/tasks/0704). Few templates read `self`
-// before their `extends`, or load a third template
-void CompleteSelfs(RenderContext& values, TemplateFrame& frame)
+// before their `extends`, or load a third template. Makes the new blocks only: a chain is as long as the templates say
+template<typename Parent>
+void CompleteSelfs(RenderContext& values, TemplateFrame& frame, const Parent& parent)
 {
+    if (parent.node.Blocks().empty())
+    {
+        return;
+    }
     const FrameRestorer restorer(values);
     for (auto* child = &frame; child && child->blocks == frame.blocks; child = child->outer)
     {
@@ -5220,29 +5219,36 @@ void CompleteSelfs(RenderContext& values, TemplateFrame& frame)
             continue;
         }
         const auto* items = ObjectItemsOf(*map);
-        if (!items || items->size() == frame.blocks->blocks.size())
+        if (!items)
         {
             continue;
         }
-        values.SetTemplateFrame(child);
-        const auto complete = values.MakeSelfAt(*child, child->baseDepth, nullptr);
-        const auto completeMap = AsMap(complete);
-        const auto* blocks = completeMap ? ObjectItemsOf(*completeMap) : nullptr;
-        JINJA2CPP_ASSERT(blocks);
-        const auto identity = items->empty() ? nullptr : GetIf<Callable>(&items->begin()->second)->GetStatementCallable().target<SelfBlockCall>()->identity;
-        for (const auto& [name, block] : *blocks)
+        if (items->empty())
         {
-            // One it has stays: it holds what the object is identified by, which a new one takes
+            // No block to make the others from: all of them are the parent's
+            values.SetTemplateFrame(child);
+            const auto complete = values.MakeSelfAt(*child, child->baseDepth, nullptr);
+            const auto* blocks = SelfBlocksOfValue(complete);
+            JINJA2CPP_ASSERT(blocks);
+            for (const auto& [name, block] : *blocks)
+            {
+                map->SetValue(name, block);
+            }
+            continue;
+        }
+        const auto model = *GetIf<Callable>(&items->begin()->second);
+        for (const auto block : parent.nodes[parent.node.Blocks()])
+        {
+            std::string name(parent.nodes[block].GetName(parent.nodes));
             if (map->HasValue(name))
             {
                 continue;
             }
-            const auto& callable = *GetIf<Callable>(&block);
-            auto call = *callable.GetStatementCallable().target<SelfBlockCall>();
-            call.identity = identity;
+            auto call = *model.GetStatementCallable().template target<SelfBlockCall>();
+            call.name = name;
             Callable added(Callable::Macro, std::move(call));
-            added.SetKeepAlive(callable.ShareKeepAlive());
-            map->SetValue(name, InternalValue(std::move(added)));
+            added.SetKeepAlive(model.ShareKeepAlive());
+            map->SetValue(std::move(name), InternalValue(std::move(added)));
         }
     }
 }
@@ -5272,7 +5278,7 @@ void ExtendsStatement::Render(OutStream& /*os*/, RenderContext& values)
     {
         const auto parent = templates.Resolve(frame->parent);
         parent.node.PushBlocks(*values.GetRendererCallback(), parent.nodes, *frame->extendable);
-        CompleteSelfs(values, *frame);
+        CompleteSelfs(values, *frame, parent);
     }
 }
 
@@ -6446,9 +6452,8 @@ std::optional<InternalValue> RekeptSelf(const InternalValue& value, const KeepAl
         return std::nullopt;
     }
     const auto* repr = map->GetReprArgument();
-    // The same object as `value` for `is` and ==: its blocks, which the copy shares, keep the identity
-    const void* identity = items->empty() ? nullptr : GetIf<Callable>(&items->begin()->second)->GetStatementCallable().target<SelfBlockCall>()->identity.get();
-    InternalValue rebuilt(CreateObjectAdapter(std::move(blocks), map->GetObjectClass(), repr ? *repr : InternalValue(NoneValue()), identity));
+    // The same object as `value` for `is` and ==
+    InternalValue rebuilt(CreateObjectAdapter(std::move(blocks), map->GetObjectClass(), repr ? *repr : InternalValue(NoneValue()), ObjectIdentityOf(*map)));
     if (copies)
     {
         copies->emplace_back(original, rebuilt);

@@ -5230,18 +5230,19 @@ public:
     [[nodiscard]] const char* GetObjectClass() const override { return m_className; }
     [[nodiscard]] const InternalValue* GetReprArgument() const override { return m_reprArgument ? &*m_reprArgument : nullptr; }
     [[nodiscard]] const void* GetObjectItems() const override { return &m_values.Get(); }
-    [[nodiscard]] const void* GetIdentity() const override { return m_identity ? m_identity : IMapAccessor::GetIdentity(); }
+    [[nodiscard]] const void* GetIdentity() const override { return m_identity ? m_identity.get() : IMapAccessor::GetIdentity(); }
     [[nodiscard]] GenericMap CreateGenericMap() const override
     {
         return GenericMap(std::make_shared<const std::decay_t<decltype(*this)>>(*this));
     }
     // Who the object is for `is` and ==, when not its map: one that copies of it rebuilt share (CreateObjectAdapter)
-    void SetIdentity(const void* identity) { m_identity = identity; }
+    void SetIdentity(std::shared_ptr<const void> identity) { m_identity = std::move(identity); }
+    [[nodiscard]] const std::shared_ptr<const void>& ShareIdentity() const { return m_identity; }
 
 private:
     const char* m_className;
     std::optional<InternalValue> m_reprArgument;
-    const void* m_identity = nullptr;
+    std::shared_ptr<const void> m_identity;
 };
 
 // Python's mappingproxy (docs/tasks/0523): reads its dict live, as the view it came from does
@@ -6001,11 +6002,17 @@ MapAdapter CreateObjectAdapter(InternalValueMap&& values, const char* className)
     return MapAdapter(MakeRef<ObjectMapAdapter>(std::move(values), className));
 }
 
-MapAdapter CreateObjectAdapter(InternalValueMap&& values, const char* className, InternalValue reprArgument, const void* identity)
+MapAdapter CreateObjectAdapter(InternalValueMap&& values, const char* className, InternalValue reprArgument, std::shared_ptr<const void> identity)
 {
     auto adapter = MakeRef<ObjectMapAdapter>(std::move(values), className, std::move(reprArgument));
-    adapter->SetIdentity(identity);
+    adapter->SetIdentity(std::move(identity));
     return MapAdapter(std::move(adapter));
+}
+
+std::shared_ptr<const void> ObjectIdentityOf(const MapRef& map)
+{
+    const auto* object = dynamic_cast<const ObjectMapAdapter*>(map.GetAccessor());
+    return object ? object->ShareIdentity() : nullptr;
 }
 
 MapAdapter CreateObjectAdapter(InternalValueMap&& values, const char* className, InternalValue reprArgument)
