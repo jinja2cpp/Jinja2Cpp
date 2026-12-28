@@ -1,5 +1,3 @@
-#include <chrono>
-#include <cstdio>
 #include "value_methods.h"
 
 #include "big_int.h"
@@ -3450,43 +3448,20 @@ private:
 template<typename Range>
 InternalDict SetEntries(const Range& range, SetScratch& scratch)
 {
-    // TEMPORARY probe 0565
-    using Clock = std::chrono::steady_clock;
-    double tIter = 0, tKey = 0, tEmplace = 0, tEntry = 0, tCheck = 0;
-    std::size_t count = 0;
     InternalDict entries;
-    auto mark = Clock::now();
-    auto lap = [&mark](double& acc) {
-        const auto now = Clock::now();
-        acc += std::chrono::duration<double, std::milli>(now - mark).count();
-        mark = now;
-    };
-    for (auto it = range.begin(); it != range.end(); ++it)
+    for (const auto& item : range)
     {
-        const auto& item = *it;
-        lap(tIter);
         const char* unhashable = nullptr;
         auto token = MakeDictKey(item, &unhashable);
         if (!token)
         {
             ThrowUnhashable(unhashable);
         }
-        lap(tKey);
-        const bool added = entries.try_emplace(std::move(*token), item).second;
-        lap(tEmplace);
-        if (added)
+        if (entries.try_emplace(std::move(*token), item).second)
         {
             scratch.Entry();
-            lap(tEntry);
             CheckSequenceSize(uint64_t{ entries.size() }, "a set");
-            lap(tCheck);
         }
-        ++count;
-        mark = Clock::now();
-    }
-    if (count >= 2500)
-    {
-        std::fprintf(stderr, "PROBE0565 SetEntries n=%zu iter=%.1f key=%.1f emplace=%.1f entry=%.1f check=%.1f\n", count, tIter, tKey, tEmplace, tEntry, tCheck);
     }
     return entries;
 }
@@ -3631,40 +3606,10 @@ SetIndex& SetIndexOf(const InternalValue& self)
 InternalValue SetIsSubset(const InternalValue& self, const CallParams& params, RenderContext&)
 {
     CheckArgs(params, "issubset", 1, 1);
-    using Clock = std::chrono::steady_clock;
-    auto ms = [](Clock::time_point a, Clock::time_point b) { return std::chrono::duration<double, std::milli>(b - a).count(); };
-    const auto t0 = Clock::now();
-    bool result = false;
-    double tConvert = 0, tOther = 0, tSelf = 0, tAll = 0;
-    std::size_t n = 0;
-    {
-        SetScratch scratch;
-        bool isConverted = false;
-        auto list = ConvertToList(params.posParams[0], isConverted, false);
-        const auto t1 = Clock::now();
-        tConvert = ms(t0, t1);
-        auto other = SetEntries(list, scratch);
-        n = other.size();
-        const auto t2 = Clock::now();
-        tOther = ms(t1, t2);
-        const auto entries = SetEntries(ListOf(self), scratch);
-        const auto t3 = Clock::now();
-        tSelf = ms(t2, t3);
-        result = std::all_of(entries.begin(), entries.end(), [&other](const auto& entry) { return other.find(entry.first) != other.end(); });
-        tAll = ms(t3, Clock::now());
-        const auto t4 = Clock::now();
-        other = InternalDict();
-        if (n >= 2500)
-        {
-            std::fprintf(stderr, "PROBE0565 IsSubset n=%zu convert=%.1f other=%.1f self=%.1f all=%.1f destroyOther=%.1f\n", n, tConvert, tOther, tSelf, tAll, ms(t4, Clock::now()));
-        }
-        list = ListAdapter();
-    }
-    if (n >= 2500)
-    {
-        std::fprintf(stderr, "PROBE0565 IsSubset n=%zu total=%.1f\n", n, ms(t0, Clock::now()));
-    }
-    return result;
+    SetScratch scratch;
+    const auto other = SetArgumentEntries(params.posParams[0], scratch);
+    const auto entries = SetEntries(ListOf(self), scratch);
+    return std::all_of(entries.begin(), entries.end(), [&other](const auto& entry) { return other.find(entry.first) != other.end(); });
 }
 
 InternalValue SetIsSuperset(const InternalValue& self, const CallParams& params, RenderContext&)
@@ -4709,13 +4654,6 @@ void ThrowNoAttribute(const InternalValue& obj, const std::string& name)
 {
     // Jinja2's getattr gives an Undefined for the missing attribute, which raises UndefinedError when called, under
     // every undefined policy (docs/tasks/0595)
-    if (const auto* callable = name == "super" ? GetIf<Callable>(&obj) : nullptr)
-    {
-        if (const auto block = BlockReferenceAttribute(*callable, "name"); !block.IsUndefined())
-        {
-            throw UndefinedError(NoParentBlock(AsString(block)));
-        }
-    }
     throw UndefinedError("'" + TypeName(obj) + " object' has no attribute '" + name + "'");
 }
 
