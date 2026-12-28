@@ -9418,6 +9418,48 @@
    "output": "c|RV"
   },
   {
+   "id": "statements.kept_macro_calls_back_macro_no_own_self",
+   "template": "{% macro m() %}[{{ self.b is defined }}]{% endmacro %}{% set ns = namespace() %}{% include 'c' %}{{ m() }}{{ ns.f(m) }}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "c": "{% block b %}{% endblock %}{% macro f(g) %}{{ g() }}{% endmacro %}{% set ns.f = f %}"
+   },
+   "output": "[False][False]"
+  },
+  {
    "id": "statements.super_kept_past_block_called_under_autoescape",
    "template": "{% autoescape true %}{% set v = '<x>' %}{% set ns = namespace() %}{% include 'c' %}{{ ns.s() }}{% endautoescape %}",
    "context": {

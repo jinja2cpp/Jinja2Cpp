@@ -34,4 +34,7 @@ list on the C++ stack (`WaitingEvalContext`), so that the setting in force there
 closure's home set it. `ResultIsMarkup` asks that for a block's reference and the caller for a macro. The bodies of kept
 macros, `self.b` and super() run under it too: a `{% set %}` block or `join` in one was Markup by the caller's setting,
 which let a variable through unescaped the same way. 508 of 14000 random template sets of mixed settings differed from
-Python before, 196 of them escaping less; none do now.
+Python before, 196 of them escaping less; none do now. A closure of the caller that a kept macro calls back switches to
+the caller's EvalContext again, as both run on one context. With such calls added to the generator, the 7 of 12000 sets
+that differ are all the last kind of 0716, none escaping less. What `{% autoescape %}` itself does with a name of an
+ended body or a `break` is 0720.

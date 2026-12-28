@@ -21,3 +21,4 @@ statements.scoped_block_self_set_block_in_it output 0716 an unscoped block in a 
 statements.scoped_block_kept_self_before_third_template output 0716 a stored `self` of a scoped block renders blocks over those of templates loaded later; Jinja2's derived context copied the lists
 statements.block_kept_self_no_own_self output 0716 a block with no `self` of its own, called through a stored one once its template has ended, reads that one
 statements.include_kept_self_super_reads_parent_name_after output 0716 a stored `self.b.super` called once the chain has ended reads the child's value of a name the parent set later
+statements.kept_macro_calls_back_macro_no_own_self output 0716 a macro of a template with no blocks, called back by a macro kept from an ended template, sees the `self` of that one
