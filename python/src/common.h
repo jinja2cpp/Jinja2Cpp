@@ -100,6 +100,8 @@ struct PyNames
     nb::object mappingItems;      // collections.abc.Mapping.items
     // A set of the types whose pprint layout is their own (_dispatch of pprint): the exact collections types below
     nb::object layoutTypes;
+    // The stand-in classes the sandbox policy made, by name (adapters.cpp, StubClass)
+    nb::dict stubClasses;
     // A weakref.WeakValueDictionary of the module objects Python holds (template_module.cpp, LiveModuleObjects)
     nb::object liveModuleObjects;
 };

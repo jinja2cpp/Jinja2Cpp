@@ -11,9 +11,11 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <set>
 #include <string>
@@ -132,6 +134,27 @@ nb::object KeyToPython(const jinja2::Value& key)
     return ToPython(key);
 }
 
+// A tuple an iterator gave, as the host object MakeHostValue<PyHost> would make of it, in an object the iterator's walk uses
+// again for its next tuple once nobody else holds this one (PyIteratorItems). A loop that takes each pair of
+// `d.items()` apart, reading it where it is (IHostObject::ItemAtTo), then allocates nothing for it (docs/tasks/0713)
+class HeldTuple final : public jinja2::IMapItemAccessor
+{
+public:
+    void Hold(PyObject* tuple) { m_host.emplace(nb::handle(tuple), false); }
+    void Release() { m_host.reset(); }
+
+    [[nodiscard]] const jinja2::IHostObject* AsHostObject() const noexcept override { return m_host ? &*m_host : nullptr; }
+    [[nodiscard]] size_t GetSize() const override { return m_host ? m_host->Len().value_or(0) : 0; }
+    // The object's attributes: a tuple has no item of a str key
+    [[nodiscard]] std::optional<jinja2::Value> Find(std::string_view name) const override { return m_host ? m_host->GetAttr(name) : std::nullopt; }
+    [[nodiscard]] std::vector<std::string> GetKeys() const override { return {}; }
+    [[nodiscard]] const void* GetIdentity() const override { return m_host ? m_host->Identity() : this; }
+    [[nodiscard]] bool IsEqual(const jinja2::IComparable& other) const override { return this == &other; }
+
+private:
+    std::optional<PyHost> m_host;
+};
+
 // The items of a Python iterator, read once: every enumerator of the list steps the one iterator, as
 // a second loop over a generator in Jinja2 sees what the first left
 class PyIteratorItems final : public jinja2::IListItemAccessor
@@ -159,39 +182,84 @@ private:
         void Reset() override {}
         bool MoveNext() override
         {
-            PyObject* item = PyIter_Next(m_iterator.Get());
+            // Let go of first: the iterator of dict.items(), zip or enumerate, too, reuses a tuple nobody else holds
+            m_current = PyRef();
+            if (m_tuple)
+            {
+                if (m_tuple.use_count() == 1)
+                {
+                    // Sees what the owners that let go did with it
+                    std::atomic_thread_fence(std::memory_order_acquire);
+                    m_tuple->Release();
+                }
+                else
+                {
+                    // The walk keeps its items (`for pair in d.items()`): from here on each is a value of its own
+                    m_tuple.reset();
+                    m_keepsItems = true;
+                }
+            }
+            auto item = PyRef::Steal(PyIter_Next(m_iterator.Get()));
             if (!item)
             {
                 if (PyErr_Occurred())
                 {
                     ThrowPending();
                 }
-                m_current = jinja2::Value();
+                m_tuple.reset();
                 return false;
             }
-            m_current = ToEngine(nb::steal(item));
+            if (!m_keepsItems && PyTuple_CheckExact(item.Get()) && PyTuple_Size(item.Get()) == 2)
+            {
+                if (!m_tuple)
+                {
+                    m_tuple = std::make_shared<HeldTuple>();
+                }
+                m_tuple->Hold(item.Get());
+                return true;
+            }
+            m_tuple.reset();
+            m_current = std::move(item);
             return true;
         }
-        [[nodiscard]] jinja2::Value GetCurrent() const override { return m_current; }
+        // Converted where it is read: once a step, by the engine's walks
+        [[nodiscard]] jinja2::Value GetCurrent() const override
+        {
+            if (m_tuple)
+            {
+                return jinja2::Value(jinja2::GenericMap(m_tuple));
+            }
+            return m_current ? ToEngine(m_current.Handle()) : jinja2::Value();
+        }
         [[nodiscard]] jinja2::ListEnumeratorPtr Clone() const override
         {
             auto clone = MakeEnumerator<Enumerator>(m_iterator);
             // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast): the enumerator was made as an Enumerator just above
-            static_cast<Enumerator&>(*clone).m_current = m_current;
+            auto& copy = static_cast<Enumerator&>(*clone);
+            copy.m_tuple = m_tuple;
+            copy.m_current = m_current;
+            copy.m_keepsItems = m_keepsItems;
             return clone;
         }
         jinja2::ListEnumeratorPtr Move() override
         {
             auto moved = MakeEnumerator<Enumerator>(std::move(m_iterator));
             // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast): the enumerator was made as an Enumerator just above
-            static_cast<Enumerator&>(*moved).m_current = std::move(m_current);
+            auto& target = static_cast<Enumerator&>(*moved);
+            target.m_tuple = std::move(m_tuple);
+            target.m_current = std::move(m_current);
+            target.m_keepsItems = m_keepsItems;
             return moved;
         }
         [[nodiscard]] bool IsEqual(const jinja2::IComparable& other) const override { return this == &other; }
 
     private:
         PyRef m_iterator;
-        jinja2::Value m_current;
+        // The item of the last step, null before the first and after the last: a pair in `m_tuple` while the engine lets
+        // go of each before the next, any other item in `m_current`
+        std::shared_ptr<HeldTuple> m_tuple;
+        PyRef m_current;
+        bool m_keepsItems = false;
     };
 
     PyRef m_iterator;
@@ -503,6 +571,12 @@ bool PyHost::ItemAtTo(size_t index, jinja2::HostResult& out) const
         // An index past the end the template shortened the list to
         PyErr_Clear();
         return false;
+    }
+    if (PyUnicode_CheckExact(item))
+    {
+        // The most common item, whose conversion runs no Python
+        out.SetString(Utf8View(item));
+        return true;
     }
     // A borrowed item: held while it is converted, which can run Python that drops it from the list
     WriteToEngine(nb::borrow(item), out);
@@ -1328,12 +1402,32 @@ const PyHost* AsPyHost(const jinja2::Value& value)
 
 namespace
 {
+// The class a value of the engine has in Jinja2, for an object that has no Python class here: loop, a macro, a cycler. Made
+// once for each name and kept with the module: a loop under a custom is_safe_attribute asks for one at every step
+// (docs/tasks/0442, 0426)
 nb::object StubClass(const char* name)
 {
-    // A class of that name, for an object of the engine that has no Python class: loop, a macro, a cycler
-    // `function` is a builtin type to object_type_repr ('function object'); the others take the module of the caller
-    const bool builtin = std::string_view(name) == "function";
-    return Steal(PyObject_CallFunction(reinterpret_cast<PyObject*>(&PyType_Type), builtin ? "s(O){s:s}" : "s(O){}", name, reinterpret_cast<PyObject*>(&PyBaseObject_Type), "__module__", "builtins"));
+    const auto& classes = Names().stubClasses;
+    const auto key = MakeStr(name);
+    if (PyObject* known = PyDict_GetItemWithError(classes.ptr(), key.ptr()))
+    {
+        return nb::borrow(known);
+    }
+    if (PyErr_Occurred())
+    {
+        ThrowPending();
+    }
+    // Where Jinja2's class is, which object_type_repr prints: `function` and a class are builtin ('function object')
+    const std::string_view text(name);
+    const bool isBuiltin = text == "function" || text == "type";
+    const bool isUtility = text == "Namespace" || text == "Cycler" || text == "Joiner";
+    const char* module = isBuiltin ? "builtins" : (isUtility ? "jinja2.utils" : "jinja2.runtime");
+    auto made = Steal(PyObject_CallFunction(reinterpret_cast<PyObject*>(&PyType_Type), "s(O){s:s}", name, reinterpret_cast<PyObject*>(&PyBaseObject_Type), "__module__", module));
+    if (PyDict_SetItem(classes.ptr(), key.ptr(), made.ptr()) != 0)
+    {
+        ThrowPending();
+    }
+    return made;
 }
 
 // Namespace scope: MSVC does not see a local constexpr in the generic lambda that uses it (C3493)

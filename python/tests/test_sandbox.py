@@ -1669,6 +1669,28 @@ def test_a_custom_is_safe_attribute_is_asked_the_same_questions(source):
     assert ours[0][0] == oracle[0][0]
 
 
+def test_a_stand_in_class_is_made_once_and_is_in_jinja2s_module():
+    """A loop under a custom is_safe_attribute makes no type per step (0442, 0426)"""
+    source = (
+        "{% macro m() %}{% endmacro %}{% set ns = namespace(a=1) %}{% for i in [1, 2, 3] %}{{ loop.index }}{% endfor %}"
+        "{{ ns.a }}{{ m.name }}{{ cycler(1).current }}{{ joiner().sep }}"
+    )
+    seen = {}
+    for base in (SandboxedEnvironment, j2sandbox.SandboxedEnvironment):
+        classes = seen[base] = []
+
+        def is_safe_attribute(self, obj, attr, value, classes=classes):
+            classes.append(type(obj))
+            return True
+
+        env = type("Recording", (base,), {"is_safe_attribute": is_safe_attribute})()
+        env.from_string(source).render()
+        env.from_string(source).render()
+    ours, oracle = seen.values()
+    assert [(c.__module__, c.__name__) for c in ours] == [(c.__module__, c.__name__) for c in oracle]
+    assert len(set(ours)) == len(set(oracle)) == 5
+
+
 @pytest.mark.parametrize(
     "source",
     [

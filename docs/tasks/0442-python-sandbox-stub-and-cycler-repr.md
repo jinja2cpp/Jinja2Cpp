@@ -1,5 +1,5 @@
 ---
-status: open
+status: in-progress
 priority: low
 area: perf
 depends: [0357]
@@ -22,3 +22,8 @@ with the `TemplateValue`'s address, so a test can compare the prefix.
 
 **Done when.** A loop under a custom `is_safe_attribute` makes no type per step (checked by
 counting types or by `bench/count.py`), and a row compares the cycler's repr prefix with Jinja2's.
+
+**Result (2026-12-28, with 0713).** The stand-in classes are made once by name and kept with the module's other names. They are
+in the module Jinja2's class is in (`jinja2.runtime.LoopContext`), where they took the caller's before. A loop reading
+`loop.index` under a custom `is_safe_attribute` went from 5.5 to 1.3 microseconds a step (Jinja2: 1.1). The repr of a cycler
+and a joiner had been Jinja2's since 0411.

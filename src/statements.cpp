@@ -244,6 +244,18 @@ void AssignTo(TargetNodes target, InternalValue value, Sink& sink, RenderContext
     // The items of a tuple of names are the nodes after it
     const bool allNames = root.size == count + 1 && std::all_of(target.begin() + 1, target.end(), [](const TargetNode& t) { return t.IsPlainName(); });
     const auto map = AsMap(value);
+    // A host's list or tuple of two is read straight into the targets, with no list of the engine made of it
+    // (docs/tasks/0713)
+    if (const auto* host = map && count == 2 ? map->GetHostObject() : nullptr)
+    {
+        std::array<InternalValue, 2> pair;
+        if (host->UnpackPair(pair[0], pair[1]))
+        {
+            std::size_t idx = 0;
+            ForEachItem(target, [&pair, &idx, &sink, &values](TargetNodes item) { AssignTo(item, std::move(pair[idx++]), sink, values); });
+            return;
+        }
+    }
     // An object (namespace(), cycler(), joiner()) is neither a mapping nor iterable; `loop`
     // is iterable
     if (ListAdapter items; map && map->GetIteration(items))
@@ -2159,10 +2171,15 @@ namespace
 // has no filter, and no node of the body can hand the context to host code, which would find `loop` and could peek
 // at the walk (ForStatement::SetBodyReachesContext): each step binds the key and the value straight to the names, the
 // item not made
-// (docs/tasks/0673). True when a pass finished without `break` or `continue`
-JINJA2CPP_NOINLINE bool RunPairWalk(LoopState& state, IRendererBase& body, OutStream& os, RenderContext& values, ScopeRef& bodyScope, const std::array<std::pair<Slot*, std::size_t>, 2>& names)
+// (docs/tasks/0673). An item of a host's iterator that is no pair is unpacked into `target` as in any other loop
+// (docs/tasks/0713). True when a pass finished without `break` or `continue`
+JINJA2CPP_NOINLINE bool RunPairWalk(LoopState& state, IRendererBase& body, OutStream& os, RenderContext& values, ScopeRef& bodyScope, Span<Slot> slots, TargetNodes target)
 {
     bool rendered = false;
+    auto& firstSlot = slots[target[1].slot.value];
+    auto& secondSlot = slots[target[2].slot.value];
+    const auto firstHash = target[1].hash;
+    const auto secondHash = target[2].hash;
     // The loop's enumerator, which only the loop's end lets go of
     auto& enumerator = *state.enumerator; // NOLINT(bugprone-unchecked-optional-access): set while the loop runs
     for (size_t itemIdx = 0;; ++itemIdx)
@@ -2170,15 +2187,23 @@ JINJA2CPP_NOINLINE bool RunPairWalk(LoopState& state, IRendererBase& body, OutSt
         InternalValue first;
         InternalValue second;
         state.isAdvancing = true;
-        const bool hasNext = enumerator->MoveNextPair(first, second);
+        const auto step = enumerator->MoveNextPair(first, second);
         state.isAdvancing = false;
-        if (!hasNext)
+        if (step == IListAccessorEnumerator::PairStep::End)
         {
             break;
         }
         state.SetIndex(itemIdx);
-        values.BindSlot(*names[0].first, names[0].second, std::move(first));
-        values.BindSlot(*names[1].first, names[1].second, std::move(second));
+        if (step == IListAccessorEnumerator::PairStep::Pair)
+        {
+            values.BindSlot(firstSlot, firstHash, std::move(first));
+            values.BindSlot(secondSlot, secondHash, std::move(second));
+        }
+        else
+        {
+            SlotSink sink{ slots };
+            AssignTo(target, std::move(first), sink, values);
+        }
         body.Render(os, values);
         bodyScope.Clear();
         const auto control = values.TakeLoopControl();
@@ -2289,8 +2314,7 @@ void ForStatement::RenderLoopInSlots(const InternalValue& loopVal, OutStream& os
     {
         if (pairWalk)
         {
-            const std::array<std::pair<Slot*, std::size_t>, 2> pairNames{ { { &slots[target[1].slot.value], target[1].hash }, { &slots[target[2].slot.value], target[2].hash } } };
-            loopRendered = RunPairWalk(*state, values.Nodes()[m_mainBody], os, values, bodyScope, pairNames);
+            loopRendered = RunPairWalk(*state, values.Nodes()[m_mainBody], os, values, bodyScope, slots, target);
         }
         for (size_t itemIdx = 0; hasItem; ++itemIdx)
         {

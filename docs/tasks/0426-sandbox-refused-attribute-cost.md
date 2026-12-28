@@ -1,5 +1,5 @@
 ---
-status: open
+status: in-progress
 priority: low
 area: perf
 depends: [0354]
@@ -22,3 +22,7 @@ not overridden.
 
 **Done when.** `bench` or a pytest timing guard shows a refused private name on a 5 MB string under 20
 microseconds, with the existing sandbox tests unchanged.
+
+**Result (2026-12-28, with 0713).** A refused private name on a 5 MB string takes 3.5 microseconds, one of `loop` 2.9 (7.5 before).
+A long string has reached the policy as an empty one of its type since the `kLongText` limit; the stand-in classes are now
+made once by name. The cache of answers was not needed.

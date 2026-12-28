@@ -674,12 +674,19 @@ struct IListAccessorEnumerator : virtual IComparable
 
     virtual bool MoveNext() = 0;
     [[nodiscard]] virtual InternalValue GetCurrent() const = 0;
-    // Whether MoveNextPair can step the walk: each item is a pair, as an item of dict.items() is, which a loop over two
-    // names takes apart without the pair being made (docs/tasks/0673)
+    // What a step of MoveNextPair gave
+    enum class PairStep : unsigned char
+    {
+        End,  // no item is left
+        Pair, // the two items of a pair
+        Item  // an item that is no pair the walk can take apart, in `first`: the loop unpacks it as any other
+    };
+    // Whether MoveNextPair can step the walk: its items are pairs, as an item of dict.items() is, or may be, as those of a
+    // host's iterator are, which a loop over two names takes apart without the pair being made (docs/tasks/0673, 0713)
     [[nodiscard]] virtual bool YieldsPairs() const { return false; }
-    // Moves to the next item and gives its two items, the item itself not made; false at the end. Only for a walk that
-    // YieldsPairs, and stepped by MoveNextPair alone: GetCurrent has no item after it
-    virtual bool MoveNextPair(InternalValue& /*first*/, InternalValue& /*second*/) { return false; }
+    // Moves to the next item and gives its two items, the item itself not made. Only for a walk that YieldsPairs, and
+    // stepped by MoveNextPair alone: GetCurrent has no item after it
+    virtual PairStep MoveNextPair(InternalValue& first, InternalValue& second);
 
     [[nodiscard]] virtual std::optional<ListAccessorEnumeratorPtr> Clone() const = 0;
     virtual std::optional<ListAccessorEnumeratorPtr> Transfer() = 0;

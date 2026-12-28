@@ -1803,6 +1803,11 @@ void KeepNestedItem(const std::shared_ptr<const void>& owner, Value& item)
     }
 }
 
+IListAccessorEnumerator::PairStep IListAccessorEnumerator::MoveNextPair(InternalValue& /*first*/, InternalValue& /*second*/)
+{
+    return PairStep::End;
+}
+
 InternalValue LendGenericItem(const std::shared_ptr<const void>& owner, Value&& item)
 {
     // A number is no container: no owner to lend, and no visit to find that out
@@ -2718,6 +2723,28 @@ public:
                 return m_next == 0 ? InternalValue() : LendGenericItem(m_owner, m_indexer->GetItemByIndex(static_cast<int64_t>(m_next - 1)));
             }
             return !m_enum ? InternalValue() : LendGenericItem(m_owner, (*m_enum)->GetCurrent());
+        }
+        // An iterator of the host's (a Python dict's items(), zip, enumerate): its pairs are host tuples, read where they
+        // are instead of being made values of the engine first (docs/tasks/0713)
+        [[nodiscard]] bool YieldsPairs() const override { return m_enum && !m_indexer; }
+        PairStep MoveNextPair(InternalValue& first, InternalValue& second) override
+        {
+            if (!MoveNext())
+            {
+                return PairStep::End;
+            }
+            if (JINJA2CPP_CELL_UNLIKELY(m_onCell))
+            {
+                first = GetCurrent();
+                return PairStep::Item;
+            }
+            auto item = (*m_enum)->GetCurrent();
+            if (UnpackHostPair(item, first, second))
+            {
+                return PairStep::Pair;
+            }
+            first = LendGenericItem(m_owner, std::move(item));
+            return PairStep::Item;
         }
         [[nodiscard]] std::optional<ListAccessorEnumeratorPtr> Clone() const override
         {
@@ -4016,12 +4043,13 @@ public:
         }
         return m_view->GetIteratorKind() == IteratorKind::DictItems;
     }
-    bool MoveNextPair(InternalValue& first, InternalValue& second) override
+    PairStep MoveNextPair(InternalValue& first, InternalValue& second) override
     {
-        return Step([&first, &second](InternalValue key, InternalValue value) {
+        const bool hasNext = Step([&first, &second](InternalValue key, InternalValue value) {
             first = std::move(key);
             second = std::move(value);
         });
+        return hasNext ? PairStep::Pair : PairStep::End;
     }
     [[nodiscard]] InternalValue GetCurrent() const override { return m_current; }
     [[nodiscard]] std::optional<ListAccessorEnumeratorPtr> Clone() const override

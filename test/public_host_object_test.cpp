@@ -1765,6 +1765,59 @@ TEST(PublicHostObjectTest, FastSequenceReadFollowsTheLiveLength)
     }
 }
 
+// A host's pair unpacked into two names is read by index, whatever walk gives it (docs/tasks/0713): as an item of a
+// single-pass iterator, of a host sequence and of a template's list, in a loop, a set and with the loop object in use
+TEST(PublicHostObjectTest, APairOfTheHostIsUnpackedInPlace)
+{
+    auto pairState = std::make_shared<SeqState>();
+    pairState->items = { Value("k"), Value(7) };
+    const auto pair = MakeHostValue<SeqObject<true>>(pairState);
+    auto moves = std::make_shared<int>(0);
+    auto rowsState = std::make_shared<SeqState>();
+    rowsState->items = { pair, pair };
+    const ValuesMap params{ { "it", GenericList(std::make_shared<const OnePass>(std::vector<Value>{ pair, pair }, moves)) },
+                            { "rows", MakeHostValue<SeqObject<true>>(rowsState) },
+                            { "pair", pair } };
+    for (const std::string source : { "{% for a, b in it %}{{ a }}={{ b }};{% endfor %}", "{% for a, b in rows %}{{ a }}={{ b }};{% endfor %}", "{% for a, b in [pair, pair] %}{{ a }}={{ b }};{% endfor %}",
+                                      "{% for a, b in it %}{{ a }}={{ b }}{{ ';' if loop.index }}{% endfor %}" })
+    {
+        pairState->fastReads = 0;
+        EXPECT_EQ("k=7;k=7;", Render(source, params)) << source;
+        EXPECT_EQ(4, pairState->fastReads) << source;
+    }
+    EXPECT_EQ("k7", Render("{% set a, b = pair %}{{ a }}{{ b }}", params));
+    EXPECT_EQ(L"k=7;k=7;", RenderW(L"{% for a, b in it %}{{ a }}={{ b }};{% endfor %}", params));
+}
+
+// What is no pair read by index is unpacked as any other value, one by one, in the walk that reads pairs in place
+TEST(PublicHostObjectTest, AnItemOfAnIteratorThatIsNoPairOfTheHost)
+{
+    auto moves = std::make_shared<int>(0);
+    const auto list = [&moves](std::vector<Value> items) { return ValuesMap{ { "it", GenericList(std::make_shared<const OnePass>(std::move(items), moves)) } }; };
+    auto pairState = std::make_shared<SeqState>();
+    pairState->items = { Value("k"), Value(7) };
+    const auto pair = MakeHostValue<SeqObject<true>>(pairState);
+    const std::string source = "{% for a, b in it %}{{ a }}={{ b }};{% endfor %}";
+    // An own iteration of two over three items by index; a string; a list and a dict of the engine
+    EXPECT_EQ("x=y;k=7;p=q;1=2;m=n;", Render(source, list({ MakeHostValue<OwnIterationSequence>(false), pair, Value("pq"), Value(ValuesList{ Value(1), Value(2) }), Value(ValuesMap{ { "m", Value(1) }, { "n", Value(2) } }) })));
+    EXPECT_EQ("k=;", Render("{% for a, b in it %}{{ a }}={{ b }};{% endfor %}", [&] {
+                  // A length ahead of the items: the read past the end is undefined, as when the object is listed
+                  auto shortState = std::make_shared<SeqState>();
+                  shortState->items = { Value("k") };
+                  shortState->extraLen = 1;
+                  return list({ MakeHostValue<SeqObject<true>>(shortState) });
+              }()));
+    // An object of three
+    auto tpl = Template();
+    ASSERT_TRUE(tpl.Load(source));
+    const auto tooMany = tpl.RenderAsString(list({ pair, MakeHostValue<OwnIterationSequence>(true) }));
+    ASSERT_FALSE(tooMany.has_value());
+    EXPECT_NE(std::string::npos, tooMany.error().ToString().find("too many values to unpack (expected 2")) << tooMany.error().ToString();
+    const auto noPair = tpl.RenderAsString(list({ pair, Value(5) }));
+    ASSERT_FALSE(noPair.has_value());
+    EXPECT_NE(std::string::npos, noPair.error().ToString().find("cannot unpack non-iterable")) << noPair.error().ToString();
+}
+
 namespace
 {
 // A tree of the host whose members are host objects of their own, handed to the engine through

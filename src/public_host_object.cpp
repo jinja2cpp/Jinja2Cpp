@@ -393,6 +393,22 @@ std::optional<InternalValue> ReadTo(Read&& read)
     return result;
 }
 
+// The two items of an object the engine iterates by index (EngineBridge::Iterate); false for any other object, and for one
+// that shrank meanwhile: the general unpacking reports what is left of it
+bool ReadPair(const IHostObject& object, InternalValue& first, InternalValue& second)
+{
+    if (!object.IsSequence() || !object.IteratesByIndex() || object.Len() != size_t{ 2 })
+    {
+        return false;
+    }
+    // A read that writes nothing gives None
+    first = InternalValue(NoneValue{});
+    second = InternalValue(NoneValue{});
+    auto firstOut = detail::HostResultAccess::Make(first);
+    auto secondOut = detail::HostResultAccess::Make(second);
+    return object.ItemAtTo(0, firstOut) && object.ItemAtTo(1, secondOut);
+}
+
 // The engine's list of an IsSequence object with a length that IteratesByIndex, read straight from the object: Len before each step (the
 // live length, as Python's list iterator reads it) and ItemAtTo for the item, with no GenericList of the host's
 class HostSequenceList final : public IndexedListAccessorImpl<HostSequenceList>
@@ -510,6 +526,7 @@ public:
         }
         return ToEngine(m_object->Iterate());
     }
+    [[nodiscard]] bool UnpackPair(InternalValue& first, InternalValue& second) const override { return ReadPair(*m_object, first, second); }
     [[nodiscard]] std::optional<ListAdapter> Reversed() const override { return ToEngine(m_object->Reversed()); }
     [[nodiscard]] std::optional<bool> Contains(const InternalValue& item) const override { return m_object->Contains(ToHostValue(item)); }
     [[nodiscard]] std::optional<size_t> Len() const override { return m_object->Len(); }
@@ -888,6 +905,14 @@ std::optional<UndefinedDescription> UndefinedOf(const Value& value)
 bool IsSelfOwningHostMap(const IMapItemAccessor& accessor)
 {
     return typeid(accessor) == typeid(HostBridge);
+}
+
+bool UnpackHostPair(const Value& item, InternalValue& first, InternalValue& second)
+{
+    const auto* map = item.GetIf<GenericMap>();
+    const auto* accessor = map ? map->GetAccessor() : nullptr;
+    const auto* object = accessor ? accessor->AsHostObject() : nullptr;
+    return object && ReadPair(*object, first, second);
 }
 
 InternalValue HostMapToInternal(const GenericMap& map)

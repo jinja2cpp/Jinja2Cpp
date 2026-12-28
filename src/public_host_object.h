@@ -27,6 +27,10 @@ InternalValue Value2IntValue(Value&& val);
 // when it is lent from a container (LendGenericItem)
 bool IsSelfOwningHostMap(const IMapItemAccessor& accessor);
 
+// `a, b = item` of a host object that is read by index and has two items: writes them and gives true. False for any
+// other value, which is unpacked as a value of the engine (docs/tasks/0713)
+bool UnpackHostPair(const Value& item, InternalValue& first, InternalValue& second);
+
 // An undefined value of the engine as MakeUndefined describes it
 Value UndefinedToHost(const UndefinedValue& undefined);
 
