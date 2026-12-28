@@ -1,3 +1,5 @@
 # Known divergences of Jinja2C++ from Python Jinja2 in the autoescape area (cases/autoescape.py).
 # Format and kinds: test/parity/README.md.
 
+autoescape.setting_after_break_in_autoescape_block output 0720 the setting an `{% autoescape %}` body left by `break` had ends with the body; Jinja2 never restores it
+autoescape.kept_macro_autoescape_name_of_ended_body output 0720 the name in the tag reads as undefined once the body around the macro has ended, so the macro does not escape; Jinja2 reads what the next body bound

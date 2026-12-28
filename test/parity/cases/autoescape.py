@@ -263,4 +263,21 @@ CASES = [
     ("macro_of_block_set_block_called_in_include_under_setting",
      "{% macro m() %}{% set x %}<{% endset %}{{ x is escaped }}{{ (l|join('<'|safe)) is escaped }}{% endmacro %}{% block b %}{% autoescape true %}{% include 'i' %}{% endautoescape %}{% endblock %}|{% include 'i' %}",
      {"templates": {"i": "{{ m() }}"}}),
+    # A kept macro of an ended template that calls back into its caller's: those run under the caller's setting again
+    ("kept_macro_calls_back_call_block",
+     "{% set ns = namespace() %}{% include 'c.html' %}{% include 'main.txt' %}{% include 'main.html' %}{% include 'o.html' %}",
+     {"env": {"autoescape": ["html"]}, "ctx": {"html": "<x>"},
+      "templates": {"c.html": "{% macro f() %}{{ caller() }}{% endmacro %}{% set ns.f = f %}", "o.html": "<div>{{ ns.z }}{{ ns.j }}</div>",
+                    "main.txt": "{% call ns.f() %}{% set z %}{{ html }}{% endset %}{% set ns.z = z %}{% set ns.j = ['<i>', html|safe]|join('') %}{{ z is escaped }}{% endcall %}",
+                    "main.html": "{% call ns.f() %}{% set z %}{{ html }}{% endset %}{{ z }}{{ z is escaped }}{% endcall %}"}}),
+    ("kept_macro_calls_back_passed_macro",
+     "{% set ns = namespace() %}{% include 'c.html' %}{% include 'main.txt' %}|{% include 'o.html' %}",
+     {"env": {"autoescape": ["html"]}, "ctx": {"html": "<x>"},
+      "templates": {"c.html": "{% macro f(g) %}{{ g() }}{% endmacro %}{% set ns.f = f %}", "o.html": "<div>{{ ns.z }}{{ ns.r }}{{ ns.s() }}</div>",
+                    "main.txt": "{% block b %}{{ html }}{% endblock %}{% macro k() %}{{ html }}{% endmacro %}{% macro i() %}{% set z %}{{ html }}{% endset %}{% set ns.z = z %}{% set ns.r = k() %}{% set ns.s = self.b %}{% endmacro %}{{ ns.f(i) }}"}}),
+    # A `break` in an `{% autoescape %}` body (docs/tasks/0720)
+    ("setting_after_break_in_autoescape_block", "{% macro m() %}<{% endmacro %}{% for i in [1] %}{% autoescape true %}{% break %}{% endautoescape %}{% endfor %}{{ m() is escaped }}", {"env": {"extensions": ["loopcontrols"]}}),
+    # The value of `{% autoescape %}` in a closure kept past a body whose name the next one binds again (docs/tasks/0720)
+    ("kept_macro_autoescape_name_of_ended_body", "{% set ns = namespace() %}{% autoescape on %}{% macro m() %}{% autoescape on %}{{ html }}{% endautoescape %}{% endmacro %}{% set ns.m = m %}{% endautoescape %}{% autoescape on %}{{ ns.m() }}{% endautoescape %}",
+     {"ctx": {"html": "<b>", "on": True}, "env": {"autoescape": True}}),
 ]

@@ -4129,9 +4129,9 @@ private:
         return Take(*dict, std::next(at), emit);
     }
 
-    // Stops at the host entry m_pos, or ends the walk after the last one
+    // Stops at the host entry m_pos, or ends the walk after the last one. Inline: once per entry of a loop over a host mapping
     template<typename Emit>
-    bool TakeEntry(const Emit& emit)
+    JINJA2CPP_HOT_INLINE bool TakeEntry(const Emit& emit)
     {
         if (m_pos >= m_entries.size())
         {

@@ -3149,6 +3149,8 @@ private:
     // Whether the closure was defined in `caller`: the weak and the strong reference share a
     // control block when they name one anchor
     [[nodiscard]] bool IsDefinedIn(const RenderContext& caller) const { return caller.m_anchor && HasOwner(caller.m_anchor); }
+    // Whether `context` runs under the EvalContext of the closure's template now
+    [[nodiscard]] bool SharesEvalContextOf(const RenderContext& context) const { return m_evalContextId == context.m_evalContext.id; }
     // IsDefinedIn for a site defined somewhere, whose reference is not empty
     [[nodiscard]] bool HasOwner(const std::shared_ptr<RenderContext>& anchor) const { return !m_home.owner_before(anchor) && !anchor.owner_before(m_home); }
     // The home was a module that ended with the host's call that made it: its names are gone,
@@ -3205,8 +3207,10 @@ private:
     mutable uint8_t m_state = 0;
     // Defined in a module that ends with the host's call that made it (RenderContext::SetEndsWithCall)
     bool m_endsWithCall = false;
-    // The EvalContext of the context it was defined in, which its body runs under wherever it is called from
-    EvalContextRef m_evalContext;
+    // The EvalContext of the context it was defined in, which its body runs under wherever it is called from: an
+    // EvalContextRef, in the padding
+    bool m_evalContextSetting = false;
+    std::uint32_t m_evalContextId = 0;
     // Set by CaptureOnEnd, shared by the copies of the site; kept by the callables (CaptureOnEnd). Mutable: a site
     // whose capture has gone takes another of the same frame (AdoptCapture)
     mutable std::weak_ptr<ClosureCapture> m_capture;
@@ -3214,7 +3218,7 @@ private:
 
 inline bool RenderContext::AutoescapeOf(const ClosureSite& site) const
 {
-    const auto id = site.m_evalContext.id;
+    const auto id = site.m_evalContextId;
     if (id == m_evalContext.id)
     {
         return IsAutoescape();
@@ -3231,13 +3235,13 @@ inline bool RenderContext::AutoescapeOf(const ClosureSite& site) const
     // Its template has ended, or is a module: no `{% autoescape %}` of it is open. An outer render's, which this one
     // shares its globals with, may have one
     const auto home = site.m_home.lock();
-    return home && home->m_evalContext.id == id ? home->IsAutoescape() : site.m_evalContext.setting;
+    return home && home->m_evalContext.id == id ? home->IsAutoescape() : site.m_evalContextSetting;
 }
 
 inline void RenderContext::EnterEvalContextOf(const ClosureSite& site, const RenderContext& caller, WaitingEvalContext& waiting)
 {
     const bool runtime = caller.AutoescapeOf(site);
-    if (site.m_evalContext.id == caller.m_evalContext.id)
+    if (site.m_evalContextId == caller.m_evalContext.id)
     {
         m_waiting = caller.m_waiting;
     }
@@ -3245,7 +3249,7 @@ inline void RenderContext::EnterEvalContextOf(const ClosureSite& site, const Ren
     {
         CalledFrom(caller, waiting);
     }
-    m_evalContext = site.m_evalContext;
+    m_evalContext = { site.m_evalContextId, site.m_evalContextSetting };
     m_autoescapeModes.runtime = runtime;
 }
 
@@ -3310,10 +3314,12 @@ public:
         , m_link(site.m_depth)
         , m_state(site.m_state)
     {
+        // A caller running a closure of an ended template on its own context is under that template's EvalContext: a
+        // closure of its own the body calls goes back to the closure's (docs/tasks/0717)
         // No lock: the caller is alive. No epoch to switch: a call of a top-level closure made
         // at the top level links to the scopes the caller sees, unless it runs inside
         // another call of itself
-        if (isFresh || m_state != ClosureSite::TopLevel || caller.GetScopesCount() != site.m_depth || !site.HasOwner(caller.m_anchor))
+        if (isFresh || m_state != ClosureSite::TopLevel || caller.GetScopesCount() != site.m_depth || !site.HasOwner(caller.m_anchor) || !site.SharesEvalContextOf(caller))
         {
             Enter(isFresh);
         }
@@ -3431,7 +3437,7 @@ public:
     template<typename Body, typename... Args>
     static void Run(const ClosureSite& site, RenderContext& caller, bool readsSlotsOnly, const Body& body, Args&... args)
     {
-        if (site.m_state == ClosureSite::TopLevel && site.HasOwner(caller.m_anchor))
+        if (site.m_state == ClosureSite::TopLevel && site.HasOwner(caller.m_anchor) && site.SharesEvalContextOf(caller))
         {
             // Made at the top level, or by a body nothing of which can be a stale cached lookup
             if (readsSlotsOnly || caller.GetScopesCount() == site.m_depth)
@@ -3574,7 +3580,7 @@ private:
         }
         auto& context = *home.context;
         m_link = home.link;
-        if (&context == m_context && home.epoch == ClosureHome::Epoch::Home)
+        if (&context == m_context && home.epoch == ClosureHome::Epoch::Home && m_site.SharesEvalContextOf(context))
         {
             return;
         }
@@ -3613,7 +3619,16 @@ private:
         saved.bodyEpoch = context.m_epoch;
         if (home.kept != ClosureHome::Kept::None)
         {
-            EnterCaptured(context, home, saved);
+            // No destructor runs when the constructor throws: the context must not be left with pointers into this call
+            try
+            {
+                EnterCaptured(context, home, saved);
+            }
+            catch (...)
+            {
+                Leave(context, saved);
+                throw;
+            }
         }
     }
     // The names a closure kept of its ended frames (ClosureHome::captured), in a scope of

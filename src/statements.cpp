@@ -3493,7 +3493,8 @@ ClosureSite::ClosureSite(RenderContext& context, size_t depth)
     , m_depth(static_cast<uint32_t>(depth))
     , m_serial(context.SerialBelow(depth))
     , m_endsWithCall(context.m_endsWithCall)
-    , m_evalContext(context.m_evalContext)
+    , m_evalContextSetting(context.m_evalContext.setting)
+    , m_evalContextId(context.m_evalContext.id)
 {
     // A template's top-level scope lives as long as the context it runs in
     if (const auto* frame = context.GetTemplateFrame())

@@ -3075,6 +3075,75 @@
     "i": "{{ m() }}"
    },
    "output": "TrueTrue|FalseFalse"
+  },
+  {
+   "id": "autoescape.kept_macro_calls_back_call_block",
+   "template": "{% set ns = namespace() %}{% include 'c.html' %}{% include 'main.txt' %}{% include 'main.html' %}{% include 'o.html' %}",
+   "context": {
+    "html": "<x>"
+   },
+   "env": {
+    "autoescape": [
+     "html"
+    ]
+   },
+   "templates": {
+    "c.html": "{% macro f() %}{{ caller() }}{% endmacro %}{% set ns.f = f %}",
+    "o.html": "<div>{{ ns.z }}{{ ns.j }}</div>",
+    "main.txt": "{% call ns.f() %}{% set z %}{{ html }}{% endset %}{% set ns.z = z %}{% set ns.j = ['<i>', html|safe]|join('') %}{{ z is escaped }}{% endcall %}",
+    "main.html": "{% call ns.f() %}{% set z %}{{ html }}{% endset %}{{ z }}{{ z is escaped }}{% endcall %}"
+   },
+   "output": "False&lt;x&gt;True<div>&lt;x&gt;&lt;i&gt;&lt;x&gt;</div>"
+  },
+  {
+   "id": "autoescape.kept_macro_calls_back_passed_macro",
+   "template": "{% set ns = namespace() %}{% include 'c.html' %}{% include 'main.txt' %}|{% include 'o.html' %}",
+   "context": {
+    "html": "<x>"
+   },
+   "env": {
+    "autoescape": [
+     "html"
+    ]
+   },
+   "templates": {
+    "c.html": "{% macro f(g) %}{{ g() }}{% endmacro %}{% set ns.f = f %}",
+    "o.html": "<div>{{ ns.z }}{{ ns.r }}{{ ns.s() }}</div>",
+    "main.txt": "{% block b %}{{ html }}{% endblock %}{% macro k() %}{{ html }}{% endmacro %}{% macro i() %}{% set z %}{{ html }}{% endset %}{% set ns.z = z %}{% set ns.r = k() %}{% set ns.s = self.b %}{% endmacro %}{{ ns.f(i) }}"
+   },
+   "output": "<x>|<div>&lt;x&gt;&lt;x&gt;&lt;x&gt;</div>"
+  },
+  {
+   "id": "autoescape.setting_after_break_in_autoescape_block",
+   "template": "{% macro m() %}<{% endmacro %}{% for i in [1] %}{% autoescape true %}{% break %}{% endautoescape %}{% endfor %}{{ m() is escaped }}",
+   "context": {
+    "html": "<b>&'\"</b>",
+    "n": null,
+    "l": [
+     "<a>",
+     "<b>"
+    ]
+   },
+   "env": {
+    "extensions": [
+     "loopcontrols"
+    ]
+   },
+   "templates": {},
+   "output": "True"
+  },
+  {
+   "id": "autoescape.kept_macro_autoescape_name_of_ended_body",
+   "template": "{% set ns = namespace() %}{% autoescape on %}{% macro m() %}{% autoescape on %}{{ html }}{% endautoescape %}{% endmacro %}{% set ns.m = m %}{% endautoescape %}{% autoescape on %}{{ ns.m() }}{% endautoescape %}",
+   "context": {
+    "html": "<b>",
+    "on": true
+   },
+   "env": {
+    "autoescape": true
+   },
+   "templates": {},
+   "output": "&lt;b&gt;"
   }
  ]
 }
