@@ -18,6 +18,8 @@ Python, leave about one difference in 1500, all but the last the same before 070
   the loop's body stores the name again, reads the child's value; Jinja2 reads undefined.
 - `include_reads_includer_own_self`: Jinja2 gives a template a `self` only when it reads the name before any store of it
   in the source, in a macro too. One that has none reads the includer's, which an include passes as a local.
+  A child of an included chain with a `self` stored before the read raises `'self' is undefined` where the includer's
+  would be read.
 - `block_kept_macro_self_top_level_sets_later`: a kept macro of an unscoped block reads the `self` that the top level
   sets later, not the block's own.
 - `scoped_block_self_set_block_in_it`: an unscoped block in a scoped one reads the `self` the body around it set.
