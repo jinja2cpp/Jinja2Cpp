@@ -3114,6 +3114,42 @@
    "output": "<x>|<div>&lt;x&gt;&lt;x&gt;&lt;x&gt;</div>"
   },
   {
+   "id": "autoescape.filter_read_ahead_by_other_template_makes_self",
+   "template": "{% set ns = namespace() %}{% include 't.txt' %}|{{ ns.r }}",
+   "context": {
+    "html": "<x>"
+   },
+   "env": {
+    "autoescape": [
+     "html"
+    ]
+   },
+   "templates": {
+    "i.html": "{% macro m(l) %}{{ l.length }}{% endmacro %}{% set ns.m = m %}",
+    "t.txt": "{% include 'i.html' %}{% for x in [1, 2] if x == 1 or self.b %}{% if loop.first %}{% set q = ns.m(loop) %}{% endif %}{% endfor %}{% set ns.r = self.b() %}{% if 0 %}{% block b %}{{ html }}{% endblock %}{% endif %}"
+   },
+   "output": "|&lt;x&gt;"
+  },
+  {
+   "id": "autoescape.filter_read_ahead_by_other_template",
+   "template": "{% set ns = namespace() %}{% include 't.txt' %}|{% include 't.html' %}",
+   "context": {
+    "html": "<x>"
+   },
+   "env": {
+    "autoescape": [
+     "html"
+    ]
+   },
+   "templates": {
+    "i.html": "{% macro m(l) %}{% autoescape true %}{{ l.length }}{% endautoescape %}{% endmacro %}{% set ns.m = m %}",
+    "i.txt": "{% macro m(l) %}{% autoescape true %}{{ l.length }}{% endautoescape %}{% endmacro %}{% set ns.m = m %}",
+    "t.txt": "{% include 'i.html' %}{% for x in [1, 2] if x == 1 or ((html|safe ~ html) is escaped) %}{% if loop.first %}{{ ns.m(loop) }}{% endif %}{% endfor %}{% for x in [1, 2] if x == 1 or ((html|safe ~ html) is escaped) recursive %}{% if loop.first %}{{ ns.m(loop) }}{% endif %}{% endfor %}{% for x in [1, 2] if x == 1 or (([html|safe, html]|join) is escaped) %}{% if loop.first %}{{ ns.m(loop) }}{% endif %}{% endfor %}{% for x in [1, 2] if x == 1 or (([html|safe, html]|join) is escaped) recursive %}{% if loop.first %}{{ ns.m(loop) }}{% endif %}{% endfor %}",
+    "t.html": "{% include 'i.txt' %}{% for x in [1, 2] if x == 1 or ((html|safe ~ html) is escaped) %}{% if loop.first %}{{ ns.m(loop) }}{% endif %}{% endfor %}{% for x in [1, 2] if x == 1 or ((html|safe ~ html) is escaped) recursive %}{% if loop.first %}{{ ns.m(loop) }}{% endif %}{% endfor %}{% for x in [1, 2] if x == 1 or (([html|safe, html]|join) is escaped) %}{% if loop.first %}{{ ns.m(loop) }}{% endif %}{% endfor %}{% for x in [1, 2] if x == 1 or (([html|safe, html]|join) is escaped) recursive %}{% if loop.first %}{{ ns.m(loop) }}{% endif %}{% endfor %}"
+   },
+   "output": "1111|2222"
+  },
+  {
    "id": "autoescape.setting_after_break_in_autoescape_block",
    "template": "{% macro m() %}<{% endmacro %}{% for i in [1] %}{% autoescape true %}{% break %}{% endautoescape %}{% endfor %}{{ m() is escaped }}",
    "context": {

@@ -4018,10 +4018,7 @@ public:
     }
     bool MoveNextPair(InternalValue& first, InternalValue& second) override
     {
-        return Step([&first, &second](InternalValue key, InternalValue value) {
-            first = std::move(key);
-            second = std::move(value);
-        });
+        return Step(PairEmit{ first, second });
     }
     [[nodiscard]] InternalValue GetCurrent() const override { return m_current; }
     [[nodiscard]] std::optional<ListAccessorEnumeratorPtr> Clone() const override
@@ -4066,6 +4063,19 @@ private:
     // The entry's address, kept as a number: it tells whether the entry found by the token is the one the walk
     // stopped at, and is never used to reach an entry
     static std::uintptr_t NodeId(const InternalDict::value_type& entry) noexcept { return reinterpret_cast<std::uintptr_t>(&entry); } // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast)
+
+    // MoveNextPair's: runs once per entry, and GCC kept a lambda out of line or not as the rest of the file changed
+    struct PairEmit
+    {
+        InternalValue& first;
+        InternalValue& second;
+
+        JINJA2CPP_HOT_INLINE void operator()(InternalValue key, InternalValue value) const
+        {
+            first = std::move(key);
+            second = std::move(value);
+        }
+    };
 
     // Moves to the next entry and hands its key and value to `emit`, which makes the walk's item of them (MoveNext) or
     // gives them as they are (MoveNextPair); false at the end
@@ -4129,9 +4139,9 @@ private:
         return Take(*dict, std::next(at), emit);
     }
 
-    // Stops at the host entry m_pos, or ends the walk after the last one. Inline: once per entry of a loop over a host mapping
+    // Stops at the host entry m_pos, or ends the walk after the last one.
     template<typename Emit>
-    JINJA2CPP_HOT_INLINE bool TakeEntry(const Emit& emit)
+    bool TakeEntry(const Emit& emit)
     {
         if (m_pos >= m_entries.size())
         {

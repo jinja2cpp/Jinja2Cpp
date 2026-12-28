@@ -453,6 +453,8 @@ struct LoopState : ValueObject
     size_t lazyDepth = 0;
     FrameHandle lazyFrame;
     ArenaView lazyNodes;
+    // The filter's autoescape settings, which are not lazyContext's while that runs a macro of another template
+    EvalContextPlace lazyPlace;
 
     InternalValue& Item(size_t idx) { return items[idx % items.size()]; }
 
@@ -542,7 +544,7 @@ struct LoopState : ValueObject
         isAdvancing = true;
         try
         {
-            const bool hasNext = lazyFilter ? lazyFilter->FetchFiltered(*enumerator, item, *lazyContext, lazyDepth, lazyFrame, lazyNodes) : (*enumerator)->MoveNext();
+            const bool hasNext = lazyFilter ? lazyFilter->FetchFiltered(*enumerator, item, *lazyContext, lazyDepth, lazyFrame, lazyNodes, lazyPlace) : (*enumerator)->MoveNext();
             if (hasNext && !lazyFilter)
             {
                 item = (*enumerator)->GetCurrent();
@@ -2241,6 +2243,7 @@ void ForStatement::RenderLoopInSlots(const InternalValue& loopVal, OutStream& os
         state->lazyDepth = values.GetScopesCount() - 1;
         state->lazyFrame = values.Frame().handle;
         state->lazyNodes = values.Nodes();
+        state->lazyPlace = values.PlaceHere();
     }
     else
     {
@@ -2432,10 +2435,11 @@ uint64_t ForStatement::NewLoopId()
 ListAdapter ForStatement::CreateFilteredAdapter(const ListAdapter& loopItems, RenderContext& values, InternalValue outerLoop) const
 {
     // Like the slotted one below, the filter may run while another template's code does
-    return ListAdapter::CreateAdapter([eo = loopItems.GetEnumerator(), this, &values, nodes = values.Nodes(), outerLoop = std::move(outerLoop)]() mutable {
+    return ListAdapter::CreateAdapter([eo = loopItems.GetEnumerator(), this, &values, nodes = values.Nodes(), place = values.PlaceHere(), outerLoop = std::move(outerLoop)]() mutable {
         using ResultType = std::optional<InternalValue>;
 
         const ArenaSwitch nodesSwitch(values, nodes);
+        const EvalContextScope placeScope(values, place);
         auto tempContext = values.EnterScope();
         if (m_filterReadsLoop)
         {
@@ -2558,7 +2562,8 @@ bool ForStatement::FetchFiltered(ListAccessorEnumeratorPtr& items,
                                  RenderContext& values,
                                  size_t depth,
                                  FrameHandle handle,
-                                 const ArenaView& nodes) const
+                                 const ArenaView& nodes,
+                                 const EvalContextPlace& place) const
 {
     // A peek runs the filter wherever the body read `loop`, which a macro the body calls can
     // do while the macro's frame and tree are installed: it installs the loop's frame again,
@@ -2568,6 +2573,8 @@ bool ForStatement::FetchFiltered(ListAccessorEnumeratorPtr& items,
     // scopes below the body's
     const ArenaSwitch nodesSwitch(values, nodes);
     const auto frame = RenderWorkspace::ForThisThread().Resolve(handle);
+    // On `values`: a `self` the filter is the first to read is made there, and stays (docs/tasks/0717)
+    const EvalContextScope placeScope(values, place);
     RenderContext filterContext(values, depth);
     filterContext.InstallFrame(frame);
     return FilterInFrame(*items, frame.slots, item, filterContext);

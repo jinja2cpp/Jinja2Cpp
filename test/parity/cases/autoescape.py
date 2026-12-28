@@ -2,6 +2,14 @@
 CONTEXT = {"html": "<b>&'\"</b>", "n": None, "l": ["<a>", "<b>"]}
 AE = {"env": {"autoescape": True}}
 CALLS = "{% autoescape true %}{{ ns.s() }}{{ ns.s() is escaped }}{% endautoescape %}{% autoescape false %}{{ ns.s() }}{{ ns.s() is escaped }}{% endautoescape %}"
+# A macro that reads a loop ahead, and loops whose filters tell which settings they ran under
+MODES_AHEAD = "{% macro m(l) %}{% autoescape true %}{{ l.length }}{% endautoescape %}{% endmacro %}{% set ns.m = m %}"
+FILTERS_AHEAD = "".join(
+    "{% for x in [1, 2] if x == 1 or (" + test + " is escaped)" + kind + " %}{% if loop.first %}{{ ns.m(loop) }}{% endif %}{% endfor %}"
+    for test in ("(html|safe ~ html)", "([html|safe, html]|join)")
+    for kind in ("", " recursive")
+)
+
 CASES = [
     ("off_by_default", "{{ html }}"),
     ("env_on", "{{ html }}", AE),
@@ -275,6 +283,17 @@ CASES = [
      {"env": {"autoescape": ["html"]}, "ctx": {"html": "<x>"},
       "templates": {"c.html": "{% macro f(g) %}{{ g() }}{% endmacro %}{% set ns.f = f %}", "o.html": "<div>{{ ns.z }}{{ ns.r }}{{ ns.s() }}</div>",
                     "main.txt": "{% block b %}{{ html }}{% endblock %}{% macro k() %}{{ html }}{% endmacro %}{% macro i() %}{% set z %}{{ html }}{% endset %}{% set ns.z = z %}{% set ns.r = k() %}{% set ns.s = self.b %}{% endmacro %}{{ ns.f(i) }}"}}),
+    # A loop's filter that a macro of another template runs by reading ahead keeps the loop's settings, and so does the
+    # `self` it is the first to read
+    ("filter_read_ahead_by_other_template_makes_self",
+     "{% set ns = namespace() %}{% include 't.txt' %}|{{ ns.r }}",
+     {"env": {"autoescape": ["html"]}, "ctx": {"html": "<x>"},
+      "templates": {"i.html": "{% macro m(l) %}{{ l.length }}{% endmacro %}{% set ns.m = m %}",
+                    "t.txt": "{% include 'i.html' %}{% for x in [1, 2] if x == 1 or self.b %}{% if loop.first %}{% set q = ns.m(loop) %}{% endif %}{% endfor %}{% set ns.r = self.b() %}{% if 0 %}{% block b %}{{ html }}{% endblock %}{% endif %}"}}),
+    ("filter_read_ahead_by_other_template",
+     "{% set ns = namespace() %}{% include 't.txt' %}|{% include 't.html' %}",
+     {"env": {"autoescape": ["html"]}, "ctx": {"html": "<x>"},
+      "templates": {"i.html": MODES_AHEAD, "i.txt": MODES_AHEAD, "t.txt": "{% include 'i.html' %}" + FILTERS_AHEAD, "t.html": "{% include 'i.txt' %}" + FILTERS_AHEAD}}),
     # A `break` in an `{% autoescape %}` body (docs/tasks/0720)
     ("setting_after_break_in_autoescape_block", "{% macro m() %}<{% endmacro %}{% for i in [1] %}{% autoescape true %}{% break %}{% endautoescape %}{% endfor %}{{ m() is escaped }}", {"env": {"extensions": ["loopcontrols"]}}),
     # The value of `{% autoescape %}` in a closure kept past a body whose name the next one binds again (docs/tasks/0720)
