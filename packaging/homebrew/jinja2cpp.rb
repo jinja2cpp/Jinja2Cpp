@@ -12,7 +12,7 @@ class Jinja2cpp < Formula
   depends_on "fmt"
 
   def install
-    args = %W[
+    args = %w[
       -DJINJA2CPP_DEPS_MODE=external
       -DJINJA2CPP_BUILD_SHARED=ON
       -DJINJA2CPP_BUILD_TESTS=OFF

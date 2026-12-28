@@ -17,21 +17,22 @@ source=("${_realname}-${pkgver}.tar.gz::https://github.com/jinja2cpp/Jinja2Cpp/a
 sha256sums=('0000000000000000000000000000000000000000000000000000000000000000')
 
 build() {
+  # Static: a MinGW DLL does not export Template yet (docs/tasks/0715)
   MSYS2_ARG_CONV_EXCL="-DCMAKE_INSTALL_PREFIX=" cmake -G Ninja -S "Jinja2Cpp-${pkgver}" -B "build-${MSYSTEM}" \
     -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="${MINGW_PREFIX}" \
-    -DJINJA2CPP_DEPS_MODE=external -DJINJA2CPP_BUILD_SHARED=ON \
+    -DJINJA2CPP_DEPS_MODE=external -DJINJA2CPP_BUILD_SHARED=OFF \
     -DJINJA2CPP_BUILD_TESTS=OFF -DJINJA2CPP_STRICT_WARNINGS=OFF
   cmake --build "build-${MSYSTEM}"
 }
 
 check() {
-  # the consumer against a staged install, with the DLL beside the runtime path
+  # the consumer against a staged install
   local stage="${srcdir}/stage-${MSYSTEM}"
   DESTDIR="${stage}" cmake --install "build-${MSYSTEM}"
   cmake -G Ninja -S "Jinja2Cpp-${pkgver}/packaging/consumer" -B "consumer-${MSYSTEM}" \
     -DCMAKE_PREFIX_PATH="${stage}${MINGW_PREFIX}"
   cmake --build "consumer-${MSYSTEM}"
-  PATH="${stage}${MINGW_PREFIX}/bin:${PATH}" "consumer-${MSYSTEM}/jinja2cpp_consumer.exe"
+  "./consumer-${MSYSTEM}/jinja2cpp_consumer.exe"
 }
 
 package() {

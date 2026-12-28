@@ -11,7 +11,7 @@ ConanCenter, the Bazel Central Registry and vcpkg are separate tasks.
 | `xrepo/` | xmake's xrepo | `expected-lite`, `jinja2cpp` | laid out as an xmake repository; `expected-lite` replaces upstream's to install the CMake config |
 | `conda-forge/` | conda-forge | `expected-lite`; `libjinja2cpp` and the Python module `jinja2cpp` | no Windows yet |
 | `spack/` | Spack | `expected-lite`, `jinja2cpp` | a Spack package repository; `+bigint` turns on big integers |
-| `msys2/` | MSYS2 | `expected-lite`, `jinja2cpp` | UCRT64, Clang64 and ClangARM64 |
+| `msys2/` | MSYS2 | `expected-lite`, `jinja2cpp` | UCRT64, Clang64 and ClangARM64; static until [0715](../docs/tasks/0715-mingw-shared-library-exports.md). CI checks UCRT64 only |
 
 All of them build in the `external` dependencies mode, so fmt, fast_float and expected-lite come from the
 package manager. Most of these registries have no `expected-lite` (some have `tl-expected`, which is a
