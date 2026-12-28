@@ -2726,14 +2726,14 @@ public:
         }
         // An iterator of the host's (a Python dict's items(), zip, enumerate): its pairs are host tuples, read where they
         // are instead of being made values of the engine first (docs/tasks/0713)
-        [[nodiscard]] bool YieldsPairs() const override { return m_enum && !m_indexer; }
+        [[nodiscard]] bool YieldsPairs() const override { return m_enum.has_value(); }
         PairStep MoveNextPair(InternalValue& first, InternalValue& second) override
         {
             if (!MoveNext())
             {
                 return PairStep::End;
             }
-            if (JINJA2CPP_CELL_UNLIKELY(m_onCell))
+            if (JINJA2CPP_CELL_UNLIKELY(m_onCell || !m_enum))
             {
                 first = GetCurrent();
                 return PairStep::Item;

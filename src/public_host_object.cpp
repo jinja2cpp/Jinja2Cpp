@@ -912,7 +912,7 @@ bool UnpackHostPair(const Value& item, InternalValue& first, InternalValue& seco
     const auto* map = item.GetIf<GenericMap>();
     const auto* accessor = map ? map->GetAccessor() : nullptr;
     const auto* object = accessor ? accessor->AsHostObject() : nullptr;
-    return object && ReadPair(*object, first, second);
+    return object ? ReadPair(*object, first, second) : false;
 }
 
 InternalValue HostMapToInternal(const GenericMap& map)

@@ -186,7 +186,7 @@ private:
             m_current = PyRef();
             if (m_tuple)
             {
-                if (m_tuple.use_count() == 1)
+                if (m_tuple.use_count() == 1) // use_count: the fence below makes the check sound (0339), and no weak_ptr is made
                 {
                     // Sees what the owners that let go did with it
                     std::atomic_thread_fence(std::memory_order_acquire);
