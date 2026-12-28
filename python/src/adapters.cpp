@@ -1423,11 +1423,8 @@ nb::object StubClass(const char* name)
     const bool isUtility = text == "Namespace" || text == "Cycler" || text == "Joiner";
     const char* module = isBuiltin ? "builtins" : (isUtility ? "jinja2.utils" : "jinja2.runtime");
     auto made = Steal(PyObject_CallFunction(reinterpret_cast<PyObject*>(&PyType_Type), "s(O){s:s}", name, reinterpret_cast<PyObject*>(&PyBaseObject_Type), "__module__", module));
-    if (PyDict_SetItem(classes.ptr(), key.ptr(), made.ptr()) != 0)
-    {
-        ThrowPending();
-    }
-    return made;
+    // The first class made stays, so that the reference the lookup borrows above is never dropped by another thread's
+    return classes.attr("setdefault")(key, made);
 }
 
 // Namespace scope: MSVC does not see a local constexpr in the generic lambda that uses it (C3493)
