@@ -1,5 +1,6 @@
 ---
 status: in-progress
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1191
 priority: medium
 area: release
 touches: [.github/workflows/scorecard.yml, .github/workflows/release.yml]

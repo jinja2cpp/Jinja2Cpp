@@ -775,3 +775,4 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0715](0715-mingw-shared-library-exports.md) | The MinGW shared library does not export `Template` | build | medium | open |
 | [0716](0716-kept-closure-self-leftovers.md) | Kept closures and `self`: what the random comparison of 0703 and 0704 still finds | parity | low | open |
 | [0717](0717-kept-block-reference-markup.md) | A kept block reference is Markup under the caller's autoescape, not its own template's | parity | high | open |
+| [0718](0718-macos-jobs-lose-their-runner.md) | Half of the macOS runs lose a job because no runner comes | ci | high | open |
