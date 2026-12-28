@@ -26,3 +26,9 @@ tests when the block's body has no closure (a fact the parser already knows).
 
 **Done when.** `Nested/shared_globals` is within +0.5% of 7171afd (or the residue is attributed and accepted), with
 no allocation added, and the corpus and full suite still pass.
+
+**Update 2026-12-28 (perf scout).** `Nested/shared_globals` rose a further +0.98% on the CI trend from a3d3c80 to 4cd0466
+(163,368 to 164,971 Ir, same 160 allocations, +560 bytes): #1096 -928, #1130 +904, #1179 +631, #1114 +580, #1146 +331,
+#1127 +330. Callgrind names `~UnitCall` +616 Ir, `~ClosureCaptures` +350 (not a function of its own before) and a hash
+table function +430 (also newly outlined). `Nested/new_template` fell 0.50% and `Render/macros` 0.45% over the same
+week, so `Nested/shared_globals` is the row left to win back.

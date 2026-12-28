@@ -26,3 +26,7 @@ each name. Every `GetMutableItems`/`HasMutableItems` reader (about 60 sites) rel
    lending).
 
 **Done when.** `Render/minijinja_tuple_ops` makes at most two allocations a tuple, with no other row above the gate.
+
+**Update 2026-12-28 (perf scout).** On ae9f88b this is the Render row closest to Python: 1.08x (three runs, 1.06x to
+1.08x, CV under 2%), with `big_int_radix` next at 1.34x. 452,400 Ir and 603 allocations; `malloc`, `free`, `_int_free`
+and `operator new` are about 20% of it.
