@@ -23,7 +23,13 @@ jobs:
     - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
     - name: Install Conan
-      run: pipx install "conan>=2.0,<3"
+      run: |
+        python3 -m venv "$RUNNER_TEMP/conan"
+        "$RUNNER_TEMP/conan/bin/pip" install --require-hashes -r .github/requirements/conan.txt
+        # Only `conan` goes on PATH: the venv's python must not replace the runner's
+        mkdir "$RUNNER_TEMP/bin"
+        ln -s "$RUNNER_TEMP/conan/bin/conan" "$RUNNER_TEMP/bin/conan"
+        echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
 
     - name: Conan profile
       run: conan profile detect --force

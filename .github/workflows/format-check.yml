@@ -68,7 +68,10 @@ jobs:
     # match it, and every fetched source, Conan and pip requirement, GitHub Action, Boost
     # header and vendored file must be listed in it (docs/tasks/0187)
     - name: Install SBOM validators
-      run: python3 -m pip install --break-system-packages "cyclonedx-python-lib[json-validation]==11.12.0" "spdx-tools==0.8.5"
+      run: |
+        python3 -m venv "$RUNNER_TEMP/sbom"
+        "$RUNNER_TEMP/sbom/bin/pip" install --require-hashes -r .github/requirements/sbom.txt
+        echo "$RUNNER_TEMP/sbom/bin" >> "$GITHUB_PATH"
 
     - name: Check and validate the SBOM
       run: python3 scripts/sbom.py --check --validate

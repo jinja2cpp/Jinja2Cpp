@@ -12,7 +12,7 @@ case. The feature map built from it is [docs/parity.md](../../docs/parity.md).
 | `parity_test.cpp` | The gtest suite (`ctest -R parity`) |
 | `generate.py` | Regenerates `expected/`, checks it (`--check`), prints the parity table (`--report`) |
 | `update_divergences.py` | Applies what a suite run observed to `divergences/` (see below) |
-| `requirements.txt` | Pinned jinja2 and MarkupSafe |
+| `requirements.in`, `requirements.txt` | Pinned jinja2 and MarkupSafe, and their hash lock (`scripts/lock_requirements.sh`) |
 
 ## Running
 

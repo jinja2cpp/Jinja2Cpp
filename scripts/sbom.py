@@ -13,8 +13,10 @@ The library profile is installed with the package (share/doc/jinja2cpp/sbom/). T
 classification it carries (role, phases, exposure, delivery) is explained in
 docs/dependencies.md and travels as CycloneDX properties and SPDX package comments.
 
-Usage: scripts/sbom.py [--check] [--validate]
+Usage: scripts/sbom.py [--sync] [--check] [--validate]
   (no flag)   rewrite the four sbom/jinja2cpp*.json files
+  --sync      first copy into components.json the versions of pip pins (requirements.in) and
+              GitHub Actions that an update tool moved (.github/dependabot.yml)
   --check     exit 1 when a file is stale, a pin in components.json no longer matches the
               build files, or the build uses a dependency components.json does not list
   --validate  also validate the documents with cyclonedx-python-lib and spdx-tools (CI
@@ -44,6 +46,7 @@ DELIVERIES = {"fetched", "vendored", "generated", "system", "ci"}
 # The only files that may include Boost: the library is Boost-free (docs/tasks/0230), and
 # these are the Boost components (bindings/boost_*, docs/tasks/0311), the optional
 # big-integer backend and the Boost.JSON binding test
+USES = re.compile(r"^\s*(?:-\s*)?uses:\s*([^\s#@]+)@(\S+)(?:[ \t]+#[ \t]*(\S+))?", re.M)
 BOOST_ALLOWED = {
     "src/big_int_builtin.cpp",
     "test/binding/boost_json_binding_test.cpp",
@@ -321,6 +324,81 @@ def repo_files(*patterns):
                 yield rel.as_posix(), path
 
 
+def pip_files(suffix):
+    """The requirement files: requirements.in/.txt anywhere, and everything in .github/requirements/."""
+    stem = suffix.removeprefix("*")
+    yield from repo_files(f"**/requirements*{stem}", f".github/requirements/{suffix}")
+
+
+def canonical(name):
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def pip_pins():
+    """(file, name, version) of every direct pin in the requirements.in files."""
+    for rel, path in pip_files("*.in"):
+        for line in path.read_text(encoding="utf-8").splitlines():
+            line = line.split("#")[0].strip()
+            if line and not line.startswith("-"):
+                name, _, ver = line.partition("==")
+                yield rel, name.partition("[")[0], ver
+
+
+def lock_pins(path):
+    """name -> version of a compiled requirements.txt. A line without a hash is not a lock entry."""
+    if not path.is_file():
+        return {}
+    pins = {}
+    for line in path.read_text(encoding="utf-8").replace("\\\n", " ").splitlines():
+        match = re.match(r"([A-Za-z0-9_.-]+)(?:\[[^]]*\])?==([^\s;]+)", line)
+        if match and "--hash=" in line:
+            pins[canonical(match.group(1))] = match.group(2)
+    return pins
+
+
+def component_spans(text):
+    """id -> (start, end) of each component object in the text of components.json."""
+    spans = {}
+    decoder = json.JSONDecoder()
+    for match in re.finditer(r'\{\s*"id":', text):
+        obj, end = decoder.raw_decode(text, match.start())
+        spans[obj["id"]] = (match.start(), end)
+    return spans
+
+
+def sync(data):
+    """Copy the versions that an update tool moved (pip pins, action SHAs) into components.json."""
+    updates = {}
+    for _, name, ver in pip_pins():
+        for comp in data["components"]:
+            purl = comp.get("purl", "")
+            if (purl.startswith("pkg:pypi/") and canonical(purl[9:].partition("@")[0]) == canonical(name)
+                    and comp["version"] != ver):
+                old = comp["version"]
+                updates[comp["id"]] = [(f'"version": "{old}"', f'"version": "{ver}"'),
+                                       (f"@{old}\"", f"@{ver}\""), (f"=={old}\"", f"=={ver}\"")]
+    actions = {name: comp for comp in data["components"] if comp.get("action")
+               for name in [comp["action"]] + comp.get("action_aliases", [])}
+    for _, path in repo_files(".github/**/*.yml", ".github/**/*.yaml"):
+        for match in USES.finditer(path.read_text(encoding="utf-8")):
+            used, ref, tag = match.groups()
+            comp = actions.get(used)
+            if comp and tag and ref != comp["sha"]:
+                updates[comp["id"]] = [(f'"version": "{comp["version"]}"', f'"version": "{tag}"'),
+                                       (f"@{comp['version']}\"", f"@{tag}\""), (comp["sha"], ref)]
+
+    text = MANIFEST.read_text(encoding="utf-8")
+    spans = component_spans(text)
+    for comp_id in sorted(updates, key=lambda i: spans[i][0], reverse=True):
+        start, end = spans[comp_id]
+        body = text[start:end]
+        for old, new in updates[comp_id]:
+            body = body.replace(old, new)
+        text = text[:start] + body + text[end:]
+        print(f"updated {comp_id}")
+    MANIFEST.write_text(text, encoding="utf-8")
+
+
 def audit(data, by_id):
     """What the build files say against what components.json says."""
     problems = []
@@ -366,14 +444,33 @@ def audit(data, by_id):
         conan = comp.get("conan")
         if conan and conan.partition("/")[2] != str(comp.get("version", "")).lstrip("v") and not comp.get("conan_why"):
             problems.append(f"{comp['id']}: conan {conan} differs from version {comp.get('version')} and has no `conan_why`")
-    purls = {c.get("purl") for c in comps}
-    for rel, path in repo_files("**/requirements*.txt"):
+    purls = {canonical(c.get("purl", "")) for c in comps}
+    together = {}
+    for rel, name, ver in pip_pins():
+        if canonical(f"pkg:pypi/{name}@{ver}") not in purls:
+            problems.append(f"{rel}: {name}=={ver} is not in components.json (scripts/sbom.py --sync "
+                            "updates the version of a listed component)")
+        lock = rel.removesuffix(".in") + ".txt"
+        locked = lock_pins(ROOT / lock)
+        if locked.get(canonical(name)) != ver:
+            problems.append(f"{lock}: does not lock {name}=={ver} of {rel}; run scripts/lock_requirements.sh")
+    for rel, path in pip_files("*.txt"):
+        if not path.with_suffix(".in").is_file():
+            problems.append(f"{rel}: a requirements file is compiled from a .in file next to it")
+        # The locks under test/ and python/ are installed by one pip command
+        if rel.startswith((".github/", "docs/")):
+            continue
+        for name, ver in lock_pins(path).items():
+            other, where = together.setdefault(name, (ver, rel))
+            if other != ver:
+                problems.append(f"{rel}: {name}=={ver}, but {where} locks {other}; the two are installed together")
+
+    # CI installs Python packages only from the hash locks (docs/tasks/0621)
+    for rel, path in repo_files(".github/**/*.yml", ".github/**/*.yaml"):
         for line in path.read_text(encoding="utf-8").splitlines():
-            line = line.split("#")[0].strip()
-            if line:
-                name, _, ver = line.partition("==")
-                if f"pkg:pypi/{name.lower()}@{ver}" not in purls:
-                    problems.append(f"{rel}: {line} is not in components.json")
+            line = line.split("#")[0]
+            if re.search(r"\bpipx? install\b", line) and not re.search(r"--require-hashes\b|--no-deps\b", line):
+                problems.append(f"{rel}: `{line.strip()}` needs --require-hashes and a lock (docs/dependencies.md)")
 
     # Every GitHub Action outside this repository, pinned by the commit SHA and release tag
     # components.json records (docs/tasks/0232)
@@ -384,9 +481,8 @@ def audit(data, by_id):
                 problems.append(f"{comp['id']}: action needs a 40-character `sha`")
             for name in [comp["action"]] + comp.get("action_aliases", []):
                 actions[name] = comp
-    use_re = r"^\s*(?:-\s*)?uses:\s*([^\s#@]+)@(\S+)(?:[ \t]+#[ \t]*(\S+))?"
     for rel, path in repo_files(".github/**/*.yml", ".github/**/*.yaml"):
-        for match in re.finditer(use_re, path.read_text(encoding="utf-8"), re.M):
+        for match in USES.finditer(path.read_text(encoding="utf-8")):
             used, ref, tag = match.groups()
             if used.startswith("./"):
                 continue
@@ -449,8 +545,12 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--validate", action="store_true")
+    ap.add_argument("--sync", action="store_true")
     args = ap.parse_args()
     data, by_id = load()
+    if args.sync:
+        sync(data)
+        data, by_id = load()
     problems = audit(data, by_id)
     texts = outputs(data)
     for path, text in texts.items():

@@ -421,7 +421,7 @@ not a different build of the library.
 
 Bump checklist (one PR):
 
-1. Edit `.python-version` and/or `test/parity/requirements.txt`.
+1. Edit `.python-version` and/or `test/parity/requirements.in`, then run `scripts/lock_requirements.sh`.
 2. Regenerate the tables with that Python: `python3 scripts/gen_unicode_printable.py > src/unicode_printable.h`
    and the other `scripts/gen_*.py` (each refuses a Python that is not the pinned one).
 3. Regenerate the expectations: `python3 test/parity/generate.py`, review the diff case by case.

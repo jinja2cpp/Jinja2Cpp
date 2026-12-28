@@ -1,0 +1,36 @@
+# Version updates (docs/tasks/0621). sbom/components.json records every pin these change, so an update
+# fails format-check's SBOM job until `python3 scripts/sbom.py --sync` is committed to its branch
+# (docs/dependencies.md). The C++ dependencies (thirdparty/internal_deps.cmake, conanfile.txt) are not
+# covered: they move by hand with their hashes.
+version: 2
+updates:
+  # requirements.in and the hash lock compiled from it (scripts/lock_requirements.sh)
+  - package-ecosystem: uv
+    directories:
+      - /test/parity
+      - /test/chat_templates
+      - /test/chat_templates/hub
+      - /python/tests
+      - /python/tests/upstream
+      - /.github/requirements
+    schedule:
+      interval: monthly
+    groups:
+      python:
+        patterns: ["*"]
+    ignore:
+      # The oracle pair moves once a release, by hand (docs/parity.md, "Oracle pin")
+      - dependency-name: jinja2
+      - dependency-name: markupsafe
+      # Moves with the C++ pin of thirdparty/internal_deps.cmake
+      - dependency-name: nanobind
+
+  - package-ecosystem: github-actions
+    directories:
+      - /
+      - /.github/actions/*
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]

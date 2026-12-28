@@ -154,3 +154,19 @@ internal-mode install, Boost.Multiprecision compiled into a `bigint=boost` build
   `share/doc/Jinja2Cpp/sbom/`; the `-full` profile adds tests, benchmarks and tooling.
   Both describe all configurations at once: each component's `selected-by` property
   says which option brings it in.
+
+## Python packages and updates
+
+CI installs Python packages only from hash locks (`pip install --require-hashes`); `sbom.py --check`
+fails a `pip install` in `.github/` that does not. Each `requirements.txt` is compiled from the
+`requirements.in` next to it, which holds the direct pins: the test oracles' under `test/` and
+`python/tests/`, the CI tools' in `.github/requirements/`.
+
+- To change a pin, edit the `.in` file, run `scripts/lock_requirements.sh` (needs
+  [uv](https://docs.astral.sh/uv)), then `python3 scripts/sbom.py --sync`.
+- Dependabot (`.github/dependabot.yml`) proposes monthly updates of these pins and of the GitHub
+  Actions. Its pull request fails the SBOM check until `python3 scripts/sbom.py --sync` is run on the
+  branch and the result committed. `--sync` covers pip pins and actions that `components.json`
+  already lists; a new direct dependency is still added by hand.
+- The oracle pair (`jinja2`, `markupsafe`) and `nanobind` are excluded: the first moves once a release
+  ([parity.md](parity.md), "Oracle pin"), the second with its C++ pin.

@@ -31,6 +31,7 @@ on:
       - 'scripts/stale_nolint.py'
       - 'scripts/use_count*'
       - '.github/workflows/clang-tidy.yml'
+      - '.github/requirements/**'
   schedule:
     - cron: '17 3 * * 1'
   workflow_dispatch:
@@ -42,10 +43,6 @@ permissions:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
-
-env:
-  # Pinned: Ubuntu 24.04 ships clang-tidy 18, which lacks about 40 of the configured checks.
-  CLANG_TIDY_VERSION: 22.1.8
 
 jobs:
   clang-tidy:
@@ -63,13 +60,15 @@ jobs:
         compiler: clang-18
 
     # The system Python refuses pip installs (PEP 668); setup-python's does not.
+    # clang-tidy is pinned (.github/requirements/clang-tidy.in): Ubuntu 24.04 ships clang-tidy 18,
+    # which lacks about 40 of the configured checks.
     - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
       with:
         python-version-file: .python-version
 
     - name: Install clang-tidy and clang-query
       run: |
-        python -m pip install "clang-tidy==${CLANG_TIDY_VERSION}" pyyaml==6.0.3
+        python -m pip install --require-hashes -r .github/requirements/clang-tidy.txt
         sudo apt-get install -y --no-install-recommends clang-tools-18
         bin="$(python -c 'import clang_tidy, os; print(os.path.join(os.path.dirname(clang_tidy.__file__), "data", "bin"))')"
         echo "TIDY_BIN=$bin" >> "$GITHUB_ENV"
@@ -92,7 +91,7 @@ jobs:
     # Python.h and nanobind (pinned in pyproject.toml). Configure only, as above.
     - name: Configure the Python module
       run: |
-        python -m pip install nanobind==3.1.0
+        python -m pip install --require-hashes -r .github/requirements/build.txt
         cmake -S . -B build-py -G Ninja \
           -DCMAKE_BUILD_TYPE=Debug \
           -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \

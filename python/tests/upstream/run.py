@@ -2,7 +2,7 @@
 """Run the pallets/jinja test suite against jinja2cpp (docs/tasks/0355, 0248 plan D10.1).
 
 The suite is the ``tests/`` directory of the Jinja2 sdist the oracle pins
-(test/parity/requirements.txt). It is fetched from PyPI and checked against SHA256, or read
+(test/parity/requirements.in). It is fetched from PyPI and checked against SHA256, or read
 from ``--sdist``. Its ``jinja2`` imports are rewritten to reach jinja2cpp (``upstream_map``),
 and pytest runs it with ``upstream_plugin.py``, which holds each failure to ``expected-failures.txt``
 and prints the pass rate:
@@ -33,18 +33,18 @@ HERE = pathlib.Path(__file__).resolve().parent
 REPO = HERE.parents[2]
 
 # The sdist of the Jinja2 the oracle pins; its hash is PyPI's, so a changed file is refused.
-# A bump of test/parity/requirements.txt changes both lines (docs/parity.md, "Oracle pin")
+# A bump of test/parity/requirements.in changes both lines (docs/parity.md, "Oracle pin")
 JINJA2_SDIST_VERSION = "3.1.6"
 JINJA2_SDIST_SHA256 = "0137fb05990d35f1275a587e9aee6d56da821fc83491a0fb838183be43f66d6d"
 JINJA2_SDIST_URL = f"https://files.pythonhosted.org/packages/source/j/jinja2/jinja2-{JINJA2_SDIST_VERSION}.tar.gz"
 
 
 def pinned_version():
-    for line in (REPO / "test/parity/requirements.txt").read_text(encoding="utf-8").splitlines():
+    for line in (REPO / "test/parity/requirements.in").read_text(encoding="utf-8").splitlines():
         name, sep, version = line.split("#")[0].strip().partition("==")
         if sep and name.strip().lower() == "jinja2":
             return version.strip()
-    sys.exit("test/parity/requirements.txt does not pin jinja2")
+    sys.exit("test/parity/requirements.in does not pin jinja2")
 
 
 def fetch_sdist(path):
