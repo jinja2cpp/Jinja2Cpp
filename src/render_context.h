@@ -82,6 +82,15 @@ struct ParentRender
     std::uint32_t childScopes = 0;
 };
 
+// Which of Jinja2's EvalContexts a context runs under, one per rendered template and its parents
+struct EvalContextRef
+{
+    // Two contexts with the same id share the EvalContext (RenderContext::NewEvalContext)
+    std::uint32_t id = 0;
+    // The template's own setting, which eval_ctx.autoescape has again once the template has ended
+    bool setting = false;
+};
+
 // One template's code running, in an inheritance chain: Jinja2's root render function
 struct TemplateFrame
 {
@@ -106,6 +115,15 @@ struct TemplateFrame
     // Of an ended template, entered for a call of one of its closures on the caller's own context, whose frame is
     // `outer` (EnterEndedTemplateFrame)
     bool isEnded = false;
+    // The template's EvalContextRef, in the padding. What is made for the template's `self` and super() takes it from
+    // here: the context they are homed at may be running a macro of another template (docs/tasks/0717)
+    bool evalContextSetting = false;
+    std::uint32_t evalContextId = 0;
+    void SetEvalContext(const EvalContextRef& evalContext)
+    {
+        evalContextId = evalContext.id;
+        evalContextSetting = evalContext.setting;
+    }
     // Of one call of a kept `self` or super(), whose top level is this copy, which that call sees: not the frame of the
     // template, which may run still, for what sees that live (SelfBlockCall::LiveFrame); else null
     const InternalValueMap* copy = nullptr;
@@ -627,15 +645,6 @@ struct AutoescapeModes
     {
         return runtime == other.runtime && output == other.output && isStatic == other.isStatic && isVolatile == other.isVolatile;
     }
-};
-
-// Which of Jinja2's EvalContexts a context runs under, one per rendered template and its parents
-struct EvalContextRef
-{
-    // Two contexts with the same id share the EvalContext (RenderContext::NewEvalContext)
-    std::uint32_t id = 0;
-    // The template's own setting, which eval_ctx.autoescape has again once the template has ended
-    bool setting = false;
 };
 
 // Where an expression that may run later, inside code of another template, is written: a loop's filter, which a macro
@@ -1679,6 +1688,7 @@ public:
     // The same with the setting AutoescapeOf gave
     void EnterEvalContextOf(const ClosureSite& site, const RenderContext& caller, WaitingEvalContext& waiting, bool runtime);
 
+    [[nodiscard]] const EvalContextRef& EvalContext() const { return m_evalContext; }
     // For an EvalContextScope that runs later code written here
     [[nodiscard]] EvalContextPlace PlaceHere() const { return { m_evalContext, m_autoescapeModes }; }
 
@@ -3051,6 +3061,12 @@ public:
     // The site of a closure defined in `context` that sees its first `depth` scopes (a
     // template's top level, for `self`). Defined with TemplateFrame in statements.cpp
     ClosureSite(RenderContext& context, size_t depth);
+    // Belongs to the template of `frame`, whatever its home runs now
+    void SetEvalContextOf(const TemplateFrame& frame)
+    {
+        m_evalContextId = frame.evalContextId;
+        m_evalContextSetting = frame.evalContextSetting;
+    }
 
     // Where a call made from `caller` runs:
     // 1. the home is the caller when it is the defining context (no lock), else the defining

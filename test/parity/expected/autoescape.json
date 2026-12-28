@@ -3150,6 +3150,48 @@
    "output": "1111|2222"
   },
   {
+   "id": "autoescape.nested_block_references_called_back",
+   "template": "{% set ns = namespace() %}{% include 't' %}|{% include 'o.html' %}|{% include 'o.txt' %}",
+   "context": {
+    "html": "<x>"
+   },
+   "env": {
+    "autoescape": [
+     "html"
+    ]
+   },
+   "templates": {
+    "t": "{% include 'child.txt' %}",
+    "child.txt": "{% extends 'p.txt' %}{% block d %}{% set ns.r = super() %}{% set ns.s = super %}{% set ns.b = self.e %}{{ super() }}{% endblock %}",
+    "p.txt": "{% include 'i.html' %}{{ ns.m(self.c) }}{% if 0 %}{% block c %}{% block d %}{% set z %}{{ html }}{% endset %}{% set ns.z = z %}{% macro k() %}{{ html }}{% endmacro %}{% set ns.k = k() %}{{ html }}{% endblock %}{% endblock %}{% block e %}{{ html }}{% endblock %}{% endif %}",
+    "i.html": "{% macro m(f) %}{{ f() }}{% endmacro %}{% set ns.m = m %}",
+    "o.html": "{{ ns.r }}{{ ns.z }}{{ ns.k }}{{ ns.s() }}{{ ns.b() }}{{ ns.s() is escaped }}",
+    "o.txt": "{{ ns.r }}{{ ns.z }}{{ ns.k }}{{ ns.s() }}{{ ns.b() }}{{ ns.s() is escaped }}"
+   },
+   "output": "&lt;x&gt;|&lt;x&gt;&lt;x&gt;&lt;x&gt;&lt;x&gt;&lt;x&gt;False|<x><x><x><x><x>False"
+  },
+  {
+   "id": "autoescape.nested_block_references_called_back_from_txt",
+   "template": "{% set ns = namespace() %}{% include 't' %}|{% include 'o.html' %}|{% include 'o.txt' %}",
+   "context": {
+    "html": "<x>"
+   },
+   "env": {
+    "autoescape": [
+     "html"
+    ]
+   },
+   "templates": {
+    "t": "{% include 'child.html' %}",
+    "child.html": "{% extends 'p.html' %}{% block d %}{% set ns.r = super() %}{% set ns.s = super %}{% set ns.b = self.e %}{{ super() }}{% endblock %}",
+    "p.html": "{% include 'i.txt' %}{{ ns.m(self.c) }}{% if 0 %}{% block c %}{% block d %}{% set z %}{{ html }}{% endset %}{% set ns.z = z %}{% macro k() %}{{ html }}{% endmacro %}{% set ns.k = k() %}{{ html }}{% endblock %}{% endblock %}{% block e %}{{ html }}{% endblock %}{% endif %}",
+    "i.txt": "{% macro m(f) %}{{ f() }}{% endmacro %}{% set ns.m = m %}",
+    "o.html": "{{ ns.r }}{{ ns.z }}{{ ns.k }}{{ ns.s() }}{{ ns.b() }}{{ ns.s() is escaped }}",
+    "o.txt": "{{ ns.r }}{{ ns.z }}{{ ns.k }}{{ ns.s() }}{{ ns.b() }}{{ ns.s() is escaped }}"
+   },
+   "output": "&lt;x&gt;|&lt;x&gt;&lt;x&gt;&lt;x&gt;&lt;x&gt;&lt;x&gt;True|&lt;x&gt;&lt;x&gt;&lt;x&gt;&lt;x&gt;&lt;x&gt;True"
+  },
+  {
    "id": "autoescape.setting_after_break_in_autoescape_block",
    "template": "{% macro m() %}<{% endmacro %}{% for i in [1] %}{% autoescape true %}{% break %}{% endautoescape %}{% endfor %}{{ m() is escaped }}",
    "context": {

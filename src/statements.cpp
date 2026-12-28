@@ -3001,6 +3001,7 @@ struct SelfBlockCall
             // 0693)
             endedFrame.baseDepth = home.kept == ClosureHome::Kept::Frames ? blockContext.GetScopesCount() : home.link;
             endedFrame.name = templateName;
+            endedFrame.SetEvalContext(blockContext.EvalContext());
             endedFrame.copy = home.kept == ClosureHome::Kept::Frames ? &blockContext.GetCurrentScope().Map() : nullptr;
             endedFrame.outer = curFrame;
             // Its scopes have ended too: a `self` in the block renders the ended blocks, seeing what this one sees. The
@@ -3098,6 +3099,7 @@ struct SuperBlockCall
             ownFrame.baseDepth = seesCopy ? superContext.GetScopesCount() : link;
             ownFrame.outer = superContext.GetTemplateFrame();
             ownFrame.name = owner->name;
+            ownFrame.SetEvalContext(superContext.EvalContext());
             ownFrame.copy = seesCopy ? &superContext.GetCurrentScope().Map() : nullptr;
             if (seesCopy)
             {
@@ -3265,6 +3267,8 @@ void EnterEndedTemplateFrame(RenderContext& context, std::shared_ptr<ClosureCapt
     frame.outer = outer;
     frame.self = capture->endedSelf;
     frame.isEnded = true;
+    // HomeCall::Enter switched the context to the closure's
+    frame.SetEvalContext(context.EvalContext());
     context.SetTemplateFrame(&frame);
 }
 
@@ -3427,6 +3431,7 @@ InternalValue RenderContext::MakeSelfAt(const TemplateFrame& frame, size_t depth
     // run below this one (a `with` or a block): `self` outlives those
     auto* home = derivedHome ? derivedHome : SelfHome(depth);
     ClosureSite site(*home, depth);
+    site.SetEvalContextOf(frame);
     // An included template's `self` stored past the include sees what the include saw (0323)
     std::shared_ptr<const void> keepAlive;
     if (site.OutlivesItsFrames(*home))
@@ -3475,6 +3480,7 @@ LookupResult RenderContext::TopLevelBlockSelf(const TemplateFrame& frame, Render
         // Homed at the call's context, it reads the top level live while the call runs; the call's end copies the top
         // level for it (BlockStatement::Render), as it does the frames a scoped block in a loop sees (docs/tasks/0596)
         ClosureSite site(block, frame.baseDepth);
+        site.SetEvalContextOf(frame);
         const auto capture = site.CaptureOwnedBy(block);
         blockSelf = MakeTemplateSelf(*frame.blocks, site, frame.name, GetRendererCallback());
     }
@@ -4802,6 +4808,7 @@ InternalValue MakeSuperBlock(RenderContext& values, const TemplateFrame& frame, 
         site = ClosureSite(*call, frame.baseDepth);
         capture = site.CaptureOwnedBy(*call);
     }
+    site.SetEvalContextOf(frame);
     auto super = MakeBlockReference(SuperBlockCall{ std::string(name), depth, std::move(owner), std::move(site) });
     super.SetKeepAlive(std::move(capture));
     return InternalValue(std::move(super));
@@ -4849,6 +4856,7 @@ JINJA2CPP_NOINLINE void BlockStatement::RenderInKept(OutStream& os, RenderContex
     TemplateFrame keptFrame;
     keptFrame.blocks = &blocks.Stack();
     keptFrame.name = blocks.name;
+    keptFrame.SetEvalContext(values.EvalContext());
     if (m_isScoped)
     {
         keptFrame.baseDepth = kept.depth + 1;
@@ -5090,6 +5098,7 @@ void TemplateRenderer::RenderBody(OutStream& os, RenderContext& values, BlocksSt
     frame.baseDepth = values.GetScopesCount();
     frame.name = name;
     frame.selfFromContext = m_selfFromContext;
+    frame.SetEvalContext(values.EvalContext());
     frame.asParent = asParent;
     TemplateFrameGuard frameGuard(values, &frame);
 
@@ -5707,6 +5716,8 @@ void ImportedModule::Render(const Tpl& tpl, OutStream& os)
     m_frame.name = tpl.SelfName();
     m_context.SetTemplateFrame(&m_frame);
     m_context.SetNodes(tpl.Nodes());
+    m_context.SetEvalContextSetting(m_context.Nodes()[tpl.GetRenderer()].IsAutoescape());
+    m_frame.SetEvalContext(m_context.EvalContext());
     // The module's context is its template's: its macros run with the template's runtime
     // autoescape setting wherever they are called
     m_context.ResetAutoescape(m_context.Nodes()[tpl.GetRenderer()].IsAutoescape());

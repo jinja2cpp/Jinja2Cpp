@@ -38,5 +38,7 @@ Python before, 196 of them escaping less; none do now. A closure of the caller t
 the caller's EvalContext again, as both run on one context. With such calls added to the generator, the 7 of 12000 sets
 that differ are all the last kind of 0716, none escaping less. A loop's filter that a macro
 of another template runs by reading ahead (`loop.length`) runs under the loop's settings (`EvalContextScope`); that
-corrected `~` in such a filter, which took the macro's before too. What `{% autoescape %}` itself does with a name of an
+corrected `~` in such a filter, which took the macro's before too. A `self` or super() takes the
+EvalContext from its template's frame, not from the context it is homed at, which may be running a macro of another
+template that called back into this one. What `{% autoescape %}` itself does with a name of an
 ended body or a `break` is 0720.

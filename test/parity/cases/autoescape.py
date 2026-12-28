@@ -10,6 +10,23 @@ FILTERS_AHEAD = "".join(
     for kind in ("", " recursive")
 )
 
+CALLED_BACK = "{% set ns = namespace() %}{% include 't' %}|{% include 'o.html' %}|{% include 'o.txt' %}"
+
+
+def called_back(own, other):
+    """A chain of `own` templates whose block `c` a macro of an `other` one calls."""
+    out = "{{ ns.r }}{{ ns.z }}{{ ns.k }}{{ ns.s() }}{{ ns.b() }}{{ ns.s() is escaped }}"
+    return {
+        "t": "{% include 'child." + own + "' %}",
+        "child." + own: "{% extends 'p." + own + "' %}{% block d %}{% set ns.r = super() %}{% set ns.s = super %}{% set ns.b = self.e %}{{ super() }}{% endblock %}",
+        "p." + own: "{% include 'i." + other + "' %}{{ ns.m(self.c) }}{% if 0 %}{% block c %}{% block d %}{% set z %}{{ html }}{% endset %}{% set ns.z = z %}"
+        "{% macro k() %}{{ html }}{% endmacro %}{% set ns.k = k() %}{{ html }}{% endblock %}{% endblock %}{% block e %}{{ html }}{% endblock %}{% endif %}",
+        "i." + other: "{% macro m(f) %}{{ f() }}{% endmacro %}{% set ns.m = m %}",
+        "o.html": out,
+        "o.txt": out,
+    }
+
+
 CASES = [
     ("off_by_default", "{{ html }}"),
     ("env_on", "{{ html }}", AE),
@@ -294,6 +311,9 @@ CASES = [
      "{% set ns = namespace() %}{% include 't.txt' %}|{% include 't.html' %}",
      {"env": {"autoescape": ["html"]}, "ctx": {"html": "<x>"},
       "templates": {"i.html": MODES_AHEAD, "i.txt": MODES_AHEAD, "t.txt": "{% include 'i.html' %}" + FILTERS_AHEAD, "t.html": "{% include 'i.txt' %}" + FILTERS_AHEAD}}),
+    # Blocks nested in one that another template's macro calls: their `self` and super() belong to their own template
+    ("nested_block_references_called_back", CALLED_BACK, {"env": {"autoescape": ["html"]}, "ctx": {"html": "<x>"}, "templates": called_back("txt", "html")}),
+    ("nested_block_references_called_back_from_txt", CALLED_BACK, {"env": {"autoescape": ["html"]}, "ctx": {"html": "<x>"}, "templates": called_back("html", "txt")}),
     # A `break` in an `{% autoescape %}` body (docs/tasks/0720)
     ("setting_after_break_in_autoescape_block", "{% macro m() %}<{% endmacro %}{% for i in [1] %}{% autoescape true %}{% break %}{% endautoescape %}{% endfor %}{{ m() is escaped }}", {"env": {"extensions": ["loopcontrols"]}}),
     # A macro that reads a loop of a block ahead under its own `{% autoescape %}` (docs/tasks/0720)
