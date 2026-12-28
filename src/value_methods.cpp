@@ -1,3 +1,5 @@
+#include <chrono>
+#include <cstdio>
 #include "value_methods.h"
 
 #include "big_int.h"
@@ -3448,20 +3450,43 @@ private:
 template<typename Range>
 InternalDict SetEntries(const Range& range, SetScratch& scratch)
 {
+    // TEMPORARY probe 0565
+    using Clock = std::chrono::steady_clock;
+    double tIter = 0, tKey = 0, tEmplace = 0, tEntry = 0, tCheck = 0;
+    std::size_t count = 0;
     InternalDict entries;
-    for (const auto& item : range)
+    auto mark = Clock::now();
+    auto lap = [&mark](double& acc) {
+        const auto now = Clock::now();
+        acc += std::chrono::duration<double, std::milli>(now - mark).count();
+        mark = now;
+    };
+    for (auto it = range.begin(); it != range.end(); ++it)
     {
+        const auto& item = *it;
+        lap(tIter);
         const char* unhashable = nullptr;
         auto token = MakeDictKey(item, &unhashable);
         if (!token)
         {
             ThrowUnhashable(unhashable);
         }
-        if (entries.try_emplace(std::move(*token), item).second)
+        lap(tKey);
+        const bool added = entries.try_emplace(std::move(*token), item).second;
+        lap(tEmplace);
+        if (added)
         {
             scratch.Entry();
+            lap(tEntry);
             CheckSequenceSize(uint64_t{ entries.size() }, "a set");
+            lap(tCheck);
         }
+        ++count;
+        mark = Clock::now();
+    }
+    if (count >= 2500)
+    {
+        std::fprintf(stderr, "PROBE0565 SetEntries n=%zu iter=%.1f key=%.1f emplace=%.1f entry=%.1f check=%.1f\n", count, tIter, tKey, tEmplace, tEntry, tCheck);
     }
     return entries;
 }
