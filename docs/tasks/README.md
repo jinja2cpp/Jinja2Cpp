@@ -315,11 +315,11 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0241](0241-api-reference-in-ci.md) | API reference generated in CI from the library headers | docs | high | done |
 | [0242](0242-site-content-refresh.md) | Website: 2.0 content refresh and compiled snippets | docs | high | in-progress |
 | [0243](0243-site-reference-pages.md) | Website: reference pages for 2.0 features | docs | medium | open |
-| [0244](0244-wasm-playground.md) | A browser playground built with WebAssembly | docs | low | open |
+| [0244](0244-wasm-playground.md) | A browser playground built with WebAssembly | docs | low | in-progress |
 | [0245](0245-bazel-build.md) | Bazel build and Bazel Central Registry module | release | medium | in-progress |
 | [0246](0246-public-comparison-report.md) | A user-facing benchmark and feature-parity comparison with rival engines | docs | high | in-progress |
 | [0247](0247-rival-benchmark-coverage.md) | Cover the rival engines' own benchmark cases, then close the gaps | perf | high | in-progress |
-| [0248](0248-python-drop-in-replacement.md) | Jinja2C++ as a drop-in replacement for Python Jinja2 in common cases | api | medium | open |
+| [0248](0248-python-drop-in-replacement.md) | Jinja2C++ as a drop-in replacement for Python Jinja2 in common cases | api | medium | done |
 | [0249](0249-implicit-conversion-sanitizer.md) | Run the sanitizer CI with `-fsanitize=implicit-conversion` | robustness | medium | done |
 | [0250](0250-public-api-error-contract.md) | One error contract for the 2.0 public API | api | high | done |
 | [0251](0251-cycles-through-opaque-objects.md) | Reference cycles through objects the cycle collector cannot follow leak | evaluator | low | done |
@@ -332,7 +332,7 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0258](0258-positional-and-keyword-same-arg.md) | A call that gives one argument both positionally and by keyword is accepted | api | low | done |
 | [0259](0259-vendored-internal-namespaces.md) | Vendored robin_hood and lexertk still live in global namespaces | release | medium | done |
 | [0260](0260-public-headers-iosfwd.md) | Public headers include `<iostream>` where `<iosfwd>` would do | release | low | done |
-| [0261](0261-windows-package-link-check.md) | Run the installed-package test and the ABI link probe on Windows | ci | low | open |
+| [0261](0261-windows-package-link-check.md) | Run the installed-package test and the ABI link probe on Windows | ci | low | done |
 | [0262](0262-settings-limits.md) | `Settings::Limits`: one place for every limit a template can hit | api | high | done |
 | [0263](0263-per-operation-size-checks.md) | Every growth operation checks its size before allocating | robustness | high | done |
 | [0264](0264-template-cache-bound.md) | The template cache ignores its size, and `MemoryFileSystem` writes in a const path | robustness | medium | done |
@@ -680,8 +680,8 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0619](0619-cli-render-and-check.md) | A command-line tool: `jinja2cpp render` and `jinja2cpp check` | build | medium | done |
 | [0620](0620-llm-runtime-integration-kit.md) | An integration kit for LLM runtimes | docs | medium | in-progress |
 | [0621](0621-supply-chain-trust-signals.md) | Supply-chain trust signals: Scorecard, signed provenance, SBOM on the release | release | medium | in-progress |
-| [0622](0622-more-package-managers.md) | Recipes for more package managers | release | low | open |
-| [0623](0623-release-launch-plan.md) | A launch plan for 2.0 | release | medium | open |
+| [0622](0622-more-package-managers.md) | Recipes for more package managers | release | low | in-progress |
+| [0623](0623-release-launch-plan.md) | A launch plan for 2.0 | release | medium | in-progress |
 | [0624](0624-nightly-differential-resource-caps.md) | Make the nightly differential check survive memory-hungry seeds | robustness | high | done |
 | [0625](0625-bound-method-sameas.md) | A bound method read twice is one object (`is sameas`) | parity | low | done |
 | [0626](0626-top-level-scoped-block-stored-self-snapshot.md) | A `self` stored in a scoped block at the template's top level reads the top level live | parity | low | done |
@@ -757,7 +757,7 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0696](0696-two-item-tuple-one-allocation.md) | A tuple of two the template makes costs three allocations | perf | low | open |
 | [0697](0697-bazel-test-gaps.md) | Bazel: the test cases and targets the first module leaves out | build | low | done |
 | [0698](0698-bazel-central-registry-submission.md) | Publish the Jinja2C++ module to the Bazel Central Registry | release | medium | open |
-| [0699](0699-library-size-code-not-data.md) | A static Jinja2C++ program adds 9.3 MB; the rivals add 0.3-0.5 MB | perf | medium | in-progress |
+| [0699](0699-library-size-code-not-data.md) | A static Jinja2C++ program adds 9.3 MB; the rivals add 0.3-0.5 MB | perf | medium | done |
 | [0700](0700-run-cross-built-smoke-programs.md) | Run the Android and iOS smoke programs, not only build them | ci | low | in-progress |
 | [0701](0701-werror-clean-on-ndk-and-wasm.md) | Make the library -Werror clean for Android (NDK Clang) and Emscripten | build | medium | in-progress |
 | [0702](0702-comparison-report-remaining-sections.md) | Comparison report: publish it on the site and add the sections 0246 left out | docs | medium | in-progress |
@@ -767,4 +767,9 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0707](0707-host-items-leftovers.md) | Leftovers of the host `items()` reading (0685) | parity | low | open |
 | [0708](0708-pprint-layout-of-collections-subclasses.md) | `pprint` layout of a subclass of OrderedDict, Counter, deque and the rest | parity | low | open |
 | [0709](0709-gcc-inline-budget-hot-helpers.md) | Render speed rests on GCC's per-file inline budget | perf | medium | open |
-| [0710](0710-narrow-only-build-option.md) | A narrow-only build: JINJA2CPP_WITH_WIDE_STRINGS=OFF | api | high | open |
+| [0710](0710-narrow-only-build-option.md) | A narrow-only build: JINJA2CPP_WITH_WIDE_STRINGS=OFF | api | low | open |
+| [0711](0711-load-and-module-call-creep-2026-12.md) | Load of `{{ }}` and a kept module call crept +0.7-2% in the week to 2026-12-27 | perf | low | open |
+| [0712](0712-pypi-publish-job.md) | Publish the Python wheels to PyPI on a tag | release | high | open |
+| [0713](0713-module-map-items-slower-than-jinja2.md) | The Python module is slower than Jinja2 on `minijinja_map_items` | perf | medium | open |
+| [0714](0714-json-integers-beyond-64-bits.md) | A JSON integer beyond 64 bits reaches a template as a float | api | low | open |
+| [0715](0715-mingw-shared-library-exports.md) | The MinGW shared library does not export `Template` | build | medium | open |
