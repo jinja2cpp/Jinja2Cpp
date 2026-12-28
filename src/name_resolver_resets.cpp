@@ -86,61 +86,108 @@ ArenaSpan<SlotName> NameResolver::NamesResetAtEnd(FrameId frameId, NodeArena& no
     return span;
 }
 
-ArenaSpan<SlotName> NameResolver::MakeTopLevelAliases(FrameId root, NodeArena& nodes) const
+std::vector<NameResolver::Home> NameResolver::HomesInMacros(FrameId root) const
 {
-    // Whether a frame sees the top level's locals from inside a macro: a block, and what is in it, sees the context only.
     // A frame comes after the ones around it
-    enum class Sees : std::uint8_t
-    {
-        Nothing,
-        Locals,
-        LocalsInMacro
-    };
-    std::vector<Sees> sees(m_frames.size(), Sees::Nothing);
-    sees[root] = Sees::Locals;
-    for (auto idx = std::size_t{ root } + 1; idx < m_frames.size(); ++idx)
+    std::vector<Home> homes(m_frames.size());
+    bool hasMacros = false;
+    for (FrameId idx = 0; idx < m_frames.size(); ++idx)
     {
         const auto& frame = m_frames[idx];
-        if (!frame.isBlock && frame.parent != NoFrame)
+        if (frame.isBlock || idx == root)
         {
-            sees[idx] = frame.isMacro && sees[frame.parent] != Sees::Nothing ? Sees::LocalsInMacro : sees[frame.parent];
+            homes[idx].frame = idx;
+        }
+        else if (frame.parent != NoFrame)
+        {
+            homes[idx] = homes[frame.parent];
+            homes[idx].inMacro = homes[idx].frame != NoFrame && (homes[idx].inMacro || frame.isMacro);
+            hasMacros = hasMacros || homes[idx].inMacro;
         }
     }
-    std::unordered_set<std::string_view> inMacros;
+    return hasMacros ? homes : std::vector<Home>();
+}
+
+std::unordered_set<NameResolver::FrameName, NameResolver::FrameNameHash> NameResolver::NamesInMacros(const std::vector<Home>& homes, const NodeArena& nodes) const
+{
+    std::unordered_set<FrameName, FrameNameHash> inMacros;
     for (std::size_t idx = 0; idx != m_reads.size(); ++idx)
     {
-        if (sees[ReadFrame(idx)] == Sees::LocalsInMacro)
+        if (const auto& home = homes[ReadFrame(idx)]; home.inMacro)
         {
-            inMacros.insert(ReadName(idx, nodes).name);
+            inMacros.insert({ home.frame, ReadName(idx, nodes).name });
         }
     }
-    SmallVector<SlotName, 8> names;
-    const auto add = [&inMacros, &names, &nodes](std::string_view name) {
-        // Each name once
-        if (name != "loop" && inMacros.erase(name) != 0)
+    // A name a macro stores it may pass to an include or import first (AddAliases)
+    if (!m_namePasses.empty())
+    {
+        for (const auto& store : m_stores)
         {
-            names.push_back({ nodes.MakeText(name), HashedName::Hash(name) });
+            if (const auto& home = homes[store.frame]; home.inMacro && store.kind != StoreKind::Hidden)
+            {
+                inMacros.insert({ home.frame, store.name });
+            }
         }
-    };
+    }
+    return inMacros;
+}
+
+ArenaSpan<SlotName> NameResolver::MakeAliases(FrameId root, NodeArena& nodes) const
+{
+    const auto homes = HomesInMacros(root);
+    if (homes.empty())
+    {
+        return {};
+    }
+    auto inMacros = NamesInMacros(homes, nodes);
     if (inMacros.empty())
     {
         return {};
     }
+    std::vector<std::pair<FrameId, SlotName>> found;
+    const auto add = [&inMacros, &found, &nodes](FrameId frame, std::string_view name) {
+        // Each name once. A block's `super` is its own
+        if (name != "loop" && name != "super" && inMacros.erase({ frame, name }) != 0)
+        {
+            found.emplace_back(frame, SlotName{ nodes.MakeText(name), HashedName::Hash(name) });
+        }
+    };
     for (std::size_t idx = 0; idx != m_reads.size(); ++idx)
     {
-        if (ReadFrame(idx) == root)
+        if (const auto frame = ReadFrame(idx); homes[frame].frame == frame)
         {
-            add(ReadName(idx, nodes).name);
+            add(frame, ReadName(idx, nodes).name);
         }
     }
     for (const auto& store : m_stores)
     {
-        if (store.frame == root && store.kind == StoreKind::Branch)
+        if (homes[store.frame].frame == store.frame && store.kind == StoreKind::Branch)
         {
-            add(store.name);
+            add(store.frame, store.name);
         }
     }
-    return nodes.MakeSpan(names);
+    std::stable_sort(found.begin(), found.end(), [](const auto& lhs, const auto& rhs) { return lhs.first < rhs.first; });
+    ArenaSpan<SlotName> ofRoot;
+    SmallVector<SlotName, 8> names;
+    for (auto first = found.begin(); first != found.end();)
+    {
+        const auto frame = first->first;
+        names.clear();
+        for (; first != found.end() && first->first == frame; ++first)
+        {
+            names.push_back(first->second);
+        }
+        const auto span = nodes.MakeSpan(names);
+        if (frame == root)
+        {
+            ofRoot = span;
+        }
+        else
+        {
+            nodes.Get<BlockStatement>(m_frames[frame].node).SetAliases(span);
+        }
+    }
+    return ofRoot;
 }
 
 void NameResolver::MoveResets(ArenaSpan<SlotName> from, ArenaSpan<SlotName> to, std::size_t shift)

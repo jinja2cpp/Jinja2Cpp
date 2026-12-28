@@ -383,7 +383,8 @@ NodeRef<BindUndefinedStatement> NameResolver::MakeEntryBinding(FrameId frameId, 
     const auto innerReads = std::size_t{ frameId } + 1 < m_frames.size() ? m_frames[std::size_t{ frameId } + 1].firstRead : static_cast<std::uint32_t>(m_reads.size());
     const auto mayBeReadInside = [frameId, innerReads](const Store& store) { return store.frame == frameId && store.kind == StoreKind::Store && (store.readsBefore > innerReads || store.readByTuple); };
     // A macro with a macro inside also copies the names it stores that a frame around holds (EntryName::isAlias)
-    const bool hasAliases = frame.isMacro && m_lastMacro != frameId;
+    // So does one that passes its names to an include or import before it stores one (docs/tasks/0704)
+    const bool hasAliases = frame.isMacro && (m_lastMacro != frameId || PassesNamesBeforeStore(frameId));
     const bool mayBindUndefined = std::any_of(m_stores.begin() + frame.firstStore, m_stores.end(), mayBeReadInside);
     if (!hasAliases && !mayBindUndefined)
     {
@@ -413,15 +414,35 @@ NodeRef<BindUndefinedStatement> NameResolver::MakeEntryBinding(FrameId frameId, 
     return statement;
 }
 
+const std::uint32_t* NameResolver::FirstPassOfNames(FrameId frameId) const
+{
+    return std::lower_bound(m_namePasses.begin(), m_namePasses.end(), m_frames[frameId].firstStore);
+}
+
+bool NameResolver::PassesNamesBeforeStore(FrameId frameId) const
+{
+    const auto* const pass = FirstPassOfNames(frameId);
+    return pass != m_namePasses.end() && std::any_of(m_stores.begin() + *pass, m_stores.end(), [frameId](const Store& store) { return store.frame == frameId; });
+}
+
 void NameResolver::AddAliases(FrameId frameId, std::size_t firstEntry, const NodeArena& nodes)
 {
     // A name the body stores, outside a branch, before the first macro inside is no closure's to see before that
-    std::size_t inside = std::size_t{ frameId } + 1;
-    while (!m_frames[inside].isMacro)
+    // Nor one it stores before the first include or import inside gets the names
+    std::size_t firstInside = m_stores.size();
+    if (m_lastMacro != frameId)
     {
-        ++inside;
+        std::size_t inside = std::size_t{ frameId } + 1;
+        while (!m_frames[inside].isMacro)
+        {
+            ++inside;
+        }
+        firstInside = m_frames[inside].firstStore;
     }
-    const std::size_t firstInside = m_frames[inside].firstStore;
+    if (const auto* const pass = FirstPassOfNames(frameId); pass != m_namePasses.end())
+    {
+        firstInside = std::min<std::size_t>(firstInside, *pass);
+    }
     std::unordered_map<std::string_view, std::size_t> entries;
     for (auto idx = firstEntry; idx < m_entryNames.size(); ++idx)
     {
@@ -817,6 +838,12 @@ bool NameResolver::DeclaresAtEntry(FrameId frameId, std::string_view name, const
     const auto& frame = m_frames[frameId];
     if (frame.kind == Kind::For)
     {
+        // Jinja2 makes the loop's `loop` for a name expression of the body that reads it, not for the namespace of a
+        // `set loop.x` target, and for every recursive loop and scoped block inside (docs/tasks/0704)
+        if (name == "loop")
+        {
+            return nodes.Get<ForStatement>(frame.node).IsRecursive() || index.specialReads.count({ frameId, name }) != 0;
+        }
         return BindsName(frameId, name, nodes);
     }
     const bool isMacroSpecial = name == "caller" || name == "varargs" || name == "kwargs";
@@ -920,9 +947,21 @@ NameResolver::DeclarationIndex NameResolver::MakeDeclarationIndex(const NodeAren
             continue;
         }
         const auto name = ReadName(idx, nodes).name;
-        if (name == "caller" || name == "varargs" || name == "kwargs" || name == "super")
+        if (name == "caller" || name == "varargs" || name == "kwargs" || name == "super" || name == "loop")
         {
             addRead(m_reads[idx].second, name);
+        }
+    }
+    // A scoped block is passed the `loop` of each loop around it, past the blocks between too
+    for (const auto& frame : m_frames)
+    {
+        if (!frame.isBlock || !nodes.Get<BlockStatement>(frame.node).IsScoped())
+        {
+            continue;
+        }
+        for (auto id = frame.parent; id != NoFrame; id = m_frames[id].parent)
+        {
+            index.specialReads.insert({ id, "loop" });
         }
     }
     return index;

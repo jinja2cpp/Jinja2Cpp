@@ -4654,6 +4654,13 @@ void ThrowNoAttribute(const InternalValue& obj, const std::string& name)
 {
     // Jinja2's getattr gives an Undefined for the missing attribute, which raises UndefinedError when called, under
     // every undefined policy (docs/tasks/0595)
+    if (const auto* callable = name == "super" ? GetIf<Callable>(&obj) : nullptr)
+    {
+        if (const auto block = BlockReferenceAttribute(*callable, "name"); !block.IsUndefined())
+        {
+            throw UndefinedError(NoParentBlock(AsString(block)));
+        }
+    }
     throw UndefinedError("'" + TypeName(obj) + " object' has no attribute '" + name + "'");
 }
 

@@ -1879,8 +1879,9 @@ private:
         return MakeParseErrorMsg(ErrorCode::TemplateSyntaxError, MakeToken(Token::Eof, { eof, eof }), UnknownTagMessage(m_nodes, statementsStack, {})).error();
     }
 
-    // The statement of a template with an `extends`, whose own frame is `root`, that its macros need (NameResolver::TopLevelAliases).
-    // Out of line: the other templates' parse stays inline
+    // Gives the blocks the names their macros keep, and a template with an `extends`, whose own frame is `root` (else
+    // NoFrame), the statement that its macros need (NameResolver::TopLevelAliases). Out of line: the other templates'
+    // parse stays inline
     JINJA2CPP_NOINLINE_INLINE void AddChainAliases(NameResolver::FrameId root)
     {
         if (const auto aliases = m_names.TopLevelAliases(root, m_nodes); !aliases.empty())
@@ -1926,7 +1927,10 @@ private:
         if (m_root.hasExtends)
         {
             templateRoot.SetHasExtends();
-            AddChainAliases(statementsStack.front().frame);
+        }
+        if (m_root.hasExtends || !m_root.blocks.empty())
+        {
+            AddChainAliases(m_root.hasExtends ? statementsStack.front().frame : NameResolver::NoFrame);
         }
         // A parent it extends may read it, which an include learns only once `extends` has run
         // (docs/tasks/0298)
@@ -2339,8 +2343,11 @@ private:
             return;
         }
 
-        for (auto& info : *m_openStatements)
+        // Innermost first, up to a block: Jinja2's find_undeclared stops at a block, whose names are none of the body's
+        // around it (docs/tasks/0704)
+        for (auto it = m_openStatements->rbegin(); it != m_openStatements->rend() && it->type != StatementInfo::BlockStatement; ++it)
         {
+            auto& info = *it;
             // transformers' `generation` body is a call block's, which has names of its own (docs/tasks/0448)
             if (info.type == StatementInfo::GenerationStatement)
             {

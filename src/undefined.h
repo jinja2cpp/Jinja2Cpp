@@ -133,6 +133,12 @@ inline bool CheckItemsCompare(const InternalValue& left, const InternalValue& ri
     return false;
 }
 
+// Jinja2's message for the `super` of a block no template above in its chain has
+inline std::string NoParentBlock(std::string_view name)
+{
+    return "there is no parent block called '" + std::string(name) + "'.";
+}
+
 // For str(), bool(), len() and iteration, which only StrictUndefined refuses
 inline void CheckStrictUndefined(const UndefinedValue& val)
 {

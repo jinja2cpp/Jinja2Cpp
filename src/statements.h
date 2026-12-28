@@ -452,12 +452,18 @@ public:
     {
         refs(m_name);
         refs(m_mainBody);
+        detail::VisitSlotNameRefs(refs, m_aliases);
     }
 
     BlockStatement(ArenaText name, bool isScoped, bool isRequired)
         : m_name(name)
         , m_isScoped(isScoped)
         , m_isRequired(isRequired)
+        , m_autoescape(false)
+        , m_selfFromContext(false)
+        , m_inPlace(false)
+        , m_readsSuper(false)
+        , m_superEscapes(false)
     {
     }
 
@@ -468,6 +474,7 @@ public:
         return nodes.Text(m_name);
     }
     [[nodiscard]] bool IsRequired() const { return m_isRequired; }
+    [[nodiscard]] bool IsScoped() const { return m_isScoped; }
     // Whether the body escapes its output: its template's autoescape setting
     void SetAutoescape(bool autoescape) { m_autoescape = autoescape; }
 
@@ -495,18 +502,22 @@ public:
     // `autoescape`, `for`, `filter`, a call block, a macro, a set block or another block):
     // there it is called in place even after an `extends` (`frame.toplevel`, docs/tasks/0389)
     void SetInPlace(bool inPlace) { m_inPlace = inPlace; }
+    // The names the body reads outside its macros that a macro of it reads too (NameResolver::MakeAliases)
+    void SetAliases(ArenaSpan<SlotName> aliases) { m_aliases = aliases; }
 
 private:
     ArenaText m_name;
-    bool m_isScoped{};
-    bool m_isRequired{};
-    bool m_autoescape{};
-    bool m_selfFromContext{};
-    bool m_inPlace{};
-    bool m_readsSuper{};
-    bool m_superEscapes{};
+    // Bits, for the size of the node: a block of a page costs its load no second arena block
+    bool m_isScoped : 1;
+    bool m_isRequired : 1;
+    bool m_autoescape : 1;
+    bool m_selfFromContext : 1;
+    bool m_inPlace : 1;
+    bool m_readsSuper : 1;
+    bool m_superEscapes : 1;
     NodeRef<IRendererBase> m_mainBody;
     UnitLayout m_unitLayout;
+    ArenaSpan<SlotName> m_aliases;
 };
 
 class ExtendsStatement final : public Statement

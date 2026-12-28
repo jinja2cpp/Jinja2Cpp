@@ -2362,6 +2362,7 @@ public:
 
     void SetKeepAlive(std::shared_ptr<const void> keepAlive) { m_keepAlive = std::move(keepAlive); }
     [[nodiscard]] const void* GetKeepAlive() const { return m_keepAlive.get(); }
+    [[nodiscard]] std::shared_ptr<const void> ShareKeepAlive() const { return m_keepAlive; }
     // Whether another Callable shares the body, as `f.__call__` does (docs/tasks/0312)
     [[nodiscard]] bool SharesBody() const noexcept { return m_callable && m_callable.use_count() != 1; } // use_count: read on the thread that runs the module's calls, which holds its lock
 

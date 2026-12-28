@@ -1194,6 +1194,11 @@ StatementsParser::ParseResult StatementsParser::ParseBlock(LexScanner& lexer, St
         return MakeParseErrorTL(ErrorCode::ExpectedToken, modifierTok, Token::Eof);
     }
 
+    // A scoped one is passed the names of the frames around it, as an include is
+    if (isScoped)
+    {
+        m_names.NotePassOfNames();
+    }
     auto blockRenderer = m_nodes.Make<BlockStatement>(blockName, isScoped, isRequired);
     // A scoped block is called with `context.derived(locals())`, which holds the `loop` of each loop around it: Jinja2
     // makes those loops extended as if their bodies named `loop` (CodeGenerator.visit_For), and an include in the block
@@ -1755,6 +1760,7 @@ StatementsParser::ParseResult StatementsParser::ParseInclude(LexScanner& lexer, 
     if (isWithContext)
     {
         m_names.AddReadOfAll();
+        m_names.NotePassOfNames();
     }
     auto renderer = m_nodes.Make<IncludeStatement>(isIgnoreMissing, isWithContext);
     if (m_root.collectReferenced)
@@ -1825,6 +1831,7 @@ StatementsParser::ParseResult StatementsParser::ParseImport(LexScanner& lexer, S
     if (isWithContext)
     {
         m_names.AddReadOfAll();
+        m_names.NotePassOfNames();
     }
     auto renderer = m_nodes.Make<ImportStatement>(isWithContext);
     if (m_root.collectReferenced)
@@ -1970,6 +1977,7 @@ StatementsParser::ParseResult StatementsParser::ParseFrom(LexScanner& lexer, Sta
     if (isWithContext)
     {
         m_names.AddReadOfAll();
+        m_names.NotePassOfNames();
     }
     auto renderer = m_nodes.Make<ImportStatement>(isWithContext);
     if (m_root.collectReferenced)

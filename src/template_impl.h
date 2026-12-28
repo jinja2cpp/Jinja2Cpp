@@ -1568,12 +1568,17 @@ private:
         // `addRoots` appends and those of the modules that stay, when a call since the last walk noted a store, and
         // ends the modules kept so once nothing that lives on reaches them. A nested call leaves its modules to it then
         template<typename IsKept, typename AddRoots>
-        void EndCall(const CallMark& mark, const IsKept& isKept, bool outermost, const AddRoots& addRoots) noexcept
+        JINJA2CPP_ALWAYS_INLINE void EndCall(const CallMark& mark, const IsKept& isKept, bool outermost, const AddRoots& addRoots) noexcept
         {
-            if (!m_loaded)
+            if (m_loaded)
             {
-                return;
+                EndLoadedCall(mark, isKept, outermost, addRoots);
             }
+        }
+        // EndCall of a module that loaded a template
+        template<typename IsKept, typename AddRoots>
+        void EndLoadedCall(const CallMark& mark, const IsKept& isKept, bool outermost, const AddRoots& addRoots) noexcept
+        {
             auto& loaded = *m_loaded;
             // What the call noted: a store, or a container letting go of a value, which may be a closure kept so
             if (const auto* collector = CycleCollector::Current(); collector && collector->HasNotes())

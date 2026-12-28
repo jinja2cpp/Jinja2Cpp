@@ -74,6 +74,7 @@ const UndeclaredCase undeclaredCases[] = {
     { "{% for i in i %}{{ i }}{% endfor %}", "i" },
     { "{% for x in x %}{% for x in x %}{{ x }}{% endfor %}{% endfor %}", "x" },
     { "{% for i in x recursive %}{{ loop(i.children) }}{% endfor %}", "x" },
+    { "{% for i in x %}{% set loop.a = 1 %}{% endfor %}", "loop x" },
     { "{% for k, v in d.items() %}{{ k }}{% endfor %}", "d" },
     { "{% macro m(a, b=d) %}{{ a }}{{ b }}{{ e }}{{ caller() }}{{ varargs }}{{ kwargs }}{% endmacro %}{{ m(1) }}", "d e" },
     { "{% macro m(a=a) %}{% endmacro %}", "" },

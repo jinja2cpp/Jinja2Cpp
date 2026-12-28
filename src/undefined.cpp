@@ -41,6 +41,21 @@ InternalValue MakeUndefinedValue(UndefinedInfo info)
     return InternalValue(UndefinedValue{ shared.get() });
 }
 
+// What Jinja2 gives for the `super` of the reference to the last block of its chain (BlockReference.super)
+std::optional<InternalValue> MissingParentBlock(const RenderContext* context, const Callable& callable, std::string_view name)
+{
+    if (!context || name != "super")
+    {
+        return std::nullopt;
+    }
+    const auto block = BlockReferenceAttribute(callable, "name");
+    if (block.IsUndefined())
+    {
+        return std::nullopt;
+    }
+    return MakeUndefinedWithHint(*context, NoParentBlock(AsString(block)));
+}
+
 std::string Repr(const InternalValue& val)
 {
     std::string result;
@@ -204,6 +219,13 @@ InternalValue MakeUndefined(const RenderContext* context, const InternalValue& o
     {
         return InternalValue();
     }
+    if (const auto* callable = GetIf<Callable>(&obj); callable && IsStringValue(key))
+    {
+        if (auto missing = MissingParentBlock(context, *callable, AsString(key)))
+        {
+            return std::move(*missing);
+        }
+    }
     UndefinedInfo info;
     info.policy = PolicyOf(context);
     // Python looks up a string item as an attribute too, and names it so
@@ -218,6 +240,13 @@ InternalValue MakeUndefinedAttr(const RenderContext* context, const InternalValu
     if (auto replacement = SandboxedNativeAttribute(context, obj, name))
     {
         return std::move(*replacement);
+    }
+    if (const auto* callable = GetIf<Callable>(&obj))
+    {
+        if (auto missing = MissingParentBlock(context, *callable, name))
+        {
+            return std::move(*missing);
+        }
     }
     UndefinedInfo info;
     info.policy = PolicyOf(context);

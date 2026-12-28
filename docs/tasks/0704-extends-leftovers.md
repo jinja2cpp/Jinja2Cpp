@@ -1,5 +1,5 @@
 ---
-status: open
+status: in-progress
 priority: low
 area: parity
 depends: []
@@ -35,3 +35,22 @@ shares: [test/parity/cases/statements.py, test/parity/divergences/statements.txt
 read it for code linked to the child's scope.
 
 **Done when.** The seven divergence lines are gone, and the rows are back at or below 92ee5da or the note says why not.
+
+**Resolution (batch 32 P).** The seven divergence lines are gone.
+- The `self` a child's top level set is kept with its aliases (`RenderContext::BindChainSelf`), and a macro of the child
+  reads it or the template's own, never one the parent set (`RenderContext::FindChildSelf`).
+- `extends` adds the blocks of the parent it loads to a `self` already made (`CompleteSelfs`).
+- `self.b` and super() have the attributes of Jinja2's BlockReference: `name`, and `super`, the block a level up
+  (`BlockReferenceAttribute`). With none left, the error is "there is no parent block called 'x'.".
+- A block set of a tuple stores each attribute as a block set of one does (`BlockTupleSink`).
+- A name only read by an include in a macro counts as read there before the macro stores it (`NotePassOfNames`).
+- The copy that a scoped block's closures keep has the block's own `self` over a variable of the includer.
+- `caller`, `varargs` and `kwargs` read in a block are none of the macro's around it, as Jinja2's find_undeclared stops
+  at a block.
+- FindUndeclaredVariables reports `loop` used only as a namespace target.
+- Performance, `bench/count.py` against 92ee5da, the commit before 0659: Render/int_arith is 1.0% below it (a store
+  into a namespace attribute that exists makes no string of the name). Module/keep is won back in part: 0.4% below
+  master, 1.1% above 92ee5da. What is left is not one place: the name lookup is laid out otherwise by GCC (32 of the 79
+  instructions a call), and later tasks added the rest.
+
+What a wider random comparison still finds is 0715.

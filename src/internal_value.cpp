@@ -797,6 +797,10 @@ struct SubscriptionVisitor : public visitors::BaseVisitor<>
         {
             return MethodFunctionAttribute(callable, field);
         }
+        if (field == "name" || field == "super")
+        {
+            return BlockReferenceAttribute(callable, field);
+        }
         // A built-in method's __name__ and __qualname__ (tuple.count), from the name it keeps,
         // so that binding one allocates nothing more (docs/tasks/0571); a method bound through a
         // receiver (loop.cycle, cycler.next) takes the receiver's class (docs/tasks/0585)

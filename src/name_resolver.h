@@ -178,6 +178,15 @@ public:
     void AddReadOfName(std::string_view name);
     // A read of every name in sight: an include or import with context, `applymacro`, a block
     void AddReadOfAll() { AddRead(AllNames); }
+    // An include or import with context is parsed: a macro around it passes it the names it stores later too, as they
+    // are when it is called (AddAliases)
+    void NotePassOfNames()
+    {
+        if (m_readsOpen != 0)
+        {
+            m_namePasses.push_back(static_cast<std::uint32_t>(m_stores.size()));
+        }
+    }
     // The hash AddReadOfAll records; a name of the same hash only keeps a closure's every name
     static constexpr std::size_t AllNames = ~std::size_t{ 0 };
     void SetCurrent(FrameId frame) { m_current = frame; }
@@ -212,7 +221,7 @@ public:
     // False when EntryBinding of `frame` surely finds none: a name needs a store in the frame
     // and a read in a frame inside it (or a tuple's, Store::readByTuple). Most frames have neither, and the check stays inline,
     // as the call costs more than it (docs/tasks/0205)
-    [[nodiscard]] bool MayBindAtEntry(FrameId frame) const { return m_frames[frame].firstStore != m_stores.size() && (m_frames.size() != std::size_t{ frame } + 1 || m_hasTupleReads); }
+    [[nodiscard]] bool MayBindAtEntry(FrameId frame) const { return m_frames[frame].firstStore != m_stores.size() && (m_frames.size() != std::size_t{ frame } + 1 || m_hasTupleReads || !m_namePasses.empty()); }
     // Called when the body of `frame` (a loop or a `with`, `filter`, `autoescape`, block `set` or `generation`
     // body) ends: the names it stores, in a branch too, which Jinja2 resets as the body ends, so that a closure
     // defined inside and kept past it reads them as undefined (FrameEnd::resets, docs/tasks/0526). Empty when
@@ -226,9 +235,10 @@ public:
     void MoveResets(ArenaSpan<SlotName> from, ArenaSpan<SlotName> to, std::size_t shift);
     // The names a template that extends another reads at its top level, or stores in a branch there, that a macro of it
     // reads too: Jinja2 resolves each as the template starts, into a local of its root function, which its macros read
-    // whatever a parent sets later (ChainAliasesStatement, docs/tasks/0672). `root` is the template's own frame.
-    // Called after the parse. Empty without a macro
-    [[nodiscard]] ArenaSpan<SlotName> TopLevelAliases(FrameId root, NodeArena& nodes) const { return m_lastMacro == NoFrame ? ArenaSpan<SlotName>() : MakeTopLevelAliases(root, nodes); }
+    // whatever a parent sets later (ChainAliasesStatement, docs/tasks/0672). `root` is the template's own frame, NoFrame
+    // for one that extends none. Gives each block the same names of its own, which the template may set once the block
+    // has ended (BlockStatement::SetAliases, docs/tasks/0703). Called after the parse. Empty without a macro
+    [[nodiscard]] ArenaSpan<SlotName> TopLevelAliases(FrameId root, NodeArena& nodes) const { return m_lastMacro == NoFrame ? ArenaSpan<SlotName>() : MakeAliases(root, nodes); }
 
     // Assigns the slots; called once, after a parse without errors. A template with no entry
     // binding and no macro or loop that binds slots has nothing to resolve
@@ -407,6 +417,10 @@ private:
     // Adds to m_entryNames, whose names of the frame are from `firstEntry` on, the names the macro `frame`, which has a
     // macro inside, copies from a frame around it that holds them (EntryName::isAlias). Throws std::bad_alloc
     void AddAliases(FrameId frame, std::size_t firstEntry, const NodeArena& nodes);
+    // The first NotePassOfNames in `frame`, the innermost one that has not ended, the end of m_namePasses when none
+    [[nodiscard]] const std::uint32_t* FirstPassOfNames(FrameId frame) const;
+    // Whether `frame` stores a name after it
+    [[nodiscard]] bool PassesNamesBeforeStore(FrameId frame) const;
     // The part of Resolve for the names that depend on the frames around: entry bindings and resets
     void ResolveOutward(NodeArena& nodes);
     // Blanks the reads NamesResetAtEnd added that a frame around reads, stores or binds (docs/tasks/0655), and with
@@ -424,7 +438,18 @@ private:
         return isDefault ? static_cast<FrameId>(next) : frame;
     }
     NodeRef<BindUndefinedStatement> MakeEntryBinding(FrameId frameId, NodeArena& nodes);
-    [[nodiscard]] ArenaSpan<SlotName> MakeTopLevelAliases(FrameId root, NodeArena& nodes) const;
+    [[nodiscard]] ArenaSpan<SlotName> MakeAliases(FrameId root, NodeArena& nodes) const;
+    // The frame whose locals a frame sees (MakeAliases): the block it is in, else the template's own, NoFrame when that is
+    // not `root`, and whether it does from inside a macro
+    struct Home
+    {
+        FrameId frame = NoFrame;
+        bool inMacro = false;
+    };
+    // By frame; empty when none sees them from inside a macro
+    [[nodiscard]] std::vector<Home> HomesInMacros(FrameId root) const;
+    // The names read in the macros of each home
+    [[nodiscard]] std::unordered_set<FrameName, FrameNameHash> NamesInMacros(const std::vector<Home>& homes, const NodeArena& nodes) const;
     void ResolveSlots(NodeArena& nodes);
     // The slot `ref` reads, Dynamic when it is looked up by name
     [[nodiscard]] std::pair<SlotIndex, UnitId> Find(const NodeArena& nodes, NodeRef<ValueRefExpression> ref, FrameId frame, const StoreIndex* stores) const;
@@ -506,6 +531,8 @@ private:
     // The names stored in frames, in parse order; most templates store a few
     SmallVector<Store, 8, SmallVectorDoubling> m_stores;
     std::vector<EntryName> m_entryNames;
+    // The stores made before each NotePassOfNames (m_stores)
+    SmallVector<std::uint32_t, 4> m_namePasses;
     // The calls after a `set` of their loop or block body; most templates have a few, none on the heap
     SmallVector<BodyCall, 32, SmallVectorDoubling> m_bodyCalls;
     std::uint32_t m_noBodyCalls = 0;
