@@ -58,9 +58,7 @@ httpx2-jsfetch==1.0 ; sys_platform == 'emscripten' \
 huggingface-hub==2.5.0 \
     --hash=sha256:6ad8a9ea6f7e7b193f16cd94616cd2291fcde073bd20c28a73b567bfcc2ed94d \
     --hash=sha256:f8565260f2031f5a62301d01d8d80bf6f889390f3c3f1b1cfe6d7e10b5a02db8
-    # via
-    #   -c ../hub/requirements.in
-    #   -r requirements.in
+    # via -r requirements.in
 idna==3.22 \
     --hash=sha256:136575f565152762663bf6bd8c7f11b78fc2e31c9b7bc2305c5a7bc61b7788ed \
     --hash=sha256:31a31af1332d71003834bba75d6ace36b5c68932a27e803d745d3fb0e78988e4
