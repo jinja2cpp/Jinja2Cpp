@@ -27,11 +27,13 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <iostream>
 #include <istream>
 #include <sstream>
 #include <streambuf>
 #include <string>
 #include <thread>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -1680,3 +1682,83 @@ TEST_F(LimitsEnvTest, KeptClosureCopiesCountAgainstTheBudget)
                                 "{% for i in range(20000) %}{{ mk(i) }}{% endfor %}done";
     EXPECT_EQ("done", RenderWithModuleX<char>(dropped, std::uint64_t{ 1 } << 20).value());
 }
+
+// TEMPORARY probe for docs/tasks/0565: times the steps of a set method on the CI compilers
+namespace
+{
+double MsOf(const std::string& source, int n)
+{
+    jinja2::Template tpl;
+    const auto loaded = tpl.Load(source);
+    if (!loaded)
+    {
+        return -1;
+    }
+    jinja2::ValuesMap params{ { "n", n } };
+    const auto begin = std::chrono::steady_clock::now();
+    const auto out = tpl.RenderAsString(params);
+    const auto end = std::chrono::steady_clock::now();
+    (void) out;
+    return std::chrono::duration<double, std::milli>(end - begin).count();
+}
+} // namespace
+
+TEST(Probe0565, Scaling)
+{
+    const std::pair<const char*, const char*> cases[] = {
+        { "list", "{{ range(n)|list|length }}" },
+        { "sum", "{{ range(n)|sum }}" },
+        { "disjoint", "{{ {1: 0}.keys().isdisjoint(range(n)) }}" },
+        { "subset", "{% set s = {1: 0, 2: 0}.keys() - [] %}{{ s.issubset(range(n)) }}" },
+        { "union", "{% set s = {1: 0}.keys() - [] %}{{ s.union(range(n))|length }}" },
+        { "unique", "{{ range(n)|unique|list|length }}" },
+        { "dictbuild", "{% set d = {} %}{% for i in range(n) %}{% set _ = d.update({i: 1}) %}{% endfor %}{{ d|length }}" },
+        { "add", "{% set s = {}.keys() - [] %}{% for i in range(n) %}{% set _ = s.add(i) %}{% endfor %}{{ s|length }}" },
+    };
+    for (const auto& [name, source] : cases)
+    {
+        for (const int n : { 2500, 5000, 10000, 20000 })
+        {
+            std::cout << "PROBE0565 " << name << " n=" << n << " ms=" << MsOf(source, n) << std::endl;
+        }
+    }
+}
+
+#ifndef JINJA2CPP_LINK_AS_SHARED
+#include "../src/hash_map.h"
+TEST(Probe0565, Hash)
+{
+    for (const int n : { 5000, 20000, 80000 })
+    {
+        std::vector<std::string> tokens;
+        for (int i = 0; i < n; ++i)
+        {
+            tokens.push_back(*jinja2::MakeDictKey(jinja2::InternalValue(static_cast<int64_t>(i))));
+        }
+        std::vector<std::size_t> hashes;
+        const auto t0 = std::chrono::steady_clock::now();
+        for (const auto& t : tokens)
+        {
+            hashes.push_back(jinja2::detail::HashName(t.data(), t.size()));
+        }
+        const auto t1 = std::chrono::steady_clock::now();
+        std::sort(hashes.begin(), hashes.end());
+        const auto distinct = std::unique(hashes.begin(), hashes.end()) - hashes.begin();
+        std::unordered_map<std::size_t, int> low;
+        int worst = 0;
+        for (const auto h : hashes)
+        {
+            worst = std::max(worst, ++low[h >> 40]);
+        }
+        jinja2::InternalDict dict;
+        const auto t2 = std::chrono::steady_clock::now();
+        for (const auto& t : tokens)
+        {
+            dict.try_emplace(t, jinja2::InternalValue());
+        }
+        const auto t3 = std::chrono::steady_clock::now();
+        std::cout << "PROBE0565 hash n=" << n << " tokenLen=" << tokens.back().size() << " hashMs=" << std::chrono::duration<double, std::milli>(t1 - t0).count()
+                  << " distinct=" << distinct << " worstTopBits=" << worst << " emplaceMs=" << std::chrono::duration<double, std::milli>(t3 - t2).count() << std::endl;
+    }
+}
+#endif
