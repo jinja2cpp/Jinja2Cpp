@@ -32,14 +32,18 @@ Python, leave about one difference in 1500, all but the eighth the same before 0
   child's value of a name the parent set later. While the chain runs it is right.
 - `kept_macro_calls_back_macro_no_own_self` (found with 0717, older): a macro of a template that has no blocks, passed
   to a macro kept from an ended template that has them, reads the `self` of that template; Jinja2 reads undefined.
+  `kept_macro_calls_back_call_block_self` and `.._is_escaped`: with blocks of its own too, so `self.d()` in a call block
+  renders the ended template's `d` under that one's setting. With a block that turns escaping off, its output is taken
+  as safe where the caller's own block would have escaped: do this one first.
 
 A block whose kept macro reads many names that are not set keeps each as an entry of its copy: 1000 calls of a block
 with 1000 such names take 238 MB, 16 MB before 0703 and 93 MB when the names are set. A copy of the undefined ones could
 be shared.
 
-**Approach.** For the first, NameResolver::MakeAliases with a macro of a template that extends another as a home of its
+**Approach.** For the called-back closures, FindSelf leaves the frame of the ended template as BlockStatement::Render
+does (`IsOutsideFrame`). For the first, NameResolver::MakeAliases with a macro of a template that extends another as a home of its
 own. For the last, SelfBlockCall keeps the length of its block's chain when the context is derived. The `self` ones need
 FindSelf to tell a body with none of its own from one whose `self` is set, an include to pass on the includer's own
 `self`, and the block's `self` in the copy that its closures keep.
 
-**Done when.** The nine divergence lines are gone, with `bench/count.py` flat on the block and macro rows.
+**Done when.** The divergence lines are gone, with `bench/count.py` flat on the block and macro rows.

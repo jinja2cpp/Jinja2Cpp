@@ -40,5 +40,9 @@ that differ are all the last kind of 0716, none escaping less. A loop's filter t
 of another template runs by reading ahead (`loop.length`) runs under the loop's settings (`EvalContextScope`); that
 corrected `~` in such a filter, which took the macro's before too. A `self` or super() takes the
 EvalContext from its template's frame, not from the context it is homed at, which may be running a macro of another
-template that called back into this one. What `{% autoescape %}` itself does with a name of an
-ended body or a `break` is 0720.
+template that called back into this one.
+
+Left: a call block of the caller that a kept macro calls back finds the other template's `self` (0716), whose block is
+now taken by that block's own setting: where that turns escaping off, a stored result is raw that was escaped before.
+What `{% autoescape %}` itself does with a name of an ended body or a `break`, and a filter read ahead under the reading
+macro's own setting, is 0724.

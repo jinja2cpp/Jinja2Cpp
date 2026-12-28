@@ -314,13 +314,13 @@ CASES = [
     # Blocks nested in one that another template's macro calls: their `self` and super() belong to their own template
     ("nested_block_references_called_back", CALLED_BACK, {"env": {"autoescape": ["html"]}, "ctx": {"html": "<x>"}, "templates": called_back("txt", "html")}),
     ("nested_block_references_called_back_from_txt", CALLED_BACK, {"env": {"autoescape": ["html"]}, "ctx": {"html": "<x>"}, "templates": called_back("html", "txt")}),
-    # A `break` in an `{% autoescape %}` body (docs/tasks/0720)
+    # A `break` in an `{% autoescape %}` body (docs/tasks/0724)
     ("setting_after_break_in_autoescape_block", "{% macro m() %}<{% endmacro %}{% for i in [1] %}{% autoescape true %}{% break %}{% endautoescape %}{% endfor %}{{ m() is escaped }}", {"env": {"extensions": ["loopcontrols"]}}),
-    # A macro that reads a loop of a block ahead under its own `{% autoescape %}` (docs/tasks/0720)
+    # A macro that reads a loop of a block ahead under its own `{% autoescape %}` (docs/tasks/0724)
     ("filter_read_ahead_under_macro_autoescape", "{% set ns = namespace() %}{% extends 'p' %}{% macro ra(l) %}{% autoescape false %}{{ l.length }}{% endautoescape %}{% endmacro %}{% set ns.ra = ra %}",
      {"env": {"autoescape": True}, "ctx": {"html": "<x>"},
       "templates": {"p": "{% block b %}{% for x in [1, 2] if x == 1 or ([html|safe, html]|join is escaped) %}{{ ns.ra(loop) }}{% endfor %}{% endblock %}"}}),
-    # The value of `{% autoescape %}` in a closure kept past a body whose name the next one binds again (docs/tasks/0720)
+    # The value of `{% autoescape %}` in a closure kept past a body whose name the next one binds again (docs/tasks/0724)
     ("kept_macro_autoescape_name_of_ended_body", "{% set ns = namespace() %}{% autoescape on %}{% macro m() %}{% autoescape on %}{{ html }}{% endautoescape %}{% endmacro %}{% set ns.m = m %}{% endautoescape %}{% autoescape on %}{{ ns.m() }}{% endautoescape %}",
      {"ctx": {"html": "<b>", "on": True}, "env": {"autoescape": True}}),
 ]
