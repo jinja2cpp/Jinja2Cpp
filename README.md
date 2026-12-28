@@ -1,6 +1,6 @@
 # Benchmark trend
 
-Instruction and allocation counts per iteration on master, one record per commit (326 so far, latest [71cb583](https://github.com/jinja2cpp/Jinja2Cpp/commit/71cb583eb45655625334f0f23dcd0f9c8537354a) on 2026-12-28). Written by the `trend` job of `.github/workflows/benchmark.yml` with `bench/trend.py`; the data is `history.jsonl`.
+Instruction and allocation counts per iteration on master, one record per commit (327 so far, latest [b2ce643](https://github.com/jinja2cpp/Jinja2Cpp/commit/b2ce6437c2856fddab75c9fafe863d1516b32bcf) on 2026-12-28). Written by the `trend` job of `.github/workflows/benchmark.yml` with `bench/trend.py`; the data is `history.jsonl`.
 
 Memory is the bytes a loaded template keeps for `Load/*` and the peak heap use of one render for `Render/*`; vs first compares with the first record that has it.
 
@@ -47,7 +47,7 @@ Memory is the bytes a loaded template keeps for `Load/*` and the peak heap use o
 | [Load/hf_smollm3](#loadhf_smollm3) | 281,797 | 0% |  | 42 | 0% |  | 15,240 | 0% | 0% |
 | [Render/hf_smollm3](#renderhf_smollm3) | 63,375 | 0% |  | 55 | 0% |  | 1,952 | 0% | 0% |
 | [Load/html_autoescape](#loadhtml_autoescape) | 187,702 | 0% |  | 42 | 0% |  | 12,728 | 0% | -48.43% |
-| [Render/html_autoescape](#renderhtml_autoescape) | 1,138,713 | +0.01% |  | 674 | 0% |  | 46,368 | 0% | +14.82% |
+| [Render/html_autoescape](#renderhtml_autoescape) | 1,138,713 | 0% |  | 674 | 0% |  | 46,368 | 0% | +14.82% |
 | [Load/inheritance](#loadinheritance) | 21,363 | 0% | -81.28% | 6 | 0% | -94.39% | 1,368 | 0% | -52.37% |
 | [Render/inheritance](#renderinheritance) | 129,132 | 0% | -82.73% | 12 | 0% | -98.07% | 7,032 | 0% | +16.89% |
 | [Load/inja_medium_template](#loadinja_medium_template) | 43,000 | 0% |  | 9 | 0% |  | 3,520 | 0% | 0% |
@@ -101,7 +101,7 @@ Memory is the bytes a loaded template keeps for `Load/*` and the peak heap use o
 | [Load/tera_big_table](#loadtera_big_table) | 17,571 | 0% |  | 6 | 0% |  | 1,560 | 0% | 0% |
 | [Render/tera_big_table](#rendertera_big_table) | 3,954,408 | 0% |  | 4 | 0% |  | 117,456 | 0% | 0% |
 | [Load/tera_realistic](#loadtera_realistic) | 20,668 | 0% |  | 6 | 0% |  | 1,432 | 0% | 0% |
-| [Render/tera_realistic](#rendertera_realistic) | 43,570 | +0.10% |  | 22 | 0% |  | 7,640 | 0% | +3.58% |
+| [Render/tera_realistic](#rendertera_realistic) | 43,570 | 0% |  | 22 | 0% |  | 7,640 | 0% | +3.58% |
 | [Load/tera_teams](#loadtera_teams) | 28,210 | 0% |  | 6 | 0% |  | 2,360 | 0% | 0% |
 | [Render/tera_teams](#rendertera_teams) | 9,547 | 0% |  | 4 | 0% |  | 816 | 0% | 0% |
 
@@ -115,12 +115,12 @@ Misses per iteration in callgrind's cache model (`count.py --cache-sim`: 32 KB 8
 | Render/big_int_radix | 364,004 | 0% | 350,889 | 0% | 0 |  | 4,388 | 0% |
 | Load/chat_llama | 791 | 0% | 781 | 0% | 0 |  | 8,615 | 0% |
 | Render/chat_llama | 1,222 | 0% | 547 | 0% | 0 |  | 4,358 | 0% |
-| Load/chat_mistral | 1,155 | +0.17% | 1,115 | 0% | 0 |  | 9,982 | 0% |
+| Load/chat_mistral | 1,155 | 0% | 1,115 | 0% | 0 |  | 9,982 | 0% |
 | Render/chat_mistral | 2,064 | 0% | 641 | 0% | 0 |  | 10,521 | 0% |
 | Load/chat_qwen | 544 | 0% | 659 | 0% | 0 |  | 5,341 | 0% |
 | Render/chat_qwen | 1,057 | 0% | 429 | 0% | 0 |  | 3,611 | 0% |
-| Load/config_file | 194 | -0.51% | 201 | 0% | 0 |  | 2,999 | 0% |
-| Render/config_file | 6,327 | +0.91% | 1,698 | +0.77% | 0 |  | 48,259 | 0% |
+| Load/config_file | 194 | 0% | 201 | 0% | 0 |  | 2,999 | 0% |
+| Render/config_file | 6,327 | 0% | 1,698 | 0% | 0 |  | 48,259 | 0% |
 | Load/cycler_methods | 28 | 0% | 41 | 0% | 0 |  | 1,455 | 0% |
 | Render/cycler_methods | 55 | 0% | 27 | 0% | 0 |  | 4,330 | 0% |
 | Load/dict_ops | 37 | 0% | 22 | 0% | 0 |  | 1,426 | 0% |
@@ -130,7 +130,7 @@ Misses per iteration in callgrind's cache model (`count.py --cache-sim`: 32 KB 8
 | Load/filters | 101 | 0% | 57 | 0% | 0 |  | 1,649 | 0% |
 | Render/filters | 24 | 0% | 8 | 0% | 0 |  | 742 | 0% |
 | Load/for_filter_if | 6 | 0% | 7 | 0% | 0 |  | 1,205 | 0% |
-| Render/for_filter_if | 1,704 | -0.06% | 84 | +1.20% | 0 |  | 130 | 0% |
+| Render/for_filter_if | 1,704 | 0% | 84 | 0% | 0 |  | 130 | 0% |
 | Load/for_loop_vars | 16 | 0% | 12 | 0% | 0 |  | 1,208 | 0% |
 | Render/for_loop_vars | 3 | 0% | 1 | 0% | 0 |  | 117 | 0% |
 | Load/for_range | 2 | 0% | 5 | 0% | 0 |  | 823 | 0% |
@@ -139,7 +139,7 @@ Misses per iteration in callgrind's cache model (`count.py --cache-sim`: 32 KB 8
 | Render/hf_deepseek_v31 | 351 | 0% | 84 | 0% | 0 |  | 1,378 | 0% |
 | Load/hf_gpt_oss | 4,808 | 0% | 3,425 | 0% | 0 |  | 25,412 | 0% |
 | Render/hf_gpt_oss | 1,272 | 0% | 413 | 0% | 0 |  | 4,887 | 0% |
-| Load/hf_hermes2pro | 1,789 | +0.17% | 1,493 | 0% | 0 |  | 12,810 | 0% |
+| Load/hf_hermes2pro | 1,789 | 0% | 1,493 | 0% | 0 |  | 12,810 | 0% |
 | Render/hf_hermes2pro | 782 | 0% | 210 | 0% | 0 |  | 4,371 | 0% |
 | Load/hf_mistral_nemo | 1,443 | 0% | 1,313 | 0% | 0 |  | 11,105 | 0% |
 | Render/hf_mistral_nemo | 845 | 0% | 244 | 0% | 0 |  | 3,669 | 0% |
@@ -151,8 +151,8 @@ Misses per iteration in callgrind's cache model (`count.py --cache-sim`: 32 KB 8
 | Render/hf_qwen3 | 686 | 0% | 222 | 0% | 0 |  | 2,750 | 0% |
 | Load/hf_smollm3 | 522 | 0% | 614 | 0% | 0 |  | 4,921 | 0% |
 | Render/hf_smollm3 | 173 | 0% | 29 | 0% | 0 |  | 1,074 | 0% |
-| Load/html_autoescape | 453 | +0.22% | 540 | +0.19% | 0 |  | 4,400 | 0% |
-| Render/html_autoescape | 3,833 | -1.39% | 1,252 | -3.02% | 0 |  | 34,861 | +0.02% |
+| Load/html_autoescape | 453 | 0% | 540 | 0% | 0 |  | 4,400 | 0% |
+| Render/html_autoescape | 3,833 | 0% | 1,252 | 0% | 0 |  | 34,861 | 0% |
 | Load/inheritance | 2 | 0% | 4 | 0% | 0 |  | 741 | 0% |
 | Render/inheritance | 576 | 0% | 114 | 0% | 0 |  | 830 | 0% |
 | Load/inja_medium_template | 26 | 0% | 21 | 0% | 0 |  | 955 | 0% |
@@ -195,7 +195,7 @@ Misses per iteration in callgrind's cache model (`count.py --cache-sim`: 32 KB 8
 | RenderSink/plain_text | 1 | 0% | 0 |  | 0 |  | 4 | 0% |
 | RenderTo/plain_text | 1 | 0% | 0 |  | 0 |  | 6 | 0% |
 | Load/prompt_budget | 57 | 0% | 36 | 0% | 0 |  | 1,465 | 0% |
-| Render/prompt_budget | 4,818 | +0.02% | 545 | 0% | 0 |  | 817 | 0% |
+| Render/prompt_budget | 4,818 | 0% | 545 | 0% | 0 |  | 817 | 0% |
 | Nested/shared_globals | 264 | 0% | 123 | 0% | 0 |  | 10,190 | 0% |
 | Load/strings | 135 | 0% | 89 | 0% | 0 |  | 2,978 | 0% |
 | Render/strings | 433 | 0% | 477 | 0% | 0 |  | 1,643 | 0% |
@@ -205,8 +205,8 @@ Misses per iteration in callgrind's cache model (`count.py --cache-sim`: 32 KB 8
 | RenderTo/substitute | 1 | 0% | 0 |  | 0 |  | 4 | 0% |
 | Load/tera_big_table | 2 | 0% | 3 | 0% | 0 |  | 633 | 0% |
 | Render/tera_big_table | 6,680 | 0% | 1,648 | 0% | 0 |  | 74 | 0% |
-| Load/tera_realistic | 2 | -66.67% | 3 | -25.00% | 0 |  | 584 | 0% |
-| Render/tera_realistic | 235 | +11.90% | 92 | +6.98% | 0 |  | 1,207 | +0.08% |
+| Load/tera_realistic | 2 | 0% | 3 | 0% | 0 |  | 584 | 0% |
+| Render/tera_realistic | 235 | 0% | 92 | 0% | 0 |  | 1,207 | 0% |
 | Load/tera_teams | 14 | 0% | 6 | 0% | 0 |  | 1,149 | 0% |
 | Render/tera_teams | 3 | 0% | 1 | 0% | 0 |  | 102 | 0% |
 
