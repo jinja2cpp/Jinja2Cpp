@@ -33,7 +33,9 @@ concurrency:
   # The draft flag keeps the all-skipped run of a draft push from cancelling the full run that
   # marking the PR ready just started
   group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event.pull_request.draft }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # A newer push to master replaces the run of the one before: its tree contains it, and a queue of
+  # runs per merge left jobs without a runner (docs/tasks/0718)
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 jobs:
   macos-build:
@@ -53,6 +55,9 @@ jobs:
     # min against 5 on Linux in October 2026).
     strategy:
       fail-fast: false
+      # Two of the four at a time, so that a run does not queue four jobs whose wait runs out
+      # together (docs/tasks/0718)
+      max-parallel: 2
       matrix:
         include:
           - { os: macos-15, cxx-standard: 17, build-config: Release, artifact: true }
