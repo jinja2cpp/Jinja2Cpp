@@ -1,0 +1,25 @@
+# Maintainer: rmorozov
+_realname=expected-lite
+pkgbase=mingw-w64-${_realname}
+pkgname=("${MINGW_PACKAGE_PREFIX}-${_realname}")
+pkgver=0.10.0
+pkgrel=1
+pkgdesc="Expected objects for C++11 and later in a single-file header-only library (mingw-w64)"
+arch=('any')
+mingw_arch=('ucrt64' 'clang64' 'clangarm64')
+url='https://github.com/nonstd-lite/expected-lite'
+msys2_repository_url='https://github.com/nonstd-lite/expected-lite'
+license=('spdx:BSL-1.0')
+makedepends=("${MINGW_PACKAGE_PREFIX}-cc" "${MINGW_PACKAGE_PREFIX}-cmake" "${MINGW_PACKAGE_PREFIX}-ninja")
+source=("${_realname}-${pkgver}.tar.gz::https://github.com/nonstd-lite/expected-lite/archive/refs/tags/v${pkgver}.tar.gz")
+sha256sums=('cfe082e4ffedeeedac47763504102646a39c080599c7c1fe99299d6a1f99af92')
+
+build() {
+  MSYS2_ARG_CONV_EXCL="-DCMAKE_INSTALL_PREFIX=" cmake -G Ninja -S "${_realname}-${pkgver}" -B "build-${MSYSTEM}" \
+    -DCMAKE_INSTALL_PREFIX="${MINGW_PREFIX}" -DEXPECTED_LITE_OPT_BUILD_TESTS=OFF
+}
+
+package() {
+  DESTDIR="${pkgdir}" cmake --install "build-${MSYSTEM}"
+  install -Dm644 "${_realname}-${pkgver}/LICENSE.txt" "${pkgdir}${MINGW_PREFIX}/share/licenses/${_realname}/LICENSE.txt"
+}

@@ -1,0 +1,11 @@
+# What conda-forge's global pinning sets; only the CI check uses this file
+c_stdlib:
+  - sysroot
+c_stdlib_version:
+  - "2.17"
+c_compiler:
+  - gcc
+cxx_compiler:
+  - gxx
+python:
+  - "3.12.* *_cpython"

@@ -1,0 +1,195 @@
+name: CI-packaging
+
+# The recipes of packaging/ (docs/tasks/0622) for Homebrew, xrepo, Spack, conda-forge and MSYS2: each one
+# builds an archive of this commit (the release archive does not exist before the tag) and runs its consumer
+# check, packaging/consumer, against the installed package. Nothing is submitted anywhere.
+# A pull request runs this only when it edits the recipes; master runs it also when the build changes, and weekly,
+# because the package managers move under the recipes.
+on:
+  push:
+    branches:
+      - master
+    paths:
+      - 'packaging/**'
+      - 'CMakeLists.txt'
+      - 'cmake/**'
+      - 'thirdparty/**'
+      - 'pyproject.toml'
+      - 'python/**'
+      - '.github/workflows/packaging.yml'
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    branches:
+      - master
+    paths:
+      - 'packaging/**'
+      - 'thirdparty/internal_deps.cmake'
+      - 'pyproject.toml'
+      - '.github/workflows/packaging.yml'
+  schedule:
+    - cron: '43 4 * * 2'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event.pull_request.draft }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  versions:
+    name: Recipe versions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Versions and hashes match the build files
+        run: python3 packaging/prepare.py --check
+
+  homebrew:
+    name: Homebrew (macOS)
+    needs: versions
+    runs-on: macos-15
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    timeout-minutes: 45
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: 1
+      HOMEBREW_NO_INSTALL_CLEANUP: 1
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Stage the recipes
+        run: python3 packaging/prepare.py --stage "$RUNNER_TEMP/pk"
+      - name: Build from a local tap and run the formula tests
+        run: |
+          brew tap-new --no-git jinja2cpp/local
+          cp "$RUNNER_TEMP"/pk/homebrew/*.rb "$(brew --repository jinja2cpp/local)/Formula/"
+          brew install --build-from-source jinja2cpp/local/expected-lite
+          brew install --build-from-source jinja2cpp/local/jinja2cpp
+          brew test jinja2cpp/local/expected-lite jinja2cpp/local/jinja2cpp
+          brew style jinja2cpp/local
+
+  conda:
+    name: conda-forge (Linux)
+    needs: versions
+    runs-on: ubuntu-24.04
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    timeout-minutes: 60
+    env:
+      RATTLER_BUILD: rattler-build-0.82.0-hf01adef_0
+      RATTLER_BUILD_SHA256: 0c39a93cae5fc0bdf9d4ab4194bed00bf56f2785dc9c3ae4fdd07affd9224953
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Fetch rattler-build
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -sSfLO "https://conda.anaconda.org/conda-forge/linux-64/$RATTLER_BUILD.conda"
+          echo "$RATTLER_BUILD_SHA256  $RATTLER_BUILD.conda" | sha256sum -c
+          mkdir unpacked rattler-build
+          unzip -q "$RATTLER_BUILD.conda" -d unpacked
+          tar --zstd -xf unpacked/pkg-*.tar.zst -C rattler-build
+      - name: Stage the recipes
+        run: python3 packaging/prepare.py --stage "$RUNNER_TEMP/pk"
+      - name: Build the packages and run their tests
+        run: |
+          recipes="$RUNNER_TEMP/pk/conda-forge"
+          "$RUNNER_TEMP/rattler-build/bin/rattler-build" build --recipe-dir "$recipes" \
+            -m "$recipes/variants-ci.yaml" --output-dir "$RUNNER_TEMP/conda-out"
+
+  spack:
+    name: Spack (Linux)
+    needs: versions
+    runs-on: ubuntu-24.04
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    timeout-minutes: 90
+    env:
+      SPACK_SHA256: 70dceb9abdf1225d596714522a0fc4d0290e8c5496f1bae8192ffe611b60cfa1
+      # spack-packages has no releases to follow: one commit, whose archive names it
+      SPACK_PACKAGES_COMMIT: a41f1942515f9e480a41dd0a602787c11336dd93
+      SPACK_USER_CONFIG_PATH: ${{ github.workspace }}/../spack-config
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Fetch Spack and its builtin packages
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -sSfL -o spack.tar.gz https://codeload.github.com/spack/spack/tar.gz/refs/tags/v1.0.0
+          echo "$SPACK_SHA256  spack.tar.gz" | sha256sum -c
+          curl -sSfL -o spack-packages.tar.gz "https://codeload.github.com/spack/spack-packages/tar.gz/$SPACK_PACKAGES_COMMIT"
+          mkdir spack spack-packages
+          tar -xzf spack.tar.gz -C spack --strip-components=1
+          tar -xzf spack-packages.tar.gz -C spack-packages --strip-components=1
+      - name: Stage the recipes
+        run: python3 packaging/prepare.py --stage "$RUNNER_TEMP/pk"
+      - name: Install with the consumer check
+        run: |
+          . "$RUNNER_TEMP/spack/share/spack/setup-env.sh"
+          # "repos::" replaces the default list, whose builtin entry is a git clone of the latest packages
+          mkdir -p "$SPACK_USER_CONFIG_PATH"
+          printf 'repos::\n  jinja2cpp: %s\n  builtin: %s\n' "$RUNNER_TEMP/pk/spack/spack_repo/jinja2cpp" \
+            "$RUNNER_TEMP/spack-packages/repos/spack_repo/builtin" > "$SPACK_USER_CONFIG_PATH/repos.yaml"
+          spack compiler find
+          spack external find cmake ninja gmake pkgconf perl python
+          spack install --test=root --fail-fast jinja2cpp
+
+  xrepo:
+    name: xrepo (Linux)
+    needs: versions
+    runs-on: ubuntu-24.04
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    timeout-minutes: 45
+    env:
+      XMAKE: xmake-bundle-v3.0.4.linux.x86_64
+      XMAKE_SHA256: b3cd0f9fe3b3df8d767f301e382b70071b8335abe00ada00525ba9e13e238717
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Fetch xmake
+        run: |
+          mkdir "$RUNNER_TEMP/bin"
+          curl -sSfL -o "$RUNNER_TEMP/bin/xmake" "https://github.com/xmake-io/xmake/releases/download/v3.0.4/$XMAKE"
+          echo "$XMAKE_SHA256  $RUNNER_TEMP/bin/xmake" | sha256sum -c
+          chmod +x "$RUNNER_TEMP/bin/xmake"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Stage the recipes
+        run: python3 packaging/prepare.py --stage "$RUNNER_TEMP/pk"
+      - name: Build the consumer with the packages
+        run: |
+          cd "$RUNNER_TEMP/pk/consumer"
+          JINJA2CPP_XREPO="$RUNNER_TEMP/pk/xrepo" xmake f -y -m release
+          xmake -y
+          xmake run jinja2cpp_consumer
+
+  msys2:
+    name: MSYS2 (UCRT64)
+    needs: versions
+    runs-on: windows-2025
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    timeout-minutes: 60
+    env:
+      MSYSTEM: UCRT64
+      CHERE_INVOKING: 1
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Stage the recipes
+        shell: pwsh
+        run: python packaging/prepare.py --stage "$env:RUNNER_TEMP\pk"
+      # The runner image carries MSYS2 in C:\msys64
+      # An upgrade of the MSYS2 core ends every MSYS2 process, this step's shell included, and fails it
+      - name: Update the MSYS2 core
+        continue-on-error: true
+        shell: C:\msys64\usr\bin\bash.exe -leo pipefail {0}
+        run: pacman -Syuu --noconfirm
+      - name: Install the toolchain
+        shell: C:\msys64\usr\bin\bash.exe -leo pipefail {0}
+        run: |
+          pacman -Syuu --needed --noconfirm base-devel "$MINGW_PACKAGE_PREFIX"-{toolchain,cmake,ninja,fmt,fast_float}
+      - name: makepkg, install and consume
+        shell: C:\msys64\usr\bin\bash.exe -leo pipefail {0}
+        run: |
+          pk="$(cygpath -u "$RUNNER_TEMP")/pk"
+          for recipe in expected-lite jinja2cpp; do
+            cd "$pk/msys2/$recipe"
+            MINGW_ARCH=ucrt64 makepkg-mingw --noconfirm --syncdeps --install
+          done
+          cmake -G Ninja -S "$pk/consumer" -B "$pk/installed-consumer"
+          cmake --build "$pk/installed-consumer"
+          ctest --test-dir "$pk/installed-consumer" --output-on-failure

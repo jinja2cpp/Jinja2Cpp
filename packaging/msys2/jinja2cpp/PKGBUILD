@@ -1,0 +1,42 @@
+# Maintainer: rmorozov
+_realname=jinja2cpp
+pkgbase=mingw-w64-${_realname}
+pkgname=("${MINGW_PACKAGE_PREFIX}-${_realname}")
+pkgver=2.0.0
+pkgrel=1
+pkgdesc="C++ implementation of the Jinja2 template engine (mingw-w64)"
+arch=('any')
+mingw_arch=('ucrt64' 'clang64' 'clangarm64')
+url='https://jinja2cpp.github.io/'
+msys2_repository_url='https://github.com/jinja2cpp/Jinja2Cpp'
+license=('spdx:MPL-2.0')
+depends=("${MINGW_PACKAGE_PREFIX}-cc-libs" "${MINGW_PACKAGE_PREFIX}-expected-lite" "${MINGW_PACKAGE_PREFIX}-fmt")
+makedepends=("${MINGW_PACKAGE_PREFIX}-cc" "${MINGW_PACKAGE_PREFIX}-cmake" "${MINGW_PACKAGE_PREFIX}-ninja"
+             "${MINGW_PACKAGE_PREFIX}-fast_float")
+source=("${_realname}-${pkgver}.tar.gz::https://github.com/jinja2cpp/Jinja2Cpp/archive/refs/tags/${pkgver}.tar.gz")
+sha256sums=('0000000000000000000000000000000000000000000000000000000000000000')
+
+build() {
+  # Static: a MinGW DLL does not export Template yet (docs/tasks/0715)
+  MSYS2_ARG_CONV_EXCL="-DCMAKE_INSTALL_PREFIX=" cmake -G Ninja -S "Jinja2Cpp-${pkgver}" -B "build-${MSYSTEM}" \
+    -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="${MINGW_PREFIX}" \
+    -DJINJA2CPP_DEPS_MODE=external -DJINJA2CPP_BUILD_SHARED=OFF \
+    -DJINJA2CPP_BUILD_TESTS=OFF -DJINJA2CPP_STRICT_WARNINGS=OFF
+  cmake --build "build-${MSYSTEM}"
+}
+
+check() {
+  # the consumer against a staged install
+  local stage="${srcdir}/stage-${MSYSTEM}"
+  DESTDIR="${stage}" cmake --install "build-${MSYSTEM}"
+  cmake -G Ninja -S "Jinja2Cpp-${pkgver}/packaging/consumer" -B "consumer-${MSYSTEM}" \
+    -DCMAKE_PREFIX_PATH="${stage}${MINGW_PREFIX}"
+  cmake --build "consumer-${MSYSTEM}"
+  "./consumer-${MSYSTEM}/jinja2cpp_consumer.exe"
+}
+
+package() {
+  DESTDIR="${pkgdir}" cmake --install "build-${MSYSTEM}"
+  install -Dm644 -t "${pkgdir}${MINGW_PREFIX}/share/licenses/${_realname}" \
+    "Jinja2Cpp-${pkgver}/LICENSE" "Jinja2Cpp-${pkgver}/THIRD-PARTY-NOTICES.txt"
+}

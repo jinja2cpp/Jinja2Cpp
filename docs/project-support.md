@@ -57,6 +57,7 @@ the 1.3.2 package could not be installed in its default mode), all fixed.
 | [conan-recipes](https://github.com/jinja2cpp/conan-recipes) | 2019-09-01 | candidate for archive | Superseded by ConanCenter's recipe |
 | ConanCenter `jinja2cpp` | versions 1.1.0, 1.2.1, 1.3.2 (checked 2026-12-23) | historical | The 2.0 recipe follows the tag (task 0006, 0397: license MPL-2.0, notices file); registry publication is on the release's postponed list. The README says so |
 | vcpkg | no `jinja2cpp` port (checked 2026-12-23) | not advertised | Do not advertise vcpkg until a maintained port exists; publication follows the tag like Conan's |
+| Homebrew, xrepo, Spack, conda-forge, MSYS2 | recipes in [packaging/](../packaging/README.md), none published | not advertised | Built and checked in CI (packaging.yml); submission follows the 2.0 tag (0622) |
 | GitHub Releases | 1.3.2 is the latest | historical until the 2.0 tag | The 2.0 release notes come from CHANGELOG.md |
 | Gitter badge in the README | | unchecked | Gitter rooms moved to Matrix; whether the room is watched is the maintainer's call |
 

@@ -1,0 +1,43 @@
+# conda-forge has no expected-lite package; it goes to staged-recipes with jinja2cpp
+schema_version: 1
+
+context:
+  version: "0.10.0"
+
+package:
+  name: expected-lite
+  version: ${{ version }}
+
+source:
+  url: https://github.com/nonstd-lite/expected-lite/archive/refs/tags/v${{ version }}.tar.gz
+  sha256: cfe082e4ffedeeedac47763504102646a39c080599c7c1fe99299d6a1f99af92
+
+build:
+  number: 0
+  noarch: generic
+  script:
+    - cmake -S . -B build -G Ninja -DEXPECTED_LITE_OPT_BUILD_TESTS=OFF -DCMAKE_INSTALL_PREFIX="${PREFIX}" -DCMAKE_INSTALL_LIBDIR=lib
+    - cmake --install build
+
+requirements:
+  build:
+    - ${{ compiler('cxx') }}
+    - ${{ stdlib('c') }}
+    - cmake
+    - ninja
+
+tests:
+  - package_contents:
+      files:
+        - include/nonstd/expected.hpp
+        - lib/cmake/expected-lite/expected-lite-config.cmake
+
+about:
+  homepage: https://github.com/nonstd-lite/expected-lite
+  license: BSL-1.0
+  license_file: LICENSE.txt
+  summary: Expected objects for C++11 and later in a single-file header-only library
+
+extra:
+  recipe-maintainers:
+    - rmorozov
