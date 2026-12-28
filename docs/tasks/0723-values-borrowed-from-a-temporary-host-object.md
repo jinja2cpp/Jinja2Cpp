@@ -15,15 +15,16 @@ engine lets go of it and keeps the item. `make()` returns a new object whose two
 {% set x = make()[0] %}{{ x }}
 {% set a, b = make() %}{{ a[0] }}
 {% for x in [1] %}{% set a, b = make() %}{{ a|join }}{% endfor %}
+{% for a, b in pairs %}{% set ns.kept = a %}{% endfor %}{{ ns.kept[0] }}
 ```
 
-Each reads freed memory (ASan: heap-use-after-free), at 49ce5d9 as well. Found by the verifier of 0713, whose
-test `APairOutlivesTheBodyThatReadsItsItems` (test/public_host_object_test.cpp) has the object to use. A loop's own item is held while
-the body runs, so `for a, b in pairs` is right. The Python module is not affected: its items own what they hold. Near 0665,
+Each reads freed memory (ASan: heap-use-after-free), before 0713 as well. Found by the verifier of 0713, whose
+test `APairOutlivesTheBodyThatReadsItsItems` (test/public_host_object_test.cpp) has the object to use. `pairs` is an iterator that
+makes a new object at each step: a loop holds its item while the body runs, but not what the body stores of it. The Python module is not affected: its items own what they hold. Near 0665,
 which closed the same for the other results of host calls.
 
 **Proposal.** Give a borrowed container or text the owner of the object it was read from, as `LendGenericItem` does for the items of a
 list, where the object is held by a `shared_ptr` or a bridge of its own. Count the instructions of `Render/hf_*` and the host
 rows first; if the owner costs too much for every read, only for an object the statement is the last to hold.
 
-**Done when.** The three templates run clean under ASan, as rows of a test in `test/public_host_object_test.cpp`.
+**Done when.** The four templates run clean under ASan, as rows of a test in `test/public_host_object_test.cpp`.

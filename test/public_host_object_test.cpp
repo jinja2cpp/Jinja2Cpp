@@ -1849,14 +1849,26 @@ private:
 };
 } // namespace
 
-// The pair is held while the body runs, as its items may borrow from it (docs/tasks/0713)
+// The pair is held while the body runs, as its items may borrow from it (docs/tasks/0713): a pair read in place, and an
+// item the walk of pairs unpacks as any other. A body that prints the names alone takes that walk; one that subscripts
+// them or reads `loop` the general one
 TEST(PublicHostObjectTest, APairOutlivesTheBodyThatReadsItsItems)
 {
-    const std::string expected = "the first item of the pair number 1|the second item of the pair number 1;the first item of the pair number 2|the second item of the pair number 2;";
+    const auto listOf = [](const std::string& text) { return "['" + text + "', '" + text + "', '" + text + "']"; };
+    std::string lists;
+    std::string items;
+    for (const std::string number : { "1", "2" })
+    {
+        const auto first = "the first item of the pair number " + number;
+        const auto second = "the second item of the pair number " + number;
+        lists.append(listOf(first)).append("|").append(listOf(second)).append(";");
+        items.append(first).append("|").append(second).append(";");
+    }
     for (const auto& pairs : { GenericList(std::make_shared<const LendingPairs<true>>()), GenericList(std::make_shared<const LendingPairs<false>>()) })
     {
-        EXPECT_EQ(expected, Render("{% for a, b in it %}{{ a[0] }}|{{ b[2] }};{% endfor %}", { { "it", pairs } }));
-        EXPECT_EQ(expected, Render("{% for a, b in it %}{{ a|first }}|{{ b|last }}{{ ';' if loop.index }}{% endfor %}", { { "it", pairs } }));
+        const ValuesMap params{ { "it", pairs } };
+        EXPECT_EQ(lists, Render("{% for a, b in it %}{{ a }}|{{ b }};{% endfor %}", params));
+        EXPECT_EQ(items, Render("{% for a, b in it %}{{ a[0] }}|{{ b|last }}{{ ';' if loop.index }}{% endfor %}", params));
     }
 }
 

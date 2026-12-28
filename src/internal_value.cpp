@@ -2673,7 +2673,7 @@ public:
         bool m_onCell = false;
         // The pair MoveNextPair took apart last, held until the next step: its items may borrow from it (a list the host's
         // object reflects of its own member)
-        Value m_pair;
+        std::optional<Value> m_pair;
 
         Enumerator(std::optional<ListEnumeratorPtr> e, std::shared_ptr<const void> owner, const GenericListAdapter* list)
             : m_enum(std::move(e))
@@ -2733,7 +2733,7 @@ public:
         PairStep MoveNextPair(InternalValue& first, InternalValue& second) override
         {
             // Let go of before the step: the host may use the object again for its next pair
-            m_pair = Value();
+            m_pair.reset();
             if (!MoveNext())
             {
                 return PairStep::End;
@@ -2746,7 +2746,7 @@ public:
             auto item = (*m_enum)->GetCurrent();
             if (UnpackHostPair(item, first, second))
             {
-                m_pair = std::move(item);
+                m_pair.emplace(std::move(item));
                 return PairStep::Pair;
             }
             first = LendGenericItem(m_owner, std::move(item));
@@ -2772,7 +2772,10 @@ public:
             auto moved = m_enum ? Enumerator(std::move(m_enum), std::move(m_owner), m_list) : Enumerator(m_accessor, m_indexer, std::move(m_owner), m_list);
             moved.m_next = m_next;
             moved.m_onCell = m_onCell;
-            moved.m_pair = std::move(m_pair);
+            if (m_pair)
+            {
+                moved.m_pair.emplace(std::move(*m_pair));
+            }
             return std::make_optional<ListAccessorEnumeratorPtr>(types::in_place_type_t<Enumerator>{}, std::move(moved));
         }
 
