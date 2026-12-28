@@ -105,7 +105,7 @@ jobs:
     env:
       SPACK_SHA256: 70dceb9abdf1225d596714522a0fc4d0290e8c5496f1bae8192ffe611b60cfa1
       # spack-packages has no releases to follow: one commit, whose archive names it
-      SPACK_PACKAGES_COMMIT: 73eaea13f381e3495299284856fd02a64e1d154c
+      SPACK_PACKAGES_COMMIT: a41f1942515f9e480a41dd0a602787c11336dd93
       SPACK_USER_CONFIG_PATH: ${{ github.workspace }}/../spack-config
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
