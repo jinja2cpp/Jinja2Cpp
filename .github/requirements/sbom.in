@@ -1,0 +1,3 @@
+# The validators of `scripts/sbom.py --validate` (format-check.yml)
+cyclonedx-python-lib[json-validation]==11.12.0
+spdx-tools==0.8.5

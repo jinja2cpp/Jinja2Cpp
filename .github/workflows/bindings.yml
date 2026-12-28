@@ -27,6 +27,7 @@ on:
       - 'thirdparty/**'
       - 'CMakeLists.txt'
       - '.github/workflows/bindings.yml'
+      - '.github/requirements/clang-tidy.txt'
   schedule:
     - cron: '41 2 * * *'
   workflow_dispatch:
@@ -245,8 +246,6 @@ jobs:
     name: bindings clang-tidy (${{ github.event_name == 'pull_request' && 'changed files' || 'whole components' }})
     runs-on: ubuntu-24.04
     timeout-minutes: 90
-    env:
-      CLANG_TIDY_VERSION: 22.1.8
 
     steps:
     - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -264,7 +263,7 @@ jobs:
 
     - name: Install clang-tidy
       run: |
-        python -m pip install "clang-tidy==${CLANG_TIDY_VERSION}" pyyaml==6.0.3
+        python -m pip install --require-hashes -r .github/requirements/clang-tidy.txt
         bin="$(python -c 'import clang_tidy, os; print(os.path.join(os.path.dirname(clang_tidy.__file__), "data", "bin"))')"
         echo "TIDY_BIN=$bin" >> "$GITHUB_ENV"
         echo "CLANG_TIDY=$(command -v clang-tidy)" >> "$GITHUB_ENV"

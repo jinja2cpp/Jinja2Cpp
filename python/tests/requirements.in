@@ -1,0 +1,7 @@
+# What python/tests/test_generate.py streams a template through: Starlette's StreamingResponse over
+# generate_async (docs/tasks/0461)
+# CI-python installs all these locks together
+-c ../../test/parity/requirements.in
+-c ../../test/chat_templates/requirements.in
+-c upstream/requirements.in
+starlette==1.10.0
