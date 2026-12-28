@@ -30,4 +30,5 @@ allocation), then a list of the engine, then two names. Now:
   it; the first pair the template keeps ends that. It carries the tuple through `IMapItemAccessor::AsHostObject`, which the
   engine reads from any accessor, though the header says only the library's own overrides it.
 
-No public header changed. The other pair walks are 0719.
+The item is held while the body runs, as a C++ host's items may borrow from it. The same for a temporary object outside a loop
+is older and is 0723. No public header changed. The other pair walks are 0722.

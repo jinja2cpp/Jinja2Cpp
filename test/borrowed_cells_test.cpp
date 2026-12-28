@@ -2258,6 +2258,18 @@ public:
     }
 };
 
+// An accessor of the host's own that carries an object, as the Python module's for the pairs of a walk (0713)
+class CarryingAccessor final : public IMapItemAccessor
+{
+public:
+    [[nodiscard]] const IHostObject* AsHostObject() const noexcept override { return &m_object; }
+    [[nodiscard]] size_t GetSize() const override { return 0; }
+    [[nodiscard]] std::vector<std::string> GetKeys() const override { return {}; }
+
+private:
+    SevenObject m_object;
+};
+
 // A map whose every item is the map itself, as a reflected struct that points back at its parent is
 struct CyclicMapAccessor : IMapItemAccessor
 {
@@ -2284,8 +2296,9 @@ TEST(BorrowedCellsSingle, NestedRenderGenericParamsTheHostKeepsAlive)
         { MakeHostValue(std::make_shared<const SevenObject>()), "{{ g[0].x }}|{{ g[0] }}" },
         { MakeUndefined(strict), "{{ g[0] is defined }}" },
         { GenericMap([&cyclic]() { return &cyclic; }), "{{ g[0].a.b is mapping }}" },
+        { GenericMap(std::make_shared<const CarryingAccessor>()), "{{ g[0].x }}|{{ g[0] }}" },
     };
-    const std::vector<std::string> expected{ "7|seven", "False", "True" };
+    const std::vector<std::string> expected{ "7|seven", "False", "True", "7|seven" };
     for (std::size_t row = 0; row < rows.size(); ++row)
     {
         TemplateEnv env;

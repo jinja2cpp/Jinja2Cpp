@@ -394,7 +394,11 @@ bool IsCopiedGeneric(const Value& value)
         return false;
     }
     // An accessor that carries a host object has no items of its own: the object is the value
-    return !IsSelfOwningHostMap(*map->GetAccessor()) && !map->GetAccessor()->AsHostObject() && map->GetObjectClass() == nullptr;
+    if (map->GetAccessor()->AsHostObject())
+    {
+        return false;
+    }
+    return !IsSelfOwningHostMap(*map->GetAccessor()) && map->GetObjectClass() == nullptr;
 }
 
 // A copy of the host's `value` the module owns, which stops with RecursionLimitError where its

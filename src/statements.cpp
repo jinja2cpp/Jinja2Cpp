@@ -2173,13 +2173,18 @@ namespace
 // item not made
 // (docs/tasks/0673). An item of a host's iterator that is no pair is unpacked into `target` as in any other loop
 // (docs/tasks/0713). True when a pass finished without `break` or `continue`
-JINJA2CPP_NOINLINE bool RunPairWalk(LoopState& state, IRendererBase& body, OutStream& os, RenderContext& values, ScopeRef& bodyScope, Span<Slot> slots, TargetNodes target)
+JINJA2CPP_NOINLINE bool RunPairWalk(LoopState& state, IRendererBase& body, OutStream& os, RenderContext& values, ScopeRef& bodyScope, const ForStatement& loop)
 {
+    // Read here and not handed over: the general loop, which most loops run, keeps its registers
+    const auto slots = values.Frame().slots.subspan(loop.GetFirstSlot().value, values.Nodes()[loop.GetBinderNames()].size());
+    const auto target = values.Nodes()[loop.GetTarget()];
     bool rendered = false;
     auto& firstSlot = slots[target[1].slot.value];
     auto& secondSlot = slots[target[2].slot.value];
     const auto firstHash = target[1].hash;
     const auto secondHash = target[2].hash;
+    // An item that is no pair, held while the body runs: what it is unpacked into may borrow from it
+    InternalValue item;
     // The loop's enumerator, which only the loop's end lets go of
     auto& enumerator = *state.enumerator; // NOLINT(bugprone-unchecked-optional-access): set while the loop runs
     for (size_t itemIdx = 0;; ++itemIdx)
@@ -2202,7 +2207,8 @@ JINJA2CPP_NOINLINE bool RunPairWalk(LoopState& state, IRendererBase& body, OutSt
         else
         {
             SlotSink sink{ slots };
-            AssignTo(target, std::move(first), sink, values);
+            item = std::move(first);
+            AssignTo(target, item, sink, values);
         }
         body.Render(os, values);
         bodyScope.Clear();
@@ -2314,7 +2320,7 @@ void ForStatement::RenderLoopInSlots(const InternalValue& loopVal, OutStream& os
     {
         if (pairWalk)
         {
-            loopRendered = RunPairWalk(*state, values.Nodes()[m_mainBody], os, values, bodyScope, slots, target);
+            loopRendered = RunPairWalk(*state, values.Nodes()[m_mainBody], os, values, bodyScope, *this);
         }
         for (size_t itemIdx = 0; hasItem; ++itemIdx)
         {

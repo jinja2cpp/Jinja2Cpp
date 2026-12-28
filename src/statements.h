@@ -210,6 +210,7 @@ public:
     // target names, then the target names again for the filter (docs/design/0117-name-slots-plan.md)
     void BindSlots(SlotIndex first, UnitId unit);
     [[nodiscard]] bool HasSlots() const { return !m_firstSlot.IsDynamic(); }
+    [[nodiscard]] SlotIndex GetFirstSlot() const { return m_firstSlot; }
     // As FilterInFrame, from wherever the loop's body peeks at its next item (`loop.last`
     // read in the body or a macro it calls): the loop's frame and tree are found again
     bool FetchFiltered(ListAccessorEnumeratorPtr& items, InternalValue& item, RenderContext& values, size_t depth, FrameHandle handle, const ArenaView& nodes) const;

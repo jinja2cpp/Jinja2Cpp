@@ -1674,7 +1674,9 @@ def test_a_stand_in_class_is_made_once_and_is_in_jinja2s_module():
     source = (
         "{% macro m() %}{% endmacro %}{% set ns = namespace(a=1) %}{% for i in [1, 2, 3] %}{{ loop.index }}{% endfor %}"
         "{{ ns.a }}{{ m.name }}{{ cycler(1).current }}{{ joiner().sep }}"
+        "{% import 'mod' as mod %}{{ mod.f }}"
     )
+    loader = jinja2.DictLoader({"mod": "{% set f = 1 %}"})
     seen = {}
     for base in (SandboxedEnvironment, j2sandbox.SandboxedEnvironment):
         classes = seen[base] = []
@@ -1683,12 +1685,12 @@ def test_a_stand_in_class_is_made_once_and_is_in_jinja2s_module():
             classes.append(type(obj))
             return True
 
-        env = type("Recording", (base,), {"is_safe_attribute": is_safe_attribute})()
+        env = type("Recording", (base,), {"is_safe_attribute": is_safe_attribute})(loader=loader)
         env.from_string(source).render()
         env.from_string(source).render()
     ours, oracle = seen.values()
     assert [(c.__module__, c.__name__) for c in ours] == [(c.__module__, c.__name__) for c in oracle]
-    assert len(set(ours)) == len(set(oracle)) == 5
+    assert len(set(ours)) == len(set(oracle)) == 6
 
 
 @pytest.mark.parametrize(

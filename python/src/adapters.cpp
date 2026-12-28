@@ -1421,7 +1421,19 @@ nb::object StubClass(const char* name)
     const std::string_view text(name);
     const bool isBuiltin = text == "function" || text == "type";
     const bool isUtility = text == "Namespace" || text == "Cycler" || text == "Joiner";
-    const char* module = isBuiltin ? "builtins" : (isUtility ? "jinja2.utils" : "jinja2.runtime");
+    const char* module = "jinja2.runtime";
+    if (isBuiltin)
+    {
+        module = "builtins";
+    }
+    else if (isUtility)
+    {
+        module = "jinja2.utils";
+    }
+    else if (text == "TemplateModule")
+    {
+        module = "jinja2.environment";
+    }
     auto made = Steal(PyObject_CallFunction(reinterpret_cast<PyObject*>(&PyType_Type), "s(O){s:s}", name, reinterpret_cast<PyObject*>(&PyBaseObject_Type), "__module__", module));
     // The first class made stays, so that the reference the lookup borrows above is never dropped by another thread's
     return classes.attr("setdefault")(key, made);

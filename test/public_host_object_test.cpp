@@ -6,6 +6,7 @@
 #include <jinja2cpp/generic_list_iterator.h> // IWYU pragma: keep (GenericList::iterator is only declared in generic_list.h)
 #include <jinja2cpp/host_object.h>
 #include <jinja2cpp/markup.h>
+#include <jinja2cpp/reflected_value.h>
 #include <jinja2cpp/string_helpers.h>
 #include <jinja2cpp/template.h>
 #include <jinja2cpp/template_env.h>
@@ -1787,6 +1788,76 @@ TEST(PublicHostObjectTest, APairOfTheHostIsUnpackedInPlace)
     }
     EXPECT_EQ("k7", Render("{% set a, b = pair %}{{ a }}{{ b }}", params));
     EXPECT_EQ(L"k=7;k=7;", RenderW(L"{% for a, b in it %}{{ a }}={{ b }};{% endfor %}", params));
+}
+
+namespace
+{
+// A pair whose items are lists it reflects of its own members: they live as long as the pair
+template<bool byIndex>
+class LendingPair final : public IHostObject
+{
+public:
+    explicit LendingPair(int number)
+        : m_first(3, "the first item of the pair number " + std::to_string(number))
+        , m_second(3, "the second item of the pair number " + std::to_string(number))
+    {
+    }
+    [[nodiscard]] const char* TypeName() const override { return "Pair"; }
+    [[nodiscard]] std::string Str() const override { return "pair"; }
+    [[nodiscard]] std::string Repr() const override { return "pair"; }
+    [[nodiscard]] std::optional<Value> GetAttr(std::string_view /*name*/) const override { return std::nullopt; }
+    [[nodiscard]] bool IsSequence() const override { return true; }
+    [[nodiscard]] bool IteratesByIndex() const override { return byIndex; }
+    [[nodiscard]] std::optional<GenericList> Iterate() const override
+    {
+        return GenericList(std::make_shared<const OnePass>(std::vector<Value>{ Reflect(&m_first), Reflect(&m_second) }, std::make_shared<int>(0)));
+    }
+    [[nodiscard]] std::optional<size_t> Len() const override { return 2; }
+    bool ItemAtTo(size_t index, HostResult& out) const override
+    {
+        out.Set(Reflect(index == 0 ? &m_first : &m_second));
+        return index < 2;
+    }
+
+private:
+    std::vector<std::string> m_first;
+    std::vector<std::string> m_second;
+};
+
+// An iterator that makes a new pair for each step and keeps none
+template<bool byIndex>
+class LendingPairs final : public IListItemAccessor
+{
+public:
+    [[nodiscard]] const IIndexBasedAccessor* GetIndexer() const override { return nullptr; }
+    [[nodiscard]] std::optional<ListEnumeratorPtr> CreateEnumerator() const override { return MakeEnumerator<Enumerator>(); }
+    [[nodiscard]] std::optional<size_t> GetSize() const override { return std::nullopt; }
+
+private:
+    class Enumerator final : public IListEnumerator
+    {
+    public:
+        void Reset() override { m_step = 0; }
+        bool MoveNext() override { return ++m_step <= 2; }
+        [[nodiscard]] Value GetCurrent() const override { return MakeHostValue<LendingPair<byIndex>>(m_step); }
+        [[nodiscard]] ListEnumeratorPtr Clone() const override { return MakeEnumerator<Enumerator>(*this); }
+        ListEnumeratorPtr Move() override { return MakeEnumerator<Enumerator>(*this); }
+
+    private:
+        int m_step = 0;
+    };
+};
+} // namespace
+
+// The pair is held while the body runs, as its items may borrow from it (docs/tasks/0713)
+TEST(PublicHostObjectTest, APairOutlivesTheBodyThatReadsItsItems)
+{
+    const std::string expected = "the first item of the pair number 1|the second item of the pair number 1;the first item of the pair number 2|the second item of the pair number 2;";
+    for (const auto& pairs : { GenericList(std::make_shared<const LendingPairs<true>>()), GenericList(std::make_shared<const LendingPairs<false>>()) })
+    {
+        EXPECT_EQ(expected, Render("{% for a, b in it %}{{ a[0] }}|{{ b[2] }};{% endfor %}", { { "it", pairs } }));
+        EXPECT_EQ(expected, Render("{% for a, b in it %}{{ a|first }}|{{ b|last }}{{ ';' if loop.index }}{% endfor %}", { { "it", pairs } }));
+    }
 }
 
 // What is no pair read by index is unpacked as any other value, one by one, in the walk that reads pairs in place
