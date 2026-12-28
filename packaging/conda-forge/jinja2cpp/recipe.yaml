@@ -1,0 +1,116 @@
+schema_version: 1
+
+context:
+  version: "2.0.0"
+
+recipe:
+  name: jinja2cpp-split
+  version: ${{ version }}
+
+source:
+  url: https://github.com/jinja2cpp/Jinja2Cpp/archive/refs/tags/${{ version }}.tar.gz
+  sha256: 0000000000000000000000000000000000000000000000000000000000000000
+
+build:
+  number: 0
+
+outputs:
+  - package:
+      name: libjinja2cpp
+    build:
+      # Unix only: the Windows build follows the first conda-forge review
+      skip: win
+      script:
+        - >-
+          cmake -S . -B build -G Ninja ${CMAKE_ARGS} -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_INSTALL_PREFIX="${PREFIX}" -DCMAKE_INSTALL_LIBDIR=lib
+          -DJINJA2CPP_DEPS_MODE=external -DJINJA2CPP_BUILD_SHARED=ON
+          -DJINJA2CPP_BUILD_TESTS=OFF -DJINJA2CPP_STRICT_WARNINGS=OFF
+        - cmake --build build --parallel ${CPU_COUNT}
+        - cmake --install build
+    requirements:
+      build:
+        - ${{ compiler('c') }}
+        - ${{ compiler('cxx') }}
+        - ${{ stdlib('c') }}
+        - cmake
+        - ninja
+      host:
+        - expected-lite
+        - fast_float
+        - fmt
+      run:
+        - expected-lite
+      run_exports:
+        - ${{ pin_subpackage('libjinja2cpp', upper_bound='x') }}
+    tests:
+      - script:
+          - cmake -S packaging/consumer -B consumer-build -G Ninja -DCMAKE_PREFIX_PATH="${PREFIX}"
+          - cmake --build consumer-build
+          - ctest --test-dir consumer-build --output-on-failure
+        requirements:
+          build:
+            - ${{ compiler('c') }}
+            - ${{ compiler('cxx') }}
+            - ${{ stdlib('c') }}
+            - cmake
+            - ninja
+          run:
+            # the installed config looks for fmt only in a static build; the headers need expected-lite
+            - expected-lite
+        files:
+          source:
+            - packaging/consumer/
+
+  - package:
+      name: jinja2cpp
+    build:
+      skip: win or py < 312
+      script:
+        # The wheel's own settings (pyproject.toml): a static library with big integers in the module
+        - >-
+          python -m pip install . -vv --no-deps --no-build-isolation
+          -C cmake.define.JINJA2CPP_DEPS_MODE=external
+          -C cmake.define.JINJA2CPP_STRICT_WARNINGS=OFF
+    requirements:
+      build:
+        - ${{ compiler('c') }}
+        - ${{ compiler('cxx') }}
+        - ${{ stdlib('c') }}
+        - cmake
+        - ninja
+      host:
+        - expected-lite
+        - fast_float
+        - fmt
+        - libboost-devel
+        - nanobind ==3.1.0
+        - pip
+        - python
+        - scikit-build-core
+      run:
+        - markupsafe >=2.0
+        - python
+    tests:
+      - python:
+          imports:
+            - jinja2cpp
+          pip_check: true
+      - script:
+          - python -c "import jinja2cpp; assert jinja2cpp.Template('{{ 2 ** 64 }}').render() == '18446744073709551616'"
+        requirements:
+          run:
+            - python
+
+about:
+  homepage: https://jinja2cpp.github.io/
+  repository: https://github.com/jinja2cpp/Jinja2Cpp
+  license: MPL-2.0
+  license_file:
+    - LICENSE
+    - THIRD-PARTY-NOTICES.txt
+  summary: C++ implementation of the Jinja2 template engine, with a Python module
+
+extra:
+  recipe-maintainers:
+    - rmorozov

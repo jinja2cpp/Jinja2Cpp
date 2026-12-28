@@ -1,0 +1,33 @@
+# Recipes for package managers
+
+Recipes for Homebrew, xrepo, Spack, conda-forge and MSYS2 (task
+[0622](../docs/tasks/0622-more-package-managers.md)). **None is published.** Submission follows the 2.0
+tag, and the maintainer approves each external submission; the list is in the task file.
+ConanCenter, the Bazel Central Registry and vcpkg are separate tasks.
+
+| Directory | Package manager | Packages | Notes |
+|---|---|---|---|
+| `homebrew/` | Homebrew | `expected-lite`, `jinja2cpp` | shared library |
+| `xrepo/` | xmake's xrepo | `expected-lite`, `jinja2cpp` | laid out as an xmake repository; `expected-lite` replaces upstream's to install the CMake config |
+| `conda-forge/` | conda-forge | `expected-lite`; `libjinja2cpp` and the Python module `jinja2cpp` | no Windows yet |
+| `spack/` | Spack | `expected-lite`, `jinja2cpp` | a Spack package repository; `+bigint` turns on big integers |
+| `msys2/` | MSYS2 | `expected-lite`, `jinja2cpp` | UCRT64, Clang64 and ClangARM64 |
+
+All of them build in the `external` dependencies mode, so fmt, fast_float and expected-lite come from the
+package manager. Most of these registries have no `expected-lite` (some have `tl-expected`, which is a
+different library), so it has a recipe of its own here. Recipes turn `JINJA2CPP_STRICT_WARNINGS` off:
+a newer compiler's warning must not break a user's install.
+
+## Checking them
+
+`.github/workflows/packaging.yml` builds each recipe and runs `consumer/` against the installed package.
+There is no release archive before the tag, so the recipes carry a placeholder hash (64 zeros), and
+
+    python3 packaging/prepare.py --stage /tmp/pk
+
+writes a copy of this directory whose source is an archive of `HEAD`. Use the copy, for example:
+
+    rattler-build build --recipe-dir /tmp/pk/conda-forge -m /tmp/pk/conda-forge/variants-ci.yaml
+
+`python3 packaging/prepare.py --check` compares the versions and pins in the recipes with
+`CMakeLists.txt`, `thirdparty/internal_deps.cmake` and `pyproject.toml`.
