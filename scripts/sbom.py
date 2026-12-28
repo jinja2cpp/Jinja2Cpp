@@ -469,6 +469,8 @@ def audit(data, by_id):
     for rel, path in repo_files(".github/**/*.yml", ".github/**/*.yaml"):
         for line in path.read_text(encoding="utf-8").splitlines():
             line = line.split("#")[0]
+            if line.strip().startswith(("- name:", "name:")):
+                continue
             if re.search(r"\bpipx? install\b", line) and not re.search(r"--require-hashes\b|--no-deps\b", line):
                 problems.append(f"{rel}: `{line.strip()}` needs --require-hashes and a lock (docs/dependencies.md)")
 
