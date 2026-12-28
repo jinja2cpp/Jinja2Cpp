@@ -57,7 +57,7 @@ add_test(NAME abi_probe_v1_does_not_link
     COMMAND ${CMAKE_COMMAND} --build ${CMAKE_BINARY_DIR} --target abi_probe_v1 --config $<CONFIG>)
 # GNU ld, lld, Apple ld and MSVC link; a compile error or a successful link does not match
 set_tests_properties(abi_probe_v1_does_not_link PROPERTIES PASS_REGULAR_EXPRESSION
-    "undefined reference to [`']?jinja2::operator==|undefined symbol: jinja2::operator==|Undefined symbols for architecture|unresolved external symbol")
+    "undefined reference to [`']?jinja2::operator==|undefined symbol: jinja2::operator==|Undefined symbols for architecture|unresolved external symbol [^(]*jinja2::operator==")
 
 # check_package.cmake points PKG_CONFIG_PATH at the install and turns this on. pkg-config
 # lists the private dependencies of a static build only in the internal deps mode, where
