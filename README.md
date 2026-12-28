@@ -19,7 +19,7 @@ C++ implementation of the Jinja2 Python template engine. This library brings sup
 
 Main features of Jinja2C++:
 -  Easy-to-use public interface. Just load templates and render them.
--  Conformance to [Jinja2 specification](http://jinja.pocoo.org/docs/2.10/)
+-  Behaves like Python [Jinja2](https://jinja.palletsprojects.com/) 3.1 ([differences](docs/parity.md))
 -  Full support of narrow- and wide-character strings both for templates and parameters.
 -  Built-in reflection for the common C++ types, nlohmann JSON and Boost.JSON.
 -  Powerful full-featured Jinja2 expressions with filtering (via '|' operator) and 'if'-expressions.

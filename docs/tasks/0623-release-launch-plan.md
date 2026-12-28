@@ -1,5 +1,6 @@
 ---
-status: open
+status: in-progress
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1189
 priority: medium
 area: release
 depends: [0246, 0617]
@@ -25,3 +26,7 @@ day:
 
 **Done when.** The plan and drafts are on master before the RC, and the tag-day checklist is
 complete with links to each published post.
+
+**Status (2026-12-28, batch 32 A).** The plan, drafts, talk proposals and checklist are in
+[docs/launch/](../launch/README.md). Nothing is posted. The task stays in-progress until the
+tag-day checklist has the links of the published posts.
