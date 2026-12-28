@@ -45,6 +45,11 @@ list(REMOVE_ITEM _components go)
 
 run(${CMAKE_COMMAND} --install "${BUILD_DIR}" --prefix "${PREFIX}" --config ${CONFIG})
 file(TOUCH "${PREFIX}/.jinja2cpp-check-package")
+# Windows has no run path: the consumers find the DLLs on PATH (docs/tasks/0261)
+if (EXPECT_SHARED AND CMAKE_HOST_WIN32)
+    file(TO_NATIVE_PATH "${PREFIX}/bin" _bindir)
+    set(ENV{PATH} "${_bindir};$ENV{PATH}")
+endif ()
 # The package carries no Boost and no JSON library in any deps mode or configuration
 # (docs/tasks/0230, 0311): nothing of them is installed, and the core package's CMake files
 # never ask for them. Only a component's own files find its dependency.

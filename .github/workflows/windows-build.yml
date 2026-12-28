@@ -52,7 +52,7 @@ jobs:
       matrix:
         include:
           - { build-platform: x64, std: 17, build-runtime: /MT, build-config: Release, build-shared: FALSE, artifact: true }
-          - { build-platform: x64, std: 20, build-runtime: "",  build-config: Debug,   build-shared: TRUE,  bigint: boost, extra_flags: -DJINJA2CPP_BUILD_C_API=ON }
+          - { build-platform: x64, std: 20, build-runtime: "",  build-config: Debug,   build-shared: TRUE,  bigint: boost, extra_flags: -DJINJA2CPP_BUILD_C_API=ON, package: 17 }
           - { build-platform: x64, std: 23, build-runtime: /MD, build-config: Debug,   build-shared: FALSE, extra_flags: -DJINJA2CPP_BUILD_C_API=ON }
 
     steps:
@@ -97,6 +97,14 @@ jobs:
         cd .build
         rem 600 s per test: a hang fails in 10 minutes, not 40 (docs/tasks/0565; train #973 held 6 h)
         ctest -C %INPUT_BUILD_CONFIG% --output-on-failure --timeout 600
+
+    # test/package against the installed DLL through its import library (JINJA2CPP_LINK_AS_SHARED), with the
+    # negative ABI link probe (docs/tasks/0261). The static library gets the same from the release source
+    # artifact step below. The consumer is older than the library's standard: the public floor
+    - name: Installed package
+      if: matrix.package
+      shell: cmd
+      run: cmake -DBUILD_DIR=.build -DPREFIX="%RUNNER_TEMP%\jinja2cpp" -DCONFIG=${{ matrix.build-config }} -DCONSUMER_STD=${{ matrix.package }} -DEXPECT_SHARED=ON -P test/package/check_package.cmake
 
     # The commit's source archive, built with tests off outside the checkout, installed and
     # used by test/package with MSVC (docs/tasks/0225)
