@@ -394,7 +394,7 @@ std::optional<InternalValue> ReadTo(Read&& read)
 }
 
 // The two items of an object the engine iterates by index (EngineBridge::Iterate); false for any other object, and for one
-// that shrank meanwhile: the general unpacking reports what is left of it
+// whose length changed meanwhile: the general unpacking reports what is left of it
 bool ReadPair(const IHostObject& object, InternalValue& first, InternalValue& second)
 {
     if (!object.IsSequence() || !object.IteratesByIndex() || object.Len() != size_t{ 2 })
@@ -406,7 +406,8 @@ bool ReadPair(const IHostObject& object, InternalValue& first, InternalValue& se
     second = InternalValue(NoneValue{});
     auto firstOut = detail::HostResultAccess::Make(first);
     auto secondOut = detail::HostResultAccess::Make(second);
-    return object.ItemAtTo(0, firstOut) && object.ItemAtTo(1, secondOut);
+    // The length again: a read that added an item leaves too many to unpack, which the general unpacking reports
+    return object.ItemAtTo(0, firstOut) && object.ItemAtTo(1, secondOut) && object.Len() == size_t{ 2 };
 }
 
 // The engine's list of an IsSequence object with a length that IteratesByIndex, read straight from the object: Len before each step (the

@@ -1872,6 +1872,48 @@ TEST(PublicHostObjectTest, APairOutlivesTheBodyThatReadsItsItems)
     }
 }
 
+namespace
+{
+// A sequence of two that a read of its first item makes one longer
+class GrowingPair final : public IHostObject
+{
+public:
+    [[nodiscard]] const char* TypeName() const override { return "Growing"; }
+    [[nodiscard]] std::string Str() const override { return "growing"; }
+    [[nodiscard]] std::string Repr() const override { return "growing"; }
+    [[nodiscard]] std::optional<Value> GetAttr(std::string_view /*name*/) const override { return std::nullopt; }
+    [[nodiscard]] bool IsSequence() const override { return true; }
+    [[nodiscard]] std::optional<size_t> Len() const override { return m_size; }
+    bool ItemAtTo(size_t index, HostResult& out) const override
+    {
+        if (index == 0)
+        {
+            m_size = 3;
+        }
+        out.Set(Value(static_cast<int64_t>(index)));
+        return index < m_size;
+    }
+
+private:
+    mutable size_t m_size = 2;
+};
+} // namespace
+
+// The length is read as the items are, as in any other unpacking: an item added meanwhile is one too many
+TEST(PublicHostObjectTest, APairThatGrowsWhileItIsReadIsNoPair)
+{
+    for (const std::string source : { "{% set a, b = pair %}{{ a }}{{ b }}", "{% for a, b in it %}{{ a }}{{ b }}{% endfor %}" })
+    {
+        const auto pair = MakeHostValue<GrowingPair>();
+        const ValuesMap params{ { "pair", pair }, { "it", GenericList(std::make_shared<const OnePass>(std::vector<Value>{ pair }, std::make_shared<int>(0))) } };
+        Template tpl;
+        ASSERT_TRUE(tpl.Load(source));
+        const auto result = tpl.RenderAsString(params);
+        ASSERT_FALSE(result.has_value()) << source << result.value();
+        EXPECT_NE(std::string::npos, result.error().ToString().find("too many values to unpack (expected 2")) << result.error().ToString();
+    }
+}
+
 // What is no pair read by index is unpacked as any other value, one by one, in the walk that reads pairs in place
 TEST(PublicHostObjectTest, AnItemOfAnIteratorThatIsNoPairOfTheHost)
 {
