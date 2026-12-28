@@ -1719,7 +1719,7 @@ TEST(LimitsScalingTest, SetMethodsOverARangeAreLinear)
                                 "{% set s = {1: 0}.keys() - [] %}{{ s.intersection(range(n))|length }}" })
     {
         const double ratio = RenderMs(source, large) / std::max(RenderMs(source, small), 0.05);
-        std::printf("0565 scaling %s: x%.1f (n=%d: %.1f ms)\n", source, ratio, large, RenderMs(source, large));
+        std::printf("0565 scaling %s: x%.1f\n", source, ratio);
         EXPECT_LT(ratio, 10.0) << source;
     }
 }
@@ -1738,9 +1738,4 @@ TEST(LimitsScalingTest, DictTeardownIsLinear)
     const double ratio = build(40000) / std::max(build(10000), 0.05);
     std::printf("0565 dict teardown: x%.1f\n", ratio);
     EXPECT_LT(ratio, 10.0);
-}
-
-TEST(LimitsScalingTest, ProbeBigRange)
-{
-    std::printf("0565 big issubset(range(300000)): %.1f ms\n", RenderMs("{% set s = {1: 0, 2: 0}.keys() - [] %}{{ s.issubset(range(n)) }}", 300000));
 }
