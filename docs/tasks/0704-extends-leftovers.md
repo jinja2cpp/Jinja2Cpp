@@ -38,7 +38,8 @@ read it for code linked to the child's scope.
 
 **Resolution (batch 32 P).** The seven divergence lines are gone.
 - The `self` a child's top level set is kept with its aliases (`RenderContext::BindChainSelf`), and a macro of the child
-  reads it or the template's own, never one the parent set (`RenderContext::FindChildSelf`).
+  reads it or the template's own, never one the parent set (`RenderContext::FindChildSelf`). A child that has no `self`
+  of its own, as it stores the name first, reads the context.
 - `extends` adds the blocks of the parent it loads to a `self` already made (`CompleteSelfs`).
 - `self.b` and super() have the attributes of Jinja2's BlockReference: `name`, and `super`, the block a level up
   (`BlockReferenceAttribute`). With none left, the error is "there is no parent block called 'x'.".

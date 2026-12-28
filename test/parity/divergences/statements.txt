@@ -16,7 +16,6 @@ statements.macro_of_with_called_in_next_pass output 0675 deliberate: a closure k
 statements.extends_child_nested_macro_keeps_name_macro_read output 0715 a name a macro of a child reads is a local of its call in Jinja2, which a macro in it keeps; the kept macro here finds what the parent sets later
 statements.extends_loop_macro_reads_child_name_next_round output 0715 a macro a loop of a parent kept, called in the next round before the loop stores the name, reads the child's value, not undefined
 statements.include_reads_includer_own_self output 0715 a template with no `self` of its own (a store comes before the read) reads the includer's, which Jinja2 passes as a local
-statements.extends_child_macro_self_set_in_macro_before output 0715 a macro of a child whose template has no `self` of its own reads the parent's
 statements.block_kept_macro_self_top_level_sets_later output 0715 a kept macro of an unscoped block reads the `self` the top level sets later, not the block's own
 statements.scoped_block_self_set_block_in_it output 0715 an unscoped block in a scoped one reads the `self` that one's body set, not its own
 statements.scoped_block_kept_self_before_third_template output 0715 a stored `self` of a scoped block renders blocks over those of templates loaded later; Jinja2's derived context copied the lists

@@ -9,7 +9,7 @@ shares: [test/parity/cases/statements.py, test/parity/divergences/statements.txt
 # Kept closures and `self`: what the random comparison of 0703 and 0704 still finds
 
 **Problem.** 48000 random template sets of nested blocks, macros, loops, includes, imports and chains, compared with
-Python, leave about one difference in 1500, all but the last the same before 0703 and 0704. Seven kinds, each pinned in
+Python, leave about one difference in 1500, all but the last the same before 0703 and 0704. Six kinds, each pinned in
 `test/parity/cases/statements.py`:
 - `extends_child_nested_macro_keeps_name_macro_read`: a name a macro of a child reads is a local of the call in Jinja2,
   which a macro defined in it keeps. The kept macro finds what the parent sets later. In a template with no parent both
@@ -18,7 +18,6 @@ Python, leave about one difference in 1500, all but the last the same before 070
   the loop's body stores the name again, reads the child's value; Jinja2 reads undefined.
 - `include_reads_includer_own_self`: Jinja2 gives a template a `self` only when it reads the name before any store of it
   in the source, in a macro too. One that has none reads the includer's, which an include passes as a local.
-- `extends_child_macro_self_set_in_macro_before`: the same rule for a child, whose macro reads the parent's `self`.
 - `block_kept_macro_self_top_level_sets_later`: a kept macro of an unscoped block reads the `self` that the top level
   sets later, not the block's own.
 - `scoped_block_self_set_block_in_it`: an unscoped block in a scoped one reads the `self` the body around it set.
@@ -28,7 +27,7 @@ Python, leave about one difference in 1500, all but the last the same before 070
 
 **Approach.** For the first, NameResolver::MakeAliases with a macro of a template that extends another as a home of its
 own. For the last, SelfBlockCall keeps the length of its block's chain when the context is derived. The `self` ones need
-FindSelf to tell a body with none from one whose `self` is set: a flag beside `selfFromContext` for the child
-(RenderContext::BindChainSelf), and the block's `self` in the copy its closures keep.
+FindSelf to tell a body with none of its own from one whose `self` is set, an include to pass on the includer's own
+`self`, and the block's `self` in the copy that its closures keep.
 
-**Done when.** The seven divergence lines are gone, with `bench/count.py` flat on the block and macro rows.
+**Done when.** The six divergence lines are gone, with `bench/count.py` flat on the block and macro rows.

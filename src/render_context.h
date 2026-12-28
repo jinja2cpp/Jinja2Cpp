@@ -1015,11 +1015,11 @@ public:
     // wins, else the template itself, made on first use (Jinja2's TemplateReference). Defined
     // with TemplateFrame in statements.cpp
     LookupResult FindSelf(const std::string& name);
-    // `self` for code of a child template that a running parent calls: whether the code is, and the `self` the child's
-    // top level set, if any (BindChainSelf)
+    // `self` for code of a child template that a running parent calls: the child's frame, the running one for other
+    // code, and the `self` the child's top level set, if any (BindChainSelf)
     struct ChildSelf
     {
-        bool isOfChild = false;
+        const TemplateFrame* frame = nullptr;
         LookupResult value;
     };
     [[nodiscard]] ChildSelf FindChildSelf(const std::string& name) const;

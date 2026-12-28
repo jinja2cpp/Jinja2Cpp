@@ -2924,6 +2924,19 @@ void SetSelfOfSite(TemplateFrame& frame, const std::shared_ptr<SelfBlocks>& owne
     }
 }
 
+// The scopes that a block a kept `self` or super() of `home` renders sees, up to this depth. For one that the child of the
+// running parent `frame` stored, Jinja2's block reads the context the templates share, with what the parent set too
+// (docs/tasks/0659)
+size_t LinkOfBlock(const TemplateFrame* frame, const ClosureHome& home)
+{
+    if (!frame || frame->ChildScopes() == 0 || home.kept != ClosureHome::Kept::None)
+    {
+        return home.link;
+    }
+    const bool isOfChild = home.link < frame->baseDepth && home.link >= frame->baseDepth - frame->ChildScopes() && home.context->GetScopesCount() >= frame->baseDepth;
+    return isOfChild ? frame->baseDepth : home.link;
+}
+
 // A block of `self` (MakeTemplateSelf), named `name`: renders it in the template `self` came
 // from while that runs, else where the comment of MakeTemplateSelf says
 struct SelfBlockCall
@@ -2945,11 +2958,7 @@ struct SelfBlockCall
         auto* curFrame = context.GetTemplateFrame();
         const auto home = site.Resolve(context);
         TemplateFrame* frame = LiveFrame(curFrame, home);
-        // A `self` the child of a running parent stored: Jinja2's blocks read the context the templates share, with what
-        // the parent set too (docs/tasks/0659)
-        const bool isOfChild = frame != nullptr && frame->ChildScopes() != 0 && home.kept == ClosureHome::Kept::None && home.link < frame->baseDepth
-                               && home.link >= frame->baseDepth - frame->ChildScopes() && home.context->GetScopesCount() >= frame->baseDepth;
-        RenderContext blockContext(*home.context, isOfChild ? frame->baseDepth : home.link);
+        RenderContext blockContext(*home.context, LinkOfBlock(frame, home));
         // The `self` of a scoped block call that still runs (TopLevelBlockSelf, DerivedBlockSelf): Jinja2 calls the block
         // with that call's derived context, so the block's end copies the top level for its closures, as an unscoped
         // block in the scoped one's body does (docs/tasks/0644)
@@ -3046,9 +3055,18 @@ struct SuperBlockCall
         // The value of the call, one item of generate() as a macro's output is
         const OutStream::PieceHold pieceHold(stream);
         const auto home = site.Resolve(context);
+        const BlocksStack* stack = owner->live ? owner->live : &owner->ended;
+        // Its chain's frame: the one running it, else one of its own, so that a super() in the parent block finds
+        // the block above it in the same chain
+        const TemplateFrame* chain = home.context->GetTemplateFrame();
+        while (chain && chain->blocks != stack)
+        {
+            chain = chain->outer;
+        }
         // The parent block sees the scopes below this block's, wherever super() is called from (a macro the block
         // passes it to): a context on them in the block's own
-        RenderContext superContext(*home.context, home.link);
+        const auto link = LinkOfBlock(chain, home);
+        RenderContext superContext(*home.context, link);
         // The frames it was taken in have ended: it sees what they held (ClosureCapture)
         CopyCaptured(superContext, site, home);
         if (home.kept == ClosureHome::Kept::Frames)
@@ -3062,14 +3080,6 @@ struct SuperBlockCall
         {
             superContext.SetSelfOf(*home.context);
         }
-        const BlocksStack* stack = owner->live ? owner->live : &owner->ended;
-        // Its chain's frame: the one running it, else one of its own, so that a super() in the parent block finds
-        // the block above it in the same chain
-        const TemplateFrame* chain = superContext.GetTemplateFrame();
-        while (chain && chain->blocks != stack)
-        {
-            chain = chain->outer;
-        }
         // Its own too when it sees the copy CopyCaptured entered, its top level then, as for a block of a stored `self`: the
         // `self` it makes sees that copy, and the running template's must not be it (docs/tasks/0693)
         const bool seesCopy = home.kept == ClosureHome::Kept::Frames;
@@ -3077,7 +3087,7 @@ struct SuperBlockCall
         if (!chain || seesCopy)
         {
             ownFrame.blocks = stack;
-            ownFrame.baseDepth = seesCopy ? superContext.GetScopesCount() : home.link;
+            ownFrame.baseDepth = seesCopy ? superContext.GetScopesCount() : link;
             ownFrame.outer = superContext.GetTemplateFrame();
             ownFrame.name = owner->name;
             ownFrame.copy = seesCopy ? &superContext.GetCurrentScope().Map() : nullptr;
@@ -3155,6 +3165,11 @@ InternalValue BlockReferenceAttribute(const Callable& callable, std::string_view
         const auto& function = callable.GetStatementCallable();
         if (const auto* block = function.target<SelfBlockCall>())
         {
+            // The name the `self` of a block it renders prints, as super() takes it (OwnerOfBlocks)
+            if (block->owner->name.empty())
+            {
+                block->owner->name = block->templateName;
+            }
             return AttributeOf(block->name, 0, block->owner, block->site, callable, field);
         }
         if (const auto* super = function.target<SuperBlockCall>())
@@ -3277,14 +3292,14 @@ LookupResult RenderContext::FindSelf(const std::string& name)
     }
     // A macro of a child that a running parent calls: the `self` the child's top level set, else the template's, never
     // one the parent set (docs/tasks/0704)
-    const auto child = frame->ChildScopes() != 0 && m_selfDepth <= frame->baseDepth ? FindChildSelf(name) : ChildSelf{};
+    const auto child = frame->ChildScopes() != 0 && m_selfDepth <= frame->baseDepth ? FindChildSelf(name) : ChildSelf{ frame, {} };
     if (child.value)
     {
         return child.value;
     }
     // A body that stores `self` before reading it has none of its own: Jinja2 reads it from
     // the context, where a parent finds what its child set
-    if (!child.isOfChild && (m_selfDepth > frame->baseDepth ? m_selfFromContext : frame->selfFromContext))
+    if (m_selfDepth > frame->baseDepth ? m_selfFromContext : child.frame->selfFromContext)
     {
         if (auto value = FindValue(name); value || !frame->ChildSelf())
         {
@@ -3349,13 +3364,19 @@ RenderContext::ChildSelf RenderContext::FindChildSelf(const std::string& name) c
         if (ctx->FindInScopesWithViews(count, hashed, link, m_entryPassDepth))
         {
             // A name of the macro's own, or of a frame in it
-            return {};
+            return { m_templateFrame, {} };
         }
         if (link != ScopeView::NoLink)
         {
             if (ctx->HidesParentScopes(link))
             {
-                return { true, ctx->FindChainAlias(link, hashed) };
+                // The frame of that template, above those of its parents
+                const auto* child = m_templateFrame->outer;
+                while (child && child->blocks == m_templateFrame->blocks && child->baseDepth > link)
+                {
+                    child = child->outer;
+                }
+                return { child && child->blocks == m_templateFrame->blocks ? child : m_templateFrame, ctx->FindChainAlias(link, hashed) };
             }
             if (link > ctx->m_parentDepth)
             {
@@ -3371,7 +3392,7 @@ RenderContext::ChildSelf RenderContext::FindChildSelf(const std::string& name) c
             limit = std::min(limit, ctx->m_parentDepth);
         }
     }
-    return {};
+    return { m_templateFrame, {} };
 }
 
 InternalValue RenderContext::MakeSelfAt(const TemplateFrame& frame, size_t depth, RenderContext* derivedHome)
@@ -5208,9 +5229,20 @@ void CompleteSelfs(RenderContext& values, TemplateFrame& frame)
         const auto completeMap = AsMap(complete);
         const auto* blocks = completeMap ? ObjectItemsOf(*completeMap) : nullptr;
         JINJA2CPP_ASSERT(blocks);
+        const auto identity = items->empty() ? nullptr : GetIf<Callable>(&items->begin()->second)->GetStatementCallable().target<SelfBlockCall>()->identity;
         for (const auto& [name, block] : *blocks)
         {
-            map->SetValue(name, block);
+            // One it has stays: it holds what the object is identified by, which a new one takes
+            if (map->HasValue(name))
+            {
+                continue;
+            }
+            const auto& callable = *GetIf<Callable>(&block);
+            auto call = *callable.GetStatementCallable().target<SelfBlockCall>();
+            call.identity = identity;
+            Callable added(Callable::Macro, std::move(call));
+            added.SetKeepAlive(callable.ShareKeepAlive());
+            map->SetValue(name, InternalValue(std::move(added)));
         }
     }
 }
