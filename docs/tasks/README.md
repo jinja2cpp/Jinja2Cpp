@@ -761,8 +761,8 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0700](0700-run-cross-built-smoke-programs.md) | Run the Android and iOS smoke programs, not only build them | ci | low | in-progress |
 | [0701](0701-werror-clean-on-ndk-and-wasm.md) | Make the library -Werror clean for Android (NDK Clang) and Emscripten | build | medium | in-progress |
 | [0702](0702-comparison-report-remaining-sections.md) | Comparison report: publish it on the site and add the sections 0246 left out | docs | medium | in-progress |
-| [0703](0703-block-body-name-aliases.md) | Kept closures: a name a block only reads, and a block called from one | parity | low | open |
-| [0704](0704-extends-leftovers.md) | `self` of a child template, `super.super`, a tuple block set with an attribute, and the cost of 0659 | parity | low | open |
+| [0703](0703-block-body-name-aliases.md) | Kept closures: a name a block only reads, and a block called from one | parity | low | done |
+| [0704](0704-extends-leftovers.md) | `self` of a child template, `super.super`, a tuple block set with an attribute, and the cost of 0659 | parity | low | done |
 | [0705](0705-python-free-threaded-wheel.md) | Python module: free-threaded (cp314t) wheel after a TSan run | build | low | open |
 | [0707](0707-host-items-leftovers.md) | Leftovers of the host `items()` reading (0685) | parity | low | open |
 | [0708](0708-pprint-layout-of-collections-subclasses.md) | `pprint` layout of a subclass of OrderedDict, Counter, deque and the rest | parity | low | open |
@@ -773,3 +773,5 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0713](0713-module-map-items-slower-than-jinja2.md) | The Python module is slower than Jinja2 on `minijinja_map_items` | perf | medium | open |
 | [0714](0714-json-integers-beyond-64-bits.md) | A JSON integer beyond 64 bits reaches a template as a float | api | low | open |
 | [0715](0715-mingw-shared-library-exports.md) | The MinGW shared library does not export `Template` | build | medium | open |
+| [0716](0716-kept-closure-self-leftovers.md) | Kept closures and `self`: what the random comparison of 0703 and 0704 still finds | parity | low | open |
+| [0717](0717-kept-block-reference-markup.md) | A kept block reference is Markup under the caller's autoescape, not its own template's | parity | high | open |
