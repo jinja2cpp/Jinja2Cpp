@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:6c3da4bc-3f11-527a-b231-37c950b39a93",
+  "serialNumber": "urn:uuid:cb1b3473-044c-5a4e-b3d4-faafcd74ca57",
   "version": 1,
   "metadata": {
     "timestamp": "2026-10-18T00:00:00Z",
@@ -1637,6 +1637,122 @@
         {
           "name": "jinja2cpp:lighten",
           "value": "Only wheel builds use it"
+        }
+      ]
+    },
+    {
+      "type": "application",
+      "bom-ref": "build",
+      "name": "build",
+      "version": "1.6.1",
+      "supplier": {
+        "name": "Python Packaging Authority"
+      },
+      "scope": "excluded",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "purl": "pkg:pypi/build@1.6.1",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/pypa/build"
+        }
+      ],
+      "properties": [
+        {
+          "name": "jinja2cpp:role",
+          "value": "tooling"
+        },
+        {
+          "name": "jinja2cpp:phases",
+          "value": "ci"
+        },
+        {
+          "name": "jinja2cpp:exposure",
+          "value": "none"
+        },
+        {
+          "name": "jinja2cpp:delivery",
+          "value": "system"
+        },
+        {
+          "name": "jinja2cpp:selected-by",
+          "value": ".github/requirements/sdist.in, installed by hash"
+        },
+        {
+          "name": "jinja2cpp:used-for",
+          "value": "Builds the sdist in python-wheels.yml (0712)"
+        },
+        {
+          "name": "jinja2cpp:why",
+          "value": "CI"
+        },
+        {
+          "name": "jinja2cpp:lighten",
+          "value": "Release CI only; hash-locked with its dependencies"
+        }
+      ]
+    },
+    {
+      "type": "application",
+      "bom-ref": "twine",
+      "name": "twine",
+      "version": "7.0.0",
+      "supplier": {
+        "name": "Python Packaging Authority"
+      },
+      "scope": "excluded",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "purl": "pkg:pypi/twine@7.0.0",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/pypa/twine"
+        }
+      ],
+      "properties": [
+        {
+          "name": "jinja2cpp:role",
+          "value": "tooling"
+        },
+        {
+          "name": "jinja2cpp:phases",
+          "value": "ci"
+        },
+        {
+          "name": "jinja2cpp:exposure",
+          "value": "none"
+        },
+        {
+          "name": "jinja2cpp:delivery",
+          "value": "system"
+        },
+        {
+          "name": "jinja2cpp:selected-by",
+          "value": ".github/requirements/sdist.in, installed by hash"
+        },
+        {
+          "name": "jinja2cpp:used-for",
+          "value": "Checks the sdist metadata before upload (0712)"
+        },
+        {
+          "name": "jinja2cpp:why",
+          "value": "CI"
+        },
+        {
+          "name": "jinja2cpp:lighten",
+          "value": "Release CI only; hash-locked with its dependencies"
         }
       ]
     },
@@ -4022,6 +4138,8 @@
         "google-benchmark",
         "nanobind",
         "scikit-build-core",
+        "build",
+        "twine",
         "inja",
         "minja",
         "llama-cpp-jinja",

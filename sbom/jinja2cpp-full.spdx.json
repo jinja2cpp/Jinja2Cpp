@@ -589,6 +589,48 @@
       "comment": "role: tooling; phases: build; exposure: none; delivery: system; selected-by: pip install . (pyproject.toml's build backend), installed by pip in an isolated build environment; used-for: Builds the Python module's wheel from the root CMakeLists.txt with -DJINJA2CPP_BUILD_PYTHON=ON (docs/python.md); why: The CMake build backend nanobind documents; it runs the project's own CMake build (0248 plan D2, D11); lighten: Only wheel builds use it"
     },
     {
+      "SPDXID": "SPDXRef-Package-build",
+      "name": "build",
+      "versionInfo": "1.6.1",
+      "supplier": "Organization: Python Packaging Authority",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/pypa/build",
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "MIT",
+      "copyrightText": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/build@1.6.1"
+        }
+      ],
+      "primaryPackagePurpose": "APPLICATION",
+      "comment": "role: tooling; phases: ci; exposure: none; delivery: system; selected-by: .github/requirements/sdist.in, installed by hash; used-for: Builds the sdist in python-wheels.yml (0712); why: CI; lighten: Release CI only; hash-locked with its dependencies"
+    },
+    {
+      "SPDXID": "SPDXRef-Package-twine",
+      "name": "twine",
+      "versionInfo": "7.0.0",
+      "supplier": "Organization: Python Packaging Authority",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/pypa/twine",
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "Apache-2.0",
+      "copyrightText": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/twine@7.0.0"
+        }
+      ],
+      "primaryPackagePurpose": "APPLICATION",
+      "comment": "role: tooling; phases: ci; exposure: none; delivery: system; selected-by: .github/requirements/sdist.in, installed by hash; used-for: Checks the sdist metadata before upload (0712); why: CI; lighten: Release CI only; hash-locked with its dependencies"
+    },
+    {
       "SPDXID": "SPDXRef-Package-inja",
       "name": "inja",
       "versionInfo": "v3.5.0",
@@ -1541,6 +1583,16 @@
       "relatedSpdxElement": "SPDXRef-Package-jinja2cpp"
     },
     {
+      "spdxElementId": "SPDXRef-Package-build",
+      "relationshipType": "DEV_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-Package-jinja2cpp"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-twine",
+      "relationshipType": "DEV_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-Package-jinja2cpp"
+    },
+    {
       "spdxElementId": "SPDXRef-Package-inja",
       "relationshipType": "OPTIONAL_DEPENDENCY_OF",
       "relatedSpdxElement": "SPDXRef-Package-jinja2cpp"
@@ -1736,5 +1788,5 @@
       "relatedSpdxElement": "SPDXRef-Package-jinja2cpp"
     }
   ],
-  "documentNamespace": "https://github.com/jinja2cpp/Jinja2Cpp/sbom/jinja2cpp-2.0.0-full-3601ec0a1c1cb73c"
+  "documentNamespace": "https://github.com/jinja2cpp/Jinja2Cpp/sbom/jinja2cpp-2.0.0-full-02a3fa3640ba6439"
 }
