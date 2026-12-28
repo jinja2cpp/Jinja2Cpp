@@ -173,10 +173,15 @@ jobs:
         shell: pwsh
         run: python packaging/prepare.py --stage "$env:RUNNER_TEMP\pk"
       # The runner image carries MSYS2 in C:\msys64
+      # An upgrade of the MSYS2 core ends every MSYS2 process, this step's shell included, and fails it
+      - name: Update the MSYS2 core
+        continue-on-error: true
+        shell: C:\msys64\usr\bin\bash.exe -leo pipefail {0}
+        run: pacman -Syuu --noconfirm
       - name: Install the toolchain
         shell: C:\msys64\usr\bin\bash.exe -leo pipefail {0}
         run: |
-          pacman -Syu --needed --noconfirm base-devel "$MINGW_PACKAGE_PREFIX"-{toolchain,cmake,ninja,fmt,fast_float}
+          pacman -Syuu --needed --noconfirm base-devel "$MINGW_PACKAGE_PREFIX"-{toolchain,cmake,ninja,fmt,fast_float}
       - name: makepkg, install and consume
         shell: C:\msys64\usr\bin\bash.exe -leo pipefail {0}
         run: |
