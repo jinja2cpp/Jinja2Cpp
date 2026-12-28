@@ -1318,6 +1318,48 @@
       "comment": "role: tooling; phases: ci; exposure: none; delivery: ci; selected-by: always; used-for: MSVC environment on Windows runners; why: CI; lighten: Pinned by commit SHA with the release tag in a comment; third-party, runs with the workflow token; sha: 0b201ec74fa43914dc39ae48a89fd1d8cb592756"
     },
     {
+      "SPDXID": "SPDXRef-Package-gha-download-artifact",
+      "name": "actions/download-artifact",
+      "versionInfo": "v4.3.0",
+      "supplier": "Organization: GitHub",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/actions/download-artifact",
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "MIT",
+      "copyrightText": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:githubactions/actions/download-artifact@v4.3.0"
+        }
+      ],
+      "primaryPackagePurpose": "APPLICATION",
+      "comment": "role: tooling; phases: ci; exposure: none; delivery: ci; selected-by: always; used-for: Collects the wheels for publication (python-wheels.yml); why: CI; lighten: Pinned by commit SHA with the release tag in a comment; sha: d3f86a106a0bac45b974a628896c90dbdf5c8093"
+    },
+    {
+      "SPDXID": "SPDXRef-Package-gha-pypi-publish",
+      "name": "pypa/gh-action-pypi-publish",
+      "versionInfo": "v1.14.3",
+      "supplier": "Organization: Python Packaging Authority",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/pypa/gh-action-pypi-publish",
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "BSD-3-Clause",
+      "copyrightText": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:githubactions/pypa/gh-action-pypi-publish@v1.14.3"
+        }
+      ],
+      "primaryPackagePurpose": "APPLICATION",
+      "comment": "role: tooling; phases: ci; exposure: none; delivery: ci; selected-by: always; used-for: Publishes the wheels and sdist to PyPI by trusted publishing (python-wheels.yml); why: CI; lighten: Pinned by commit SHA with the release tag in a comment; third-party, publishes with a short-lived OIDC token, only on a tag after approval; sha: 7245906fb61fa33a13554f9d5fb856fe61758086"
+    },
+    {
       "SPDXID": "SPDXRef-Package-gha-android-emulator-runner",
       "name": "reactivecircus/android-emulator-runner",
       "versionInfo": "v2.38.0",
@@ -1626,10 +1668,20 @@
       "relatedSpdxElement": "SPDXRef-Package-jinja2cpp"
     },
     {
+      "spdxElementId": "SPDXRef-Package-gha-download-artifact",
+      "relationshipType": "DEV_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-Package-jinja2cpp"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-gha-pypi-publish",
+      "relationshipType": "DEV_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-Package-jinja2cpp"
+    },
+    {
       "spdxElementId": "SPDXRef-Package-gha-android-emulator-runner",
       "relationshipType": "DEV_TOOL_OF",
       "relatedSpdxElement": "SPDXRef-Package-jinja2cpp"
     }
   ],
-  "documentNamespace": "https://github.com/jinja2cpp/Jinja2Cpp/sbom/jinja2cpp-2.0.0-full-4ab35335f88eb0bf"
+  "documentNamespace": "https://github.com/jinja2cpp/Jinja2Cpp/sbom/jinja2cpp-2.0.0-full-39ff6aee13b859a5"
 }
