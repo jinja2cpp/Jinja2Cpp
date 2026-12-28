@@ -69,14 +69,14 @@ jobs:
         python-version-file: .python-version
 
     - name: Install pinned jinja2
-      run: python -m pip install -r test/parity/requirements.txt
+      run: python -m pip install --require-hashes -r test/parity/requirements.txt
 
     - name: Check expectations
       run: python test/parity/generate.py --check
 
     # The Hugging Face chat templates (test/chat_templates), rendered by pinned transformers
     - name: Install pinned transformers
-      run: python -m pip install -r test/parity/requirements.txt -r test/chat_templates/requirements.txt
+      run: python -m pip install --require-hashes -r test/parity/requirements.txt -r test/chat_templates/requirements.txt
 
     - name: Check chat template expectations
       run: python test/chat_templates/generate.py --check

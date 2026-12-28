@@ -570,7 +570,7 @@
     {
       "SPDXID": "SPDXRef-Package-scikit-build-core",
       "name": "scikit-build-core",
-      "versionInfo": ">=0.10",
+      "versionInfo": "1.2.1",
       "supplier": "Organization: scikit-build",
       "downloadLocation": "NOASSERTION",
       "filesAnalyzed": false,
@@ -582,7 +582,7 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:pypi/scikit-build-core"
+          "referenceLocator": "pkg:pypi/scikit-build-core@1.2.1"
         }
       ],
       "primaryPackagePurpose": "APPLICATION",
@@ -779,7 +779,7 @@
     {
       "SPDXID": "SPDXRef-Package-python-pytest",
       "name": "pytest",
-      "versionInfo": "8.3.4",
+      "versionInfo": "9.0.3",
       "supplier": "Organization: pytest-dev",
       "downloadLocation": "NOASSERTION",
       "filesAnalyzed": false,
@@ -791,7 +791,7 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:pypi/pytest@8.3.4"
+          "referenceLocator": "pkg:pypi/pytest@9.0.3"
         }
       ],
       "primaryPackagePurpose": "LIBRARY",
@@ -842,7 +842,7 @@
     {
       "SPDXID": "SPDXRef-Package-python-transformers",
       "name": "transformers",
-      "versionInfo": "5.22.1",
+      "versionInfo": "5.25.0",
       "supplier": "Organization: Hugging Face",
       "downloadLocation": "NOASSERTION",
       "filesAnalyzed": false,
@@ -854,7 +854,7 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:pypi/transformers@5.22.1"
+          "referenceLocator": "pkg:pypi/transformers@5.25.0"
         }
       ],
       "primaryPackagePurpose": "LIBRARY",
@@ -980,6 +980,7 @@
     {
       "SPDXID": "SPDXRef-Package-pyyaml",
       "name": "PyYAML",
+      "versionInfo": "6.0.3",
       "supplier": "Organization: PyYAML contributors",
       "downloadLocation": "NOASSERTION",
       "filesAnalyzed": false,
@@ -991,11 +992,53 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:pypi/pyyaml"
+          "referenceLocator": "pkg:pypi/pyyaml@6.0.3"
         }
       ],
       "primaryPackagePurpose": "APPLICATION",
-      "comment": "role: tooling; phases: dev; exposure: none; delivery: system; selected-by: clang-tidy CI job (unpinned) and scripts/clang_tidy_fix.py; used-for: Reading clang-tidy fix-it YAML; why: Tooling; lighten: Not part of any build. Unpinned in CI"
+      "comment": "role: tooling; phases: dev; exposure: none; delivery: system; selected-by: clang-tidy CI job (.github/requirements/clang-tidy.in) and scripts/clang_tidy_fix.py; used-for: Reading clang-tidy fix-it YAML; why: Tooling; lighten: Not part of any build"
+    },
+    {
+      "SPDXID": "SPDXRef-Package-python-cyclonedx",
+      "name": "cyclonedx-python-lib",
+      "versionInfo": "11.12.0",
+      "supplier": "Organization: OWASP Foundation",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/CycloneDX/cyclonedx-python-lib",
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "Apache-2.0",
+      "copyrightText": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/cyclonedx-python-lib@11.12.0"
+        }
+      ],
+      "primaryPackagePurpose": "APPLICATION",
+      "comment": "role: tooling; phases: ci; exposure: none; delivery: system; selected-by: pip install -r .github/requirements/sbom.txt (format-check CI); used-for: Validates the CycloneDX documents (scripts/sbom.py --validate); why: Checks the generated documents against their specification; lighten: Not part of any build"
+    },
+    {
+      "SPDXID": "SPDXRef-Package-python-spdx-tools",
+      "name": "spdx-tools",
+      "versionInfo": "0.8.5",
+      "supplier": "Organization: SPDX",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/spdx/tools-python",
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "Apache-2.0",
+      "copyrightText": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/spdx-tools@0.8.5"
+        }
+      ],
+      "primaryPackagePurpose": "APPLICATION",
+      "comment": "role: tooling; phases: ci; exposure: none; delivery: system; selected-by: pip install -r .github/requirements/sbom.txt (format-check CI); used-for: Validates the SPDX documents (scripts/sbom.py --validate); why: Checks the generated documents against their specification; lighten: Not part of any build"
     },
     {
       "SPDXID": "SPDXRef-Package-clang-format",
@@ -1063,7 +1106,7 @@
     {
       "SPDXID": "SPDXRef-Package-conan",
       "name": "Conan",
-      "versionInfo": ">=2.0,<3",
+      "versionInfo": "2.36.0",
       "supplier": "Organization: JFrog",
       "downloadLocation": "NOASSERTION",
       "filesAnalyzed": false,
@@ -1075,7 +1118,7 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:pypi/conan"
+          "referenceLocator": "pkg:pypi/conan@2.36.0"
         }
       ],
       "primaryPackagePurpose": "LIBRARY",
@@ -1593,6 +1636,16 @@
       "relatedSpdxElement": "SPDXRef-Package-jinja2cpp"
     },
     {
+      "spdxElementId": "SPDXRef-Package-python-cyclonedx",
+      "relationshipType": "DEV_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-Package-jinja2cpp"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-python-spdx-tools",
+      "relationshipType": "DEV_TOOL_OF",
+      "relatedSpdxElement": "SPDXRef-Package-jinja2cpp"
+    },
+    {
       "spdxElementId": "SPDXRef-Package-clang-format",
       "relationshipType": "DEV_TOOL_OF",
       "relatedSpdxElement": "SPDXRef-Package-jinja2cpp"
@@ -1683,5 +1736,5 @@
       "relatedSpdxElement": "SPDXRef-Package-jinja2cpp"
     }
   ],
-  "documentNamespace": "https://github.com/jinja2cpp/Jinja2Cpp/sbom/jinja2cpp-2.0.0-full-39ff6aee13b859a5"
+  "documentNamespace": "https://github.com/jinja2cpp/Jinja2Cpp/sbom/jinja2cpp-2.0.0-full-3601ec0a1c1cb73c"
 }

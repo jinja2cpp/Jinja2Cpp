@@ -4,8 +4,8 @@
 The oracle is transformers' own chat-template environment
 (``chat_template_utils._compile_jinja_template``: ImmutableSandboxedEnvironment with
 trim_blocks, lstrip_blocks, loop controls and ``{% generation %}``, its ``tojson`` filter and
-the ``raise_exception`` and ``strftime_now`` globals), pinned in requirements.txt (transformers) and
-test/parity/requirements.txt (Jinja2), under the Python of .python-version as test/parity. ``strftime_now`` reads a fixed clock, FIXED_NOW; the C++ suite
+the ``raise_exception`` and ``strftime_now`` globals), pinned in requirements.in (transformers) and
+test/parity/requirements.in (Jinja2), under the Python of .python-version as test/parity. ``strftime_now`` reads a fixed clock, FIXED_NOW; the C++ suite
 uses the same one.
 
 Outputs, read by chat_template_test.cpp:
@@ -45,7 +45,7 @@ GENERATION_TAG = re.compile(r"\{\%-?\s*generation\s*-?\%\}")
 
 
 def pinned_version(requirements, package):
-    """The version requirements.txt pins for package; the one place each pin lives."""
+    """The version a requirements.in pins for package; the one place each pin lives."""
     for line in requirements.read_text(encoding="utf-8").splitlines():
         name, _, version = line.split("#")[0].strip().partition("==")
         if name.lower() == package:
@@ -53,8 +53,8 @@ def pinned_version(requirements, package):
     sys.exit(f"{requirements} does not pin {package}==<version>")
 
 
-TRANSFORMERS_VERSION = pinned_version(HERE / "requirements.txt", "transformers")
-JINJA2_VERSION = pinned_version(HERE.parent / "parity" / "requirements.txt", "jinja2")
+TRANSFORMERS_VERSION = pinned_version(HERE / "requirements.in", "transformers")
+JINJA2_VERSION = pinned_version(HERE.parent / "parity" / "requirements.in", "jinja2")
 FIXED_NOW = datetime.datetime(2025, 3, 14, 9, 26, 53)
 # transformers passes the tokenizer's special tokens; placeholders keep the suite tokenizer-free
 SPECIAL_TOKENS = {"bos_token": "<|bos|>", "eos_token": "<|eos|>"}

@@ -41,12 +41,12 @@ HERE = pathlib.Path(__file__).resolve().parent
 
 
 def pinned_jinja2_version():
-    """The one pin of the oracle's Jinja2: requirements.txt (docs/parity.md, "Oracle pin")."""
-    for line in (HERE / "requirements.txt").read_text(encoding="utf-8").splitlines():
+    """The one pin of the oracle's Jinja2: requirements.in (docs/parity.md, "Oracle pin")."""
+    for line in (HERE / "requirements.in").read_text(encoding="utf-8").splitlines():
         name, sep, version = line.split("#")[0].strip().partition("==")
         if sep and name.strip().lower() == "jinja2":
             return version.strip()
-    sys.exit("requirements.txt does not pin jinja2==<version>")
+    sys.exit("requirements.in does not pin jinja2==<version>")
 
 
 JINJA2_VERSION = pinned_jinja2_version()

@@ -54,7 +54,7 @@ manylinux-aarch64-image = "manylinux_2_28"
 musllinux-x86_64-image = "musllinux_1_2"
 # The parity corpus through the installed wheel (python/tests/test_parity_corpus.py): each outcome must
 # be the one of the C++ ParityTest. The oracle and pytest pins are those of CI-python
-before-test = "python -m pip install -r {project}/test/parity/requirements.txt -r {project}/python/tests/upstream/requirements.txt"
+before-test = "python -m pip install --require-hashes -r {project}/test/parity/requirements.txt -r {project}/python/tests/upstream/requirements.txt"
 test-command = "python -m pytest -p no:cacheprovider -q -ra {project}/python/tests/test_parity_corpus.py"
 
 [tool.cibuildwheel.macos]
