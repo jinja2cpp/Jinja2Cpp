@@ -2594,6 +2594,14 @@ private:
         std::unique_ptr<InternalValue> blockSelf;
         // The ones whose closure or frame is gone are dropped when there are this many
         size_t pruneAt = 16;
+
+        ClosureCaptures() = default;
+        ClosureCaptures(const ClosureCaptures&) = delete;
+        ClosureCaptures(ClosureCaptures&&) = delete;
+        ClosureCaptures& operator=(const ClosureCaptures&) = delete;
+        ClosureCaptures& operator=(ClosureCaptures&&) = delete;
+        // Few contexts have one: kept out of the context's own destructor, which every render runs (docs/tasks/0709)
+        JINJA2CPP_COLD_INLINE ~ClosureCaptures() = default;
     };
     std::unique_ptr<ClosureCaptures> m_captures;
     // The aliases of the templates of a chain (BindChainAliases), by the depth of their top-level scope, the innermost
@@ -2611,6 +2619,14 @@ private:
         // empty until made
         InternalValue blockSelf;
         std::unique_ptr<ChainAliases> chainAliases;
+
+        Extras() = default;
+        Extras(const Extras&) = delete;
+        Extras(Extras&&) = delete;
+        Extras& operator=(const Extras&) = delete;
+        Extras& operator=(Extras&&) = delete;
+        // Few contexts have one: kept out of the context's own destructor, which every render runs (docs/tasks/0709)
+        JINJA2CPP_COLD_INLINE ~Extras() = default;
     };
     std::unique_ptr<Extras> m_extras;
     Extras& MakeExtras()
