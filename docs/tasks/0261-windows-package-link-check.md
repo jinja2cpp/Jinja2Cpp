@@ -4,6 +4,7 @@ priority: low
 area: ci
 depends: [0076]
 touches: [.github/workflows/windows-build.yml, test/package/]
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1188
 ---
 # Run the installed-package test and the ABI link probe on Windows
 
@@ -22,3 +23,7 @@ three jobs): reuse an existing row rather than adding one.
 
 **Done when.** A Windows static and a Windows shared row build and run test/package, and
 the v1 probe fails to link there.
+
+**Outcome.** The static half was already covered: the release source artifact step on the
+`/MT` row (0225) builds and runs test/package, the probe included. The shared row now runs
+check_package.cmake against its own build with a C++17 consumer.
