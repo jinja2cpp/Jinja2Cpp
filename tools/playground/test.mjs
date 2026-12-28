@@ -52,8 +52,9 @@ const errors = [
     ['a request that is not JSON', 'nope', /parse/],
     ['deep recursion is an error, not a crash', { template: '{% macro f(n) %}{{ f(n + 1) }}{% endmacro %}{{ f(0) }}' }, /recursion/i],
     ['deep brackets are an error, not a crash', { template: `{{ ${'('.repeat(100000)}1${')'.repeat(100000)} }}` }, /./],
-    ['output is bounded', { template: "{% for i in range(100000) %}{{ 'x' * 100 }}{% endfor %}" }, /maxOutputSize|limit/i],
-    ['memory is bounded', { template: "{% set ns = namespace(l=[]) %}{% for i in range(100000) %}{% do ns.l.append('x' * 100000) %}{% endfor %}{% set s = 'x' * 1000000000 %}" }, /./],
+    ['output is bounded', { template: "{% for i in range(100000) %}{{ 'x' * 100 }}{% endfor %}" }, /than its output limit allows/],
+    // Each string is within the other limits; the list that keeps them all is not
+    ['memory is bounded', { template: "{% set ns = namespace(l=[]) %}{% for i in range(200) %}{% set ns.l = ns.l + ['x' * 1000000] %}{% endfor %}" }, /values would take \d+ bytes/],
 ];
 for (const [name, request, message] of errors) {
     check(name, () => {
