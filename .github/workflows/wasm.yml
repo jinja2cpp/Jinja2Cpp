@@ -1,0 +1,73 @@
+name: wasm
+
+# The WebAssembly module of the browser playground (docs/tasks/0244): tools/playground built with
+# Emscripten and tested under Node. The website (jinja2cpp.github.io) builds the same directory at
+# the commit it pins and serves it at /playground/, so what breaks here would break the page.
+# cross-build.yml checks that the library itself builds with Emscripten.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    branches:
+      - master
+      - main
+    paths:
+      - 'CMakeLists.txt'
+      - 'cmake/**'
+      - 'thirdparty/**'
+      - 'include/**'
+      - 'src/**'
+      - 'bindings/**'
+      - 'tools/playground/**'
+      - '.github/workflows/wasm.yml'
+  push:
+    branches:
+      - master
+      - main
+    tags:
+      - '*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  playground:
+    name: Playground module (Emscripten)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      # The same release as cross-build.yml and the website's bin/build-playground
+      EMSDK_VERSION: '7.0.5'
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+    - name: Install Emscripten
+      run: |
+        git clone --depth 1 --branch "$EMSDK_VERSION" https://github.com/emscripten-core/emsdk.git "$HOME/emsdk"
+        "$HOME/emsdk/emsdk" install "$EMSDK_VERSION"
+        "$HOME/emsdk/emsdk" activate "$EMSDK_VERSION"
+
+    - name: Build
+      run: |
+        source "$HOME/emsdk/emsdk_env.sh"
+        emcmake cmake -S tools/playground -B .build -G Ninja -DCMAKE_BUILD_TYPE=Release
+        cmake --build .build --parallel
+        ls -l .build/jinja2cpp_playground.js .build/jinja2cpp_playground.wasm
+
+    - name: Test
+      run: |
+        source "$HOME/emsdk/emsdk_env.sh"
+        node tools/playground/test.mjs .build
+
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      with:
+        name: jinja2cpp-playground-wasm
+        path: |
+          .build/jinja2cpp_playground.js
+          .build/jinja2cpp_playground.wasm
+        if-no-files-found: error

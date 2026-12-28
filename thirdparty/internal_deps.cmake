@@ -35,8 +35,9 @@ FetchContent_Declare(
 FetchContent_MakeAvailable(fast_float)
 jinja2cpp_mark_system("${fast_float_SOURCE_DIR}")
 
-# The JSON libraries are for the tests and the command-line tool only: the library reads {% meta %} itself (0230 D6)
-if (JINJA2CPP_BUILD_TESTS OR JINJA2CPP_BUILD_CLI)
+# The JSON libraries are for the tests, the command-line tool and the browser playground only: the library reads
+# {% meta %} itself (0230 D6). JINJA2CPP_FETCH_NLOHMANN_JSON is set by tools/playground
+if (JINJA2CPP_BUILD_TESTS OR JINJA2CPP_BUILD_CLI OR JINJA2CPP_FETCH_NLOHMANN_JSON)
     set (JSON_BuildTests OFF CACHE BOOL "" FORCE)
     set (JSON_Install OFF CACHE BOOL "" FORCE)
     set (JSON_MultipleHeaders ON CACHE BOOL "" FORCE)

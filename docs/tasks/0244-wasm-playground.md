@@ -1,9 +1,9 @@
 ---
-status: open
+status: in-progress
 priority: low
 area: docs
 depends: [0239]
-touches: ["site:playground/", .github/workflows/wasm.yml]
+touches: ["site:playground/", tools/playground/, .github/workflows/wasm.yml, thirdparty/internal_deps.cmake]
 ---
 # A browser playground built with WebAssembly
 
@@ -19,3 +19,10 @@ show Python Jinja2's output through Pyodide for comparison. Not a 2.0 condition.
 
 **Done when.** The playground page is served from a CI-built wasm artifact of a tagged
 release and renders the getting-started examples.
+
+**State (2026-12-28).** The module is `tools/playground/` (one function: a JSON request in, a
+JSON reply out), built and tested under Node by `.github/workflows/wasm.yml`. The website builds
+the same directory at the commit it pins (`_data/library.yml`) with `bin/build-playground` and
+serves it at `/playground/`, with Python Jinja2 3.1.6 under Pyodide (Python 3.12, as the parity
+oracle) as an optional comparison. No 2.0 tag exists yet, so the pin is a master commit: the task
+is done once the pin names the release candidate or the tag.
