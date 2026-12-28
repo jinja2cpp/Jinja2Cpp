@@ -6692,7 +6692,7 @@ struct LentCallable
                 return IntValue2Value(fn.GetExpressionCallable()(callParams, context));
             }
             InternalValue result = RenderToString(context.GetRendererCallback(), [&](OutStream& stream) { fn.GetStatementCallable()(callParams, stream, context); });
-            result.SetMarkup(context.IsAutoescape());
+            result.SetMarkup(ResultIsMarkup(fn, context));
             return IntValue2Value(result);
         }
         catch (...)

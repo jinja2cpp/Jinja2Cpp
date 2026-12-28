@@ -2668,6 +2668,413 @@
     "imp.txt": "{% import 'mac.html' as M %}{{ M.k() }}"
    },
    "output": "<|<b>&'\"</b>"
+  },
+  {
+   "id": "autoescape.env_on_kept_self_called_with_both_settings",
+   "template": "{% set ns = namespace() %}{% include 'c' %}{% autoescape true %}{{ ns.s() }}{{ ns.s() is escaped }}{% endautoescape %}{% autoescape false %}{{ ns.s() }}{{ ns.s() is escaped }}{% endautoescape %}",
+   "context": {
+    "html": "<b>&'\"</b>",
+    "n": null,
+    "l": [
+     "<a>",
+     "<b>"
+    ]
+   },
+   "env": {
+    "autoescape": true
+   },
+   "templates": {
+    "c": "{% extends 'p' %}{% block b %}C{% endblock %}{% block t %}{% set ns.s = self.b %}{% endblock %}",
+    "p": "{% block b %}<p>{{ html }}{% set x %}<{% endset %}{{ x is escaped }}{{ (l|join('<'|safe)) is escaped }}{% endblock %}{% block t %}{% endblock %}"
+   },
+   "output": "CCTrueCTrue"
+  },
+  {
+   "id": "autoescape.env_on_kept_super_called_with_both_settings",
+   "template": "{% set ns = namespace() %}{% include 'c' %}{% autoescape true %}{{ ns.s() }}{{ ns.s() is escaped }}{% endautoescape %}{% autoescape false %}{{ ns.s() }}{{ ns.s() is escaped }}{% endautoescape %}",
+   "context": {
+    "html": "<b>&'\"</b>",
+    "n": null,
+    "l": [
+     "<a>",
+     "<b>"
+    ]
+   },
+   "env": {
+    "autoescape": true
+   },
+   "templates": {
+    "c": "{% extends 'p' %}{% block b %}C{% set ns.s = super %}{% endblock %}{% block t %}{% endblock %}",
+    "p": "{% block b %}<p>{{ html }}{% set x %}<{% endset %}{{ x is escaped }}{{ (l|join('<'|safe)) is escaped }}{% endblock %}{% block t %}{% endblock %}"
+   },
+   "output": "C<p>&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;TrueTrueTrue<p>&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;TrueTrueTrue"
+  },
+  {
+   "id": "autoescape.env_on_kept_self_super_called_with_both_settings",
+   "template": "{% set ns = namespace() %}{% include 'c' %}{% autoescape true %}{{ ns.s() }}{{ ns.s() is escaped }}{% endautoescape %}{% autoescape false %}{{ ns.s() }}{{ ns.s() is escaped }}{% endautoescape %}",
+   "context": {
+    "html": "<b>&'\"</b>",
+    "n": null,
+    "l": [
+     "<a>",
+     "<b>"
+    ]
+   },
+   "env": {
+    "autoescape": true
+   },
+   "templates": {
+    "c": "{% extends 'p' %}{% block b %}C{% endblock %}{% block t %}{% set ns.s = self.b.super %}{% endblock %}",
+    "p": "{% block b %}<p>{{ html }}{% set x %}<{% endset %}{{ x is escaped }}{{ (l|join('<'|safe)) is escaped }}{% endblock %}{% block t %}{% endblock %}"
+   },
+   "output": "C<p>&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;TrueTrueTrue<p>&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;TrueTrueTrue"
+  },
+  {
+   "id": "autoescape.env_off_kept_self_called_with_both_settings",
+   "template": "{% set ns = namespace() %}{% include 'c' %}{% autoescape true %}{{ ns.s() }}{{ ns.s() is escaped }}{% endautoescape %}{% autoescape false %}{{ ns.s() }}{{ ns.s() is escaped }}{% endautoescape %}",
+   "context": {
+    "html": "<b>&'\"</b>",
+    "n": null,
+    "l": [
+     "<a>",
+     "<b>"
+    ]
+   },
+   "env": {
+    "autoescape": false
+   },
+   "templates": {
+    "c": "{% extends 'p' %}{% block b %}C{% endblock %}{% block t %}{% set ns.s = self.b %}{% endblock %}",
+    "p": "{% block b %}<p>{{ html }}{% set x %}<{% endset %}{{ x is escaped }}{{ (l|join('<'|safe)) is escaped }}{% endblock %}{% block t %}{% endblock %}"
+   },
+   "output": "CCFalseCFalse"
+  },
+  {
+   "id": "autoescape.env_off_kept_super_called_with_both_settings",
+   "template": "{% set ns = namespace() %}{% include 'c' %}{% autoescape true %}{{ ns.s() }}{{ ns.s() is escaped }}{% endautoescape %}{% autoescape false %}{{ ns.s() }}{{ ns.s() is escaped }}{% endautoescape %}",
+   "context": {
+    "html": "<b>&'\"</b>",
+    "n": null,
+    "l": [
+     "<a>",
+     "<b>"
+    ]
+   },
+   "env": {
+    "autoescape": false
+   },
+   "templates": {
+    "c": "{% extends 'p' %}{% block b %}C{% set ns.s = super %}{% endblock %}{% block t %}{% endblock %}",
+    "p": "{% block b %}<p>{{ html }}{% set x %}<{% endset %}{{ x is escaped }}{{ (l|join('<'|safe)) is escaped }}{% endblock %}{% block t %}{% endblock %}"
+   },
+   "output": "C&lt;p&gt;&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;FalseFalseFalse<p><b>&'\"</b>FalseFalseFalse"
+  },
+  {
+   "id": "autoescape.env_off_kept_self_super_called_with_both_settings",
+   "template": "{% set ns = namespace() %}{% include 'c' %}{% autoescape true %}{{ ns.s() }}{{ ns.s() is escaped }}{% endautoescape %}{% autoescape false %}{{ ns.s() }}{{ ns.s() is escaped }}{% endautoescape %}",
+   "context": {
+    "html": "<b>&'\"</b>",
+    "n": null,
+    "l": [
+     "<a>",
+     "<b>"
+    ]
+   },
+   "env": {
+    "autoescape": false
+   },
+   "templates": {
+    "c": "{% extends 'p' %}{% block b %}C{% endblock %}{% block t %}{% set ns.s = self.b.super %}{% endblock %}",
+    "p": "{% block b %}<p>{{ html }}{% set x %}<{% endset %}{{ x is escaped }}{{ (l|join('<'|safe)) is escaped }}{% endblock %}{% block t %}{% endblock %}"
+   },
+   "output": "C&lt;p&gt;&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;FalseFalseFalse<p><b>&'\"</b>FalseFalseFalse"
+  },
+  {
+   "id": "autoescape.select_by_name_kept_self_html_called_from_html_html",
+   "template": "{% set ns = namespace() %}{% include 'c.html' %}|{% include 'use.html' %}",
+   "context": {
+    "html": "<b>&'\"</b>",
+    "n": null,
+    "l": [
+     "<a>",
+     "<b>"
+    ]
+   },
+   "env": {
+    "autoescape": [
+     "html"
+    ]
+   },
+   "templates": {
+    "c.html": "{% extends 'p.html' %}{% block b %}{{ html }}{{ super() }}{% endblock %}{% set ns.s = self.b %}",
+    "p.html": "{% block b %}<{{ html }}{% endblock %}",
+    "use.html": "{% set r = ns.s() %}{{ r is escaped }}{{ r }}{{ r ~ '<' }}"
+   },
+   "output": "&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;<&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;|True&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;<&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;<&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;&lt;"
+  },
+  {
+   "id": "autoescape.select_by_name_kept_self_html_called_from_html_txt",
+   "template": "{% set ns = namespace() %}{% include 'c.html' %}|{% include 'use.txt' %}",
+   "context": {
+    "html": "<b>&'\"</b>",
+    "n": null,
+    "l": [
+     "<a>",
+     "<b>"
+    ]
+   },
+   "env": {
+    "autoescape": [
+     "html"
+    ]
+   },
+   "templates": {
+    "c.html": "{% extends 'p.html' %}{% block b %}{{ html }}{{ super() }}{% endblock %}{% set ns.s = self.b %}",
+    "p.html": "{% block b %}<{{ html }}{% endblock %}",
+    "use.txt": "{% set r = ns.s() %}{{ r is escaped }}{{ r }}{{ r ~ '<' }}"
+   },
+   "output": "&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;<&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;|True&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;<&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;<&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;<"
+  },
+  {
+   "id": "autoescape.select_by_name_kept_self_txt_called_from_txt_html",
+   "template": "{% set ns = namespace() %}{% include 'c.txt' %}|{% include 'use.html' %}",
+   "context": {
+    "html": "<b>&'\"</b>",
+    "n": null,
+    "l": [
+     "<a>",
+     "<b>"
+    ]
+   },
+   "env": {
+    "autoescape": [
+     "html"
+    ]
+   },
+   "templates": {
+    "c.txt": "{% extends 'p.html' %}{% block b %}{{ html }}{{ super() }}{% endblock %}{% set ns.s = self.b %}",
+    "p.html": "{% block b %}<{{ html }}{% endblock %}",
+    "use.html": "{% set r = ns.s() %}{{ r is escaped }}{{ r }}{{ r ~ '<' }}"
+   },
+   "output": "<b>&'\"</b><&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;|False&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;&lt;&amp;lt;b&amp;gt;&amp;amp;&amp;#39;&amp;#34;&amp;lt;/b&amp;gt;&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;&lt;&amp;lt;b&amp;gt;&amp;amp;&amp;#39;&amp;#34;&amp;lt;/b&amp;gt;&lt;"
+  },
+  {
+   "id": "autoescape.select_by_name_kept_self_txt_called_from_txt_txt",
+   "template": "{% set ns = namespace() %}{% include 'c.txt' %}|{% include 'use.txt' %}",
+   "context": {
+    "html": "<b>&'\"</b>",
+    "n": null,
+    "l": [
+     "<a>",
+     "<b>"
+    ]
+   },
+   "env": {
+    "autoescape": [
+     "html"
+    ]
+   },
+   "templates": {
+    "c.txt": "{% extends 'p.html' %}{% block b %}{{ html }}{{ super() }}{% endblock %}{% set ns.s = self.b %}",
+    "p.html": "{% block b %}<{{ html }}{% endblock %}",
+    "use.txt": "{% set r = ns.s() %}{{ r is escaped }}{{ r }}{{ r ~ '<' }}"
+   },
+   "output": "<b>&'\"</b><&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;|False<b>&'\"</b><&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;<b>&'\"</b><&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;<"
+  },
+  {
+   "id": "autoescape.block_reference_called_in_include_under_setting",
+   "template": "{% block b %}<{{ html }}{% endblock %}{% set ns = namespace(s=self.b) %}{% autoescape true %}{% include 'i' %}{% endautoescape %}|{% include 'i' %}|{% block c %}{% autoescape true %}{% include 'i' %}{% endautoescape %}{% endblock %}",
+   "context": {
+    "html": "<b>&'\"</b>",
+    "n": null,
+    "l": [
+     "<a>",
+     "<b>"
+    ]
+   },
+   "env": {},
+   "templates": {
+    "i": "{% autoescape true %}{{ ns.s() }}{{ ns.s() is escaped }}{% endautoescape %}{% autoescape false %}{{ ns.s() }}{{ ns.s() is escaped }}{% endautoescape %}"
+   },
+   "output": "<<b>&'\"</b><<b>&'\"</b>True<<b>&'\"</b>True|&lt;&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;False<<b>&'\"</b>False|<<b>&'\"</b>True<<b>&'\"</b>True"
+  },
+  {
+   "id": "autoescape.env_on_block_reference_called_in_include_under_setting",
+   "template": "{% block b %}<{{ html }}{% endblock %}{% set ns = namespace(s=self.b) %}{% autoescape false %}{% include 'i' %}{% endautoescape %}|{% include 'i' %}|{% block c %}{% autoescape false %}{% include 'i' %}{% endautoescape %}{% endblock %}",
+   "context": {
+    "html": "<b>&'\"</b>",
+    "n": null,
+    "l": [
+     "<a>",
+     "<b>"
+    ]
+   },
+   "env": {
+    "autoescape": true
+   },
+   "templates": {
+    "i": "{% autoescape true %}{{ ns.s() }}{{ ns.s() is escaped }}{% endautoescape %}{% autoescape false %}{{ ns.s() }}{{ ns.s() is escaped }}{% endautoescape %}"
+   },
+   "output": "<&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;&lt;&amp;lt;b&amp;gt;&amp;amp;&amp;#39;&amp;#34;&amp;lt;/b&amp;gt;False<&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;False|<&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;True<&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;True|&lt;&amp;lt;b&amp;gt;&amp;amp;&amp;#39;&amp;#34;&amp;lt;/b&amp;gt;False<&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;False"
+  },
+  {
+   "id": "autoescape.block_reference_called_in_import_under_setting",
+   "template": "{% block b %}<{{ html }}{% endblock %}{% set ns = namespace(s=self.b) %}{% autoescape true %}{% import 'i' as i with context %}{{ i }}{% endautoescape %}|{% import 'i' as i with context %}{{ i }}",
+   "context": {
+    "html": "<b>&'\"</b>",
+    "n": null,
+    "l": [
+     "<a>",
+     "<b>"
+    ]
+   },
+   "env": {},
+   "templates": {
+    "i": "{% autoescape true %}{{ ns.s() }}{{ ns.s() is escaped }}{% endautoescape %}{% autoescape false %}{{ ns.s() }}{{ ns.s() is escaped }}{% endautoescape %}"
+   },
+   "output": "<<b>&'\"</b><<b>&'\"</b>True<<b>&'\"</b>True|&lt;&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;False<<b>&'\"</b>False"
+  },
+  {
+   "id": "autoescape.block_reference_called_in_imported_macro_under_setting",
+   "template": "{% import 'i' as i %}{% block b %}<{{ html }}{% endblock %}{% autoescape true %}{{ i.m(self.b) }}{% endautoescape %}|{{ i.m(self.b) }}",
+   "context": {
+    "html": "<b>&'\"</b>",
+    "n": null,
+    "l": [
+     "<a>",
+     "<b>"
+    ]
+   },
+   "env": {},
+   "templates": {
+    "i": "{% macro m(f) %}{{ f() is escaped }}{% autoescape true %}{{ f() }}{% endautoescape %}{% endmacro %}"
+   },
+   "output": "<<b>&'\"</b>True<<b>&'\"</b>|False&lt;&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;"
+  },
+  {
+   "id": "autoescape.env_on_super_called_in_imported_macro_under_setting",
+   "template": "{% extends 'p' %}{% import 'i' as i %}{% block b %}{% autoescape false %}{{ i.m(super) }}{% endautoescape %}|{{ i.m(super) }}{% endblock %}",
+   "context": {
+    "html": "<b>&'\"</b>",
+    "n": null,
+    "l": [
+     "<a>",
+     "<b>"
+    ]
+   },
+   "env": {
+    "autoescape": true
+   },
+   "templates": {
+    "p": "{% block b %}<{{ html }}{% endblock %}",
+    "i": "{% macro m(f) %}{{ f() is escaped }}{{ f() }}{% endmacro %}"
+   },
+   "output": "False&lt;&amp;lt;b&amp;gt;&amp;amp;&amp;#39;&amp;#34;&amp;lt;/b&amp;gt;|True<&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;"
+  },
+  {
+   "id": "autoescape.block_reference_of_module_called_under_setting",
+   "template": "{% import 'i' as i %}{% autoescape true %}{{ i.f() }}{{ i.f() is escaped }}{% endautoescape %}",
+   "context": {
+    "html": "<b>&'\"</b>",
+    "n": null,
+    "l": [
+     "<a>",
+     "<b>"
+    ]
+   },
+   "env": {},
+   "templates": {
+    "i": "{% block b %}<i>{% endblock %}{% set f = self.b %}"
+   },
+   "output": "&lt;i&gt;False"
+  },
+  {
+   "id": "autoescape.block_reference_called_through_two_includes",
+   "template": "{% block b %}<{% set x %}<{% endset %}{{ x is escaped }}{% endblock %}{% set ns = namespace(s=self.b) %}{% autoescape true %}{% include 'i' %}{% endautoescape %}",
+   "context": {
+    "html": "<b>&'\"</b>",
+    "n": null,
+    "l": [
+     "<a>",
+     "<b>"
+    ]
+   },
+   "env": {},
+   "templates": {
+    "i": "{% macro m() %}{% autoescape false %}{% include 'j' %}{% endautoescape %}{% endmacro %}{{ m() }}",
+    "j": "{% autoescape true %}{{ ns.s() }}{{ ns.s() is escaped }}{% endautoescape %}{% autoescape false %}{{ ns.s() }}{{ ns.s() is escaped }}{% endautoescape %}"
+   },
+   "output": "<False<TrueTrue<TrueTrue"
+  },
+  {
+   "id": "autoescape.block_reference_in_set_block_filter_and_call_block",
+   "template": "{% set ns = namespace() %}{% include 'c' %}{% autoescape true %}{% set x %}{{ ns.s() }}{% endset %}{{ x }}{% filter upper %}{{ ns.s() }}{% endfilter %}{% macro m() %}{{ caller() }}{% endmacro %}{% call m() %}{{ ns.s() }}{% endcall %}{{ [ns.s()]|join('<') }}{% endautoescape %}",
+   "context": {
+    "html": "<b>&'\"</b>",
+    "n": null,
+    "l": [
+     "<a>",
+     "<b>"
+    ]
+   },
+   "env": {},
+   "templates": {
+    "c": "{% block b %}<{{ html }}{% endblock %}{% set ns.s = self.b %}"
+   },
+   "output": "<<b>&'\"</b>&lt;&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;&LT;&LT;B&GT;&AMP;&#39;&#34;&LT;/B&GT;&lt;&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;&lt;&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;"
+  },
+  {
+   "id": "autoescape.kept_macro_set_block_called_under_setting",
+   "template": "{% set ns = namespace() %}{% include 'c' %}{% autoescape true %}{{ ns.m() }}{{ ns.x is escaped }}{{ ns.x }}{% endautoescape %}",
+   "context": {
+    "html": "<b>&'\"</b>",
+    "n": null,
+    "l": [
+     "<a>",
+     "<b>"
+    ]
+   },
+   "env": {},
+   "templates": {
+    "c": "{% macro m() %}{% set ns.x %}{{ html }}{% endset %}{% endmacro %}{% set ns.m = m %}"
+   },
+   "output": "False&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;"
+  },
+  {
+   "id": "autoescape.env_on_kept_macro_set_block_called_under_setting",
+   "template": "{% set ns = namespace() %}{% include 'c' %}{% autoescape false %}{{ ns.m() }}{{ ns.x is escaped }}{{ ns.x }}{% endautoescape %}",
+   "context": {
+    "html": "<b>&'\"</b>",
+    "n": null,
+    "l": [
+     "<a>",
+     "<b>"
+    ]
+   },
+   "env": {
+    "autoescape": true
+   },
+   "templates": {
+    "c": "{% macro m() %}{% set ns.x %}{{ html }}{% endset %}{% endmacro %}{% set ns.m = m %}"
+   },
+   "output": "True&lt;b&gt;&amp;&#39;&#34;&lt;/b&gt;"
+  },
+  {
+   "id": "autoescape.macro_of_block_set_block_called_in_include_under_setting",
+   "template": "{% macro m() %}{% set x %}<{% endset %}{{ x is escaped }}{{ (l|join('<'|safe)) is escaped }}{% endmacro %}{% block b %}{% autoescape true %}{% include 'i' %}{% endautoescape %}{% endblock %}|{% include 'i' %}",
+   "context": {
+    "html": "<b>&'\"</b>",
+    "n": null,
+    "l": [
+     "<a>",
+     "<b>"
+    ]
+   },
+   "env": {},
+   "templates": {
+    "i": "{{ m() }}"
+   },
+   "output": "TrueTrue|FalseFalse"
   }
  ]
 }

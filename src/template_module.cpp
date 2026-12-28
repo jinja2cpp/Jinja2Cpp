@@ -346,7 +346,7 @@ InternalValue InvokeInModule(RenderContext& context, const Callable& callable, c
         CheckRenderOutput();
     }
     InternalValue result(std::move(output));
-    result.SetMarkup(context.IsAutoescape());
+    result.SetMarkup(ResultIsMarkup(callable, context));
     return result;
 }
 

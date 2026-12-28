@@ -2302,7 +2302,7 @@ struct BoundMethodCall;
 class Callable
 {
 public:
-    enum Kind
+    enum Kind : std::uint8_t
     {
         GlobalFunc,
         SpecialFunc,
@@ -2361,6 +2361,11 @@ public:
     {
         return std::get<StatementCallable>(*m_callable);
     }
+
+    // A macro that is a block's reference, `self.b` or super() (Jinja2's BlockReference): its result is Markup under
+    // another setting than a macro's (ResultIsMarkup)
+    void SetBlockReference() { m_isBlockReference = true; }
+    [[nodiscard]] bool IsBlockReference() const { return m_isBlockReference; }
 
     void SetKeepAlive(std::shared_ptr<const void> keepAlive) { m_keepAlive = std::move(keepAlive); }
     [[nodiscard]] const void* GetKeepAlive() const { return m_keepAlive.get(); }
@@ -2475,6 +2480,7 @@ private:
     }
 
     Kind m_kind;
+    bool m_isBlockReference = false;
     // Which read of a bound method this copy is (NewRead); 0 for a callable read as it was made. In the padding after m_kind
     std::uint32_t m_read = 0;
     std::shared_ptr<const CallableHolder> m_callable;

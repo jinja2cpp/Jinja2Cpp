@@ -1,6 +1,7 @@
 """HTML autoescaping and Markup semantics."""
 CONTEXT = {"html": "<b>&'\"</b>", "n": None, "l": ["<a>", "<b>"]}
 AE = {"env": {"autoescape": True}}
+CALLS = "{% autoescape true %}{{ ns.s() }}{{ ns.s() is escaped }}{% endautoescape %}{% autoescape false %}{{ ns.s() }}{{ ns.s() is escaped }}{% endautoescape %}"
 CASES = [
     ("off_by_default", "{{ html }}"),
     ("env_on", "{{ html }}", AE),
@@ -214,4 +215,52 @@ CASES = [
      {"env": {"autoescape": ["html", "xml"]},
       "templates": {"mac.html": "{% macro k() %}{% set s %}<{% endset %}{{ s }}{% endmacro %}", "mac.txt": "{% macro m() %}{{ html }}{% endmacro %}",
                     "imp.txt": "{% import 'mac.html' as M %}{{ M.k() }}"}}),
+    # A block's reference, `self.b`, super() or `self.b.super`, is Markup under the autoescape in force in its own context, not
+    # the caller's; what its body makes, and a kept macro's, follows that context too (docs/tasks/0717). `CALLS` calls ns.s
+    # with both settings
+    *[(f"env_{env}_kept_{name}_called_with_both_settings", "{% set ns = namespace() %}{% include 'c' %}" + CALLS,
+       {"env": {"autoescape": env == "on"},
+        "templates": {"c": "{% extends 'p' %}{% block b %}C" + (store if "super" == name else "") + "{% endblock %}{% block t %}" + (store if "super" != name else "") + "{% endblock %}",
+                      "p": "{% block b %}<p>{{ html }}{% set x %}<{% endset %}{{ x is escaped }}{{ (l|join('<'|safe)) is escaped }}{% endblock %}{% block t %}{% endblock %}"}})
+      for env in ("on", "off")
+      for name, store in (("self", "{% set ns.s = self.b %}"), ("super", "{% set ns.s = super %}"), ("self_super", "{% set ns.s = self.b.super %}"))],
+    *[(f"select_by_name_kept_self_{case}_called_from_{case}_{caller}", "{% set ns = namespace() %}{% include 'c." + case + "' %}|{% include 'use." + caller + "' %}",
+       {"env": {"autoescape": ["html"]},
+        "templates": {"c." + case: "{% extends 'p.html' %}{% block b %}{{ html }}{{ super() }}{% endblock %}{% set ns.s = self.b %}", "p.html": "{% block b %}<{{ html }}{% endblock %}",
+                      "use." + caller: "{% set r = ns.s() %}{{ r is escaped }}{{ r }}{{ r ~ '<' }}"}})
+      for case in ("html", "txt") for caller in ("html", "txt")],
+    # While its template waits for the caller's: the setting around the include, import or call, also when it is set in a block
+    ("block_reference_called_in_include_under_setting",
+     "{% block b %}<{{ html }}{% endblock %}{% set ns = namespace(s=self.b) %}{% autoescape true %}{% include 'i' %}{% endautoescape %}|{% include 'i' %}|{% block c %}{% autoescape true %}{% include 'i' %}{% endautoescape %}{% endblock %}",
+     {"templates": {"i": CALLS}}),
+    ("env_on_block_reference_called_in_include_under_setting",
+     "{% block b %}<{{ html }}{% endblock %}{% set ns = namespace(s=self.b) %}{% autoescape false %}{% include 'i' %}{% endautoescape %}|{% include 'i' %}|{% block c %}{% autoescape false %}{% include 'i' %}{% endautoescape %}{% endblock %}",
+     {"env": {"autoescape": True}, "templates": {"i": CALLS}}),
+    ("block_reference_called_in_import_under_setting",
+     "{% block b %}<{{ html }}{% endblock %}{% set ns = namespace(s=self.b) %}{% autoescape true %}{% import 'i' as i with context %}{{ i }}{% endautoescape %}|{% import 'i' as i with context %}{{ i }}",
+     {"templates": {"i": CALLS}}),
+    ("block_reference_called_in_imported_macro_under_setting",
+     "{% import 'i' as i %}{% block b %}<{{ html }}{% endblock %}{% autoescape true %}{{ i.m(self.b) }}{% endautoescape %}|{{ i.m(self.b) }}",
+     {"templates": {"i": "{% macro m(f) %}{{ f() is escaped }}{% autoescape true %}{{ f() }}{% endautoescape %}{% endmacro %}"}}),
+    ("env_on_super_called_in_imported_macro_under_setting",
+     "{% extends 'p' %}{% import 'i' as i %}{% block b %}{% autoescape false %}{{ i.m(super) }}{% endautoescape %}|{{ i.m(super) }}{% endblock %}",
+     {"env": {"autoescape": True}, "templates": {"p": "{% block b %}<{{ html }}{% endblock %}", "i": "{% macro m(f) %}{{ f() is escaped }}{{ f() }}{% endmacro %}"}}),
+    ("block_reference_of_module_called_under_setting",
+     "{% import 'i' as i %}{% autoescape true %}{{ i.f() }}{{ i.f() is escaped }}{% endautoescape %}",
+     {"templates": {"i": "{% block b %}<i>{% endblock %}{% set f = self.b %}"}}),
+    ("block_reference_called_through_two_includes",
+     "{% block b %}<{% set x %}<{% endset %}{{ x is escaped }}{% endblock %}{% set ns = namespace(s=self.b) %}{% autoescape true %}{% include 'i' %}{% endautoescape %}",
+     {"templates": {"i": "{% macro m() %}{% autoescape false %}{% include 'j' %}{% endautoescape %}{% endmacro %}{{ m() }}", "j": CALLS}}),
+    ("block_reference_in_set_block_filter_and_call_block",
+     "{% set ns = namespace() %}{% include 'c' %}{% autoescape true %}{% set x %}{{ ns.s() }}{% endset %}{{ x }}{% filter upper %}{{ ns.s() }}{% endfilter %}{% macro m() %}{{ caller() }}{% endmacro %}{% call m() %}{{ ns.s() }}{% endcall %}{{ [ns.s()]|join('<') }}{% endautoescape %}",
+     {"templates": {"c": "{% block b %}<{{ html }}{% endblock %}{% set ns.s = self.b %}"}}),
+    ("kept_macro_set_block_called_under_setting",
+     "{% set ns = namespace() %}{% include 'c' %}{% autoescape true %}{{ ns.m() }}{{ ns.x is escaped }}{{ ns.x }}{% endautoescape %}",
+     {"templates": {"c": "{% macro m() %}{% set ns.x %}{{ html }}{% endset %}{% endmacro %}{% set ns.m = m %}"}}),
+    ("env_on_kept_macro_set_block_called_under_setting",
+     "{% set ns = namespace() %}{% include 'c' %}{% autoescape false %}{{ ns.m() }}{{ ns.x is escaped }}{{ ns.x }}{% endautoescape %}",
+     {"env": {"autoescape": True}, "templates": {"c": "{% macro m() %}{% set ns.x %}{{ html }}{% endset %}{% endmacro %}{% set ns.m = m %}"}}),
+    ("macro_of_block_set_block_called_in_include_under_setting",
+     "{% macro m() %}{% set x %}<{% endset %}{{ x is escaped }}{{ (l|join('<'|safe)) is escaped }}{% endmacro %}{% block b %}{% autoescape true %}{% include 'i' %}{% endautoescape %}{% endblock %}|{% include 'i' %}",
+     {"templates": {"i": "{{ m() }}"}}),
 ]

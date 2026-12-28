@@ -2956,6 +2956,8 @@ struct SelfBlockCall
         const auto home = site.Resolve(context);
         TemplateFrame* frame = LiveFrame(curFrame, home);
         RenderContext blockContext(*home.context, LinkOfBlock(frame, home));
+        WaitingEvalContext callerWaits;
+        blockContext.EnterEvalContextOf(site, context, callerWaits);
         // The `self` of a scoped block call that still runs (TopLevelBlockSelf, DerivedBlockSelf): Jinja2 calls the block
         // with that call's derived context, so the block's end copies the top level for its closures, as an unscoped
         // block in the scoped one's body does (docs/tasks/0644)
@@ -3064,6 +3066,8 @@ struct SuperBlockCall
         // passes it to): a context on them in the block's own
         const auto link = LinkOfBlock(chain, home);
         RenderContext superContext(*home.context, link);
+        WaitingEvalContext callerWaits;
+        superContext.EnterEvalContextOf(site, context, callerWaits);
         // The frames it was taken in have ended: it sees what they held (ClosureCapture)
         CopyCaptured(superContext, site, home);
         if (home.kept == ClosureHome::Kept::Frames)
@@ -3098,6 +3102,15 @@ struct SuperBlockCall
     }
 };
 
+// `call`, a SelfBlockCall or a SuperBlockCall, as a value
+template<typename Call>
+Callable MakeBlockReference(Call&& call)
+{
+    Callable result(Callable::Macro, std::forward<Call>(call));
+    result.SetBlockReference();
+    return result;
+}
+
 // The attributes of Jinja2's BlockReference: `name`, and `super`, the reference to the block below in the chain
 InternalValue AttributeOf(const std::string& name, std::size_t depth, const std::shared_ptr<SelfBlocks>& owner, const ClosureSite& site, const Callable& callable, std::string_view field)
 {
@@ -3116,7 +3129,7 @@ InternalValue AttributeOf(const std::string& name, std::size_t depth, const std:
         // MakeUndefined says what is missing
         return {};
     }
-    Callable super(Callable::Macro, SuperBlockCall{ name, depth, owner, site });
+    auto super = MakeBlockReference(SuperBlockCall{ name, depth, owner, site });
     super.SetKeepAlive(callable.ShareKeepAlive());
     return InternalValue(std::move(super));
 }
@@ -3130,7 +3143,7 @@ InternalValue MakeSelfOf(const BlocksStack& stack, const std::shared_ptr<SelfBlo
     for (const auto& block : stack.blocks)
     {
         std::string blockName(block.first);
-        self[blockName] = MakeWrapped(WithKeepAlive(Callable(Callable::Macro, SelfBlockCall{ blockName, owner, site, std::string(templateName) }), keepAlive));
+        self[blockName] = MakeWrapped(WithKeepAlive(MakeBlockReference(SelfBlockCall{ blockName, owner, site, std::string(templateName) }), keepAlive));
     }
     // Who it is, which a copy of it that a frame's copy rebuilds shares, to stay `sameas` it (docs/tasks/0529)
     return CreateObjectAdapter(
@@ -3151,6 +3164,18 @@ namespace
 {
 const InternalValueMap* SelfBlocksOfValue(const InternalValue& value);
 } // namespace
+
+bool BlockResultIsMarkup(const Callable& callable, const RenderContext& context)
+{
+    const auto& function = callable.GetStatementCallable();
+    if (const auto* block = function.target<SelfBlockCall>())
+    {
+        return context.AutoescapeOf(block->site);
+    }
+    const auto* super = function.target<SuperBlockCall>();
+    JINJA2CPP_ASSERT(super);
+    return context.AutoescapeOf(super->site);
+}
 
 InternalValue BlockReferenceAttribute(const Callable& callable, std::string_view field)
 {
@@ -3468,6 +3493,7 @@ ClosureSite::ClosureSite(RenderContext& context, size_t depth)
     , m_depth(static_cast<uint32_t>(depth))
     , m_serial(context.SerialBelow(depth))
     , m_endsWithCall(context.m_endsWithCall)
+    , m_evalContext(context.m_evalContext)
 {
     // A template's top-level scope lives as long as the context it runs in
     if (const auto* frame = context.GetTemplateFrame())
@@ -4768,7 +4794,7 @@ InternalValue MakeSuperBlock(RenderContext& values, const TemplateFrame& frame, 
         site = ClosureSite(*call, frame.baseDepth);
         capture = site.CaptureOwnedBy(*call);
     }
-    Callable super(Callable::Macro, SuperBlockCall{ std::string(name), depth, std::move(owner), std::move(site) });
+    auto super = MakeBlockReference(SuperBlockCall{ std::string(name), depth, std::move(owner), std::move(site) });
     super.SetKeepAlive(std::move(capture));
     return InternalValue(std::move(super));
 }
@@ -5046,6 +5072,10 @@ void TemplateRenderer::RenderBody(OutStream& os, RenderContext& values, BlocksSt
     // template's too; a parent runs in its child's and keeps the child's runtime setting, as
     // Jinja2's EvalContext belongs to the context
     AutoescapeGuard autoescapeGuard(values, asParent ? values.IsAutoescape() : m_autoescape, m_autoescape);
+    if (!asParent)
+    {
+        values.SetEvalContextSetting(m_autoescape);
+    }
     TemplateFrame frame;
     frame.blocks = stack ? stack : &noBlocks;
     frame.extendable = stack;
@@ -5246,7 +5276,7 @@ void CompleteSelfs(RenderContext& values, TemplateFrame& frame, const Parent& pa
             }
             auto call = *model.GetStatementCallable().template target<SelfBlockCall>();
             call.name = name;
-            Callable added(Callable::Macro, std::move(call));
+            auto added = MakeBlockReference(std::move(call));
             added.SetKeepAlive(model.ShareKeepAlive());
             map->SetValue(std::move(name), InternalValue(std::move(added)));
         }
@@ -5422,6 +5452,8 @@ void RenderIncludedTemplate(const TemplateImpl<CharT>& tpl, bool withContext, Ou
     }
     // Its macros and `self` kept past the include see what it saw (0323)
     innerContext.SetEndsBeforeRender();
+    WaitingEvalContext includerWaits;
+    innerContext.CalledFrom(values, includerWaits);
     // Declared after the context: the loop is put back once the closures of the include took what it saw
     LoopHiding hidden;
     bool failed = false;
@@ -5729,6 +5761,32 @@ void ImportStatement::Render(OutStream& /*os*/, RenderContext& values)
     {
         module.SetTreeOwner(VisitTemplateImpl<std::shared_ptr<const void>>(tpl, true, [](const auto& tplPtr) { return std::shared_ptr<const void>(tplPtr); }));
     }
+    // The importer waits only while the module renders, which outlives this statement
+    const auto render = [&module, &values, &tpl] {
+        class ImporterWaits
+        {
+        public:
+            ImporterWaits(RenderContext& context, const RenderContext& importer)
+                : m_context(context)
+            {
+                context.CalledFrom(importer, m_waiting);
+            }
+            ImporterWaits(const ImporterWaits&) = delete;
+            ImporterWaits(ImporterWaits&&) = delete;
+            ImporterWaits& operator=(const ImporterWaits&) = delete;
+            ImporterWaits& operator=(ImporterWaits&&) = delete;
+            ~ImporterWaits() { m_context.EndCalledFrom(); }
+
+        private:
+            RenderContext& m_context;
+            WaitingEvalContext m_waiting;
+        };
+        const ImporterWaits importerWaits(module.Context(), values);
+        VisitTemplateImpl<bool>(tpl, true, [&module](const auto& tplPtr) {
+            module.Render(*tplPtr);
+            return true;
+        });
+    };
     // Made by a host's call of a module's macro, it ends with that call (docs/tasks/0301);
     // one imported without context is shared on for the module's life, and so is what its
     // top level imports
@@ -5742,10 +5800,7 @@ void ImportStatement::Render(OutStream& /*os*/, RenderContext& values)
         {
             module.SetImporter(this);
         }
-        VisitTemplateImpl<bool>(tpl, true, [&module](const auto& tplPtr) {
-            module.Render(*tplPtr);
-            return true;
-        });
+        render();
         module.Context().SetTopLevelRun();
         ImportNames(values, nodes, module, name);
         // The modules imported before, in a loop's earlier pass, go once nothing reaches them: a loop of imports that
@@ -5777,10 +5832,7 @@ void ImportStatement::Render(OutStream& /*os*/, RenderContext& values)
         bool m_shared = false;
     };
     SharedModuleScope scope(callback);
-    VisitTemplateImpl<bool>(tpl, true, [&module](const auto& tplPtr) {
-        module.Render(*tplPtr);
-        return true;
-    });
+    render();
     // Shared once complete: a module that imports itself recurses, as in Jinja2
     callback.ShareModule(tpl, module);
     scope.Shared();
