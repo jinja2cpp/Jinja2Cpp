@@ -11,6 +11,7 @@
 #pragma warning(disable : 4702)
 #endif
 
+#include <fmt/base.h>   // IWYU pragma: export
 #include <fmt/format.h> // IWYU pragma: export
 #include <fmt/xchar.h>  // IWYU pragma: export
 
