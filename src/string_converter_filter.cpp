@@ -7,6 +7,7 @@
 #include "internal_value.h"
 #include "markup.h"
 #include "prompt_escape.h"
+#include "recursion_guard.h"
 #include "render_context.h"
 #include "span.h"
 #include "text_search.h"

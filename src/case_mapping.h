@@ -2,6 +2,7 @@
 #define JINJA2CPP_SRC_CASE_MAPPING_H
 
 #include "internal_value.h"
+#include "recursion_guard.h"
 #include "unicode_case.h"
 
 #include <cstddef>

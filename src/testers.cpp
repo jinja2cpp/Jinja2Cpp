@@ -10,6 +10,7 @@
 #include "markup.h"
 #include "internal_value.h"
 #include "python_format.h"
+#include "recursion_guard.h"
 #include "render_context.h"
 #include "set_index.h"
 #include "template_dict.h"
