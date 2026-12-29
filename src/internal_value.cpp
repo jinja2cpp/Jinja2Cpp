@@ -2441,12 +2441,17 @@ bool AccessorIsLent(const Container& container) noexcept
 template<typename Container>
 bool AccessorHasOtherOwners(const Container& container) noexcept
 {
-    const auto& accessor = detail::GenericAccessorAccess::Get(container);
-    if (const auto* holder = std::get_deleter<LentItemHolder<Container>>(accessor))
+    // A loop: a host that hands back what it was handed adds a holder each time (docs/tasks/0723)
+    const auto* current = &container;
+    while (const auto* holder = std::get_deleter<LentItemHolder<Container>>(detail::GenericAccessorAccess::Get(*current)))
     {
-        return !IsSoleOwner(accessor) || AccessorHasOtherOwners(holder->nested);
+        if (!IsSoleOwner(detail::GenericAccessorAccess::Get(*current)))
+        {
+            return true;
+        }
+        current = &holder->nested;
     }
-    return AccessorIsLent(container) || !IsSoleOwner(accessor);
+    return AccessorIsLent(*current) || !IsSoleOwner(detail::GenericAccessorAccess::Get(*current));
 }
 } // namespace
 
@@ -2700,8 +2705,8 @@ public:
         // The index of the next item, and whether the enumeration reads the cell from it on
         size_t m_next = 0;
         bool m_onCell = false;
-        // The pair MoveNextPair took apart last, held until the next step: its items may borrow from it (a list the host's
-        // object reflects of its own member)
+        // The pair MoveNextPair took apart last, held until the next step as a loop holds its item: a list the pair lent
+        // keeps it (docs/tasks/0723), but a host object or a callable that shows a member of the pair does not
         std::optional<Value> m_pair;
 
         Enumerator(std::optional<ListEnumeratorPtr> e, std::shared_ptr<const void> owner, const GenericListAdapter* list)
@@ -7474,10 +7479,10 @@ InputValueConvertor::result_t InputValueConvertor::ConvertUserCallable(const Use
 
 } // namespace visitors
 
-InternalValue MakeHostObjectCallable(std::shared_ptr<const IHostObject> object)
+InternalValue MakeHostObjectCallable(std::function<Value(const UserCallableParams&)> call)
 {
     // With the call site, which a host's callable that reads the context needs (Python's pass_context)
-    UserCallable callable([object = std::move(object)](const UserCallableParams& params) { return object->Call(params); }, { ArgInfo(ArgInfo::VarArgs), ArgInfo(ArgInfo::VarKwArgs), ArgInfo(ArgInfo::Context) });
+    UserCallable callable(std::move(call), { ArgInfo(ArgInfo::VarArgs), ArgInfo(ArgInfo::VarKwArgs), ArgInfo(ArgInfo::Context) });
     callable.keepUndefined = true;
     return visitors::InputValueConvertor::ConvertUserCallable(callable);
 }

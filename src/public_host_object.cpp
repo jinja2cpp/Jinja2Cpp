@@ -75,6 +75,15 @@ bool IHostObject::ItemAtTo(size_t index, HostResult& out) const
     {
         return false;
     }
+    // The list may own its items and goes with this call: a list or map read from it keeps it, and `out` the object
+    // (docs/tasks/0723)
+    const auto give = [&items, &out](Value item) {
+        if (MayLendContainers(item))
+        {
+            LendContainers(item, detail::GenericAccessorAccess::Get(*items));
+        }
+        out.Set(std::move(item));
+    };
     const auto* accessor = items->GetAccessor();
     if (const auto* indexer = accessor->GetIndexer())
     {
@@ -84,7 +93,7 @@ bool IHostObject::ItemAtTo(size_t index, HostResult& out) const
             {
                 return false;
             }
-            out.Set(indexer->GetItemByIndex(static_cast<int64_t>(index)));
+            give(indexer->GetItemByIndex(static_cast<int64_t>(index)));
             return true;
         }
     }
@@ -100,9 +109,37 @@ bool IHostObject::ItemAtTo(size_t index, HostResult& out) const
             return false;
         }
     }
-    out.Set((*enumerator)->GetCurrent());
+    give((*enumerator)->GetCurrent());
     return true;
 }
+
+namespace
+{
+class EngineBridge;
+
+// Keeps the object of `bridge` alive
+std::shared_ptr<const void> OwnerOf(const EngineBridge& bridge);
+
+// What HostResult::m_target points to: the engine's value a read writes, and where the object that is read comes from: its
+// bridge, or the map of the host's that holds it (`map`, when `bridge` is null). A list or map the object gives may be its own
+// data, so it keeps the object (docs/tasks/0723); any other result pays for no owner
+struct HostResultTarget
+{
+    InternalValue& value;
+    const EngineBridge* bridge;
+    const GenericMap* map;
+
+    [[nodiscard]] std::shared_ptr<const void> Owner() const
+    {
+        return bridge ? OwnerOf(*bridge) : std::shared_ptr<const void>(detail::GenericAccessorAccess::Get(*map));
+    }
+};
+
+HostResultTarget& TargetOf(void* target) noexcept
+{
+    return *static_cast<HostResultTarget*>(target);
+}
+} // namespace
 
 // HostResult writes the engine's value it was made for
 
@@ -116,45 +153,50 @@ namespace detail
 // The library's access to HostResult: it makes one over a value of its own
 struct HostResultAccess
 {
-    static HostResult Make(InternalValue& target) noexcept { return HostResult(&target); }
+    static HostResult Make(HostResultTarget& target) noexcept { return HostResult(&target); }
 };
 } // namespace detail
 
 void HostResult::SetNone()
 {
-    *static_cast<InternalValue*>(m_target) = InternalValue(NoneValue{});
+    TargetOf(m_target).value = InternalValue(NoneValue{});
 }
 
 void HostResult::Set(bool value)
 {
-    *static_cast<InternalValue*>(m_target) = InternalValue(value);
+    TargetOf(m_target).value = InternalValue(value);
 }
 
 void HostResult::Set(int64_t value)
 {
-    *static_cast<InternalValue*>(m_target) = InternalValue(value);
+    TargetOf(m_target).value = InternalValue(value);
 }
 
 void HostResult::Set(double value)
 {
-    *static_cast<InternalValue*>(m_target) = InternalValue(value);
+    TargetOf(m_target).value = InternalValue(value);
 }
 
 void HostResult::SetString(std::string_view text)
 {
-    *static_cast<InternalValue*>(m_target) = InternalValue::FromText(text);
+    TargetOf(m_target).value = InternalValue::FromText(text);
 }
 
 void HostResult::SetMarkup(std::string_view text)
 {
-    auto& target = *static_cast<InternalValue*>(m_target);
+    auto& target = TargetOf(m_target).value;
     target = InternalValue::FromText(text);
     target.SetMarkup();
 }
 
 void HostResult::Set(Value value)
 {
-    *static_cast<InternalValue*>(m_target) = HostResultToInternal(std::move(value));
+    const auto& target = TargetOf(m_target);
+    if (MayLendContainers(value))
+    {
+        LendContainers(value, target.Owner());
+    }
+    target.value = HostResultToInternal(std::move(value));
 }
 
 std::optional<Value> IHostObject::GetSlice(const Value& /*start*/, const Value& /*stop*/, const Value& /*step*/) const
@@ -380,12 +422,13 @@ InternalValue UndefinedFromDescription(const UndefinedDescription& description)
     return InternalValue(UndefinedValue{ info.get() });
 }
 
-// A read through a fast form of IHostObject: `read(out)` writes the value into the engine's storage
+// A read of `bridge`'s object through a fast form of IHostObject: `read(out)` writes the value into the engine's storage
 template<typename Read>
-std::optional<InternalValue> ReadTo(Read&& read)
+std::optional<InternalValue> ReadTo(const EngineBridge& bridge, Read&& read)
 {
     std::optional<InternalValue> result(std::in_place, NoneValue{});
-    auto out = detail::HostResultAccess::Make(*result);
+    HostResultTarget target{ *result, &bridge, nullptr };
+    auto out = detail::HostResultAccess::Make(target);
     if (!std::forward<Read>(read)(out))
     {
         result.reset();
@@ -394,8 +437,9 @@ std::optional<InternalValue> ReadTo(Read&& read)
 }
 
 // The two items of an object the engine iterates by index (EngineBridge::Iterate); false for any other object, and for one
-// whose length changed meanwhile: the general unpacking reports what is left of it
-bool ReadPair(const IHostObject& object, InternalValue& first, InternalValue& second)
+// whose length changed meanwhile: the general unpacking reports what is left of it. The object is `bridge`'s, or `map`'s when
+// that is null
+bool ReadPair(const IHostObject& object, const EngineBridge* bridge, const GenericMap* map, InternalValue& first, InternalValue& second)
 {
     if (!object.IsSequence() || !object.IteratesByIndex() || object.Len() != size_t{ 2 })
     {
@@ -404,8 +448,10 @@ bool ReadPair(const IHostObject& object, InternalValue& first, InternalValue& se
     // A read that writes nothing gives None
     first = InternalValue(NoneValue{});
     second = InternalValue(NoneValue{});
-    auto firstOut = detail::HostResultAccess::Make(first);
-    auto secondOut = detail::HostResultAccess::Make(second);
+    HostResultTarget firstTarget{ first, bridge, map };
+    HostResultTarget secondTarget{ second, bridge, map };
+    auto firstOut = detail::HostResultAccess::Make(firstTarget);
+    auto secondOut = detail::HostResultAccess::Make(secondTarget);
     // The length again: a read that added an item leaves too many to unpack, which the general unpacking reports
     return object.ItemAtTo(0, firstOut) && object.ItemAtTo(1, secondOut) && object.Len() == size_t{ 2 };
 }
@@ -415,8 +461,9 @@ bool ReadPair(const IHostObject& object, InternalValue& first, InternalValue& se
 class HostSequenceList final : public IndexedListAccessorImpl<HostSequenceList>
 {
 public:
-    HostSequenceList(const IHostObject* object, IntrusivePtr<const HostObjectAccessor> holder)
+    HostSequenceList(const IHostObject* object, const EngineBridge& bridge, IntrusivePtr<const HostObjectAccessor> holder)
         : m_object(object)
+        , m_bridge(&bridge)
         , m_holder(std::move(holder))
     {
         SetBorrowed();
@@ -429,31 +476,33 @@ public:
         {
             return std::nullopt;
         }
-        return ReadTo([this, idx](HostResult& out) { return m_object->ItemAtTo(static_cast<size_t>(idx), out); });
+        return ReadTo(*m_bridge, [this, idx](HostResult& out) { return m_object->ItemAtTo(static_cast<size_t>(idx), out); });
     }
     // Past the end (an object that shrank between Len and the read) is undefined, as for the other indexed lists
     [[nodiscard]] InternalValue GetCurrentItem(int64_t idx) const
     {
         InternalValue item(NoneValue{});
-        auto out = detail::HostResultAccess::Make(item);
+        HostResultTarget target{ item, m_bridge, nullptr };
+        auto out = detail::HostResultAccess::Make(target);
         if (idx < 0 || !m_object->ItemAtTo(static_cast<size_t>(idx), out))
         {
             return {};
         }
         return item;
     }
-    // The items own what they hold: strings are copied, host values own their objects
+    // The items own what they hold: strings are copied, host values own their objects, lists and maps keep this one
     [[nodiscard]] bool ShouldExtendLifetime() const override { return false; }
     // The host's data: list() copies it
     [[nodiscard]] const void* GetIdentity() const override { return m_object->Identity(); }
     // A list the template may change through the object's methods ({% do l.append(x) %}): loop.length is its Len
     // when first read, as in Jinja2 (an object that never changes gives the same length either way)
     [[nodiscard]] bool HasLiveSize() const override { return true; }
-    [[nodiscard]] GenericList CreateGenericList() const override { return GenericList(std::make_shared<const HostSequenceList>(m_object, m_holder)); }
+    [[nodiscard]] GenericList CreateGenericList() const override { return GenericList(std::make_shared<const HostSequenceList>(m_object, *m_bridge, m_holder)); }
 
 private:
     const IHostObject* m_object;
-    // The accessor that owns the object
+    const EngineBridge* m_bridge;
+    // The accessor that owns the object, and the bridge is part of
     IntrusivePtr<const HostObjectAccessor> m_holder;
 };
 
@@ -479,6 +528,15 @@ public:
 
     [[nodiscard]] const IHostObject* Object() const noexcept { return m_object; }
     [[nodiscard]] const std::shared_ptr<const IHostObject>& Owner() const noexcept { return m_owner; }
+    [[nodiscard]] const HostObjectAccessor* Holder() const noexcept { return m_holder; }
+    // Makes the lists and maps in `value`, which the object returned, keep the object (docs/tasks/0723)
+    void KeepObjectIn(Value& value) const
+    {
+        if (MayLendContainers(value))
+        {
+            LendContainers(value, OwnerOf(*this));
+        }
+    }
     // The object's destructor runs in the bridge's, when it lives in the bridge's block
     void DestroyInline() noexcept { m_object->~IHostObject(); }
 
@@ -487,7 +545,7 @@ public:
     [[nodiscard]] std::string Repr() const override { return m_object->Repr(); }
     [[nodiscard]] std::optional<InternalValue> GetAttr(const std::string& name) const override
     {
-        return ReadTo([this, &name](HostResult& out) { return m_object->GetAttrTo(name, out); });
+        return ReadTo(*this, [this, &name](HostResult& out) { return m_object->GetAttrTo(name, out); });
     }
     [[nodiscard]] std::optional<InternalValue> GetItem(const InternalValue& key) const override
     {
@@ -527,7 +585,7 @@ public:
         }
         return ToEngine(m_object->Iterate());
     }
-    [[nodiscard]] bool UnpackPair(InternalValue& first, InternalValue& second) const override { return ReadPair(*m_object, first, second); }
+    [[nodiscard]] bool UnpackPair(InternalValue& first, InternalValue& second) const override { return ReadPair(*m_object, this, nullptr, first, second); }
     [[nodiscard]] std::optional<ListAdapter> Reversed() const override { return ToEngine(m_object->Reversed()); }
     [[nodiscard]] std::optional<bool> Contains(const InternalValue& item) const override { return m_object->Contains(ToHostValue(item)); }
     [[nodiscard]] std::optional<size_t> Len() const override { return m_object->Len(); }
@@ -562,7 +620,7 @@ public:
         entries.reserve(pairs->size());
         for (auto& [key, value] : *pairs)
         {
-            entries.push_back(KeyValuePair{ HostResultToInternal(std::move(key)), HostResultToInternal(std::move(value)) });
+            entries.push_back(KeyValuePair{ ResultToEngine(std::move(key)), ResultToEngine(std::move(value)) });
         }
         return entries;
     }
@@ -574,28 +632,38 @@ public:
 private:
     [[nodiscard]] ListAdapter ByIndex() const
     {
-        return ListAdapter(MakeRef<const HostSequenceList>(m_object, IntrusivePtr<const HostObjectAccessor>(m_holder)));
+        return ListAdapter(MakeRef<const HostSequenceList>(m_object, *this, IntrusivePtr<const HostObjectAccessor>(m_holder)));
     }
     [[nodiscard]] std::optional<InternalValue> GetItemByView(std::string_view key) const
     {
-        return ReadTo([this, key](HostResult& out) { return m_object->GetItemTo(key, out); });
+        return ReadTo(*this, [this, key](HostResult& out) { return m_object->GetItemTo(key, out); });
     }
-    static std::optional<InternalValue> ToEngine(std::optional<Value> value)
+    // What the object returned, while the call's arguments live: the result may be a view into them (docs/tasks/0665). A list
+    // or map in it may be the object's own data and keeps the object (docs/tasks/0723)
+    [[nodiscard]] InternalValue ResultToEngine(Value&& value) const
+    {
+        KeepObjectIn(value);
+        return HostResultToInternal(std::move(value));
+    }
+    [[nodiscard]] std::optional<InternalValue> ToEngine(std::optional<Value> value) const
     {
         if (!value)
         {
             return std::nullopt;
         }
-        // While the call's arguments live: the result may be a view into them (docs/tasks/0665)
-        return HostResultToInternal(std::move(*value));
+        return ResultToEngine(std::move(*value));
     }
-    static std::optional<ListAdapter> ToEngine(std::optional<GenericList> list)
+    [[nodiscard]] std::optional<ListAdapter> ToEngine(std::optional<GenericList> list) const
     {
         if (!list)
         {
             return std::nullopt;
         }
-        return ListAdapter::CreateAdapter(std::move(*list));
+        if (!list->IsValid())
+        {
+            return ListAdapter::CreateAdapter(std::move(*list));
+        }
+        return ListAdapter::CreateAdapter(WithOwner(OwnerOf(*this), std::move(*list)));
     }
 
     // The call of the object as a callable of the engine, made with the first call. Published with a compare-exchange
@@ -607,8 +675,12 @@ private:
         {
             return *call;
         }
-        // The callable lives in the bridge, which owns the object
-        auto made = std::make_unique<const InternalValue>(MakeHostObjectCallable(m_owner ? m_owner : std::shared_ptr<const IHostObject>(std::shared_ptr<void>(), m_object)));
+        // The callable lives in the bridge, which owns the object: nothing outside the bridge copies it
+        auto made = std::make_unique<const InternalValue>(MakeHostObjectCallable([this](const UserCallableParams& params) {
+            auto result = m_object->Call(params);
+            KeepObjectIn(result);
+            return result;
+        }));
         const InternalValue* expected = nullptr;
         if (m_call.compare_exchange_strong(expected, made.get(), std::memory_order_acq_rel, std::memory_order_acquire))
         {
@@ -667,6 +739,9 @@ public:
     // The GenericMap that holds `bridge`
     static GenericMap Share(const IntrusivePtr<const HostBridge>& bridge) { return GenericMap(bridge->MakeShared()); }
 
+    // A pointer that owns the bridge
+    [[nodiscard]] std::shared_ptr<const void> ShareSelf() const { return MakeShared(); }
+
     // The engine's accessor
     [[nodiscard]] const IEngineHostObject* GetHostObject() const override { return &m_engine; }
     [[nodiscard]] GenericMap CreateGenericMap() const override { return GenericMap(MakeShared()); }
@@ -687,6 +762,7 @@ public:
         const auto& object = Object();
         if (auto attr = object.GetAttr(name))
         {
+            m_engine.KeepObjectIn(*attr);
             return attr;
         }
         const Value key{ std::string(name) };
@@ -694,6 +770,7 @@ public:
         if (value)
         {
             OwnViewsInto(*value, key.AsString());
+            m_engine.KeepObjectIn(*value);
         }
         return value;
     }
@@ -720,6 +797,7 @@ public:
                 if (value)
                 {
                     OwnViews(*value);
+                    m_engine.KeepObjectIn(*value);
                 }
                 items.emplace_back(std::move(key), value ? std::move(*value) : Value());
             }
@@ -812,6 +890,17 @@ private:
     mutable std::max_align_t m_slot[(48 + sizeof(std::max_align_t) - 1) / sizeof(std::max_align_t)]{};
 };
 
+std::shared_ptr<const void> OwnerOf(const EngineBridge& bridge)
+{
+    // An object that lives in the bridge's own block is kept by the bridge
+    if (const auto& owner = bridge.Owner())
+    {
+        return owner;
+    }
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast): a HostBridge alone makes an EngineBridge, and passes itself
+    return static_cast<const HostBridge*>(bridge.Holder())->ShareSelf();
+}
+
 constexpr size_t AlignUp(size_t value, size_t align) noexcept
 {
     return (value + align - 1) / align * align;
@@ -854,7 +943,7 @@ void HostResult::SetHostObject(std::shared_ptr<const IHostObject> object)
     {
         throw std::invalid_argument("jinja2::HostResult::SetHostObject: the object is null");
     }
-    auto& target = *static_cast<InternalValue*>(m_target);
+    auto& target = TargetOf(m_target).value;
     // An object MakeUndefined made, taken from its value: the undefined value it describes, as HostMapToInternal reads it
     if (const auto* carrier = AsCarrier(object.get()))
     {
@@ -869,7 +958,7 @@ void HostResult::SetHostObjectInPlace(size_t size, size_t align, const IHostObje
 {
     // The old value goes only once the new one is made: `construct` may still read it through its arguments
     InternalValue value(MapAdapter(IntrusivePtr<const HostBridge>(NewInlineBridge(size, align, construct, context))).MarkAsHost());
-    *static_cast<InternalValue*>(m_target) = std::move(value);
+    TargetOf(m_target).value = std::move(value);
 }
 
 namespace detail
@@ -913,7 +1002,7 @@ bool UnpackHostPair(const Value& item, InternalValue& first, InternalValue& seco
     const auto* map = item.GetIf<GenericMap>();
     const auto* accessor = map ? map->GetAccessor() : nullptr;
     const auto* object = accessor ? accessor->AsHostObject() : nullptr;
-    return object ? ReadPair(*object, first, second) : false;
+    return object ? ReadPair(*object, nullptr, map, first, second) : false;
 }
 
 InternalValue HostMapToInternal(const GenericMap& map)
