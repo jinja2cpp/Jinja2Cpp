@@ -36,5 +36,5 @@ A document whose library keeps a repeated key (nlohmann and Boost.JSON do not) s
 showed the first one's twice. A copy of such an object (`dict(d)`, or the copy `d.update()` makes) therefore has the last value,
 as Python's `json.loads` does, while `d.a` on the document itself still finds the one the library finds.
 
-`Render/minijinja_map_items` over bound data takes 12.3M instructions (1.6G before), 1.8 times the converted 7.0M. An
-object of 2,000 keys takes 3.7M and one of 4,000 keys 7.5M. Lookups by key still scan the members: 0732.
+`Render/minijinja_map_items` over bound data takes 12.7M instructions (1.6G before), 1.8 times the converted 7.0M. An
+object of 2,000 keys takes 3.8M and one of 4,000 keys 7.6M. Lookups by key still scan the members: 0732.
