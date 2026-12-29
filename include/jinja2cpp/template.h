@@ -590,10 +590,7 @@ public:
     /*!
      * \brief Default constructor
      */
-    BasicTemplate()
-        : BasicTemplate(nullptr)
-    {
-    }
+    BasicTemplate();
     /*!
      * \brief Initializing constructor
      *
@@ -887,8 +884,9 @@ bool operator!=(const BasicTemplate<CharT>& lhs, const BasicTemplate<CharT>& rhs
 // Both instantiations are compiled into the library. MSVC rejects `extern` together with
 // dllexport (C4910), so there the declarations are visible to users of the library only.
 // GCC takes the visibility of an explicit instantiation only from its first declaration,
-// so elsewhere the library sees them too (src/template.cpp).
-#if !defined(JINJA2CPP_BUILD_AS_SHARED) || !defined(_WIN32)
+// so elsewhere the library sees them too (src/template.cpp). That includes MinGW, whose
+// DLL exported nothing of the template without the declaration (docs/tasks/0715).
+#if !defined(JINJA2CPP_BUILD_AS_SHARED) || !defined(_MSC_VER)
 extern template class JINJA2CPP_EXPORT BasicTemplate<char>;
 extern template class JINJA2CPP_EXPORT BasicTemplate<wchar_t>;
 #endif

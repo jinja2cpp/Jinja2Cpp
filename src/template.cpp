@@ -158,6 +158,14 @@ BasicTemplate<CharT>::BasicTemplate(TemplateEnv* env)
 {
 }
 
+// Out of line, not inline in the header: a MinGW DLL does not export an inline member of an
+// explicitly instantiated class (docs/tasks/0715)
+template<typename CharT>
+BasicTemplate<CharT>::BasicTemplate()
+    : BasicTemplate(nullptr)
+{
+}
+
 template<typename CharT>
 BasicTemplate<CharT>::~BasicTemplate() = default;
 
@@ -403,13 +411,13 @@ bool ReleaseThreadCaches() noexcept
     return true;
 }
 
-#ifdef _WIN32
+#ifdef _MSC_VER
 JINJA2CPP_SUPPRESS_DLL_INTERFACE_WARNINGS_BEGIN
 template class JINJA2CPP_EXPORT BasicTemplate<char>;
 template class JINJA2CPP_EXPORT BasicTemplate<wchar_t>;
 JINJA2CPP_SUPPRESS_DLL_INTERFACE_WARNINGS_END
 #else
-// Exported by the explicit instantiation declarations in template.h
+// Exported by the explicit instantiation declarations in template.h (MinGW too)
 template class BasicTemplate<char>;
 template class BasicTemplate<wchar_t>;
 #endif
