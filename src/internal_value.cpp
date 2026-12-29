@@ -5542,13 +5542,14 @@ private:
         auto items = m_values.Get().GetItems();
         const auto owner = GenericOwner(m_values);
         const bool emptyIsNone = m_values.Get().GetAccessor()->EmptyIsNone();
-        std::vector<KeyValuePair> result;
-        result.reserve(items.size());
+        // Sized up front, not appended, as DictView::Entries: a second caller of the append outlined it from ValuesMapAdapter's
+        std::vector<KeyValuePair> result(items.size());
+        auto entry = result.begin();
         for (auto& [key, item] : items)
         {
             auto value = !item.IsNone() ? LendGenericItem(owner, std::move(item)) : emptyIsNone ? InternalValue(NoneValue{})
                                                                                                 : InternalValue();
-            result.push_back(KeyValuePair{ LendGenericItem(owner, std::move(key)), std::move(value) });
+            *entry++ = KeyValuePair{ LendGenericItem(owner, std::move(key)), std::move(value) };
         }
         return result;
     }

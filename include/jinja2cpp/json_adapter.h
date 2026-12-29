@@ -77,7 +77,8 @@ using JsonResult = nonstd::expected<T, std::string>;
  * static S AsString(Node);                        // S: std::string_view, std::string, std::wstring(_view)
  * template<class F> static R ForEachMember(Node, F f);  // calls f(key, Node) -> bool for each member of an
  *                                                 // object in the library's order and stops when it returns false;
- *                                                 // key: std::string_view or std::string, valid during the call
+ *                                                 // key: std::string_view or std::string, valid during the call;
+ *                                                 // Reflect keeps the Node: valid while the document lives
  * ```
  * Optional:
  * ```c++
