@@ -12,7 +12,7 @@
 #include <jinja2cpp/big_int.h>
 #include <jinja2cpp/big_int_backend.h>
 
-#include <fmt/format.h>
+#include "fmt_include.h"
 
 #include <algorithm>
 #include <array>

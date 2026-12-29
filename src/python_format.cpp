@@ -11,7 +11,7 @@
 #include "value_methods.h"
 #include "value_visitors.h"
 
-#include <fmt/format.h>
+#include "fmt_include.h"
 
 #include <algorithm>
 #include <cmath>

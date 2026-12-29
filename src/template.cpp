@@ -11,7 +11,7 @@
 #include <jinja2cpp/error_info.h>
 #include <jinja2cpp/value.h>
 
-#include <fmt/format.h>
+#include "fmt_include.h"
 
 #include <array>
 #include <cstddef>

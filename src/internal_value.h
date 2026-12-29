@@ -13,7 +13,7 @@
 #include <jinja2cpp/value.h>
 #include <jinja2cpp/value_ptr.h>
 
-#include <fmt/core.h>
+#include "fmt_include.h"
 
 #include <cstddef>
 #include <cstdint>
