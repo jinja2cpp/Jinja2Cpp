@@ -3,6 +3,7 @@
 #include <jinja2cpp/filesystem_handler.h>
 #include <jinja2cpp/template.h>
 #include <jinja2cpp/template_env.h>
+#include <jinja2cpp/user_callable.h>
 #include <jinja2cpp/value.h>
 
 #include <cstddef>
@@ -192,6 +193,57 @@ std::string RenderNamed(TemplateEnv& env, const std::string& name)
     return result ? result.value() : std::string();
 }
 } // namespace
+
+// A block's reference is Markup under the setting of its own template, whoever calls it (docs/tasks/0717)
+TEST(AutoescapeTest, BlockReferenceCalledByTheHost)
+{
+    TemplateEnv env;
+    env.GetSettings().autoescapeSelector = SelectAutoescape({ "html" });
+    auto fs = std::make_shared<MemoryFileSystem>();
+    fs->AddFile("c.txt", "{% block b %}<{{ x }}{% endblock %}{% set ns.s = self.b %}");
+    fs->AddFile("c.html", "{% block b %}<{{ x }}{% endblock %}{% set ns.s = self.b %}");
+    fs->AddFile("a.txt", "{% set ns = namespace() %}{% include 'c.html' %}|{{ call(ns.s) is escaped }}{{ call(ns.s) }}");
+    fs->AddFile("a.html", "{% set ns = namespace() %}{% include 'c.txt' %}|{{ call(ns.s) is escaped }}{{ call(ns.s) }}");
+    env.AddFilesystemHandler({}, fs);
+    ValuesMap params{ { "x", "<b>" } };
+    params["call"] = MakeCallable([](const UserCallable& fn) { return fn.callable(UserCallableParams()); }, ArgInfo{ "fn" });
+    auto off = env.LoadTemplate("a.txt");
+    ASSERT_TRUE(!!off) << off.error();
+    EXPECT_EQ("<&lt;b&gt;|True<&lt;b&gt;", off->RenderAsString(params).value());
+    auto on = env.LoadTemplate("a.html");
+    ASSERT_TRUE(!!on) << on.error();
+    EXPECT_EQ("<<b>|False&lt;&lt;b&gt;", on->RenderAsString(params).value());
+}
+
+// A `self` that a nested render stores in a shared global belongs to that render's context, not to the outer one's
+TEST(AutoescapeTest, BlockReferenceOfANestedRender)
+{
+    TemplateEnv env;
+    env.GetSettings().autoescapeSelector = SelectAutoescape({ "html" });
+    env.AddGlobal("g", ValuesList{});
+    auto fs = std::make_shared<MemoryFileSystem>();
+    for (const char* name : { "inner.txt", "inner.html" })
+    {
+        fs->AddFile(name, "{% block b %}<{{ x }}{% endblock %}{% set _ = g.append(self.b) %}");
+    }
+    fs->AddFile("a.txt", "{{ inner('inner.html') }}{{ g[-1]() is escaped }}{% autoescape true %}{{ g[-1]() }}{% endautoescape %}");
+    fs->AddFile("a.html", "{{ inner('inner.txt') }}{{ g[-1]() is escaped }}{{ g[-1]() }}{% autoescape false %}{{ g[-1]() }}{% endautoescape %}");
+    env.AddFilesystemHandler({}, fs);
+    ValuesMap params{ { "x", "<b>" } };
+    params["inner"] = MakeCallable(
+        [&env](const std::string& name) {
+            auto tpl = env.LoadTemplate(name);
+            EXPECT_TRUE(!!tpl && !!tpl->RenderAsString({ { "x", "<b>" } }));
+            return std::string();
+        },
+        ArgInfo{ "name" });
+    auto off = env.LoadTemplate("a.txt");
+    ASSERT_TRUE(!!off) << off.error();
+    EXPECT_EQ("True<&lt;b&gt;", off->RenderAsString(params).value());
+    auto on = env.LoadTemplate("a.html");
+    ASSERT_TRUE(!!on) << on.error();
+    EXPECT_EQ("False&lt;&lt;b&gt;<<b>", on->RenderAsString(params).value());
+}
 
 TEST(AutoescapeSelectorTest, ChoosesByTemplateName)
 {

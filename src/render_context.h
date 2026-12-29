@@ -82,6 +82,15 @@ struct ParentRender
     std::uint32_t childScopes = 0;
 };
 
+// Which of Jinja2's EvalContexts a context runs under, one per rendered template and its parents
+struct EvalContextRef
+{
+    // Two contexts with the same id share the EvalContext (RenderContext::NewEvalContext)
+    std::uint32_t id = 0;
+    // The template's own setting, which eval_ctx.autoescape has again once the template has ended
+    bool setting = false;
+};
+
 // One template's code running, in an inheritance chain: Jinja2's root render function
 struct TemplateFrame
 {
@@ -106,6 +115,15 @@ struct TemplateFrame
     // Of an ended template, entered for a call of one of its closures on the caller's own context, whose frame is
     // `outer` (EnterEndedTemplateFrame)
     bool isEnded = false;
+    // The template's EvalContextRef, in the padding. What is made for the template's `self` and super() takes it from
+    // here: the context they are homed at may be running a macro of another template (docs/tasks/0717)
+    bool evalContextSetting = false;
+    std::uint32_t evalContextId = 0;
+    void SetEvalContext(const EvalContextRef& evalContext)
+    {
+        evalContextId = evalContext.id;
+        evalContextSetting = evalContext.setting;
+    }
     // Of one call of a kept `self` or super(), whose top level is this copy, which that call sees: not the frame of the
     // template, which may run still, for what sees that live (SelfBlockCall::LiveFrame); else null
     const InternalValueMap* copy = nullptr;
@@ -407,6 +425,7 @@ struct FrameEnd
 // them (docs/tasks/0299)
 using ModuleImports = std::vector<std::string>;
 class HomeCall;
+class EvalContextScope;
 
 // A scope of a RenderContext open for writing. Every write to a scope goes through it, so
 // that adding a name forgets the cached lookups of that name and records its bucket for when
@@ -628,6 +647,25 @@ struct AutoescapeModes
     }
 };
 
+// Where an expression that may run later, inside code of another template, is written: a loop's filter, which a macro
+// can run by reading ahead (`loop.length`; docs/tasks/0717)
+struct EvalContextPlace
+{
+    EvalContextRef evalContext;
+    AutoescapeModes modes;
+};
+
+// An EvalContext whose code waits for code of another one it called (an include, an import, a macro or a block of
+// another template). Lives on the C++ stack of that call, for as long as it (docs/tasks/0717)
+struct WaitingEvalContext
+{
+    std::uint32_t id = 0;
+    // Its eval_ctx.autoescape, which nothing changes while it waits
+    bool runtime = false;
+    // The one that called it, else null
+    const WaitingEvalContext* outer = nullptr;
+};
+
 class RenderContext
 {
 public:
@@ -640,7 +678,7 @@ public:
         , m_externalScope(&extValues)
         , m_globalScope(&globalValues)
         , m_builtinScope(builtins)
-        , m_evalContext(NewEvalContextId())
+        , m_evalContext{ NewEvalContextId() }
     {
         EnterScope();
     }
@@ -696,6 +734,7 @@ public:
         , m_entryPassDepth(other.m_entryPassDepth)
         , m_autoescapeModes(other.m_autoescapeModes)
         , m_evalContext(other.m_evalContext)
+        , m_waiting(other.m_waiting)
         , m_lookupCache(other.m_lookupCache)
     {
         // The closures defined in `other` stay at home there: a copy is another context. Only
@@ -751,6 +790,7 @@ public:
         , m_entryPassDepth(other.m_entryPassDepth)
         , m_autoescapeModes(other.m_autoescapeModes)
         , m_evalContext(other.m_evalContext)
+        , m_waiting(other.m_waiting)
         , m_lookupCache(other.m_lookupCache)
     {
         m_fullWalk = m_inheritsViews || m_entryPassDepth != 0;
@@ -1624,7 +1664,33 @@ public:
     }
     // Makes this context the root of a new runtime autoescape setting: an included
     // template's, which Jinja2 renders in a new Context
-    void NewEvalContext() { m_evalContext = NewEvalContextId(); }
+    void NewEvalContext() { m_evalContext.id = NewEvalContextId(); }
+    // The code this context runs is of a template whose own autoescape setting is `setting`
+    void SetEvalContextSetting(bool setting) { m_evalContext.setting = setting; }
+    // This context, made for a template that `caller` includes or imports, runs while `caller` waits. `waiting` must
+    // live until it has rendered
+    void CalledFrom(const RenderContext& caller, WaitingEvalContext& waiting)
+    {
+        waiting = { caller.m_evalContext.id, caller.IsAutoescape(), caller.m_waiting };
+        m_waiting = &waiting;
+    }
+    // Nothing waits for this context any more: a module's, which outlives its import
+    void EndCalledFrom() { m_waiting = nullptr; }
+    // The runtime autoescape setting of the EvalContext of the closure of `site`, called from this context: Jinja2's
+    // `context.eval_ctx.autoescape` of the context the closure keeps, which is not the caller's when that runs another
+    // template (docs/tasks/0717)
+    [[nodiscard]] bool AutoescapeOf(const ClosureSite& site) const;
+    // The same of the EvalContext `id`, when code of it runs or waits
+    [[nodiscard]] std::optional<bool> OpenAutoescape(std::uint32_t id) const;
+    // This context, a call of the closure of `site` made from `caller`, runs under the closure's EvalContext. `waiting`
+    // must live as long as the call; `caller` may be this context
+    void EnterEvalContextOf(const ClosureSite& site, const RenderContext& caller, WaitingEvalContext& waiting);
+    // The same with the setting AutoescapeOf gave
+    void EnterEvalContextOf(const ClosureSite& site, const RenderContext& caller, WaitingEvalContext& waiting, bool runtime);
+
+    [[nodiscard]] const EvalContextRef& EvalContext() const { return m_evalContext; }
+    // For an EvalContextScope that runs later code written here
+    [[nodiscard]] EvalContextPlace PlaceHere() const { return { m_evalContext, m_autoescapeModes }; }
 
     // The slots of the unit running here (docs/design/0117-name-slots-plan.md)
     [[nodiscard]] const SlotFrame& Frame() const { return m_frame; }
@@ -1773,6 +1839,7 @@ private:
 
     // A closure records where it was defined, and its calls run there
     friend class ClosureSite;
+    friend class EvalContextScope;
     friend class HomeCall;
     friend class AutoescapeGuard;
     friend class OutputAutoescapeGuard;
@@ -2651,8 +2718,9 @@ private:
     // KeepFoldedValue: a copy does not take it
     const void* m_foldedKey = nullptr;
     InternalValue m_foldedValue;
-    // Contexts with the same id share Jinja2's EvalContext (NewEvalContext)
-    uint32_t m_evalContext{};
+    EvalContextRef m_evalContext;
+    // The innermost EvalContext that waits for this one's code, else null
+    const WaitingEvalContext* m_waiting = nullptr;
     static uint32_t NewEvalContextId()
     {
         static std::atomic<uint32_t> next{ 0 };
@@ -2993,6 +3061,12 @@ public:
     // The site of a closure defined in `context` that sees its first `depth` scopes (a
     // template's top level, for `self`). Defined with TemplateFrame in statements.cpp
     ClosureSite(RenderContext& context, size_t depth);
+    // Belongs to the template of `frame`, whatever its home runs now
+    void SetEvalContextOf(const TemplateFrame& frame)
+    {
+        m_evalContextId = frame.evalContextId;
+        m_evalContextSetting = frame.evalContextSetting;
+    }
 
     // Where a call made from `caller` runs:
     // 1. the home is the caller when it is the defining context (no lock), else the defining
@@ -3103,10 +3177,13 @@ public:
 
 private:
     friend class HomeCall;
+    friend class RenderContext;
 
     // Whether the closure was defined in `caller`: the weak and the strong reference share a
     // control block when they name one anchor
     [[nodiscard]] bool IsDefinedIn(const RenderContext& caller) const { return caller.m_anchor && HasOwner(caller.m_anchor); }
+    // Whether `context` runs under the EvalContext of the closure's template now
+    [[nodiscard]] bool SharesEvalContextOf(const RenderContext& context) const { return m_evalContextId == context.m_evalContext.id; }
     // IsDefinedIn for a site defined somewhere, whose reference is not empty
     [[nodiscard]] bool HasOwner(const std::shared_ptr<RenderContext>& anchor) const { return !m_home.owner_before(anchor) && !anchor.owner_before(m_home); }
     // The home was a module that ended with the host's call that made it: its names are gone,
@@ -3163,10 +3240,101 @@ private:
     mutable uint8_t m_state = 0;
     // Defined in a module that ends with the host's call that made it (RenderContext::SetEndsWithCall)
     bool m_endsWithCall = false;
+    // The EvalContext of the context it was defined in, which its body runs under wherever it is called from: an
+    // EvalContextRef, in the padding
+    bool m_evalContextSetting = false;
+    std::uint32_t m_evalContextId = 0;
     // Set by CaptureOnEnd, shared by the copies of the site; kept by the callables (CaptureOnEnd). Mutable: a site
     // whose capture has gone takes another of the same frame (AdoptCapture)
     mutable std::weak_ptr<ClosureCapture> m_capture;
 };
+
+inline std::optional<bool> RenderContext::OpenAutoescape(std::uint32_t id) const
+{
+    if (id == m_evalContext.id)
+    {
+        return IsAutoescape();
+    }
+    // `{% autoescape %}` around the call that waits may be set on any context of its template: the closure's home does
+    // not have it when that is another one
+    for (const auto* waiting = m_waiting; waiting; waiting = waiting->outer)
+    {
+        if (waiting->id == id)
+        {
+            return waiting->runtime;
+        }
+    }
+    return std::nullopt;
+}
+
+inline bool RenderContext::AutoescapeOf(const ClosureSite& site) const
+{
+    const auto id = site.m_evalContextId;
+    if (const auto open = OpenAutoescape(id))
+    {
+        return *open;
+    }
+    // Its template has ended, or is a module: no `{% autoescape %}` of it is open. An outer render's, which this one
+    // shares its globals with, may have one
+    const auto home = site.m_home.lock();
+    return home && home->m_evalContext.id == id ? home->IsAutoescape() : site.m_evalContextSetting;
+}
+
+// `context` runs an expression of `place` in this scope
+class EvalContextScope
+{
+public:
+    EvalContextScope(RenderContext& context, const EvalContextPlace& place)
+        : m_context(context)
+        , m_prev(context.PlaceHere())
+        , m_prevWaiting(context.m_waiting)
+    {
+        const auto& modes = place.modes;
+        const bool runtime = context.OpenAutoescape(place.evalContext.id).value_or(modes.runtime);
+        if (place.evalContext.id != context.m_evalContext.id)
+        {
+            context.CalledFrom(context, m_waiting);
+            context.m_evalContext = place.evalContext;
+        }
+        // In volatile code Jinja2 asks the runtime setting for the output too
+        context.m_autoescapeModes = { runtime, modes.isVolatile ? runtime : modes.output, modes.isStatic, modes.isVolatile };
+    }
+    EvalContextScope(const EvalContextScope&) = delete;
+    EvalContextScope(EvalContextScope&&) = delete;
+    EvalContextScope& operator=(const EvalContextScope&) = delete;
+    EvalContextScope& operator=(EvalContextScope&&) = delete;
+    ~EvalContextScope()
+    {
+        m_context.m_evalContext = m_prev.evalContext;
+        m_context.m_autoescapeModes = m_prev.modes;
+        m_context.m_waiting = m_prevWaiting;
+    }
+
+private:
+    RenderContext& m_context;
+    EvalContextPlace m_prev;
+    const WaitingEvalContext* m_prevWaiting;
+    WaitingEvalContext m_waiting;
+};
+
+inline void RenderContext::EnterEvalContextOf(const ClosureSite& site, const RenderContext& caller, WaitingEvalContext& waiting)
+{
+    EnterEvalContextOf(site, caller, waiting, caller.AutoescapeOf(site));
+}
+
+inline void RenderContext::EnterEvalContextOf(const ClosureSite& site, const RenderContext& caller, WaitingEvalContext& waiting, bool runtime)
+{
+    if (site.m_evalContextId == caller.m_evalContext.id)
+    {
+        m_waiting = caller.m_waiting;
+    }
+    else
+    {
+        CalledFrom(caller, waiting);
+    }
+    m_evalContext = { site.m_evalContextId, site.m_evalContextSetting };
+    m_autoescapeModes.runtime = runtime;
+}
 
 // What a HomeCall that switches the home saves; at namespace scope, as Clang does not take
 // member initialisers in a nested class that std::optional constructs
@@ -3185,6 +3353,10 @@ struct HomeCallSaved
     std::optional<TemplateFrame> callFrame;
     LoopControl loopControl = LoopControl::None;
     AutoescapeModes autoescape;
+    EvalContextRef evalContext;
+    const WaitingEvalContext* waiting = nullptr;
+    // The caller's, while the body runs under another one (RenderContext::EnterEvalContextOf)
+    WaitingEvalContext callerWaits;
 };
 
 // For a call of a closure that sees the copy of an ended template's names (HomeCall::EnterCaptured), before the scope
@@ -3194,6 +3366,14 @@ struct HomeCallSaved
 // names only, linked below `link`: an unscoped block sees those, not the names of the frames around the closure
 // (docs/tasks/0560). Defined in statements.cpp. Throws std::bad_alloc
 void EnterEndedTemplateFrame(RenderContext& context, std::shared_ptr<ClosureCapture> capture, HomeCallSaved& saved, size_t link);
+// Whether the result of `callable`, a statement callable called from `context`, is Markup: under the caller's runtime
+// autoescape for a macro, as Jinja2 passes it the caller's EvalContext, under that of the context it belongs to for a
+// block's reference, `self.b` or super(), as BlockReference.__call__ asks its own (docs/tasks/0717)
+[[nodiscard]] bool BlockResultIsMarkup(const Callable& callable, const RenderContext& context);
+[[nodiscard]] inline bool ResultIsMarkup(const Callable& callable, const RenderContext& context)
+{
+    return callable.IsBlockReference() ? BlockResultIsMarkup(callable, context) : context.IsAutoescape();
+}
 // `name` or `super` of a block's reference, `self.b` or super() (Jinja2's BlockReference); empty for the `super` of the
 // last block of its chain, and for any other callable (docs/tasks/0704). Defined in statements.cpp
 InternalValue BlockReferenceAttribute(const Callable& callable, std::string_view field);
@@ -3217,10 +3397,12 @@ public:
         , m_link(site.m_depth)
         , m_state(site.m_state)
     {
+        // A caller running a closure of an ended template on its own context is under that template's EvalContext: a
+        // closure of its own the body calls goes back to the closure's (docs/tasks/0717)
         // No lock: the caller is alive. No epoch to switch: a call of a top-level closure made
         // at the top level links to the scopes the caller sees, unless it runs inside
         // another call of itself
-        if (isFresh || m_state != ClosureSite::TopLevel || caller.GetScopesCount() != site.m_depth || !site.HasOwner(caller.m_anchor))
+        if (isFresh || m_state != ClosureSite::TopLevel || caller.GetScopesCount() != site.m_depth || !site.HasOwner(caller.m_anchor) || !site.SharesEvalContextOf(caller))
         {
             Enter(isFresh);
         }
@@ -3264,6 +3446,8 @@ public:
             m_saved.templateFrame = context.m_templateFrame;
             m_saved.loopControl = context.m_loopControl;
             m_saved.autoescape = context.m_autoescapeModes;
+            m_saved.evalContext = context.m_evalContext;
+            m_saved.waiting = context.m_waiting;
         }
         Restore(const Restore&) = delete;
         Restore(Restore&&) = delete;
@@ -3306,6 +3490,8 @@ public:
             saved.templateFrame = m_context.m_templateFrame;
             saved.loopControl = m_loopControl;
             saved.autoescape = m_context.m_autoescapeModes;
+            saved.evalContext = m_context.m_evalContext;
+            saved.waiting = m_context.m_waiting;
             Leave(m_context, saved);
             m_context.NewEpoch();
         }
@@ -3334,7 +3520,7 @@ public:
     template<typename Body, typename... Args>
     static void Run(const ClosureSite& site, RenderContext& caller, bool readsSlotsOnly, const Body& body, Args&... args)
     {
-        if (site.m_state == ClosureSite::TopLevel && site.HasOwner(caller.m_anchor))
+        if (site.m_state == ClosureSite::TopLevel && site.HasOwner(caller.m_anchor) && site.SharesEvalContextOf(caller))
         {
             // Made at the top level, or by a body nothing of which can be a stale cached lookup
             if (readsSlotsOnly || caller.GetScopesCount() == site.m_depth)
@@ -3477,7 +3663,7 @@ private:
         }
         auto& context = *home.context;
         m_link = home.link;
-        if (&context == m_context && home.epoch == ClosureHome::Epoch::Home)
+        if (&context == m_context && home.epoch == ClosureHome::Epoch::Home && m_site.SharesEvalContextOf(context))
         {
             return;
         }
@@ -3499,12 +3685,14 @@ private:
         }
         saved.loopControl = context.TakeLoopControl();
         saved.autoescape = context.m_autoescapeModes;
-        // The body runs with its caller's runtime autoescape when they share an EvalContext:
-        // a `{% autoescape %}` the call is in may be set on a context nested in the home
-        if (context.m_evalContext == caller->m_evalContext)
-        {
-            context.m_autoescapeModes.runtime = caller->m_autoescapeModes.runtime;
-        }
+        saved.evalContext = context.m_evalContext;
+        saved.waiting = context.m_waiting;
+        // As AutoescapeOf, without locking the home again: it is `context`, unless it has gone
+        const auto open = caller->OpenAutoescape(m_site.m_evalContextId);
+        const bool ownsContext = m_site.SharesEvalContextOf(context);
+        const bool runtime = open ? *open : ownsContext ? context.IsAutoescape()
+                                                        : m_site.m_evalContextSetting;
+        context.EnterEvalContextOf(m_site, *caller, saved.callerWaits, runtime);
         if (context.m_lookupCache)
         {
             if (home.epoch == ClosureHome::Epoch::Closure)
@@ -3519,7 +3707,16 @@ private:
         saved.bodyEpoch = context.m_epoch;
         if (home.kept != ClosureHome::Kept::None)
         {
-            EnterCaptured(context, home, saved);
+            // No destructor runs when the constructor throws: the context must not be left with pointers into this call
+            try
+            {
+                EnterCaptured(context, home, saved);
+            }
+            catch (...)
+            {
+                Leave(context, saved);
+                throw;
+            }
         }
     }
     // The names a closure kept of its ended frames (ClosureHome::captured), in a scope of
@@ -3563,6 +3760,8 @@ private:
         context.m_loopControl = saved.loopControl;
         context.m_templateFrame = saved.templateFrame;
         context.m_autoescapeModes = saved.autoescape;
+        context.m_evalContext = saved.evalContext;
+        context.m_waiting = saved.waiting;
         if (context.m_epoch != saved.bodyEpoch)
         {
             context.NewEpoch();

@@ -895,7 +895,7 @@ InternalValue ApplyMacro::Filter(const InternalValue& baseVal, RenderContext& co
     {
         result = RenderToString(context.GetRendererCallback(),
                                 [&](OutStream& stream) { callable->GetStatementCallable()(callParams, stream, context); });
-        result.SetMarkup(context.IsAutoescape());
+        result.SetMarkup(ResultIsMarkup(*callable, context));
     }
 
     return result;
