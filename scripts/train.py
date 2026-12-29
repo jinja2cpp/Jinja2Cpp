@@ -30,8 +30,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 TASKS = ROOT / "docs" / "tasks"
-TRAILERS = ("Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>\n"
-            "Claude-Session: {session}")
+TRAILER = "Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
 
 
 def git(*args, check=True):
@@ -85,7 +84,6 @@ def main():
     ap.add_argument("--pr", action="append", default=[], required=True)
     ap.add_argument("--done", action="append", default=[])
     ap.add_argument("--remote", default="origin")
-    ap.add_argument("--session", default="<session>", help="Claude-Session URL for the trailers")
     ap.add_argument("--resume", action="store_true")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
@@ -114,7 +112,7 @@ def main():
             fail(f"--resume: check out {args.branch} first (on {current})")
         if git("merge-base", "--is-ancestor", master, "HEAD", check=False).returncode != 0:
             merged = git("merge", "--no-ff", "-m", "Merge current master into the train\n\n"
-                         + TRAILERS.format(session=args.session), master, check=False)
+                         + TRAILER, master, check=False)
             if merged.returncode != 0:
                 print(merged.stdout + merged.stderr)
                 fail("master conflicts with the train; resolve, `git commit`, rerun with --resume", 2)
@@ -126,7 +124,7 @@ def main():
         if git("merge-base", "--is-ancestor", sha, "HEAD", check=False).returncode == 0:
             print(f"#{number}: {sha[:9]} already in {args.branch}")
             continue
-        msg = f"Merge #{number} ({branch})\n\n" + TRAILERS.format(session=args.session)
+        msg = f"Merge #{number} ({branch})\n\n" + TRAILER
         merged = git("merge", "--no-ff", "-m", msg, sha, check=False)
         if merged.returncode != 0:
             conflicts = git("diff", "--name-only", "--diff-filter=U").stdout.split()
@@ -142,7 +140,7 @@ def main():
     changed = git("status", "--porcelain", "--untracked-files=no", "--", "docs/tasks").stdout.split("\n")
     paths = [line[3:] for line in changed if line.strip()]
     if paths:
-        msg = "Train: mark tasks done, refresh task index\n\n" + TRAILERS.format(session=args.session)
+        msg = "Train: mark tasks done, refresh task index\n\n" + TRAILER
         git("add", "--", *paths)
         git("commit", "-m", msg, "--", *paths)
         print("committed task status and index")
