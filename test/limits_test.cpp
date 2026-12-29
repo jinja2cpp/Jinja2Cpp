@@ -1784,9 +1784,9 @@ TEST(LimitsScalingTest, DictEraseAndMoveAreLinear)
         }
         return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count();
     };
-    const double ratio = run(40000) / std::max(run(10000), 0.05);
+    const double ratio = ScalingRatio([&run] { return run(40000) / std::max(run(10000), 0.05); });
     std::printf("0726 dict erase and move: x%.1f\n", ratio);
-    EXPECT_LT(ratio, 10.0);
+    EXPECT_LT(ratio, ScalingCeiling);
 }
 #endif
 
