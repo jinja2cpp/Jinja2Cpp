@@ -83,11 +83,7 @@ public:
     // swap() keeps iterators valid on every standard library, a move constructor only since LWG 2321.
     // MSVC's list and unordered_map allocate in their default constructors, so a move there can throw
     OrderedMap(OrderedMap&& other) noexcept(NothrowDefault) { swap(other); }
-    // MSVC's checked iterators (_ITERATOR_DEBUG_LEVEL != 0, the default of a Debug build) register each list iterator the
-    // index holds in a chain of the list; one that dies while the list lives unlinks itself by walking that chain, so
-    // tearing down an index of n entries took O(n^2) (docs/tasks/0565). The list dies first and unlinks every iterator
-    // in one pass, after which each is released in O(1)
-    ~OrderedMap() { ReleaseItemsFirst(); }
+    ~OrderedMap() = default;
     ///@}
 
     //! \name Assignment
@@ -145,7 +141,6 @@ public:
     //! Erases every entry
     void clear() noexcept
     {
-        // The list first, as in the destructor
         m_items.clear();
         m_index.clear();
     }
@@ -168,7 +163,7 @@ public:
             return FindLinear(m_items, key);
         }
         auto p = m_index.find(KeyRef{ &key });
-        return p == m_index.end() ? m_items.end() : p->second;
+        return p == m_index.end() ? m_items.end() : FromSlot<iterator>(m_items, p->second);
     }
     const_iterator find(const K& key) const
     {
@@ -177,7 +172,7 @@ public:
             return FindLinear(m_items, key);
         }
         auto p = m_index.find(KeyRef{ &key });
-        return p == m_index.end() ? m_items.end() : const_iterator(p->second);
+        return p == m_index.end() ? m_items.end() : FromSlot<const_iterator>(m_items, p->second);
     }
     // Finds a string key by its characters. A small map compares them in place; an indexed
     // one makes the key, so that the index hashes it as it hashes the keys it holds
@@ -393,6 +388,30 @@ public:
     friend void swap(OrderedMap& lhs, OrderedMap& rhs) noexcept { lhs.swap(rhs); }
 
 private:
+// MSVC's checked iterators (_ITERATOR_DEBUG_LEVEL 2, the default of a Debug build) register every list iterator in a
+// chain of the list. With one held per entry, each erase() walked the whole chain, and so did each iterator of the index
+// that died before the list, so erasing or destroying n entries took O(n^2) (docs/tasks/0565, 0726). The index holds the
+// STL's untracked iterator there, and a tracked one is made again from it on the way out
+#if defined(_MSVC_STL_VERSION) && _ITERATOR_DEBUG_LEVEL == 2
+    using Slot = decltype(std::declval<const iterator&>()._Unwrapped());
+    static Slot ToSlot(const iterator& p) noexcept { return p._Unwrapped(); }
+    template<typename It, typename Items>
+    static It FromSlot(Items& items, const Slot& slot) noexcept
+    {
+        It p = items.end();
+        p._Seek_to(slot);
+        return p;
+    }
+#else
+    using Slot = iterator;
+    static Slot ToSlot(const iterator& p) noexcept { return p; }
+    template<typename It, typename Items>
+    static It FromSlot(Items& /*items*/, const Slot& slot) noexcept
+    {
+        return slot;
+    }
+#endif
+
     struct KeyRef
     {
         const K* key;
@@ -435,7 +454,7 @@ private:
         {
             if (IsIndexed())
             {
-                m_index.emplace(KeyRef{ &item->first }, item);
+                m_index.emplace(KeyRef{ &item->first }, ToSlot(item));
             }
             else if (m_items.size() > IndexThreshold)
             {
@@ -452,14 +471,6 @@ private:
         return item;
     }
 
-    // Empties the list before the index lets go of its iterators into it: see the destructor
-    void ReleaseItemsFirst() noexcept
-    {
-#if defined(_ITERATOR_DEBUG_LEVEL) && _ITERATOR_DEBUG_LEVEL != 0
-        m_items.clear();
-#endif
-    }
-
     void Reindex()
     {
         m_index.clear();
@@ -470,11 +481,11 @@ private:
         m_index.reserve(m_items.size());
         for (auto p = m_items.begin(); p != m_items.end(); ++p)
         {
-            m_index.emplace(KeyRef{ &p->first }, p);
+            m_index.emplace(KeyRef{ &p->first }, ToSlot(p));
         }
     }
 
-    using Index = std::unordered_map<KeyRef, iterator, KeyRefHash, KeyRefEqual>;
+    using Index = std::unordered_map<KeyRef, Slot, KeyRefHash, KeyRefEqual>;
     static constexpr bool NothrowDefault = std::is_nothrow_default_constructible_v<List> && std::is_nothrow_default_constructible_v<Index>;
 
     List m_items;
