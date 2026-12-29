@@ -1729,8 +1729,9 @@ double RenderMs(const std::string& source, int n)
 
 TEST(LimitsScalingTest, SetMethodsOverARangeAreLinear)
 {
-    constexpr int small = 5000;
-    constexpr int large = 20000;
+    // static: MSVC wants an automatic constant captured in the lambda below, which Clang warns about
+    static constexpr int small = 5000;
+    static constexpr int large = 20000;
     for (const char* source : { "{% set s = {1: 0, 2: 0}.keys() - [] %}{{ s.issubset(range(n)) }}",
                                 "{% set s = {1: 0}.keys() - [] %}{{ s.union(range(n))|length }}",
                                 "{% set s = {1: 0}.keys() - [] %}{{ s.intersection(range(n))|length }}" })
