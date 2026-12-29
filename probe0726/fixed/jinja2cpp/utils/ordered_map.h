@@ -395,7 +395,7 @@ private:
     static It FromSlot(Items& items, const Slot& slot) noexcept
     {
         It p = items.end();
-        p._Seek_wrapped(slot);
+        p._Seek_to(slot);
         return p;
     }
 #else
