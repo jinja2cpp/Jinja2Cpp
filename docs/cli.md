@@ -31,15 +31,15 @@ jinja2cpp render TEMPLATE [--data FILE.json|-] [--data-format json|yaml] [--set 
   `{% extends %}` load names from under the template's directory only (`ConfinedFileSystem`,
   docs/tasks/0266): `../` and links that leave it fail, as in a sandboxed host.
 - `--data` gives the top-level params as a JSON object, in document order, as `json.loads`
-  does for Python, or as a YAML mapping when the file is named `*.yaml` or `*.yml`. Standard input and other file
+  does for Python (an integer beyond 64 bits stays an integer; arithmetic on it needs a build
+  with a big-integer backend, and one of more than about 309 digits is a "number overflow" error), or as a YAML mapping when the file is named `*.yaml` or `*.yml`. Standard input and other file
   names are JSON unless `--data-format yaml` (or `json`) says how to read them. `--set` gives string params and wins over `--data`.
 - YAML is parsed by yaml-cpp and converted with the rules of PyYAML's `safe_load`, which is what
   j2cli and Ansible users have: plain scalars are YAML 1.1 (`yes`, `on` and `Off` are booleans,
   `0755` is octal, `0xFF`, `0b11`, `1_000` and `1:30` are numbers, `1e3` without a sign in the
   exponent is a string, `.inf` and `.nan` are floats), quoted scalars and `!!str` are strings,
   and anchors, aliases and `<<` merge keys work. A file is one document. Deliberate differences:
-  a timestamp (`2001-12-14`) is a string, an integer beyond 64 bits is a float (as in the JSON
-  reader), a mapping key that is not a string is its text (`1: a` is the key `"1"`, as
+  a timestamp (`2001-12-14`) is a string, an integer wider than 4300 decimal digits is an error in every base, a base 60 integer (`1:30`) beyond 64 bits is a float, a mapping key that is not a string is its text (`1: a` is the key `"1"`, as
   `yq -o=json` writes it), and a tag other than `!!str` is an error. An alias is expanded where
   it is used, so a document is capped at 16 MiB, 1 000 000 nodes (aliases and merges counted at each
   use) and 100 levels of nesting, and must be valid UTF-8: a "billion laughs" document, or an anchor that contains

@@ -8,7 +8,7 @@
 // anchors, aliases and `<<` merge keys. It is bounded: an alias is expanded when it is converted,
 // so the number of nodes, the depth and the file size are capped (a "billion laughs" document is rejected).
 
-#include <nlohmann/json.hpp>
+#include "exact_json.h"
 
 #include <cstddef>
 #include <optional>
@@ -25,6 +25,8 @@ inline constexpr std::size_t kYamlMaxBytes = 16u * 1024u * 1024u;
 //! The most scalar bytes (keys and strings, after aliases are expanded) a document may have: an alias of a big string is a copy of it
 inline constexpr std::size_t kYamlMaxExpandedBytes = 64u * 1024u * 1024u;
 inline constexpr std::size_t kYamlMaxDepth = 100;
+//! The widest integer, in decimal digits, as Python's int() and str() limit them
+inline constexpr std::size_t kYamlMaxDecimalDigits = 4300;
 
 /*!
  * \brief Reads a YAML document as JSON
@@ -33,7 +35,7 @@ inline constexpr std::size_t kYamlMaxDepth = 100;
  * @param error Receives the reason, with a line and column where there is one
  * @return The document, or nullopt with `error` set
  */
-std::optional<nlohmann::ordered_json> ParseYaml(const std::string& text, std::string& error);
+std::optional<tools::ExactJson> ParseYaml(const std::string& text, std::string& error);
 
 } // namespace jinja2::cli
 

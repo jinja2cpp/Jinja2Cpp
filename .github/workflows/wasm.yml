@@ -19,6 +19,7 @@ on:
       - 'src/**'
       - 'bindings/**'
       - 'tools/playground/**'
+      - 'tools/common/**'
       - '.github/workflows/wasm.yml'
   push:
     branches:

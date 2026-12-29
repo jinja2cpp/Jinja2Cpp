@@ -127,6 +127,37 @@ TEST_F(CliTest, RenderWithDataAndSet)
     EXPECT_EQ(result.out, "Hello World, 42, 1,2,3a=b");
 }
 
+// An integer beyond 64 bits stays an integer, as json.loads and safe_load keep it (docs/tasks/0714)
+TEST_F(CliTest, IntegersBeyondSixtyFourBits)
+{
+    const auto tpl = Write("t.j2", "{{ x }} {{ y }} {{ x is integer }} {{ d|tojson }} {{ f }}");
+    const auto data = Write("d.json", R"({"x": 123456789012345678901234567890, "y": -9223372036854775809,
+        "d": {"a": [18446744073709551616], "b": 1, "a": [18446744073709551617]}, "f": 1e3})");
+    auto result = RunCli({ "render", tpl, "--data", data });
+    EXPECT_EQ(result.code, 0) << result.err;
+    EXPECT_EQ(result.out, R"(123456789012345678901234567890 -9223372036854775809 True {"a": [18446744073709551617], "b": 1} 1000.0)");
+
+    const std::string binary = "0b1" + std::string(70, '0');
+    const std::string octal = "01" + std::string(30, '7');
+    const auto yaml = Write("d.yaml", "x: 123_456_789_012_345_678_901_234_567_890\ny: -0x1ffffffffffffffffff\nd: [" + binary + ", " + octal + "]\nf: -9223372036854775809\n");
+    result = RunCli({ "render", tpl, "--data", yaml });
+    EXPECT_EQ(result.code, 0) << result.err;
+    EXPECT_EQ(result.out, "123456789012345678901234567890 -9444732965739290427391 True [1180591620717411303424, 2475880078570760549798248447] -9223372036854775809");
+
+    // PyYAML's int() stops at 4300 decimal digits; the other bases get the same width
+    for (const std::string& wide : { std::string(4301, '1'), "0x1" + std::string(3600, '0') })
+    {
+        result = RunCli({ "render", tpl, "--data", Write("long.yaml", "x: " + wide + "\n") });
+        EXPECT_EQ(result.code, 2);
+        EXPECT_NE(result.err.find("4300 decimal digits"), std::string::npos) << result.err;
+    }
+
+    // A float past the range of a double stays an error of the JSON reader
+    result = RunCli({ "render", tpl, "--data", Write("over.json", "{\"x\": 1e400}") });
+    EXPECT_EQ(result.code, 2);
+    EXPECT_NE(result.err.find("number overflow"), std::string::npos) << result.err;
+}
+
 TEST_F(CliTest, RenderFromStdinAndToFile)
 {
     auto result = RunCli({ "render", "-", "--set", "x=1" }, "x={{ x }}\n");

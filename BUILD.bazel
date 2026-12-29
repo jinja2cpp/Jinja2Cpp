@@ -288,9 +288,13 @@ cc_library(
         "tools/cli/cli.h",
         "tools/cli/lint.h",
         "tools/cli/yaml.h",
+        "tools/common/exact_json.h",
     ],
     copts = STRICT_COPTS,
-    includes = ["tools/cli"],
+    includes = [
+        "tools/cli",
+        "tools/common",
+    ],
     visibility = ["//visibility:public"],
     deps = [
         ":jinja2cpp",
