@@ -245,9 +245,9 @@ struct Settings
         std::uint64_t maxRenderSteps = 0;
         //! Time one Render may take, checked every 16 steps, after each host callable returns, when the render ends and,
         //! inside a step, as its work goes on (each few thousand characters or items a filter, method or operator looks
-        //! at). It is no hard limit: nothing interrupts a host callable, one bulk copy (of a string, list or dict) or
-        //! the freeing of the values, so allow for some 100 ms more at the largest \ref maxSequenceSize. 0, a negative
-        //! time or one past the clock's range is no limit
+        //! at). It is no hard limit: nothing interrupts a host callable, one bulk copy or conversion (of a string, list
+        //! or dict) or the freeing of the values, so allow for a second more at the largest \ref maxSequenceSize. 0, a
+        //! negative time or one past the clock's range is no limit
         std::chrono::milliseconds maxRenderTime{ 0 };
         //! Nesting of the template, macro and caller() calls, super(), recursive loops, included, imported and parent
         //! templates (Python fails at about 250 macro calls). The depth limits stop at the thread's stack too; 0

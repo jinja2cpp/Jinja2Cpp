@@ -232,7 +232,7 @@ private:
 namespace detail
 {
 inline constexpr std::uint32_t WorkPerPoll = 4096;
-void CountWorkSlow(std::uint64_t units);
+JINJA2CPP_EXPORT void CountWorkSlow(std::uint64_t units);
 } // namespace detail
 // Whether the running render counts its work, for a loop so tight that it has a second body for that
 inline bool CountsWork() noexcept
@@ -270,7 +270,7 @@ public:
     }
 
 private:
-    void Poll();
+    JINJA2CPP_EXPORT void Poll();
 
     std::uint64_t m_left;
 };

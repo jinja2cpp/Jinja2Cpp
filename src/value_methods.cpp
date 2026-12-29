@@ -2286,9 +2286,13 @@ struct StrOps
         {
             Raise("Max string recursion exceeded");
         }
+        // A field is parsed, looked up and written
+        constexpr std::uint64_t fieldWork = 16;
         Str result;
+        WorkMeter meter;
         for (size_t pos = 0; pos < self.size();)
         {
+            meter.Count();
             auto ch = self[pos++];
             if (ch != '{' && ch != '}')
             {
@@ -2310,6 +2314,7 @@ struct StrOps
             {
                 Raise("Single '{' encountered in format string");
             }
+            meter.Count(fieldWork);
             auto field = ParseField(self, pos);
             result += ReplaceField(field, params, numbering, context, escape, depth);
             CheckSequenceSize(result.size(), "a formatted string");

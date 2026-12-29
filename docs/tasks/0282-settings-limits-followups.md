@@ -37,8 +37,9 @@ Found while `Settings::Limits` was built and verified (0262). None is in its sco
    is no step: `maxRenderSteps` keeps its meaning. Substring searches run in slices under a deadline
    (`src/text_search.h`), as the standard one is quadratic at worst. What outlives the render (the template cache, the
    snapshot of the globals) is not cut short. Under a limit of 20 ms, 269 templates with one long step each stop within
-   about 140 ms; of the first 115, 26 ran longer than 6 s before. What still runs to its end is one bulk copy of a value,
-   the freeing of the values and host code.
+   about 140 ms; of the first 115, 26 ran longer than 6 s before. What still runs to its end is one bulk copy or encoding
+   conversion of a value, the freeing of the values and host code: with strings near the built-in cap, up to about a
+   second, the wide templates last.
 2. Each tag walked all the open ones, in several places, and `elif` the branches before it, also with the default
    limits: 20,000 `elif` tags took 0.4 s to load, and 20,000 nested `if`/`else` 4.6 s. Each open statement now keeps
    what a tag asks about those around it. What is left with `maxBlockNesting` 0 is the name lookup through every scope

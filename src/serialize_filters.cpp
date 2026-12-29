@@ -427,7 +427,13 @@ struct PrettyPrinter : visitors::BaseVisitor<std::string>
                 Write(out, Print(val));
                 return;
             }
-            std::vector<InternalValue> sorted(list.begin(), list.end());
+            // Item by item: a deadline can stop the iterator between two items, where libstdc++'s range constructor
+            // would lose the last one it made
+            std::vector<InternalValue> sorted;
+            for (const auto& item : list)
+            {
+                sorted.push_back(item);
+            }
             StableSortValues(sorted.begin(), sorted.end(), [](const InternalValue& left, const InternalValue& right) { return SafeKeyLess(left, right); });
             out += '{';
             FormatItems(out, sorted, indent, allowance + 1, level + 1);
@@ -1143,6 +1149,7 @@ private:
                 --pos;
             }
             m_out.append(str.data() + start, pos - start);
+            CountWork(pos - start + 1);
             if (pos == str.size())
             {
                 break;

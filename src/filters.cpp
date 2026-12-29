@@ -119,6 +119,9 @@ bool CompareForOrder(const InternalValue& left,
     return ConvertToBool(Apply2<visitors::BinaryMathOperation>(left, right, oper, compType));
 }
 
+// What a part of an attribute path counts for: its string and its values are allocated
+constexpr std::uint64_t PathPartWork = 16;
+
 // Jinja2's _prepare_attribute_parts: "a.b.0" is the path a, b, 0, a digit part an index
 InternalValueList AttributePath(const InternalValue& attribute)
 {
@@ -132,6 +135,7 @@ InternalValueList AttributePath(const InternalValue& attribute)
     size_t start = 0;
     for (;;)
     {
+        CountWork(PathPartWork);
         auto end = str->find('.', start);
         auto part = str->substr(start, end == std::string::npos ? std::string::npos : end - start);
         bool isIndex = !part.empty() && std::all_of(part.begin(), part.end(), [](char ch) { return ch >= '0' && ch <= '9'; });
@@ -287,6 +291,7 @@ std::vector<InternalValueList> SortKeyPaths(const InternalValue& attrName, bool 
     size_t start = 0;
     for (;;)
     {
+        CountWork(PathPartWork);
         auto end = str->find(',', start);
         paths.push_back(AttributePath(InternalValue(str->substr(start, end == std::string::npos ? std::string::npos : end - start))));
         if (end == std::string::npos)
@@ -1771,8 +1776,10 @@ InternalValue Slice::Batch(const InternalValue& baseVal, RenderContext& context)
     {
         if (IsArgumentSet(fillWith, fillGiven))
         {
+            CheckSequenceSize(static_cast<uint64_t>(std::max<int64_t>(linecount, 0)), "a row of a batch");
             while (static_cast<int64_t>(row.size()) < linecount)
             {
+                CountWork();
                 row.push_back(fillWith);
             }
         }

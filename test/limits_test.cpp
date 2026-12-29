@@ -154,6 +154,10 @@ std::vector<LimitCase> Cases()
         { "TargetDepthOver", "{% for (((a))) in [1] %}{% endfor %}", [](auto& l) { l.maxExpressionDepth = 3; }, "RecursionLimitExceeded", true },
         { "OperatorsOver", "{{ 1 + 1 + 1 + 1 + 1 }}", [](auto& l) { l.maxExpressionOperators = 3; }, "RecursionLimitExceeded", true },
         { "OperatorsAt", "{{ 1 + 1 + 1 + 1 }}", [](auto& l) { l.maxExpressionOperators = 3; }, "" },
+        // The padding of a batch's last row is a sequence the filter builds (docs/tasks/0282)
+        { "BatchFillOver", "{{ [1]|batch(20000, 0)|first|length }}", [](auto& l) { l.maxSequenceSize = 10000; }, "maxSequenceSize" },
+        { "BatchFillAt", "{{ [1]|batch(10000, 0)|first|length }}", [](auto& l) { l.maxSequenceSize = 10000; }, "" },
+        { "BatchFillNone", "{{ [1]|batch(20000)|first|length }}", [](auto& l) { l.maxSequenceSize = 10000; }, "" },
         // `a if b if c` chains like an operator (docs/tasks/0447)
         { "ChainedIfOver", "{{ 1 if 1 if 1 if 1 if 1 if 1 }}", [](auto& l) { l.maxExpressionOperators = 3; }, "RecursionLimitExceeded", true },
         { "ChainedIfAt", "{{ 1 if 1 if 1 if 1 if 1 }}", [](auto& l) { l.maxExpressionOperators = 3; }, "" },
@@ -717,6 +721,10 @@ std::vector<LongStepCase> LongStepCases()
         { "MapInt", items + "{{ same|map('int')|list }}" },
         { "MapFirst", items + "{{ same|map('last')|list }}" },
         { "SelectTest", items + "{{ same|select('startsWith', a)|list }}" },
+        { "BatchFill", "{{ [1]|batch(60000000, 0)|first|length }}" },
+        { "SortByManyKeys", "{% set keys = 'a,' * 30000000 ~ 'a' %}{{ [{ 'a': 1 }]|sort(attribute=keys)|length }}" },
+        { "AttributePath", "{% set path = 'a.' * 30000000 ~ 'a' %}{{ [{ 'a': 1 }]|map(attribute=path)|list }}" },
+        { "FormatFields", "{{ ('{0!r}' * 10000000).format(0.1) }}" },
         { "SumOfLists", "{{ ([[1]] * 100000)|sum(start=[0] * 1000000)|length }}" },
         { "DictOfLongKeys", items + "{{ dict([(a, 1)] * 100000) }}" },
         { "DictLookups", items + "{{ [{ a: 1 }]|map(attribute=a)|list }}{{ ([{ a: 1 }] * 100000)|map(attribute=a)|list }}" },

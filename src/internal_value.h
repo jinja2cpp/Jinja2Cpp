@@ -1234,13 +1234,13 @@ struct StringObject final : ValueObject
     // The caller writes them before it shares the object
     static IntrusivePtr<StringObject> Make(size_t size)
     {
+        // Who asked for the object writes `size` characters next
+        CountWork(size);
         const bool counted = RenderMemoryCounted();
         if (counted)
         {
             ChargeRenderMemory(Bytes(size));
         }
-        // Who asked for the object writes `size` characters next
-        CountWork(size);
         // NOLINTNEXTLINE(cppcoreguidelines-owning-memory): owned by the intrusive pointer from here on
         IntrusivePtr<StringObject> obj(new (CharCount{ size }) StringObject(size));
         if (counted)

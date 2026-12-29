@@ -140,6 +140,7 @@ std::basic_string<CharT> EscapeHtml(std::basic_string_view<CharT> str)
     {
         return std::basic_string<CharT>(str);
     }
+    CountWork(size);
     std::basic_string<CharT> result(size, CharT{});
     detail::WriteEscapedHtml(str, Span<CharT>(result.data(), result.size()));
     return result;
