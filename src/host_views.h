@@ -57,7 +57,8 @@ inline bool MayLendContainers(const Value& value)
 {
     if (const auto* map = value.GetIf<GenericMap>())
     {
-        return map->GetAccessor() && !IsSelfOwningHostMap(*map->GetAccessor());
+        const auto* accessor = map->GetAccessor();
+        return accessor ? !IsSelfOwningHostMap(*accessor) : false;
     }
     return value.GetIf<GenericList>() != nullptr || value.GetIf<ValuesList>() != nullptr || value.GetIf<ValuesMap>() != nullptr;
 }

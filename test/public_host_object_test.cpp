@@ -2197,6 +2197,48 @@ TEST(PublicHostObjectTest, AListReadThroughTheMapOfAnObjectKeepsIt)
     EXPECT_EQ("an item of the list the object reflects", Render("{% set x = pick_item(make()) %}{{ x[0] }}", params));
 }
 
+namespace
+{
+// Gives back what it is called with, and lends a list of its own
+class EchoingObject final : public IHostObject
+{
+public:
+    [[nodiscard]] const char* TypeName() const override { return "Echo"; }
+    [[nodiscard]] std::string Str() const override { return "echo"; }
+    [[nodiscard]] std::string Repr() const override { return "echo"; }
+    [[nodiscard]] std::optional<Value> GetAttr(std::string_view name) const override
+    {
+        if (name == "list")
+        {
+            return Reflect(&m_list);
+        }
+        return name == "kept" ? std::optional<Value>(m_kept) : std::nullopt;
+    }
+    [[nodiscard]] bool IsCallable() const override { return true; }
+    [[nodiscard]] Value Call(const UserCallableParams& params) const override
+    {
+        m_kept = params.extraPosArgs.GetIf<ValuesList>()->at(0);
+        return {};
+    }
+
+private:
+    std::vector<std::string> m_list{ "an item of the list the object reflects" };
+    mutable Value m_kept;
+};
+} // namespace
+
+// Each time an object gives back a list it was handed, the list keeps one owner more: a write to it in a module, which asks
+// all of them whether the list can be lent again, takes no stack for each (docs/tasks/0723)
+TEST(PublicHostObjectTest, AListHandedBackManyTimesTakesNoStack)
+{
+    Template tpl;
+    ASSERT_TRUE(tpl.Load("{% set ns = namespace(l=first.list) %}{% for i in range(200000) %}{% set _ = second(ns.l) %}{% set ns.l = second.kept %}{% endfor %}{% set _ = second(0) %}"
+                         "{% macro m() %}{% set _ = ns.l.append('x') %}{{ ns.l|length }}{% endmacro %}"));
+    const auto made = tpl.MakeModule({ { "first", MakeHostValue<EchoingObject>() }, { "second", MakeHostValue<EchoingObject>() } });
+    ASSERT_TRUE(made) << made.error();
+    EXPECT_EQ("2", made->exports.at("m").GetIf<UserCallable>()->callable(UserCallableParams{}).ToString());
+}
+
 // A callable of the host's that keeps a borrowed list past the render keeps the object with it
 TEST(PublicHostObjectTest, AKeptBorrowedListKeepsItsObject)
 {

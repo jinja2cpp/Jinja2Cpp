@@ -2412,12 +2412,17 @@ bool AccessorIsLent(const Container& container) noexcept
 template<typename Container>
 bool AccessorHasOtherOwners(const Container& container) noexcept
 {
-    const auto& accessor = detail::GenericAccessorAccess::Get(container);
-    if (const auto* holder = std::get_deleter<LentItemHolder<Container>>(accessor))
+    // A loop: a host that hands back what it was handed adds a holder each time (docs/tasks/0723)
+    const auto* current = &container;
+    while (const auto* holder = std::get_deleter<LentItemHolder<Container>>(detail::GenericAccessorAccess::Get(*current)))
     {
-        return !IsSoleOwner(accessor) || AccessorHasOtherOwners(holder->nested);
+        if (!IsSoleOwner(detail::GenericAccessorAccess::Get(*current)))
+        {
+            return true;
+        }
+        current = &holder->nested;
     }
-    return AccessorIsLent(container) || !IsSoleOwner(accessor);
+    return AccessorIsLent(*current) || !IsSoleOwner(detail::GenericAccessorAccess::Get(*current));
 }
 } // namespace
 
