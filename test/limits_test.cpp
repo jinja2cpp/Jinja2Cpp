@@ -5,6 +5,7 @@
 // The internals are in the static library only (FreeingUncountedObjectsGivesNoBudget)
 #ifndef JINJA2CPP_LINK_AS_SHARED
 #include "../src/cycle_collector.h"
+#include "../src/engine_errors.h"
 #include "../src/internal_value.h"
 #include "../src/recursion_guard.h"
 #include "../src/template_dict.h"
