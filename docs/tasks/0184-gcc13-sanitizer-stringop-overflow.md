@@ -19,3 +19,8 @@ instrumentation). If it is, silence it locally at that line with a comment namin
 version. If it isn't, fix the copy.
 
 **Done when.** The GCC 13 sanitizer configuration builds on master.
+
+**Checked 2026-12-29 (master 56b17a8).** The configuration (GCC 13.3, `address+undefined`,
+RelWithDebInfo, strict warnings) builds the library and tests with no error or
+`-Wstringop-overflow`. The line the warning pointed at was rewritten by 0652, so there is
+nothing to change.
