@@ -1,10 +1,11 @@
 ---
-status: open
+status: done
 priority: low
 area: performance
 depends: [0565]
 touches: [include/jinja2cpp/utils/ordered_map.h]
 shares: [test/limits_test.cpp]
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1210
 ---
 # OrderedMap erase and swap may still walk MSVC's iterator chain in Debug builds
 
@@ -20,3 +21,18 @@ in the index instead of `list::iterator`, or release in a way that unlinks in on
 next to `LimitsScalingTest`.
 
 **Acceptance.** Time of 4n entries over n entries is under 10 for erase-all and for move on MSVC Debug.
+
+**Result.** Measured on MSVC Debug (windows-latest, `_ITERATOR_DEBUG_LEVEL` 2) with `OrderedMap<std::string, int>`:
+
+| Entries | erase every key, before | after | 1000 moves and 1000 swaps, before | after |
+|---|---|---|---|---|
+| 2 000 | 28 ms | 3 ms | 3.5 ms | 3.1 ms |
+| 10 000 | 602 ms | 16 ms | 3.5 ms | 3.2 ms |
+| 40 000 | 22 069 ms | 66 ms | 3.3 ms | 3.0 ms |
+
+`swap()` only exchanges the container proxies, so moves were already constant. `erase()` was quadratic: the list
+walks its chain of tracked iterators on each erase, and the index held one per entry. The index now holds the STL's
+untracked iterator when `_ITERATOR_DEBUG_LEVEL` is 2; other builds store `list::iterator` as before. This also makes
+the teardown order of 0565 unnecessary. A raw `value_type*` would not do, because no `list::iterator` can be made from
+it, so the fix relies on `_Unwrapped()` and `_Seek_to()` of the MSVC STL. Pinned by
+`LimitsScalingTest.DictEraseAndMoveAreLinear`.
