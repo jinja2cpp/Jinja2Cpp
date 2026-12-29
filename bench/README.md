@@ -386,12 +386,12 @@ for the speed columns. `.github/workflows/footprint.yml` produces the table on t
 weekly and keeps it as an artifact, for the comparison report (task 0246).
 
 Measured on the 4-core container with GCC 13.3, Linux x86-64: the Jinja2C++ rows at commit 4b9d29b
-(task 0699's changes), the rivals at db80756 (the 2026-12-26 master; their rows do not depend on
+(task 0699's changes), the static row's sizes with task 0709's on top of ce18fdb, the rivals at db80756 (the 2026-12-26 master; their rows do not depend on
 Jinja2C++):
 
 | Engine | Added, Release -O3 (KiB) | Added, MinSizeRel -Os (KiB) | Clean build, Release (s) | Headers a program includes (count, KiB) | Needs besides the standard library | License |
 |---|---:|---:|---:|---:|---|---|
-| Jinja2C++ static | 5947 | 3855 | 177 | 18, 340 | expected-lite, fmt, fast_float, plus vendored unordered_dense, lexertk, value_types | MPL-2.0 |
+| Jinja2C++ static | 5614 | 3555 | 177 | 18, 340 | expected-lite, fmt, fast_float, plus vendored unordered_dense, lexertk, value_types | MPL-2.0 |
 | Jinja2C++ shared (program + library) | 6976 | n/a | 182 | 18, 340 | the same | MPL-2.0 |
 | Jinja2C++ trimmed (no Unicode names, no chat preset) | 5483 | n/a | 186 | 18, 340 | the same | MPL-2.0 |
 | inja | 304 | 204 | 9 | 61, 1026 | nlohmann_json | MIT |
@@ -414,10 +414,10 @@ the program carries without any of it (9271 to 5947 KiB at Release, 6475 to 3855
 | `ApplyStringConverter` reads the text in place instead of visiting the variant (about 1500 dispatch stubs) | about 5990 (by difference) | 0 to -4% |
 | the generated Unicode tables `inline constexpr`, one copy instead of one per file | 5947 | unchanged |
 | not taken: `-O2` instead of `-O3` | -350 | +5 to +15% |
-| not taken yet: the operator TypeError out of line (task 0709) | -930 | +4 to +8% with GCC, until the hot helpers it un-inlines are marked |
+| task 0709: the operator TypeError out of line, with a larger GCC inline budget for the eight files a render spends its time in (`CMakeLists.txt`) | 6034 to 5614 (master had grown since) | -1.5 to +0.4% |
 
 What is left, measured with `nm --size-sort` on the unstripped program: 4.5 MB of code spread over
-thousands of functions (no single family above 0.2 MB once 0709 lands), 0.68 MB of it in symbols
+thousands of functions (no single family above 0.2 MB), 0.68 MB of it in symbols
 naming `wchar_t` (about half of that is narrow code whose mangled names mention a wide type: a
 prototype without wide text saves 324 KiB, task 0710; `TemplateW` itself is about 30 KB),
 0.5 MB of unwind tables, and the 0.45 MB Unicode name table, which `-DJINJA2CPP_WITH_UNICODE_NAMES=OFF`

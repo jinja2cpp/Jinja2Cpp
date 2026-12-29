@@ -514,6 +514,20 @@ if (CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang" AND NOT MSVC AND (NOT JINJA2CPP_WI
         endif ()
     endif ()
 endif ()
+# GCC stops inlining in a file once inlining has grown it by inline-unit-growth percent (40 by default) of
+# its size, so a hot helper in one of these files could become a call because unrelated code there shrank:
+# moving one error message out of line cost Render 4 to 8% (docs/tasks/0709). The files a render spends its
+# time in get a larger share, the smallest that keeps every case of bench/count.py; the other files keep the
+# default, which costs no speed there and is smaller. Clang and MSVC have no such budget.
+if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    foreach (_jinja2cpp_budget expression_evaluator:100 filters:100 function_base:60 internal_value:90 serialize_filters:100
+             statements:80 testers:75 value_methods:50)
+        string(REPLACE ":" ";" _jinja2cpp_budget "${_jinja2cpp_budget}")
+        list(GET _jinja2cpp_budget 0 _jinja2cpp_file)
+        list(GET _jinja2cpp_budget 1 _jinja2cpp_growth)
+        set_property(SOURCE src/${_jinja2cpp_file}.cpp APPEND PROPERTY COMPILE_OPTIONS "--param=inline-unit-growth=${_jinja2cpp_growth}")
+    endforeach ()
+endif ()
 # Calls between the shared library's own exported functions go direct, not through the PLT, and may be
 # inlined: a program cannot interpose them (LD_PRELOAD), as it cannot the hidden ones. Load/plain_text
 # -4% (docs/tasks/0514)

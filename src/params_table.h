@@ -76,7 +76,9 @@ public:
     }
 
     // The value of the param `name` (a HashedName or a std::string); null when there is none
-    [[nodiscard]] const InternalValue* Find(const HashedName& name) const
+    // Forced inline: every lookup of a name in the params makes it, and GCC moved it out of line when the
+    // file's inline budget shrank (docs/tasks/0709)
+    [[nodiscard]] JINJA2CPP_HOT_INLINE const InternalValue* Find(const HashedName& name) const
     {
         if (!m_index.empty())
         {
