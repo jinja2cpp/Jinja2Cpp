@@ -1055,6 +1055,10 @@ public:
     // wins, else the template itself, made on first use (Jinja2's TemplateReference). Defined
     // with TemplateFrame in statements.cpp
     LookupResult FindSelf(const std::string& name);
+    // FindSelf's last part: the `self` that the body run here, of the template of `frame`, has when nothing set the name
+    LookupResult MadeSelf(TemplateFrame& frame);
+    // Whether `frame`, or a copy of it (HomeCall::Enter), is the frame here or one it was entered from
+    [[nodiscard]] bool RunsTemplateOf(const TemplateFrame& frame) const;
     // `self` for code of a child template that a running parent calls: the child's frame, the running one for other
     // code, and the `self` the child's top level set, if any (BindChainSelf)
     struct ChildSelf
@@ -3693,12 +3697,14 @@ private:
         // its template entered from the caller's, so that `self` the caller passes still finds
         // the caller's template (MakeTemplateSelf). One per call: the caller's frames may lead
         // back to the template's own
-        if (context.m_templateFrame && context.m_templateFrame != caller->m_templateFrame)
+        auto* own = OwnFrame(context.m_templateFrame, home.link);
+        if (own && own != caller->m_templateFrame)
         {
-            auto& frame = saved.callFrame.emplace(*context.m_templateFrame);
+            auto& frame = saved.callFrame.emplace(*own);
             frame.outer = caller->m_templateFrame;
-            context.m_templateFrame = &frame;
+            own = &frame;
         }
+        context.m_templateFrame = own;
         saved.loopControl = context.TakeLoopControl();
         saved.autoescape = context.m_autoescapeModes;
         saved.evalContext = context.m_evalContext;
@@ -3734,6 +3740,22 @@ private:
                 throw;
             }
         }
+    }
+    // The frame of the closure's template among `frame`, its home's, and those it was entered from. A closure of an ended
+    // template runs in a frame of that one on its caller's context (EnterEndedTemplateFrame): a closure of the caller's
+    // it calls back is not of that template, and one it made is, wherever that is called from (docs/tasks/0716). An
+    // ended template may be entered more than once: the closure's is the one whose top level it sees. `frame` when there
+    // is none: the template has ended, and EnterCaptured enters its frame
+    [[nodiscard]] TemplateFrame* OwnFrame(TemplateFrame* frame, size_t link) const
+    {
+        for (auto* own = frame; own; own = own->outer)
+        {
+            if (own->evalContextId == m_site.m_evalContextId && (!own->isEnded || link >= own->baseDepth))
+            {
+                return own;
+            }
+        }
+        return frame;
     }
     // The names a closure kept of its ended frames (ClosureHome::captured), in a scope of
     // their own on `context`, linked below `link`: the body's scope links to that scope,

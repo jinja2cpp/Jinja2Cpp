@@ -31,6 +31,11 @@ struct UndefinedInfo final : ValueObject
     // The sandbox refused the attribute (Jinja2's unsafe_undefined, exc=SecurityError): a use that fails
     // reports ErrorCode::SecurityError
     bool security = false;
+    // The value of a name that a frame stored and reset as it ended, to a closure kept past it (docs/tasks/0526):
+    // `{% autoescape %}` of one escapes (AutoescapeStatement, docs/tasks/0724)
+    bool isReset = false;
+    // ... and that frame only read it, from the template's context: the value there is what the frame's next run reads
+    bool isContextName = false;
     // Not 0: the line of the inline if-expression without else this is the value of, whose
     // message replaces the one built from the other fields (MakeCondExprUndefined). It sits in
     // the padding after the flags, so the info is no larger
@@ -56,6 +61,8 @@ std::optional<InternalValue> SandboxedNativeAttribute(const RenderContext* conte
 
 // The undefined result of looking up the missing variable name
 InternalValue MakeUndefined(const RenderContext& context, std::string name);
+// ... of a name that a frame reset as it ended, as a closure kept past it reads it (UndefinedInfo::isReset)
+InternalValue MakeResetUndefined(const RenderContext& context, std::string name, bool isContextName);
 // An undefined value whose message is hint, as Python's environment.undefined(hint)
 InternalValue MakeUndefinedWithHint(const RenderContext& context, std::string hint);
 // An undefined value made by calling the class `className` (Undefined, StrictUndefined, ChainableUndefined or

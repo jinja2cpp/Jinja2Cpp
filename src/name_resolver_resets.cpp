@@ -86,6 +86,20 @@ ArenaSpan<SlotName> NameResolver::NamesResetAtEnd(FrameId frameId, NodeArena& no
     return span;
 }
 
+ArenaSpan<SlotName> NameResolver::NamesRead(FrameId frameId, NodeArena& nodes) const
+{
+    SmallVector<SlotName, 8> names;
+    for (auto idx = static_cast<std::size_t>(m_frames[frameId].firstRead); idx < m_reads.size(); ++idx)
+    {
+        if (m_reads[idx].second == frameId)
+        {
+            const auto name = ReadName(idx, nodes);
+            names.push_back({ nodes.MakeText(name.name), name.hash });
+        }
+    }
+    return nodes.MakeSpan(names);
+}
+
 std::vector<NameResolver::Home> NameResolver::HomesInMacros(FrameId root) const
 {
     // A frame comes after the ones around it

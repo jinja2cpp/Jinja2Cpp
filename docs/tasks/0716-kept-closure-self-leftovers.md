@@ -1,5 +1,6 @@
 ---
-status: open
+status: in-progress
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1211
 priority: low
 area: parity
 depends: [0703, 0704]
@@ -47,3 +48,18 @@ FindSelf to tell a body with none of its own from one whose `self` is set, an in
 `self`, and the block's `self` in the copy that its closures keep.
 
 **Done when.** The divergence lines are gone, with `bench/count.py` flat on the block and macro rows.
+
+**As built (2026-12-29).**
+- A closure's call runs in the frame of its own template, found by the template's EvalContext among the frames of its
+  home (`HomeCall::OwnFrame`), not in whichever frame is entered there. So a closure of the caller that a macro kept from
+  an ended template calls back has its own `self` and blocks, and so has one that macro made for the call. This was where
+  escaping could be lost: of 3743 valid random template sets with call-backs, blocks in macros and mixed settings, one in
+  six differed from Python before, 41 of the first 1608 escaping less; none differs now.
+- A super() that such a macro calls back renders the parent block in the frame of its own chain.
+- A block that such a macro calls back from a scoped block of the caller reads the caller's `self` (`MadeSelf`), found by
+  the same comparison: it read that of the ended template.
+- A stored `self.b.super` called once the chain has ended reads the context the chain shared, as a stored `self.b` did.
+- The other seven are listed as deliberate. Four need a template that binds the name `self` itself: which `self` a body
+  then reads follows from the order of the first read and store in the source. Two read a Python local of the generated
+  code where the engine reads the name live. The last is a snapshot of the block lists in a scoped block's context.
+- The memory of a block's unset names, and one more kind the comparison found, are 0729.

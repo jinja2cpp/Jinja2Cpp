@@ -3236,6 +3236,302 @@
    },
    "templates": {},
    "output": "&lt;b&gt;"
+  },
+  {
+   "id": "autoescape.kept_macro_autoescape_target_of_ended_with",
+   "template": "{% set ns = namespace() %}{% with on = 1 %}{% macro m() %}{% autoescape on %}{{ html }}{% endautoescape %}{% endmacro %}{{ m() }}{% set ns.m = m %}{% endwith %}{{ ns.m() }}",
+   "context": {
+    "html": "<b>"
+   },
+   "env": {
+    "autoescape": true
+   },
+   "templates": {},
+   "output": "&lt;b&gt;&lt;b&gt;"
+  },
+  {
+   "id": "autoescape.kept_macro_autoescape_target_of_ended_loop",
+   "template": "{% set ns = namespace() %}{% for on in [1] %}{% macro m() %}{% autoescape on %}{{ html }}{% endautoescape %}{% endmacro %}{{ m() }}{% set ns.m = m %}{% endfor %}{{ ns.m() }}",
+   "context": {
+    "html": "<b>"
+   },
+   "env": {
+    "autoescape": true
+   },
+   "templates": {},
+   "output": "&lt;b&gt;&lt;b&gt;"
+  },
+  {
+   "id": "autoescape.kept_macro_autoescape_target_of_running_loop",
+   "template": "{% set ns = namespace() %}{% for on in [0, 1] %}{% macro m() %}{% autoescape on %}{{ html }}{% endautoescape %}{% endmacro %}{{ m() }}{% set ns.m = m %}{% endfor %}{{ ns.m() }}",
+   "context": {
+    "html": "<b>"
+   },
+   "env": {
+    "autoescape": true
+   },
+   "templates": {},
+   "output": "<b>&lt;b&gt;&lt;b&gt;"
+  },
+  {
+   "id": "autoescape.kept_macro_autoescape_not_target_of_ended_with",
+   "template": "{% set ns = namespace() %}{% with on = 1 %}{% macro m() %}{% autoescape not on %}{{ html }}{% endautoescape %}{% endmacro %}{{ m() }}{% set ns.m = m %}{% endwith %}{{ ns.m() }}",
+   "context": {
+    "html": "<b>"
+   },
+   "env": {
+    "autoescape": true
+   },
+   "templates": {},
+   "output": "<b><b>"
+  },
+  {
+   "id": "autoescape.kept_macro_autoescape_set_name_of_ended_body",
+   "template": "{% set ns = namespace() %}{% with %}{% set on = 1 %}{% macro m() %}{% autoescape on %}{{ html }}{% endautoescape %}{% endmacro %}{{ m() }}{% set ns.m = m %}{% endwith %}{{ ns.m() }}",
+   "context": {
+    "html": "<b>"
+   },
+   "env": {
+    "autoescape": true
+   },
+   "templates": {},
+   "output": "&lt;b&gt;<b>"
+  },
+  {
+   "id": "autoescape.kept_macro_autoescape_name_unset_later_escapes_not",
+   "template": "{% macro m() %}{% autoescape on %}{{ html }}{% endautoescape %}{% endmacro %}{{ m() }}{% set on = 1 %}{{ m() }}",
+   "context": {
+    "html": "<b>"
+   },
+   "env": {
+    "autoescape": true
+   },
+   "templates": {},
+   "output": "<b>&lt;b&gt;"
+  },
+  {
+   "id": "autoescape.called_back_closures_find_own_self",
+   "template": "{% set ns = namespace() %}{% include 'c.html' %}{% include 'a.txt' %}|{% include 'a.html' %}|{% include 'o.html' %}",
+   "context": {
+    "html": "<x>"
+   },
+   "env": {
+    "autoescape": [
+     "html"
+    ]
+   },
+   "templates": {
+    "c.html": "{% block d %}{% autoescape false %}C{{ html }}{% endautoescape %}{% endblock %}{% macro f(g) %}{{ g() if g }}{{ caller() if caller }}{% endmacro %}{% set ns.f = f %}",
+    "a.txt": "{% if 0 %}{% block d %}A{{ html }}{% endblock %}{% endif %}{% macro k() %}{{ self.d() }}{% set ns.z = self.d() %}{% set ns.s = self.d %}{% endmacro %}{{ ns.f(k) }}{% call ns.f() %}{% set ns.y = self.d() %}{{ self.d() is escaped }}{% endcall %}",
+    "a.html": "{% if 0 %}{% block d %}A{{ html }}{% endblock %}{% endif %}{% macro k() %}{{ self.d() }}{% set ns.z = self.d() %}{% set ns.s = self.d %}{% endmacro %}{{ ns.f(k) }}{% call ns.f() %}{% set ns.y = self.d() %}{{ self.d() is escaped }}{% endcall %}",
+    "o.html": "{{ ns.z }}{{ ns.y }}{{ ns.s() }}"
+   },
+   "output": "C<x>A<x>False|A&lt;x&gt;True|A&lt;x&gt;A&lt;x&gt;A&lt;x&gt;"
+  },
+  {
+   "id": "autoescape.called_back_through_two_ended_templates",
+   "template": "{% set ns = namespace() %}{% include 'c.html' %}{% include 'e.html' %}{% include 'a.txt' %}|{% include 'o.html' %}",
+   "context": {
+    "html": "<x>"
+   },
+   "env": {
+    "autoescape": [
+     "html"
+    ]
+   },
+   "templates": {
+    "c.html": "{% block d %}C{{ html }}{% endblock %}{% macro f(g) %}{{ g() }}{{ self.d() }}{% endmacro %}{% set ns.f = f %}",
+    "e.html": "{% block d %}E{{ html }}{% endblock %}{% macro h(g) %}{{ ns.f(g) }}{{ self.d() }}{% endmacro %}{% set ns.h = h %}",
+    "a.txt": "{% if 0 %}{% block d %}A{{ html }}{% endblock %}{% endif %}{% macro k() %}{{ self.d() }}{% set ns.z = self.d() %}{% endmacro %}{{ ns.h(k) }}",
+    "o.html": "{{ ns.z }}"
+   },
+   "output": "C&lt;x&gt;E&lt;x&gt;A<x>C&lt;x&gt;E&lt;x&gt;|A&lt;x&gt;"
+  },
+  {
+   "id": "autoescape.called_back_macro_calls_macro_of_ended_template",
+   "template": "{% set ns = namespace() %}{% include 'c' %}{% if 0 %}{% block e %}{% autoescape false %}A{{ html }}{% endautoescape %}{% endblock %}{% endif %}{% macro k(x) %}{{ x() }}{{ self.e() }}{% endmacro %}{{ ns.f(k) }}",
+   "context": {
+    "html": "<x>"
+   },
+   "env": {
+    "autoescape": true
+   },
+   "templates": {
+    "c": "{% macro f(g) %}{% macro n() %}{% block e %}C{{ html }}{% endblock %}{% endmacro %}{{ g(n) }}{% endmacro %}{% set ns.f = f %}"
+   },
+   "output": "C&lt;x&gt;A<x>"
+  },
+  {
+   "id": "autoescape.called_back_loop_of_ended_template",
+   "template": "{% set ns = namespace() %}{% include 'c' %}{% if 0 %}{% block e %}{% autoescape false %}A{{ html }}{% endautoescape %}{% endblock %}{% endif %}{% macro k(l) %}{{ l([0]) }}{% endmacro %}{{ ns.f(k) }}",
+   "context": {
+    "html": "<x>"
+   },
+   "env": {
+    "autoescape": true
+   },
+   "templates": {
+    "c": "{% macro f(g) %}{% for i in [1, 0] recursive %}{% if i %}{{ g(loop) }}{% else %}{% block e scoped %}C{{ html }}{% endblock %}{% endif %}{% endfor %}{% endmacro %}{% set ns.f = f %}"
+   },
+   "output": "C&lt;x&gt;C&lt;x&gt;"
+  },
+  {
+   "id": "autoescape.called_back_block_of_scoped_block_reads_self",
+   "template": "{% set ns = namespace() %}{% include 'c' %}{% include 'a' %}",
+   "context": {
+    "html": "<x>"
+   },
+   "env": {
+    "autoescape": true
+   },
+   "templates": {
+    "c": "{% macro f(g) %}{{ g() }}{% endmacro %}{% set ns.f = f %}{% block d %}{% autoescape false %}C{{ html }}{% endautoescape %}{% endblock %}",
+    "a": "{% block y scoped %}{{ ns.f(self.w) }}{% endblock %}{% if 0 %}{% block w %}{{ self.d() }}{% endblock %}{% block d %}A{{ html }}{% endblock %}{% endif %}"
+   },
+   "output": "C<x>A&lt;x&gt;"
+  },
+  {
+   "id": "autoescape.called_back_block_in_call_block_of_ended_template",
+   "template": "{% set ns = namespace() %}{% include 'w' %}{% include 'c' %}{{ ns.f() }}",
+   "context": {
+    "html": "<b>&'\"</b>",
+    "n": null,
+    "l": [
+     "<a>",
+     "<b>"
+    ]
+   },
+   "env": {},
+   "templates": {
+    "w": "{% macro wrap() %}[{{ caller() }}]{% endmacro %}{% set ns.w = wrap %}",
+    "c": "{% macro f() %}{% call ns.w() %}{% block title %}Title{% endblock %}{% endcall %}{% endmacro %}{% set ns.f = f %}"
+   },
+   "output": "[Title]"
+  },
+  {
+   "id": "autoescape.called_back_through_imported_macro",
+   "template": "{% include 'a.html' %}",
+   "context": {
+    "html": "<x>"
+   },
+   "env": {
+    "autoescape": [
+     "html"
+    ]
+   },
+   "templates": {
+    "c.html": "{% block d %}C{{ html }}{% endblock %}{% macro f(g) %}{% import 'lib' as lib %}{% macro n() %}{{ g() }}{% endmacro %}{{ lib.call(n) }}{% endmacro %}{% set ns.f = f %}",
+    "lib": "{% if 0 %}{% block d %}{% autoescape false %}L{{ html }}{% endautoescape %}{% endblock %}{% endif %}{% macro call(x) %}{{ x() }}{% endmacro %}",
+    "a.html": "{% set ns = namespace() %}{% include 'c.html' %}|{% if 0 %}{% block d %}A{{ html }}{% endblock %}{% endif %}{% macro k() %}{{ self.d() }}{% endmacro %}{{ ns.f(k) }}"
+   },
+   "output": "C&lt;x&gt;|A&lt;x&gt;"
+  },
+  {
+   "id": "autoescape.called_back_macro_in_block_of_passed_self",
+   "template": "{% include 'main.html' %}",
+   "context": {
+    "html": "<x>"
+   },
+   "env": {
+    "autoescape": [
+     "html"
+    ]
+   },
+   "templates": {
+    "main.html": "{% set ns = namespace() %}{% include 'b.html' %}|{% block w %}{{ html }}{% endblock %}|{% macro m() %}{{ self.w() }}{% endmacro %}{% set ns.m = m %}{{ ns.f(self) }}{% if 0 %}{% block t %}{{ ns.m() }}{% endblock %}{% endif %}",
+    "b.html": "{% macro f(sf) %}{{ sf.t() }}{% endmacro %}{% set ns.f = f %}{% block w %}{{ html|safe }}{% endblock %}"
+   },
+   "output": "<x>|&lt;x&gt;|&lt;x&gt;"
+  },
+  {
+   "id": "autoescape.called_back_super_reads_self",
+   "template": "{% include 'main.html' %}",
+   "context": {
+    "html": "<x>"
+   },
+   "env": {
+    "autoescape": [
+     "html"
+    ]
+   },
+   "templates": {
+    "main.html": "{% set ns = namespace() %}{% extends 'p.html' %}{% block s %}{% set ns.sup = super %}c{% endblock %}{% block w %}{{ html }}{% endblock %}",
+    "p.html": "{% block s %}p[{{ self.w() }}]{% endblock %}|{% include 'b.html' %}|{{ ns.f(ns.sup) }}",
+    "b.html": "{% macro f(cb) %}{{ cb() }}{% endmacro %}{% set ns.f = f %}{% block w %}{{ html|safe }}{% endblock %}"
+   },
+   "output": "c|<x>|p[&lt;x&gt;]"
+  },
+  {
+   "id": "autoescape.kept_macro_autoescape_unset_name_ended_body_read",
+   "template": "{% set ns = namespace() %}{% autoescape zz %}{% if off or on %}{% endif %}{% macro k() %}{% autoescape zz %}{{ html }}{% endautoescape %}{% endmacro %}{% set ns.c = k %}{% endautoescape %}{{ ns.c() }}",
+   "context": {
+    "html": "<x>",
+    "off": 0,
+    "on": 1
+   },
+   "env": {
+    "autoescape": true
+   },
+   "templates": {},
+   "output": "<x>"
+  },
+  {
+   "id": "autoescape.kept_macro_autoescape_false_name_ended_body_read",
+   "template": "{% set ns = namespace() %}{% autoescape zz %}{% if off or on %}{% endif %}{% macro k() %}{% autoescape off %}{{ html }}{% endautoescape %}{% endmacro %}{% set ns.c = k %}{% endautoescape %}{{ ns.c() }}",
+   "context": {
+    "html": "<x>",
+    "off": 0,
+    "on": 1
+   },
+   "env": {
+    "autoescape": true
+   },
+   "templates": {},
+   "output": "<x>"
+  },
+  {
+   "id": "autoescape.kept_macro_autoescape_name_ended_body_read_set_later",
+   "template": "{% set ns = namespace() %}{% set off = false %}{% autoescape zz %}{% if off or on %}{% endif %}{% macro k() %}{% autoescape off %}{{ html }}{% endautoescape %}{% endmacro %}{% set ns.c = k %}{% endautoescape %}{% set off = true %}{% autoescape false %}{% if zz or off or on %}{% endif %}{{ ns.c() }}{% endautoescape %}",
+   "context": {
+    "html": "<x>",
+    "off": 0,
+    "on": 1
+   },
+   "env": {
+    "autoescape": true
+   },
+   "templates": {},
+   "output": "&lt;x&gt;"
+  },
+  {
+   "id": "autoescape.kept_macro_autoescape_name_of_ended_include_body_read",
+   "template": "{% set ns = namespace() %}{% include 'i' %}{{ ns.c() }}",
+   "context": {
+    "html": "<x>",
+    "off": 0,
+    "on": 1
+   },
+   "env": {
+    "autoescape": true
+   },
+   "templates": {
+    "i": "{% set off = True %}{% autoescape zz %}{% if off or on %}{% endif %}{% macro k() %}{% autoescape off %}{{ html }}{% endautoescape %}{% endmacro %}{% set ns.c = k %}{% endautoescape %}"
+   },
+   "output": "&lt;x&gt;"
+  },
+  {
+   "id": "autoescape.kept_macro_autoescape_not_unset_name_ended_body_read",
+   "template": "{% set ns = namespace() %}{% autoescape zz %}{% if off or on %}{% endif %}{% macro k() %}{% autoescape not on %}{{ html }}{% endautoescape %}{% endmacro %}{% set ns.c = k %}{% endautoescape %}{% autoescape false %}{% if zz or off or on %}{% endif %}{{ ns.c() }}{% endautoescape %}",
+   "context": {
+    "html": "<x>",
+    "off": 0,
+    "on": 1
+   },
+   "env": {
+    "autoescape": true
+   },
+   "templates": {},
+   "output": "<x>"
   }
  ]
 }
