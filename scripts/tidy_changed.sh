@@ -21,7 +21,8 @@
 #
 # A translation unit is analysed with its own flags; a header on its own, borrowing the flags of
 # the most similar file in the database, as the whole-tree job in clang-tidy.yml does. The
-# generated include directory (jinja2cpp/version.h) is passed explicitly. Exit status: 0 clean,
+# generated include directory (jinja2cpp/version.h) is passed explicitly. A database configured with GCC has
+# options clang does not know (--param, task 0709), which -Werror would turn into errors. Exit status: 0 clean,
 # non-zero when clang-tidy reports an error (every enabled check is one, see .clang-tidy).
 set -uo pipefail
 
@@ -75,6 +76,7 @@ echo "clang-tidy on ${#files[@]} file(s), whole files"
 printf '%s\n' "${files[@]}" \
   | xargs -P "$(nproc)" -n 1 "$tidy" -p "$build" --quiet \
       --extra-arg=-Wno-unknown-warning-option \
+      --extra-arg=-Wno-unused-command-line-argument \
       --extra-arg=-I"$(realpath "$build")/generated/include" \
   > "$log" 2>&1
 status=$?

@@ -1,9 +1,9 @@
 ---
-status: open
+status: in-progress
 priority: medium
 area: perf
 depends: [0699]
-touches: [src/render_context.h, src/params_table.h, src/value_visitors.h, src/internal_value.cpp]
+touches: [CMakeLists.txt, BUILD.bazel, src/render_context.h, src/params_table.h, src/value_visitors.h, src/internal_value.cpp]
 ---
 # Render speed rests on GCC's per-file inline budget
 
@@ -37,3 +37,27 @@ size with `bench/footprint/run.py --only static` and instructions with `scripts/
 **Done when.** The `ThrowUnsupported` message is out of line, the static hello world is at least
 300 KiB smaller than 0699 left it, and no Render or Load case of the instruction gate is more
 than +0.5% slower with GCC.
+
+**Outcome.** The message is out of line, and the static hello world went from 6034 KiB (master ce18fdb)
+to 5614 KiB, 333 KiB under what 0699 left (3855 to 3555 KiB at MinSizeRel). No case of `bench/count.py` is more than +0.4% slower with
+GCC 13, and `cycler_methods`, `Module/keep`, `int_arith` and the filter cases are 1 to 1.5% faster.
+
+Marking the helpers did not work as proposed: a forced inline spends the same budget, so 15 marks on the
+helpers callgrind showed as new calls moved others out of line and made the loops worse (+10% on
+`mitsuhiko_table`). What works is to give the budget itself where the time goes: `CMakeLists.txt` sets
+`--param=inline-unit-growth` for eight files, each to the smallest value that keeps the gate. Measured on
+the way (hello world, rows of 98 over +0.5%):
+
+| Variant | KiB | Rows over +0.5% | Worst row |
+|---|---:|---:|---|
+| master ce18fdb | 6034 | | |
+| message out of line, nothing else | 5114 | 76 | +9.0% |
+| plus 100 for `statements` and `expression_evaluator` | 5406 | 46 | +6.0% |
+| plus 100 for `internal_value` | 5554 | 21 | +3.9% |
+| plus 100 for `filters`, `serialize_filters`, `testers`, `function_base` | 5686 | 6 | +0.9% |
+| as landed: each file's value trimmed, `ParamsTable::Find` marked, the rare members of `RenderContext` destroyed out of line | 5614 | 0 | +0.4% |
+
+A larger budget is not always faster: at 100, `statements.cpp` inlines rare code into the loop and costs
+it 0.7%; at 80 it does not. `expression_evaluator.cpp` is the same at 100 and 200, so nothing there
+hangs on the budget any more. When a later change moves many Render rows at once with no new work in the
+callgrind diff, look at these values first.
