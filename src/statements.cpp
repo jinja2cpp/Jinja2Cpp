@@ -7274,7 +7274,7 @@ bool AutoescapeStatement::EscapesForResetName(const InternalValue& value, const 
 {
     const auto names = values.Nodes()[m_reads];
     return std::any_of(names.begin(), names.end(), [&value, &values](const SlotName& slotName) {
-        const std::string name(values.Nodes().Text(slotName.name));
+        const auto name = values.Nodes().Text(slotName.name);
         const auto read = values.FindValue(HashedName{ name, slotName.hash });
         const auto* info = read ? ResetInfo(*read) : nullptr;
         if (!info || !info->isContextName)
@@ -7283,7 +7283,7 @@ bool AutoescapeStatement::EscapesForResetName(const InternalValue& value, const 
         }
         // The body only read the name: the context has what its next run reads. Undefined there, the tag has computed with
         // the right value; else that decides when the tag's value is the name's
-        const auto inContext = values.FindValueWhere(name, [](const InternalValue& found) { return !ResetInfo(found); });
+        const auto inContext = values.FindValueWhere(std::string(name), [](const InternalValue& found) { return !ResetInfo(found); });
         return inContext && !inContext->IsUndefined() && (!ResetInfo(value) || ConvertToBool(*inContext));
     });
 }
