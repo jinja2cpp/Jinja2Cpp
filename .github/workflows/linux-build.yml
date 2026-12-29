@@ -557,6 +557,8 @@ jobs:
 
     steps:
     - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      with:
+        fetch-depth: 2 # the merge commit and its parents, for the changed lines
 
     - name: Install toolchain
       uses: ./.github/actions/install-toolchain
@@ -571,6 +573,7 @@ jobs:
         cmake -S . -B .build -G Ninja \
           -DCMAKE_BUILD_TYPE=Debug \
           -DJINJA2CPP_DEPS_MODE=internal \
+          -DJINJA2CPP_BUILD_C_API=ON \
           -DJINJA2CPP_WITH_COVERAGE=ON
 
     - name: Build
@@ -583,9 +586,16 @@ jobs:
       run: |
         # Only the library's objects: test-file .gcda trip lcov 2.x range checks
         # on gtest macro expansions ("unknown line N ... only M lines in file").
-        lcov --gcov-tool gcov-14 --capture --directory .build/CMakeFiles/jinja2cpp.dir \
-          --output-file coverage.info --rc geninfo_unexecuted_blocks=1 \
-          --ignore-errors mismatch,negative,unused,gcov
+        collect() {
+          lcov --gcov-tool gcov-14 --capture "$@" --directory .build/CMakeFiles/jinja2cpp.dir \
+            --directory .build/CMakeFiles/jinja2cpp_c.dir --rc geninfo_unexecuted_blocks=1 \
+            --ignore-errors mismatch,negative,unused,gcov
+        }
+        # The --initial pass records every compiled line as not run, so a new source file that
+        # no test links shows as uncovered instead of being left out of the report
+        collect --initial --output-file initial.info
+        collect --output-file run.info
+        lcov -a initial.info -a run.info --output-file coverage.info --ignore-errors mismatch,negative,unused
         lcov --extract coverage.info "${GITHUB_WORKSPACE}/src/*" "${GITHUB_WORKSPACE}/include/*" \
           --output-file coverage.info --ignore-errors unused
         {
@@ -599,3 +609,9 @@ jobs:
       with:
         name: coverage-info
         path: coverage.info
+
+    # Fails when the tests do not run the code a pull request adds to src/ (docs/tasks/0010)
+    - name: Check the changed lines
+      if: ${{ github.event_name == 'pull_request' }}
+      shell: bash
+      run: python3 scripts/diff_coverage.py --info coverage.info --base HEAD^1 | tee -a "$GITHUB_STEP_SUMMARY"

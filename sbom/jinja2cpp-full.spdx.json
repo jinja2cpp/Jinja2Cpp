@@ -1125,32 +1125,6 @@
       "comment": "role: optional; phases: build; exposure: none; delivery: system; selected-by: JINJA2CPP_DEPS_MODE=conan-build; used-for: Supplies the dependencies listed in conanfile.txt; why: Package-manager build mode; lighten: Optional"
     },
     {
-      "SPDXID": "SPDXRef-Package-lars-bilke-codecoverage",
-      "name": "CodeCoverage.cmake (Lars Bilke)",
-      "supplier": "Organization: Lars Bilke",
-      "downloadLocation": "NOASSERTION",
-      "filesAnalyzed": false,
-      "checksums": [
-        {
-          "algorithm": "SHA256",
-          "checksumValue": "551b0ea4408e1b56db8603ceea85697ae0d0702e1da25dea352b694099679404"
-        }
-      ],
-      "homepage": "https://github.com/bilke/cmake-modules",
-      "licenseConcluded": "NOASSERTION",
-      "licenseDeclared": "BSD-3-Clause",
-      "copyrightText": "NOASSERTION",
-      "externalRefs": [
-        {
-          "referenceCategory": "PACKAGE-MANAGER",
-          "referenceType": "purl",
-          "referenceLocator": "pkg:github/bilke/cmake-modules"
-        }
-      ],
-      "primaryPackagePurpose": "SOURCE",
-      "comment": "role: redundant; phases: dev; exposure: none; delivery: vendored; selected-by: never: no CMake file includes it (cmake/coverage.cmake is the module in use); used-for: Nothing; why: Left over from before cmake/coverage.cmake; lighten: Delete (owned by docs/tasks/0010, which lists the file in its touches); file: cmake/code_coverage.cmake sha256:551b0ea4408e1b56db8603ceea85697ae0d0702e1da25dea352b694099679404"
-    },
-    {
       "SPDXID": "SPDXRef-Package-gha-checkout",
       "name": "actions/checkout",
       "versionInfo": "v4.4.0",
@@ -1624,11 +1598,6 @@
       "relatedSpdxElement": "SPDXRef-Package-jinja2cpp"
     },
     {
-      "spdxElementId": "SPDXRef-Package-jinja2cpp",
-      "relationshipType": "CONTAINS",
-      "relatedSpdxElement": "SPDXRef-Package-lars-bilke-codecoverage"
-    },
-    {
       "spdxElementId": "SPDXRef-Package-gha-checkout",
       "relationshipType": "DEV_TOOL_OF",
       "relatedSpdxElement": "SPDXRef-Package-jinja2cpp"
@@ -1684,5 +1653,5 @@
       "relatedSpdxElement": "SPDXRef-Package-jinja2cpp"
     }
   ],
-  "documentNamespace": "https://github.com/jinja2cpp/Jinja2Cpp/sbom/jinja2cpp-2.0.0-full-c2f9d3e2a1335584"
+  "documentNamespace": "https://github.com/jinja2cpp/Jinja2Cpp/sbom/jinja2cpp-2.0.0-full-9408fbdd2ea871bc"
 }

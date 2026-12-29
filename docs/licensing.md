@@ -65,8 +65,8 @@ covered.
 Not in any installed artifact, only in the source archive and its build: tests (GoogleTest,
 nlohmann/json, Boost.JSON, the JSON test suite cases in `test/json_test_suite_cases.inc`,
 the chat templates in `test/chat_templates/templates/` whose per-model licenses are in
-`test/chat_templates/SOURCES.json`), benchmarks and their comparison engines, the fuzzers,
-and `cmake/code_coverage.cmake` (BSD-3-Clause, notice in the file). Each is in
+`test/chat_templates/SOURCES.json`), benchmarks and their comparison engines, and the
+fuzzers. Each is in
 `sbom/components.json` with its license; the full SBOM profile (`sbom/jinja2cpp-full.*`)
 lists them.
 

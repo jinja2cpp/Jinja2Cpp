@@ -22,7 +22,9 @@ their relative change; they are reported and do not gate.
 
 Usage: count.py --bench build-rel/bench/jinja2cpp_bench [--cases-dir DIR] [--out counts.json]
                 [--baseline old-counts.json] [--threshold 0.03] [--filter REGEX]
-                [--iterations 5] [--jobs 4] [--data reflect] [--cache-sim]
+                [--iterations 5] [--jobs 4] [--data reflect] [--skip-same counts.json] [--cache-sim]
+--skip-same leaves out the benchmarks that count the same as in the given run; with --data reflect
+and a convert run that drops the cases with no data and the wide ones, which still convert.
 With --baseline, prints the change per benchmark and exits with 2 when one got more
 expensive than --threshold. Needs valgrind.
 """
@@ -78,6 +80,14 @@ def count(bench, cases_dir, name, iterations, data="convert", cache_sim=False):
             {"retained": int(memory.group(1)), "peak": int(memory.group(2))} if memory else None, cache)
 
 
+def same_counts(name, counts, allocations, other):
+    """Whether a benchmark costs what it did in another run of the same binary (--skip-same)."""
+    before = other.get("instructions", {}).get(name)
+    if not before or abs(counts[name] / before - 1) > 0.0001:
+        return False
+    return (allocations.get(name) or {}).get("count") == (other.get("allocations", {}).get(name) or {}).get("count")
+
+
 def format_cells(current, base, keys=("count", "bytes")):
     if not current:
         return " | |"
@@ -121,6 +131,8 @@ def main():
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 1)
     ap.add_argument("--data", choices=("convert", "reflect"), default="convert",
                     help="reflect: pass data.json through the nlohmann binding (jinja2cpp_bench --data)")
+    ap.add_argument("--skip-same", type=pathlib.Path, help="leave out the benchmarks whose instructions "
+                    "(within 0.01%%) and allocations equal those in this counts file")
     ap.add_argument("--cache-sim", action="store_true",
                     help="also simulate the caches and report D1, LL and I1 misses per iteration (slower)")
     args = ap.parse_args()
@@ -133,6 +145,11 @@ def main():
     allocations = {name: {"count": r[1][0], "bytes": r[1][1]} for name, r in results.items() if r[1]}
     memory = {name: r[2] for name, r in results.items() if r[2]}
     cache = {name: r[3] for name, r in results.items() if r[3]}
+    if args.skip_same:
+        other = json.loads(args.skip_same.read_text())
+        for name in [n for n in counts if same_counts(n, counts, allocations, other)]:
+            for table in (counts, allocations, memory, cache):
+                table.pop(name, None)
     baseline = json.load(open(args.baseline)) if args.baseline else {}
     base = baseline.get("instructions", {})
     base_allocations = baseline.get("allocations", {})

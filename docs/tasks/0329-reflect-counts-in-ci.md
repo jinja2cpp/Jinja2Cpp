@@ -1,5 +1,5 @@
 ---
-status: open
+status: done
 priority: medium
 area: perf
 touches: [.github/workflows/benchmark.yml, bench/trend.py]
@@ -60,3 +60,9 @@ comparison in its gate summary.
 **Note.** The brief for this scout said CI runs neither `--data reflect` nor `--data
 convert`. `convert` is the default, so every gate and trend run already counts it. Only
 `reflect` is missing.
+
+## Outcome
+
+Done as proposed. Both jobs run `count.py --data reflect --filter '^Render/' --skip-same`,
+and `bindings/**` now triggers the workflow. The reflect comparison in the PR gate is reported
+only; making it gate waits for a few weeks of `@reflect` trend. The first counts found 0727.

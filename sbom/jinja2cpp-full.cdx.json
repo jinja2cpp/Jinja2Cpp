@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:95a95a9d-b28e-5a3a-8669-06502c4fb9c7",
+  "serialNumber": "urn:uuid:2eea99a9-31db-5c5f-a721-bcae7c720329",
   "version": 1,
   "metadata": {
     "timestamp": "2026-10-18T00:00:00Z",
@@ -3126,73 +3126,6 @@
       ]
     },
     {
-      "type": "library",
-      "bom-ref": "lars-bilke-codecoverage",
-      "name": "CodeCoverage.cmake (Lars Bilke)",
-      "supplier": {
-        "name": "Lars Bilke"
-      },
-      "scope": "excluded",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "551b0ea4408e1b56db8603ceea85697ae0d0702e1da25dea352b694099679404"
-        }
-      ],
-      "licenses": [
-        {
-          "license": {
-            "id": "BSD-3-Clause"
-          }
-        }
-      ],
-      "purl": "pkg:github/bilke/cmake-modules",
-      "externalReferences": [
-        {
-          "type": "website",
-          "url": "https://github.com/bilke/cmake-modules"
-        }
-      ],
-      "properties": [
-        {
-          "name": "jinja2cpp:role",
-          "value": "redundant"
-        },
-        {
-          "name": "jinja2cpp:phases",
-          "value": "dev"
-        },
-        {
-          "name": "jinja2cpp:exposure",
-          "value": "none"
-        },
-        {
-          "name": "jinja2cpp:delivery",
-          "value": "vendored"
-        },
-        {
-          "name": "jinja2cpp:selected-by",
-          "value": "never: no CMake file includes it (cmake/coverage.cmake is the module in use)"
-        },
-        {
-          "name": "jinja2cpp:used-for",
-          "value": "Nothing"
-        },
-        {
-          "name": "jinja2cpp:why",
-          "value": "Left over from before cmake/coverage.cmake"
-        },
-        {
-          "name": "jinja2cpp:lighten",
-          "value": "Delete (owned by docs/tasks/0010, which lists the file in its touches)"
-        },
-        {
-          "name": "jinja2cpp:file",
-          "value": "cmake/code_coverage.cmake sha256:551b0ea4408e1b56db8603ceea85697ae0d0702e1da25dea352b694099679404"
-        }
-      ]
-    },
-    {
       "type": "application",
       "bom-ref": "gha-checkout",
       "name": "actions/checkout",
@@ -3923,7 +3856,6 @@
         "libabigail",
         "cmake",
         "conan",
-        "lars-bilke-codecoverage",
         "gha-checkout",
         "gha-setup-python",
         "gha-upload-artifact",
