@@ -98,11 +98,16 @@ std::size_t FindText(std::basic_string_view<CharT> text, std::basic_string_view<
     return CountsWork() ? FindTextSliced(text, sub, pos) : text.find(sub, pos);
 }
 
-// text.rfind(sub), which a deadline of the running render can stop
+// text.rfind(sub), which a deadline of the running render can stop. libc++ looks for every match from the front and
+// returns the last one, quadratic time where they overlap ('a' * n in 'a' * 3n), so there it always runs in slices
 template<typename CharT>
 std::size_t RfindText(std::basic_string_view<CharT> text, std::basic_string_view<CharT> sub)
 {
+#ifdef _LIBCPP_VERSION
+    return RfindTextSliced(text, sub);
+#else
     return CountsWork() ? RfindTextSliced(text, sub) : text.rfind(sub);
+#endif
 }
 } // namespace v2
 } // namespace jinja2
