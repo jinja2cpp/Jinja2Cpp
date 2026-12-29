@@ -664,10 +664,12 @@ class Environment(_jinja2cpp.Environment):
         super().__setattr__(name, value)
         # Set on the instance, as Jinja2 allows: a delegating environment's Jinja2 one takes it too
         if name in fallback.CUSTOM_CLASS_NAMES and (delegate := self.__dict__.get("_delegate")) is not None:
-            if fallback.is_stock_class(value):
-                delegate.env.__dict__.pop(name, None)
-            else:
-                setattr(delegate.env, name, value)
+            fallback.set_custom_class(delegate.env, name, value)
+
+    def __delattr__(self, name: str) -> None:
+        super().__delattr__(name)
+        if name in fallback.CUSTOM_CLASS_NAMES and (delegate := self.__dict__.get("_delegate")) is not None:
+            delegate.env.__dict__.pop(name, None)  # the class's again
 
     def __getattr__(self, name: str) -> t.Any:
         # Called only for a name the environment lacks: a delegating one has Jinja2's

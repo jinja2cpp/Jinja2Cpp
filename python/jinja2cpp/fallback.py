@@ -264,7 +264,7 @@ def _wrap_loader(jinja2: t.Any, loader: t.Any) -> t.Any:
 
             def get_source(self, environment: t.Any, template: str) -> t.Any:
                 # The loader is the jinja2cpp environment's: it reads that one, not the delegate
-                return self.inner.get_source(environment.__dict__.get("_jinja2cpp_owner", environment), template)
+                return self.inner.get_source(loader_environment(environment), template)
 
             def list_templates(self) -> t.List[str]:
                 return t.cast(t.List[str], self.inner.list_templates())
@@ -309,7 +309,25 @@ CUSTOM_CLASS_NAMES = ("context_class", "code_generator_class")
 
 def is_stock_class(value: t.Any) -> bool:
     """Whether a ``context_class`` or ``code_generator_class`` is unset or Jinja2's own."""
-    return value is None or (value.__module__.split(".")[0] in ("jinja2", "jinja2cpp") and value.__name__ in ("Context", "CodeGenerator"))
+    if value is None:
+        return True
+    return str(getattr(value, "__module__", "")).split(".")[0] in ("jinja2", "jinja2cpp") and getattr(value, "__name__", "") in ("Context", "CodeGenerator")
+
+
+def set_custom_class(jenv: t.Any, name: str, value: t.Any) -> None:
+    """A ``context_class`` or ``code_generator_class`` set on the instance, on the delegate: it wins over the class's,
+    also when it is Jinja2's default (ours, and None, stand for that one)."""
+    if is_stock_class(value):
+        value = getattr(_jinja2().Environment, name)
+    setattr(jenv, name, value)
+
+
+def loader_environment(environment: t.Any) -> t.Any:
+    """What a loader of jinja2cpp gets for the Jinja2 environment `environment`: the jinja2cpp environment it stands for.
+    An overlay has settings of its own, so it is passed as it is, as in Jinja2."""
+    if environment.overlayed:
+        return environment
+    return environment.__dict__.get("_jinja2cpp_owner", environment)
 
 
 def _custom_class(env_class: type, name: str) -> t.Any:
@@ -496,7 +514,7 @@ def build_environment(env: t.Any, options: t.Optional[t.Dict[str, t.Any]] = None
     jenv.__dict__["_jinja2cpp_owner"] = env
     for name in CUSTOM_CLASS_NAMES:  # set on the instance: it wins over the class's, as in Jinja2
         if name in env.__dict__:
-            setattr(jenv, name, env.__dict__[name])
+            set_custom_class(jenv, name, env.__dict__[name])
     if construction:
         return jenv  # the environment has no filters, tests or globals of its own yet
     callables = env._gettext_newstyle
@@ -504,8 +522,7 @@ def build_environment(env: t.Any, options: t.Optional[t.Dict[str, t.Any]] = None
         # Newstyle gettext runs in the engine and is not in env.globals: Jinja2 installs its own wrappers, before the
         # dicts are chained, so that they go to the delegate's own globals
         jenv.install_gettext_callables(callables[0], callables[1], newstyle=True, pgettext=callables[2], npgettext=callables[3])
-    else:
-        jenv.newstyle_gettext = env.newstyle_gettext
+    jenv.newstyle_gettext = env.newstyle_gettext  # it may have changed since the install, which `{% trans %}` follows
     for name in ("filters", "tests", "globals"):
         setattr(jenv, name, collections.ChainMap(getattr(env, name), getattr(jenv, name)))
     jenv.policies = env.policies

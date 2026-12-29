@@ -1708,6 +1708,43 @@ def test_context_class_set_on_the_instance(tier_b):
         assert before.render() == ""  # loaded before: the engine's
 
 
+@pytest.mark.parametrize("stock", [None, jinja2cpp.runtime.Context, jinja2.runtime.Context])
+def test_context_class_set_back_to_the_default(stock):
+    native = jinja2cpp.Environment()
+    native.context_class = stock
+    assert native.from_string(UNPARSABLE).render() == UNPARSABLE_RESULT
+    assert native.from_string(NOPARSE + "[{{ zz }}]").render() == "[]"
+
+    class Env(jinja2cpp.Environment):
+        context_class = CustomContext
+
+    env = Env()
+    env.context_class = stock
+    assert env.from_string("[{{ zz }}]").render() == "[]"
+    del env.context_class
+    assert env.from_string("{{ zz }}").render() == "custom"
+
+
+@pytest.mark.parametrize("tier_b", [False, True])
+def test_overlay_of_the_delegate_is_what_its_loader_gets(tier_b):
+    loader = RecordingLoader({"t": NOPARSE + "<< 1 >>"})
+    env = jinja2cpp.Environment(loader=loader, extensions=[HelloExtension] if tier_b else [])
+    jenv = env.__dict__["_delegate"].env if tier_b else jinja2cpp.fallback.delegate_for(env)
+    overlay = jenv.overlay(variable_start_string="<<", variable_end_string=">>")
+    assert overlay.get_template("t").render() == "1"
+    assert loader.environments == [overlay]
+
+
+def test_newstyle_gettext_turned_off_after_the_install():
+    results = []
+    for module, prefix in ((jinja2cpp, NOPARSE), (jinja2, "")):
+        env = module.Environment(extensions=["jinja2.ext.i18n"])
+        env.install_gettext_callables(lambda s: s, lambda s, p, n: s, newstyle=True)
+        env.newstyle_gettext = False
+        results.append(outcome(env, prefix + "{% trans a='<i>' %}v {{ a }} 100%{% endtrans %}"))
+    assert results[0] == results[1]
+
+
 def test_instance_context_class_with_never():
     env = jinja2cpp.Environment(fallback="never")
     env.context_class = CustomContext
