@@ -95,14 +95,14 @@ std::size_t RfindTextSliced(std::basic_string_view<CharT> text, std::basic_strin
 template<typename CharT>
 std::size_t FindText(std::basic_string_view<CharT> text, std::basic_string_view<CharT> sub, std::size_t pos = 0)
 {
-    return detail::t_renderLimits.countsWork ? FindTextSliced(text, sub, pos) : text.find(sub, pos);
+    return CountsWork() ? FindTextSliced(text, sub, pos) : text.find(sub, pos);
 }
 
 // text.rfind(sub), which a deadline of the running render can stop
 template<typename CharT>
 std::size_t RfindText(std::basic_string_view<CharT> text, std::basic_string_view<CharT> sub)
 {
-    return detail::t_renderLimits.countsWork ? RfindTextSliced(text, sub) : text.rfind(sub);
+    return CountsWork() ? RfindTextSliced(text, sub) : text.rfind(sub);
 }
 } // namespace v2
 } // namespace jinja2

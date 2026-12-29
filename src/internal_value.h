@@ -2663,11 +2663,15 @@ template<typename CharT>
 std::vector<std::basic_string_view<CharT>> SplitCodePoints(std::basic_string_view<CharT> str)
 {
     std::vector<std::basic_string_view<CharT>> result;
-    WorkMeter meter;
-    ForEachCodePoint(str, [&result, &meter](auto ch) {
-        meter.Count();
-        result.push_back(ch);
-    });
+    if (CountsWork())
+    {
+        ForEachCodePoint(str, [&result](auto ch) {
+            CountWork();
+            result.push_back(ch);
+        });
+        return result;
+    }
+    ForEachCodePoint(str, [&result](auto ch) { result.push_back(ch); });
     return result;
 }
 

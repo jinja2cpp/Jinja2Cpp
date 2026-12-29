@@ -234,9 +234,14 @@ namespace detail
 inline constexpr std::uint32_t WorkPerPoll = 4096;
 void CountWorkSlow(std::uint64_t units);
 } // namespace detail
+// Whether the running render counts its work, for a loop so tight that it has a second body for that
+inline bool CountsWork() noexcept
+{
+    return detail::t_renderLimits.countsWork;
+}
 inline void CountWork(std::uint64_t units = 1)
 {
-    if (detail::t_renderLimits.countsWork)
+    if (CountsWork())
     {
         detail::CountWorkSlow(units);
     }
@@ -248,7 +253,7 @@ class WorkMeter
 {
 public:
     WorkMeter() noexcept
-        : m_left(detail::t_renderLimits.countsWork ? detail::WorkPerPoll : UINT64_MAX)
+        : m_left(CountsWork() ? detail::WorkPerPoll : UINT64_MAX)
     {
     }
 

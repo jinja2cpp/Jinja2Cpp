@@ -515,11 +515,14 @@ bool IsValueInListValue(const InternalValue& baseVal, const InternalValue& seq)
 
 bool IsValueInList(const InternalValue& baseVal, const InternalValueList& items)
 {
-    WorkMeter meter;
-    return std::any_of(items.begin(), items.end(), [&baseVal, &meter](const InternalValue& item) {
-        meter.Count();
-        return IsInEqual(item, baseVal);
-    });
+    if (CountsWork())
+    {
+        return std::any_of(items.begin(), items.end(), [&baseVal](const InternalValue& item) {
+            CountWork();
+            return IsInEqual(item, baseVal);
+        });
+    }
+    return std::any_of(items.begin(), items.end(), [&baseVal](const InternalValue& item) { return IsInEqual(item, baseVal); });
 }
 
 // `in` on an object that iterates (`loop`) takes the items it passes, as Python's `in` on an

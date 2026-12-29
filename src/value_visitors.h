@@ -2270,8 +2270,6 @@ struct BinaryMathOperation : BaseVisitor<>
     {
         ResultType result;
 
-        // A comparison may read both to the end of the shorter one; what makes a string counts it (StringObject::Make)
-        CountWork(std::min(left.size(), right.size()));
         switch (m_oper)
         {
         case jinja2::BinaryExpression::Plus:
@@ -2303,6 +2301,14 @@ struct BinaryMathOperation : BaseVisitor<>
             ThrowUnsupported(left, right);
         }
 
+        // A comparison may have read both to the end of the shorter one; what makes a string counts it (StringObject::Make).
+        // A short one is less than what a loop counts for the item it is made for. Counted last, where no operand is
+        // kept for later
+        constexpr std::size_t shortText = 64;
+        if (right.size() > shortText)
+        {
+            CountWork(std::min(left.size(), right.size()));
+        }
         return result;
     }
 
