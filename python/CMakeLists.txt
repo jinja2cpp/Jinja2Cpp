@@ -15,7 +15,7 @@ if (CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     if (JINJA2CPP_STRICT_WARNINGS)
         # The library's own set (the root CMakeLists.txt)
         if (MSVC)
-            set(JINJA2CPP_TARGET_CXX_FLAGS /W4 /WX /external:W0 /wd4702)
+            set(JINJA2CPP_TARGET_CXX_FLAGS /W4 /WX /external:W0)
         else ()
             set(JINJA2CPP_TARGET_CXX_FLAGS -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wsign-conversion
                 -Wnon-virtual-dtor -Woverloaded-virtual -Wold-style-cast -Wimplicit-fallthrough -Werror)

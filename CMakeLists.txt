@@ -273,6 +273,14 @@ else ()
             set(CMAKE_MSVC_RUNTIME_LIBRARY "${JINJA2CPP_MSVC_RUNTIME_LIBRARY}")
         endif ()
     endif ()
+    # A static library's debug information goes into its objects (/Z7), unless the caller has chosen
+    # a format: the default (/Zi) leaves it in a compiler PDB that is not installed, and a consumer
+    # of the installed library gets LNK4099 and cannot step into it (docs/tasks/0238). Set before
+    # the dependencies are added, so fmt, installed beside the library, gets it too. CMake 3.25 and
+    # later read the variable (policy CMP0141).
+    if (MSVC AND NOT JINJA2CPP_BUILD_SHARED AND NOT DEFINED CMAKE_MSVC_DEBUG_INFORMATION_FORMAT)
+        set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT "$<$<CONFIG:Debug,RelWithDebInfo>:Embedded>")
+    endif ()
     if (CMAKE_BUILD_TYPE MATCHES "Debug" AND JINJA2CPP_MSVC_RUNTIME_TYPE)
         set(JINJA2CPP_MSVC_RUNTIME_TYPE "${JINJA2CPP_MSVC_RUNTIME_TYPE}d")
     endif ()
@@ -482,9 +490,7 @@ if (JINJA2CPP_STRICT_WARNINGS)
         set(CLANG_CXX_FLAGS ${CLANG_CXX_FLAGS} ${_strict_warnings} -Wthread-safety -Wno-unused-command-line-argument)
     elseif (CMAKE_CXX_COMPILER_ID MATCHES "MSVC")
         # Dependencies come in as system headers (thirdparty/CMakeLists.txt), which /W4 leaves alone
-        # C4702 is reported by the code generator, after /external:W0 no longer applies, so
-        # fmt's unreachable `return` after a throwing branch (fmt/base.h) would fail /WX
-        set(MSVC_CXX_FLAGS ${MSVC_CXX_FLAGS} /W4 /WX /external:W0 /wd4702)
+        set(MSVC_CXX_FLAGS ${MSVC_CXX_FLAGS} /W4 /WX /external:W0)
     endif ()
 endif ()
 if (CMAKE_CXX_COMPILER_ID MATCHES "GNU")
