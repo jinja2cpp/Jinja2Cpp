@@ -501,6 +501,13 @@ elseif (CMAKE_CXX_COMPILER_ID MATCHES "MSVC")
     set(JINJA2CPP_TARGET_CXX_FLAGS ${MSVC_CXX_FLAGS})
 endif ()
 target_compile_options(${LIB_TARGET_NAME} PRIVATE ${JINJA2CPP_TARGET_CXX_FLAGS})
+# For the targets that compile nlohmann_json's and GoogleTest's templates (tests, tool, examples): MSVC's
+# code generator reports C4702 (unreachable code) in them, where /external:W0 no longer applies. The
+# library and the C API keep it, so unreachable code of our own fails their build (docs/tasks/0174)
+set(JINJA2CPP_DEPENDENT_CXX_FLAGS ${JINJA2CPP_TARGET_CXX_FLAGS})
+if (CMAKE_CXX_COMPILER_ID MATCHES "MSVC" AND JINJA2CPP_STRICT_WARNINGS)
+    list(APPEND JINJA2CPP_DEPENDENT_CXX_FLAGS /wd4702)
+endif ()
 if (JINJA2CPP_TLS_INITIAL_EXEC AND UNIX AND NOT APPLE AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(${LIB_TARGET_NAME} PRIVATE -ftls-model=initial-exec)
 endif ()
@@ -800,7 +807,7 @@ if (JINJA2CPP_BUILD_TESTS)
     include(python/src/fiber/fiber.cmake)
     target_sources(jinja2cpp_tests PRIVATE test/suspendable_render_test.cpp)
     target_link_libraries(jinja2cpp_tests jinja2cpp_fiber)
-    target_compile_options(jinja2cpp_tests PRIVATE ${JINJA2CPP_TARGET_CXX_FLAGS})
+    target_compile_options(jinja2cpp_tests PRIVATE ${JINJA2CPP_DEPENDENT_CXX_FLAGS})
     # The parity corpus reads its cases with nlohmann::json and copies each context through the
     # binding's ToValue, whatever JINJA2CPP_TEST_BINDINGS lists
     target_link_libraries(jinja2cpp_tests gtest gmock gtest_main
@@ -908,7 +915,7 @@ if (JINJA2CPP_BUILD_TESTS)
     # The TSan and MSan runtimes define operator new themselves, so those builds go without it.
     if (NOT JINJA2CPP_WITH_SANITIZERS MATCHES "thread|memory")
         add_executable(jinja2cpp_alloc_tests test/allocation_failure_test.cpp)
-        target_compile_options(jinja2cpp_alloc_tests PRIVATE ${JINJA2CPP_TARGET_CXX_FLAGS})
+        target_compile_options(jinja2cpp_alloc_tests PRIVATE ${JINJA2CPP_DEPENDENT_CXX_FLAGS})
         # nlohmann::json: views of a document the host keeps (docs/tasks/0279)
         target_link_libraries(jinja2cpp_alloc_tests gtest gtest_main jinja2cpp::nlohmann_json ${LIB_TARGET_NAME} ${EXTRA_TEST_LIBS} ${JINJA2CPP_PRIVATE_LIBS})
         set_target_properties(jinja2cpp_alloc_tests PROPERTIES

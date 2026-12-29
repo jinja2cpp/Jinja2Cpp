@@ -59,6 +59,11 @@ else ()
 endif ()
 message(STATUS "Jinja2C++ Python module: nanobind from ${nanobind_DIR}")
 
+# The root build's flags keep C4702 for the library; the module compiles nanobind's templates (docs/tasks/0174)
+if (MSVC AND JINJA2CPP_STRICT_WARNINGS)
+    list(APPEND JINJA2CPP_TARGET_CXX_FLAGS /wd4702)
+endif ()
+
 # NB_STATIC: nanobind's own runtime in the module; NB_SUPPRESS_WARNINGS: its headers are system
 # headers, so the library's strict warnings apply to the module's own code only;
 # NOMINSIZE: the module's code is optimized for speed, as the library's, not for size (-Os)

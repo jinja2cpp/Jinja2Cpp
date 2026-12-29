@@ -537,6 +537,7 @@ TEST(EmbeddingLifecycleTest, B4_ErrorInfoOutlivesEverything)
     try
     {
         std::rethrow_exception(hostError->GetException());
+        ADD_FAILURE() << "rethrow_exception returned";
     }
     catch (const std::runtime_error& e)
     {

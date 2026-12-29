@@ -2746,6 +2746,7 @@ TEST(TokenBudget, CallbackExceptionsFailTheRender)
             try
             {
                 std::rethrow_exception(exception);
+                ADD_FAILURE() << "rethrow_exception returned";
             }
             catch (const std::runtime_error& e)
             {

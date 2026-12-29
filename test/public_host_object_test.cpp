@@ -1622,15 +1622,12 @@ public:
         {
             return IHostObject::GetAttrTo(name, out);
         }
-        else
+        if (name == "pop")
         {
-            if (name == "pop")
-            {
-                return IHostObject::GetAttrTo(name, out);
-            }
-            const auto pos = m_state->attrs.find(std::string(name));
-            return pos != m_state->attrs.end() && Write(pos->second, out);
+            return IHostObject::GetAttrTo(name, out);
         }
+        const auto pos = m_state->attrs.find(std::string(name));
+        return pos != m_state->attrs.end() && Write(pos->second, out);
     }
     [[nodiscard]] bool GetItemTo(std::string_view key, HostResult& out) const override
     {
@@ -1638,12 +1635,9 @@ public:
         {
             return IHostObject::GetItemTo(key, out);
         }
-        else
-        {
-            m_state->lastKey = std::string(key);
-            const auto pos = m_state->keyed.find(m_state->lastKey);
-            return pos != m_state->keyed.end() && Write(pos->second, out);
-        }
+        m_state->lastKey = std::string(key);
+        const auto pos = m_state->keyed.find(m_state->lastKey);
+        return pos != m_state->keyed.end() && Write(pos->second, out);
     }
     [[nodiscard]] bool ItemAtTo(size_t index, HostResult& out) const override
     {
@@ -1651,10 +1645,7 @@ public:
         {
             return IHostObject::ItemAtTo(index, out);
         }
-        else
-        {
-            return index < m_state->items.size() && Write(m_state->items[index], out);
-        }
+        return index < m_state->items.size() && Write(m_state->items[index], out);
     }
     [[nodiscard]] bool IsIterable() const override { return true; }
     [[nodiscard]] std::optional<GenericList> Iterate() const override { return GenericList(std::make_shared<const LiveList>(m_state)); }

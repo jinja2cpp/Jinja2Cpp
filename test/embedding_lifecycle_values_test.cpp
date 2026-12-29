@@ -152,6 +152,7 @@ TEST(EmbeddingLifecycleTest, E4_ThrowingCallables)
     try
     {
         std::rethrow_exception(foreign.error().GetException());
+        ADD_FAILURE() << "rethrow_exception returned";
     }
     catch (int value)
     {
