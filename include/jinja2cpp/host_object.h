@@ -201,8 +201,8 @@ enum class HostReprKind : unsigned char
  * own data and stays borrowed, so it must not refer to the arguments; the string views its items give follow the rule
  * of \ref IListItemAccessor's and \ref IMapItemAccessor's lookups. The engine keeps the object alive as long as such a
  * list or map, so `Reflect(&m_member)` is safe also when nothing else holds the object (docs/tasks/0723); an object that
- * stores one it is handed back holds itself, and should store a copy. A \ref UserCallable must own what it captures: one
- * that captures `this` does not keep the object.
+ * stores one it is handed back holds itself, and should store a copy. A \ref UserCallable, and a host object that shows a
+ * part of this one, must own or share what they read: one that holds `this` or a pointer to a member does not keep the object.
  *
  * One operation writes, and only for an object that implements it: \ref SetItem, for a block set into an attribute
  * (`{% set d.v %}...{% endset %}`). Any other write a template asks for reaches the object through its own method

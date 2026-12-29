@@ -32,6 +32,10 @@ rows first; if the owner costs too much for every read, only for an object the s
 **Outcome.** A `GenericList` or `GenericMap` that any operation of a host object returns (attribute, item, slice, call, operator,
 iteration, `items()`), alone or in a `ValuesList` or `ValuesMap`, keeps the object: `LendContainers` (src/host_views.cpp) wraps its
 accessor with the object as owner, as `LendGenericItem` does for the items of a list. The cost is one allocation for each container
-read from a host object; a scalar, a string or another host object pays for none, and the Python module's items stay as they are. The
-walk of pairs no longer holds the pair itself. No public signature changed: `HostResult` still points to a value of the library's, now with
-the object beside it, and `host_object.h` documents the rule. A `UserCallable` an object returns must own what it captures, as before.
+read from a host object, two when the object lives in the library's own block (`MakeHostValue<T>(args...)`); a scalar, a string or
+another host object pays for none, and the Python module's items stay as they are. Two older faults next to it are closed too: the default
+`ItemAtTo` lent an item of the temporary list `Iterate` gave, and a host's callable that returned a list it read from the `GenericMap` of a
+temporary object. An object that stores a list it is handed back holds itself (a cycle, as when it stores itself); a leak
+there is preferred to the read of freed memory. No public signature changed: `HostResult` still points to a value of the library's, now with
+the object beside it, and `host_object.h` documents the rule. A `UserCallable`, or a host object that
+shows a member of another, must own or share what it reads, as before.

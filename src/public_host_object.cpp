@@ -75,6 +75,15 @@ bool IHostObject::ItemAtTo(size_t index, HostResult& out) const
     {
         return false;
     }
+    // The list may own its items and goes with this call: a list or map read from it keeps it, and `out` the object
+    // (docs/tasks/0723)
+    const auto give = [&items, &out](Value item) {
+        if (MayLendContainers(item))
+        {
+            LendContainers(item, detail::GenericAccessorAccess::Get(*items));
+        }
+        out.Set(std::move(item));
+    };
     const auto* accessor = items->GetAccessor();
     if (const auto* indexer = accessor->GetIndexer())
     {
@@ -84,7 +93,7 @@ bool IHostObject::ItemAtTo(size_t index, HostResult& out) const
             {
                 return false;
             }
-            out.Set(indexer->GetItemByIndex(static_cast<int64_t>(index)));
+            give(indexer->GetItemByIndex(static_cast<int64_t>(index)));
             return true;
         }
     }
@@ -100,7 +109,7 @@ bool IHostObject::ItemAtTo(size_t index, HostResult& out) const
             return false;
         }
     }
-    out.Set((*enumerator)->GetCurrent());
+    give((*enumerator)->GetCurrent());
     return true;
 }
 
@@ -520,6 +529,14 @@ public:
     [[nodiscard]] const IHostObject* Object() const noexcept { return m_object; }
     [[nodiscard]] const std::shared_ptr<const IHostObject>& Owner() const noexcept { return m_owner; }
     [[nodiscard]] const HostObjectAccessor* Holder() const noexcept { return m_holder; }
+    // Makes the lists and maps in `value`, which the object returned, keep the object (docs/tasks/0723)
+    void KeepObjectIn(Value& value) const
+    {
+        if (MayLendContainers(value))
+        {
+            LendContainers(value, OwnerOf(*this));
+        }
+    }
     // The object's destructor runs in the bridge's, when it lives in the bridge's block
     void DestroyInline() noexcept { m_object->~IHostObject(); }
 
@@ -628,14 +645,7 @@ private:
         KeepObjectIn(value);
         return HostResultToInternal(std::move(value));
     }
-    void KeepObjectIn(Value& value) const
-    {
-        if (MayLendContainers(value))
-        {
-            LendContainers(value, OwnerOf(*this));
-        }
-    }
-    [[nodiscard]] std::optional<InternalValue> ToEngine(std::optional<Value>&& value) const
+    [[nodiscard]] std::optional<InternalValue> ToEngine(std::optional<Value> value) const
     {
         if (!value)
         {
@@ -643,7 +653,7 @@ private:
         }
         return ResultToEngine(std::move(*value));
     }
-    [[nodiscard]] std::optional<ListAdapter> ToEngine(std::optional<GenericList>&& list) const
+    [[nodiscard]] std::optional<ListAdapter> ToEngine(std::optional<GenericList> list) const
     {
         if (!list)
         {
@@ -752,6 +762,7 @@ public:
         const auto& object = Object();
         if (auto attr = object.GetAttr(name))
         {
+            m_engine.KeepObjectIn(*attr);
             return attr;
         }
         const Value key{ std::string(name) };
@@ -759,6 +770,7 @@ public:
         if (value)
         {
             OwnViewsInto(*value, key.AsString());
+            m_engine.KeepObjectIn(*value);
         }
         return value;
     }
@@ -785,6 +797,7 @@ public:
                 if (value)
                 {
                     OwnViews(*value);
+                    m_engine.KeepObjectIn(*value);
                 }
                 items.emplace_back(std::move(key), value ? std::move(*value) : Value());
             }

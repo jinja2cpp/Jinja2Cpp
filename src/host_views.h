@@ -2,6 +2,7 @@
 #define JINJA2CPP_SRC_HOST_VIEWS_H
 
 #include "internal_value.h"
+#include "public_host_object.h"
 
 #include <jinja2cpp/value.h>
 
@@ -51,10 +52,14 @@ void OwnViews(Value& value);
 // host object that returned it, whose own data it may refer to (docs/tasks/0723). A host object in it keeps itself
 void LendContainers(Value& value, const std::shared_ptr<const void>& owner);
 
-// Whether LendContainers may have something to do for `value`
-inline bool MayLendContainers(const Value& value) noexcept
+// Whether LendContainers may have something to do for `value`: asked before the owner is made, which may allocate
+inline bool MayLendContainers(const Value& value)
 {
-    return value.GetIf<GenericList>() != nullptr || value.GetIf<GenericMap>() != nullptr || value.GetIf<ValuesList>() != nullptr || value.GetIf<ValuesMap>() != nullptr;
+    if (const auto* map = value.GetIf<GenericMap>())
+    {
+        return map->GetAccessor() && !IsSelfOwningHostMap(*map->GetAccessor());
+    }
+    return value.GetIf<GenericList>() != nullptr || value.GetIf<ValuesList>() != nullptr || value.GetIf<ValuesMap>() != nullptr;
 }
 
 // What a host's call returned as a value of the engine that refers to none of the call's arguments

@@ -1904,7 +1904,6 @@ class LendingObject final : public IHostObject
 public:
     explicit LendingObject(std::shared_ptr<int> alive)
         : m_list(3, "an item of the list the object reflects")
-        , m_map{ "a value of the map the object reflects" }
         , m_alive(std::move(alive))
     {
     }
@@ -1944,7 +1943,7 @@ public:
 
 private:
     std::vector<std::string> m_list;
-    LentFields m_map;
+    LentFields m_map{ "a value of the map the object reflects" };
     std::vector<std::string> m_keys{ "k" };
     std::shared_ptr<int> m_alive;
 };
@@ -1970,7 +1969,7 @@ private:
 
 // The three ways a host's value holds an object: in the library's block, by a shared_ptr, and in an accessor of its own
 template<typename T, typename... Args>
-std::vector<std::function<Value()>> MakersOf(Args... args)
+std::vector<std::function<Value()>> MakersOf(const Args&... args)
 {
     return { [args...] { return MakeHostValue<T>(args...); }, [args...] { return MakeHostValue(std::shared_ptr<const IHostObject>(std::make_shared<const T>(args...))); },
              [args...] { return Value(GenericMap(std::make_shared<const CarryingMap>(std::make_unique<const T>(args...)))); } };
@@ -1983,7 +1982,13 @@ TEST(PublicHostObjectTest, ABorrowedItemKeepsATemporaryObject)
 {
     const std::string first = "the first item of the pair number 1";
     const std::string second = "the second item of the pair number 2";
-    const auto listOf = [](const std::string& text) { return "['" + text + "', '" + text + "', '" + text + "']"; };
+    std::string joined = first;
+    joined.append(",").append(first).append(",").append(first);
+    const auto listOf = [](const std::string& text) {
+        std::string list = "['";
+        list.append(text).append("', '").append(text).append("', '").append(text).append("']");
+        return list;
+    };
     for (const bool byIndex : { true, false })
     {
         const auto makers = byIndex ? MakersOf<LendingPair<true>>(1) : MakersOf<LendingPair<false>>(1);
@@ -1994,7 +1999,7 @@ TEST(PublicHostObjectTest, ABorrowedItemKeepsATemporaryObject)
             EXPECT_EQ(listOf(first), Render("{% set x = make()[0] %}{{ x }}", params));
             EXPECT_EQ(listOf(first), Render("{% set x = make()|first %}{{ x }}", params));
             EXPECT_EQ(first, Render("{% set a, b = make() %}{{ a[0] }}", params));
-            EXPECT_EQ(first + "," + first + "," + first, Render("{% for x in [1] %}{% set a, b = make() %}{{ a|join(',') }}{% endfor %}", params));
+            EXPECT_EQ(joined, Render("{% for x in [1] %}{% set a, b = make() %}{{ a|join(',') }}{% endfor %}", params));
             EXPECT_EQ("the first item of the pair number 2", Render("{% set ns = namespace() %}{% for a, b in pairs %}{% set ns.kept = a %}{% endfor %}{{ ns.kept[0] }}", params));
             EXPECT_EQ(second, Render("{% set ns = namespace() %}{% for a, b in pairs %}{% set ns.kept = b[0] %}{% endfor %}{{ ns.kept }}", params));
             EXPECT_EQ(listOf("the first item of the pair number 2"), Render("{% set ns = namespace() %}{% for p in pairs %}{% set ns.kept = p|first %}{% endfor %}{{ ns.kept }}", params));
@@ -2039,6 +2044,157 @@ TEST(PublicHostObjectTest, ABorrowedResultKeepsItsObject)
         }
     }
     EXPECT_EQ(1, alive.use_count());
+}
+
+namespace
+{
+// A sequence that makes its rows for each Iterate, and gives them by nothing else
+template<bool indexed>
+class MadeRows final : public IHostObject
+{
+public:
+    [[nodiscard]] const char* TypeName() const override { return "Rows"; }
+    [[nodiscard]] std::string Str() const override { return "rows"; }
+    [[nodiscard]] std::string Repr() const override { return "rows"; }
+    [[nodiscard]] std::optional<Value> GetAttr(std::string_view /*name*/) const override { return std::nullopt; }
+    [[nodiscard]] bool IsSequence() const override { return true; }
+    [[nodiscard]] std::optional<size_t> Len() const override { return 2; }
+    [[nodiscard]] std::optional<GenericList> Iterate() const override
+    {
+        std::vector<std::vector<std::string>> rows{ { "the text of the first row", "a" }, { "the text of the second row", "b" } };
+        if (indexed)
+        {
+            return *Reflect(std::move(rows)).template GetIf<GenericList>();
+        }
+        return GenericList(std::make_shared<const LendingRows>(std::move(rows)));
+    }
+
+private:
+    // Owns the rows and lends them by a single pass
+    class LendingRows final : public IListItemAccessor
+    {
+    public:
+        explicit LendingRows(std::vector<std::vector<std::string>> rows)
+            : m_rows(std::move(rows))
+        {
+        }
+        [[nodiscard]] const IIndexBasedAccessor* GetIndexer() const override { return nullptr; }
+        [[nodiscard]] std::optional<ListEnumeratorPtr> CreateEnumerator() const override { return MakeEnumerator<Enumerator>(m_rows); }
+        [[nodiscard]] std::optional<size_t> GetSize() const override { return std::nullopt; }
+
+    private:
+        class Enumerator final : public IListEnumerator
+        {
+        public:
+            explicit Enumerator(const std::vector<std::vector<std::string>>& rows)
+                : m_rows(&rows)
+            {
+            }
+            void Reset() override { m_step = 0; }
+            bool MoveNext() override { return ++m_step <= m_rows->size(); }
+            [[nodiscard]] Value GetCurrent() const override { return Reflect(&(*m_rows)[m_step - 1]); }
+            [[nodiscard]] ListEnumeratorPtr Clone() const override { return MakeEnumerator<Enumerator>(*this); }
+            ListEnumeratorPtr Move() override { return MakeEnumerator<Enumerator>(*this); }
+
+        private:
+            const std::vector<std::vector<std::string>>* m_rows;
+            size_t m_step = 0;
+        };
+
+        std::vector<std::vector<std::string>> m_rows;
+    };
+};
+
+// A host object that shows a member of another, and the pair that gives it
+class MemberView final : public IHostObject
+{
+public:
+    explicit MemberView(const std::string* text)
+        : m_text(text)
+    {
+    }
+    [[nodiscard]] const char* TypeName() const override { return "View"; }
+    [[nodiscard]] std::string Str() const override { return *m_text; }
+    [[nodiscard]] std::string Repr() const override { return *m_text; }
+    [[nodiscard]] std::optional<Value> GetAttr(std::string_view /*name*/) const override { return std::nullopt; }
+
+private:
+    const std::string* m_text;
+};
+
+class ViewPair final : public IHostObject
+{
+public:
+    [[nodiscard]] const char* TypeName() const override { return "Pair"; }
+    [[nodiscard]] std::string Str() const override { return "pair"; }
+    [[nodiscard]] std::string Repr() const override { return "pair"; }
+    [[nodiscard]] std::optional<Value> GetAttr(std::string_view /*name*/) const override { return std::nullopt; }
+    [[nodiscard]] bool IsSequence() const override { return true; }
+    [[nodiscard]] std::optional<size_t> Len() const override { return 2; }
+    bool ItemAtTo(size_t index, HostResult& out) const override
+    {
+        out.SetHostObject<MemberView>(&m_text);
+        return index < 2;
+    }
+
+private:
+    std::string m_text = "a text the pair holds and its items show";
+};
+
+// An iterator of two pairs, each made for its step
+class ViewPairs final : public IListItemAccessor
+{
+public:
+    [[nodiscard]] const IIndexBasedAccessor* GetIndexer() const override { return nullptr; }
+    [[nodiscard]] std::optional<ListEnumeratorPtr> CreateEnumerator() const override { return MakeEnumerator<Enumerator>(); }
+    [[nodiscard]] std::optional<size_t> GetSize() const override { return std::nullopt; }
+
+private:
+    class Enumerator final : public IListEnumerator
+    {
+    public:
+        void Reset() override { m_step = 0; }
+        bool MoveNext() override { return ++m_step <= 2; }
+        [[nodiscard]] Value GetCurrent() const override { return MakeHostValue<ViewPair>(); }
+        [[nodiscard]] ListEnumeratorPtr Clone() const override { return MakeEnumerator<Enumerator>(*this); }
+        ListEnumeratorPtr Move() override { return MakeEnumerator<Enumerator>(*this); }
+
+    private:
+        int m_step = 0;
+    };
+};
+} // namespace
+
+// The default ItemAtTo reads an item of the list Iterate makes for the call: the item keeps that list (docs/tasks/0723)
+TEST(PublicHostObjectTest, AnItemOfTheDefaultReadKeepsTheListItCameFrom)
+{
+    for (const auto& rows : { MakeHostValue<MadeRows<true>>(), MakeHostValue<MadeRows<false>>() })
+    {
+        const ValuesMap params{ { "rows", rows } };
+        EXPECT_EQ("the text of the first row,a;the text of the second row,b;", Render("{% for r in rows %}{{ r|join(',') }};{% endfor %}", params));
+        EXPECT_EQ("the text of the first row|b", Render("{% set x, y = rows %}{{ x[0] }}|{{ y[1] }}", params));
+    }
+}
+
+// The walk of pairs holds the pair while the body runs, for an item that shows a part of it (docs/tasks/0713)
+TEST(PublicHostObjectTest, APairOutlivesTheBodyThatReadsAViewOfIt)
+{
+    const std::string text = "a text the pair holds and its items show";
+    std::string expected;
+    expected.append(text).append("=").append(text).append(";");
+    expected += expected;
+    EXPECT_EQ(expected, Render("{% for a, b in pairs %}{{ a }}={{ b }};{% endfor %}", { { "pairs", GenericList(std::make_shared<const ViewPairs>()) } }));
+}
+
+// A callable of the host's that returns what it read of a temporary object through the object's map (docs/tasks/0723)
+TEST(PublicHostObjectTest, AListReadThroughTheMapOfAnObjectKeepsIt)
+{
+    const auto alive = std::make_shared<int>(0);
+    const auto pick = MakeCallable([](const Value& object) { return object.GetIf<GenericMap>()->GetValueByName("list"); }, ArgInfo{ "object" });
+    const auto pickItem = MakeCallable([](const Value& object) { return object.GetIf<GenericMap>()->GetItems().at(0).second; }, ArgInfo{ "object" });
+    const ValuesMap params{ { "make", MakeCallable([&alive] { return MakeHostValue<LendingObject>(alive); }) }, { "pick", pick }, { "pick_item", pickItem } };
+    EXPECT_EQ("an item of the list the object reflects", Render("{% set x = pick(make()) %}{{ x[0] }}", params));
+    EXPECT_EQ("an item of the list the object reflects", Render("{% set x = pick_item(make()) %}{{ x[0] }}", params));
 }
 
 // A callable of the host's that keeps a borrowed list past the render keeps the object with it
