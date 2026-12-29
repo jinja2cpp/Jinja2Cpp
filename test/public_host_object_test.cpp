@@ -6,6 +6,7 @@
 #include <jinja2cpp/generic_list_iterator.h> // IWYU pragma: keep (GenericList::iterator is only declared in generic_list.h)
 #include <jinja2cpp/host_object.h>
 #include <jinja2cpp/markup.h>
+#include <jinja2cpp/reflected_value.h>
 #include <jinja2cpp/string_helpers.h>
 #include <jinja2cpp/template.h>
 #include <jinja2cpp/template_env.h>
@@ -1763,6 +1764,183 @@ TEST(PublicHostObjectTest, FastSequenceReadFollowsTheLiveLength)
         const Value s = fast ? MakeHostValue<SeqObject<true>>(state) : MakeHostValue<SeqObject<false>>(state);
         EXPECT_EQ("1,False,|1", Render("{% for i in s %}{{ i if i is defined else (i is defined) }},{% endfor %}|{{ s[0] }}{{ s[5] }}", { { "s", s } })) << fast;
     }
+}
+
+// A host's pair unpacked into two names is read by index, whatever walk gives it (docs/tasks/0713): as an item of a
+// single-pass iterator, of a host sequence and of a template's list, in a loop, a set and with the loop object in use
+TEST(PublicHostObjectTest, APairOfTheHostIsUnpackedInPlace)
+{
+    auto pairState = std::make_shared<SeqState>();
+    pairState->items = { Value("k"), Value(7) };
+    const auto pair = MakeHostValue<SeqObject<true>>(pairState);
+    auto moves = std::make_shared<int>(0);
+    auto rowsState = std::make_shared<SeqState>();
+    rowsState->items = { pair, pair };
+    const ValuesMap params{ { "it", GenericList(std::make_shared<const OnePass>(std::vector<Value>{ pair, pair }, moves)) },
+                            { "rows", MakeHostValue<SeqObject<true>>(rowsState) },
+                            { "pair", pair } };
+    for (const std::string source : { "{% for a, b in it %}{{ a }}={{ b }};{% endfor %}", "{% for a, b in rows %}{{ a }}={{ b }};{% endfor %}", "{% for a, b in [pair, pair] %}{{ a }}={{ b }};{% endfor %}",
+                                      "{% for a, b in it %}{{ a }}={{ b }}{{ ';' if loop.index }}{% endfor %}" })
+    {
+        pairState->fastReads = 0;
+        EXPECT_EQ("k=7;k=7;", Render(source, params)) << source;
+        EXPECT_EQ(4, pairState->fastReads) << source;
+    }
+    EXPECT_EQ("k7", Render("{% set a, b = pair %}{{ a }}{{ b }}", params));
+    EXPECT_EQ(L"k=7;k=7;", RenderW(L"{% for a, b in it %}{{ a }}={{ b }};{% endfor %}", params));
+}
+
+namespace
+{
+// A pair whose items are lists it reflects of its own members: they live as long as the pair
+template<bool byIndex>
+class LendingPair final : public IHostObject
+{
+public:
+    explicit LendingPair(int number)
+        : m_first(3, "the first item of the pair number " + std::to_string(number))
+        , m_second(3, "the second item of the pair number " + std::to_string(number))
+    {
+    }
+    [[nodiscard]] const char* TypeName() const override { return "Pair"; }
+    [[nodiscard]] std::string Str() const override { return "pair"; }
+    [[nodiscard]] std::string Repr() const override { return "pair"; }
+    [[nodiscard]] std::optional<Value> GetAttr(std::string_view /*name*/) const override { return std::nullopt; }
+    [[nodiscard]] bool IsSequence() const override { return true; }
+    [[nodiscard]] bool IteratesByIndex() const override { return byIndex; }
+    [[nodiscard]] std::optional<GenericList> Iterate() const override
+    {
+        return GenericList(std::make_shared<const OnePass>(std::vector<Value>{ Reflect(&m_first), Reflect(&m_second) }, std::make_shared<int>(0)));
+    }
+    [[nodiscard]] std::optional<size_t> Len() const override { return 2; }
+    bool ItemAtTo(size_t index, HostResult& out) const override
+    {
+        out.Set(Reflect(index == 0 ? &m_first : &m_second));
+        return index < 2;
+    }
+
+private:
+    std::vector<std::string> m_first;
+    std::vector<std::string> m_second;
+};
+
+// An iterator that makes a new pair for each step and keeps none
+template<bool byIndex>
+class LendingPairs final : public IListItemAccessor
+{
+public:
+    [[nodiscard]] const IIndexBasedAccessor* GetIndexer() const override { return nullptr; }
+    [[nodiscard]] std::optional<ListEnumeratorPtr> CreateEnumerator() const override { return MakeEnumerator<Enumerator>(); }
+    [[nodiscard]] std::optional<size_t> GetSize() const override { return std::nullopt; }
+
+private:
+    class Enumerator final : public IListEnumerator
+    {
+    public:
+        void Reset() override { m_step = 0; }
+        bool MoveNext() override { return ++m_step <= 2; }
+        [[nodiscard]] Value GetCurrent() const override { return MakeHostValue<LendingPair<byIndex>>(m_step); }
+        [[nodiscard]] ListEnumeratorPtr Clone() const override { return MakeEnumerator<Enumerator>(*this); }
+        ListEnumeratorPtr Move() override { return MakeEnumerator<Enumerator>(*this); }
+
+    private:
+        int m_step = 0;
+    };
+};
+} // namespace
+
+// The pair is held while the body runs, as its items may borrow from it (docs/tasks/0713): a pair read in place, and an
+// item the walk of pairs unpacks as any other. A body that prints the names alone takes that walk; one that subscripts
+// them or reads `loop` the general one
+TEST(PublicHostObjectTest, APairOutlivesTheBodyThatReadsItsItems)
+{
+    const auto listOf = [](const std::string& text) { return "['" + text + "', '" + text + "', '" + text + "']"; };
+    std::string lists;
+    std::string items;
+    for (const std::string number : { "1", "2" })
+    {
+        const auto first = "the first item of the pair number " + number;
+        const auto second = "the second item of the pair number " + number;
+        lists.append(listOf(first)).append("|").append(listOf(second)).append(";");
+        items.append(first).append("|").append(second).append(";");
+    }
+    for (const auto& pairs : { GenericList(std::make_shared<const LendingPairs<true>>()), GenericList(std::make_shared<const LendingPairs<false>>()) })
+    {
+        const ValuesMap params{ { "it", pairs } };
+        EXPECT_EQ(lists, Render("{% for a, b in it %}{{ a }}|{{ b }};{% endfor %}", params));
+        EXPECT_EQ(items, Render("{% for a, b in it %}{{ a[0] }}|{{ b|last }}{{ ';' if loop.index }}{% endfor %}", params));
+    }
+}
+
+namespace
+{
+// A sequence of two that a read of its first item makes one longer
+class GrowingPair final : public IHostObject
+{
+public:
+    [[nodiscard]] const char* TypeName() const override { return "Growing"; }
+    [[nodiscard]] std::string Str() const override { return "growing"; }
+    [[nodiscard]] std::string Repr() const override { return "growing"; }
+    [[nodiscard]] std::optional<Value> GetAttr(std::string_view /*name*/) const override { return std::nullopt; }
+    [[nodiscard]] bool IsSequence() const override { return true; }
+    [[nodiscard]] std::optional<size_t> Len() const override { return m_size; }
+    bool ItemAtTo(size_t index, HostResult& out) const override
+    {
+        if (index == 0)
+        {
+            m_size = 3;
+        }
+        out.Set(Value(static_cast<int64_t>(index)));
+        return index < m_size;
+    }
+
+private:
+    mutable size_t m_size = 2;
+};
+} // namespace
+
+// The length is read as the items are, as in any other unpacking: an item added meanwhile is one too many
+TEST(PublicHostObjectTest, APairThatGrowsWhileItIsReadIsNoPair)
+{
+    for (const std::string source : { "{% set a, b = pair %}{{ a }}{{ b }}", "{% for a, b in it %}{{ a }}{{ b }}{% endfor %}" })
+    {
+        const auto pair = MakeHostValue<GrowingPair>();
+        const ValuesMap params{ { "pair", pair }, { "it", GenericList(std::make_shared<const OnePass>(std::vector<Value>{ pair }, std::make_shared<int>(0))) } };
+        Template tpl;
+        ASSERT_TRUE(tpl.Load(source));
+        const auto result = tpl.RenderAsString(params);
+        ASSERT_FALSE(result.has_value()) << source << result.value();
+        EXPECT_NE(std::string::npos, result.error().ToString().find("too many values to unpack (expected 2")) << result.error().ToString();
+    }
+}
+
+// What is no pair read by index is unpacked as any other value, one by one, in the walk that reads pairs in place
+TEST(PublicHostObjectTest, AnItemOfAnIteratorThatIsNoPairOfTheHost)
+{
+    auto moves = std::make_shared<int>(0);
+    const auto list = [&moves](std::vector<Value> items) { return ValuesMap{ { "it", GenericList(std::make_shared<const OnePass>(std::move(items), moves)) } }; };
+    auto pairState = std::make_shared<SeqState>();
+    pairState->items = { Value("k"), Value(7) };
+    const auto pair = MakeHostValue<SeqObject<true>>(pairState);
+    const std::string source = "{% for a, b in it %}{{ a }}={{ b }};{% endfor %}";
+    // An own iteration of two over three items by index; a string; a list and a dict of the engine
+    EXPECT_EQ("x=y;k=7;p=q;1=2;m=n;", Render(source, list({ MakeHostValue<OwnIterationSequence>(false), pair, Value("pq"), Value(ValuesList{ Value(1), Value(2) }), Value(ValuesMap{ { "m", Value(1) }, { "n", Value(2) } }) })));
+    EXPECT_EQ("k=;", Render("{% for a, b in it %}{{ a }}={{ b }};{% endfor %}", [&] {
+                  // A length ahead of the items: the read past the end is undefined, as when the object is listed
+                  auto shortState = std::make_shared<SeqState>();
+                  shortState->items = { Value("k") };
+                  shortState->extraLen = 1;
+                  return list({ MakeHostValue<SeqObject<true>>(shortState) });
+              }()));
+    // An object of three
+    auto tpl = Template();
+    ASSERT_TRUE(tpl.Load(source));
+    const auto tooMany = tpl.RenderAsString(list({ pair, MakeHostValue<OwnIterationSequence>(true) }));
+    ASSERT_FALSE(tooMany.has_value());
+    EXPECT_NE(std::string::npos, tooMany.error().ToString().find("too many values to unpack (expected 2")) << tooMany.error().ToString();
+    const auto noPair = tpl.RenderAsString(list({ pair, Value(5) }));
+    ASSERT_FALSE(noPair.has_value());
+    EXPECT_NE(std::string::npos, noPair.error().ToString().find("cannot unpack non-iterable")) << noPair.error().ToString();
 }
 
 namespace

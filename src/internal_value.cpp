@@ -1803,6 +1803,11 @@ void KeepNestedItem(const std::shared_ptr<const void>& owner, Value& item)
     }
 }
 
+IListAccessorEnumerator::PairStep IListAccessorEnumerator::MoveNextPair(InternalValue& /*first*/, InternalValue& /*second*/)
+{
+    return PairStep::End;
+}
+
 InternalValue LendGenericItem(const std::shared_ptr<const void>& owner, Value&& item)
 {
     // A number is no container: no owner to lend, and no visit to find that out
@@ -2666,6 +2671,9 @@ public:
         // The index of the next item, and whether the enumeration reads the cell from it on
         size_t m_next = 0;
         bool m_onCell = false;
+        // The pair MoveNextPair took apart last, held until the next step: its items may borrow from it (a list the host's
+        // object reflects of its own member)
+        std::optional<Value> m_pair;
 
         Enumerator(std::optional<ListEnumeratorPtr> e, std::shared_ptr<const void> owner, const GenericListAdapter* list)
             : m_enum(std::move(e))
@@ -2719,6 +2727,31 @@ public:
             }
             return !m_enum ? InternalValue() : LendGenericItem(m_owner, (*m_enum)->GetCurrent());
         }
+        // An iterator of the host's (a Python dict's items(), zip, enumerate): its pairs are host tuples, read where they
+        // are instead of being made values of the engine first (docs/tasks/0713)
+        [[nodiscard]] bool YieldsPairs() const override { return m_enum.has_value(); }
+        PairStep MoveNextPair(InternalValue& first, InternalValue& second) override
+        {
+            // Let go of before the step: the host may use the object again for its next pair
+            m_pair.reset();
+            if (!MoveNext())
+            {
+                return PairStep::End;
+            }
+            if (JINJA2CPP_CELL_UNLIKELY(m_onCell || !m_enum))
+            {
+                first = GetCurrent();
+                return PairStep::Item;
+            }
+            auto item = (*m_enum)->GetCurrent();
+            if (UnpackHostPair(item, first, second))
+            {
+                m_pair.emplace(std::move(item));
+                return PairStep::Pair;
+            }
+            first = LendGenericItem(m_owner, std::move(item));
+            return PairStep::Item;
+        }
         [[nodiscard]] std::optional<ListAccessorEnumeratorPtr> Clone() const override
         {
             if (!m_enum && !m_indexer)
@@ -2739,6 +2772,10 @@ public:
             auto moved = m_enum ? Enumerator(std::move(m_enum), std::move(m_owner), m_list) : Enumerator(m_accessor, m_indexer, std::move(m_owner), m_list);
             moved.m_next = m_next;
             moved.m_onCell = m_onCell;
+            if (m_pair)
+            {
+                moved.m_pair.emplace(std::move(*m_pair));
+            }
             return std::make_optional<ListAccessorEnumeratorPtr>(types::in_place_type_t<Enumerator>{}, std::move(moved));
         }
 
@@ -4016,9 +4053,10 @@ public:
         }
         return m_view->GetIteratorKind() == IteratorKind::DictItems;
     }
-    bool MoveNextPair(InternalValue& first, InternalValue& second) override
+    PairStep MoveNextPair(InternalValue& first, InternalValue& second) override
     {
-        return Step(PairEmit{ first, second });
+        const bool hasNext = Step(PairEmit{ first, second });
+        return hasNext ? PairStep::Pair : PairStep::End;
     }
     [[nodiscard]] InternalValue GetCurrent() const override { return m_current; }
     [[nodiscard]] std::optional<ListAccessorEnumeratorPtr> Clone() const override
