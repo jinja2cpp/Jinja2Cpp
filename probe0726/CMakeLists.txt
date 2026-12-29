@@ -1,7 +1,0 @@
-cmake_minimum_required(VERSION 3.20)
-project(probe CXX)
-set(CMAKE_CXX_STANDARD 17)
-add_executable(current probe.cpp)
-target_include_directories(current PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../include stub)
-add_executable(fixed probe.cpp)
-target_include_directories(fixed PRIVATE fixed ${CMAKE_CURRENT_SOURCE_DIR}/../include stub)
