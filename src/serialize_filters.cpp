@@ -70,11 +70,9 @@ bool PrintsAsHostRepr(const MapRef& map)
 // dict subclass with no entries of its own prints `{}` whatever its items() gives (docs/tasks/0707)
 std::vector<KeyValuePair> DumpedEntries(const MapRef& map)
 {
-    if (const auto* host = map.GetHostObject(); host && host->Len() == std::optional<std::size_t>(0))
-    {
-        return {};
-    }
-    return map.GetItemEntries();
+    const auto* host = map.GetHostObject();
+    const bool empty = host != nullptr && host->Len() == std::optional<std::size_t>(0);
+    return empty ? std::vector<KeyValuePair>() : map.GetItemEntries();
 }
 } // namespace
 
