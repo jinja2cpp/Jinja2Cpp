@@ -28,6 +28,8 @@ CASES = [
     ("for_filter_tuple_previtem", "{% for a, b in [[1, 2], [3, 4], [5, 6]] if a %}[{{ loop.previtem }}|{{ loop.nextitem }}]{% endfor %}"),
     ("for_filter_tuple_dict_items", "{% for a, b in [{'x': 1, 'y': 2}, 'pq'] if a %}{{ a }}{{ b }}{{ loop.nextitem }};{% endfor %}"),
     ("for_filter_tuple_nested", "{% for a, (b, c) in [[1, [2, 3]], [4, 'de']] if c %}{{ a }}{{ b }}{{ c }}{{ loop.previtem }};{% endfor %}"),
+    ("for_filter_tuple_lists_without_loop", "{% for a, b in [[1, 2], [3, 4], (5, 6)] if a %}{{ a }}{{ b }};{% endfor %}"),
+    ("for_filter_tuple_nested_nextitem", "{% for (a, b), c in [[[1, 2], 3], [[4, 5], 6]] if a %}{{ loop.nextitem }};{% endfor %}"),
     ("for_filter_tuple_too_many", "{% for a, b in [[1, 2, 3]] if a %}x{% endfor %}"),
     ("for_filter_tuple_too_few", "{% for a, b in [[1]] if a %}x{% endfor %}"),
     ("for_filter_tuple_not_iterable", "{% for a, b in [1] if a %}x{% endfor %}"),

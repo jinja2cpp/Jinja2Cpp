@@ -67,11 +67,17 @@ bool PrintsAsHostRepr(const MapRef& map)
 }
 
 // The entries pprint and tojson write. Python's both ask whether a dict is empty before they call its items(), so a
-// dict subclass with no entries of its own prints `{}` whatever its items() gives (docs/tasks/0707)
+// dict subclass with no keys prints `{}` whatever its items() gives (docs/tasks/0707). Its keys are asked and not its
+// len(), which json.dumps does not ask
 std::vector<KeyValuePair> DumpedEntries(const MapRef& map)
 {
     const auto* host = map.GetHostObject();
-    const bool empty = host != nullptr && host->Len() == std::optional<std::size_t>(0);
+    bool empty = false;
+    if (host != nullptr && host->IsDict())
+    {
+        const auto keys = host->Iterate();
+        empty = keys && keys->begin() == keys->end();
+    }
     return empty ? std::vector<KeyValuePair>() : map.GetItemEntries();
 }
 } // namespace

@@ -556,6 +556,86 @@
    "output": "123;4de(1, (2, 3));"
   },
   {
+   "id": "statements.for_filter_tuple_lists_without_loop",
+   "template": "{% for a, b in [[1, 2], [3, 4], (5, 6)] if a %}{{ a }}{{ b }};{% endfor %}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {},
+   "output": "12;34;56;"
+  },
+  {
+   "id": "statements.for_filter_tuple_nested_nextitem",
+   "template": "{% for (a, b), c in [[[1, 2], 3], [[4, 5], 6]] if a %}{{ loop.nextitem }};{% endfor %}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {},
+   "output": "((4, 5), 6);;"
+  },
+  {
    "id": "statements.for_filter_tuple_too_many",
    "template": "{% for a, b in [[1, 2, 3]] if a %}x{% endfor %}",
    "context": {

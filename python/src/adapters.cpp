@@ -405,11 +405,11 @@ int ReadsOwnItems(PyObject* object)
     }
     // `x.items = ...` set on the object itself
     const auto attributes = nb::steal(PyObject_GetAttrString(object, "__dict__"));
-    if (!attributes)
+    if (!attributes && !ClearAttributeError())
     {
-        PyErr_Clear();
+        ThrowPending();
     }
-    else if (PyDict_Check(attributes.ptr()) && PyDict_GetItemString(attributes.ptr(), "items"))
+    if (attributes && PyDict_Check(attributes.ptr()) && PyDict_GetItemString(attributes.ptr(), "items"))
     {
         return 1;
     }

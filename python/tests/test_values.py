@@ -778,10 +778,14 @@ def test_pprint_of_a_collections_subclass_prints_its_repr():
     assert_same("{{ v|pprint }}", {"v": Odd({"k" + str(i): "v" * 20 for i in range(8)})})
 
 
-# A deep copy of a subclass with its own __iter__ is rebuilt from it, so each engine gets objects of its own (0453)
 class _EmptyWithItems(dict):
     def items(self):
         return [("a", 1)]
+
+
+class _LyingLen(dict):
+    def __len__(self):
+        return 0
 
 
 class _OwnGetItem(dict):
@@ -822,6 +826,10 @@ def test_the_items_of_a_dict_subclass(source, make):
     assert_same(source, {"x": make()})
 
 
+def test_tojson_does_not_ask_the_len_of_a_dict():
+    assert_same("{{ x|tojson }}{{ [x]|tojson }}", {"x": _LyingLen(a=1)})
+
+
 # docs/tasks/0708: pprint picks a layout by the type's __repr__, so a subclass that keeps it is broken as its base
 def _subclasses_that_keep_their_repr():
     words = {"key%02d" % i: i for i in range(12)}
@@ -855,6 +863,7 @@ def test_pprint_lays_out_a_subclass_that_keeps_its_repr(value):
     assert_same("{{ v|pprint }}|{{ [1, v]|pprint }}|{{ {'a': v}|pprint }}", {"v": value})
 
 
+# A deep copy of a subclass with its own __iter__ is rebuilt from it, so each engine gets objects of its own (0453)
 def _containers_that_hold_themselves():
     class L(list):
         pass

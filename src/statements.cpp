@@ -187,24 +187,36 @@ const InternalValueList* PlainListItems(const InternalValue& value)
     return list->GetMutableItems();
 }
 
+// Whether a filtered loop over a tuple of names can yield the item as it is, with nothing Jinja2 does differently: it
+// is a tuple of its own already (a pair of dict.items() too), or a list that unpacks the same again and that no one can
+// read as `loop.previtem` or `loop.nextitem` (`loopVisible`)
+bool KeepsFilteredItem(TargetNodes target, const InternalValue& item, bool loopVisible)
+{
+    const auto& root = target[0];
+    if (root.size != root.count + 1U)
+    {
+        return false;
+    }
+    if (GetIf<KeyValuePair>(&item))
+    {
+        return true;
+    }
+    if (const auto list = AsList(item))
+    {
+        return list->IsTuple() || (!loopVisible && PlainListItems(item) != nullptr);
+    }
+    const auto map = AsMap(item);
+    const auto* host = map ? map->GetHostObject() : nullptr;
+    return host != nullptr && (host->IsTuple() || (!loopVisible && host->IsSequence()));
+}
+
 // What Jinja2 yields for a filtered loop over a tuple of names (docs/tasks/0725): a tuple of what the filter unpacked,
-// not the item, which may be read once only (a generator) and which the body unpacks again. An item that is a tuple
-// already (a pair of dict.items() too) stays. One that cannot be unpacked stays for AssignTo to report
+// not the item, which may be read once only (a generator) and which the body unpacks again. One that cannot be unpacked
+// stays for AssignTo to report
 InternalValue TupleForTarget(TargetNodes target, const InternalValue& item, RenderContext& values)
 {
     const auto& root = target[0];
-    const bool flat = root.size == root.count + 1U;
     const auto map = AsMap(item);
-    const auto list = AsList(item);
-    if (flat && (GetIf<KeyValuePair>(&item) || (list && list->IsTuple())))
-    {
-        return item;
-    }
-    const auto* host = map ? map->GetHostObject() : nullptr;
-    if (flat && host && host->IsTuple())
-    {
-        return item;
-    }
     ListAdapter source;
     if (const auto* pair = GetIf<KeyValuePair>(&item))
     {
@@ -238,7 +250,8 @@ InternalValue TupleForTarget(TargetNodes target, const InternalValue& item, Rend
     {
         std::size_t idx = 0;
         ForEachItem(target, [&items, &idx, &values](TargetNodes sub) {
-            if (sub[0].isTuple)
+            // A nested tuple is part of the item the loop yields, which `loop` shows
+            if (sub[0].isTuple && !KeepsFilteredItem(sub, items[idx], true))
             {
                 items[idx] = TupleForTarget(sub, items[idx], values);
             }
@@ -2557,7 +2570,7 @@ ListAdapter ForStatement::CreateFilteredAdapter(const ListAdapter& loopItems, Re
                 auto curValue = e->GetCurrent();
                 try
                 {
-                    if (const auto target = values.Nodes()[m_target]; target[0].isTuple)
+                    if (const auto target = values.Nodes()[m_target]; target[0].isTuple && !KeepsFilteredItem(target, curValue, m_bodyReadsLoop || m_bodyReachesContext))
                     {
                         curValue = TupleForTarget(target, curValue, values);
                     }
@@ -2634,7 +2647,10 @@ bool ForStatement::FilterInFrame(IListAccessorEnumerator& items, Span<Slot> fram
                 continue;
             }
             auto curValue = items.GetCurrent();
-            curValue = TupleForTarget(target, curValue, values);
+            if (!KeepsFilteredItem(target, curValue, m_bodyReadsLoop || m_bodyReachesContext))
+            {
+                curValue = TupleForTarget(target, curValue, values);
+            }
             AssignTo(target, curValue, sink, values);
             if (ConvertToBool(filter.Evaluate(values)))
             {
