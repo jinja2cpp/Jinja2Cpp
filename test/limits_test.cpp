@@ -23,9 +23,11 @@
 #include <algorithm>
 #include <chrono>
 #include <cstddef>
+#include <cstdio>
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <ratio>
 #include <optional>
 #include <istream>
 #include <sstream>
@@ -1679,4 +1681,75 @@ TEST_F(LimitsEnvTest, KeptClosureCopiesCountAgainstTheBudget)
     const std::string dropped = "{% macro mk(x) %}{% set y = x %}{% macro inner() %}{{ y }}{% endmacro %}{% set z = inner %}{% endmacro %}"
                                 "{% for i in range(20000) %}{{ mk(i) }}{% endfor %}done";
     EXPECT_EQ("done", RenderWithModuleX<char>(dropped, std::uint64_t{ 1 } << 20).value());
+}
+
+// Set methods and dict teardown are linear in the size of the iterable even where the standard library checks its
+// iterators (MSVC Debug): an index of list iterators released one by one took O(n^2) there (docs/tasks/0565). Time of 4n
+// items over that of n: about 4 when linear, about 16 when not; the ceiling leaves room for a loaded runner
+namespace
+{
+template<typename Work>
+double BestMs(const Work& work)
+{
+    double best = 1e18;
+    for (int i = 0; i < 3; ++i)
+    {
+        const auto begin = std::chrono::steady_clock::now();
+        work();
+        best = std::min(best, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count());
+    }
+    return best;
+}
+
+double RenderMs(const std::string& source, int n)
+{
+    jinja2::Template tpl;
+    EXPECT_TRUE(tpl.Load(source).has_value());
+    const jinja2::ValuesMap params{ { "n", n } };
+    return BestMs([&] { EXPECT_TRUE(tpl.RenderAsString(params).has_value()); });
+}
+} // namespace
+
+TEST(LimitsScalingTest, SetMethodsOverARangeAreLinear)
+{
+    constexpr int small = 5000;
+    constexpr int large = 20000;
+    for (const char* source : { "{% set s = {1: 0, 2: 0}.keys() - [] %}{{ s.issubset(range(n)) }}",
+                                "{% set s = {1: 0}.keys() - [] %}{{ s.union(range(n))|length }}",
+                                "{% set s = {1: 0}.keys() - [] %}{{ s.intersection(range(n))|length }}" })
+    {
+        const double ratio = RenderMs(source, large) / std::max(RenderMs(source, small), 0.05);
+        std::printf("0565 scaling %s: x%.1f\n", source, ratio);
+        EXPECT_LT(ratio, 10.0) << source;
+    }
+}
+
+TEST(LimitsScalingTest, DictTeardownIsLinear)
+{
+    const auto build = [](int n) {
+        return BestMs([n] {
+            jinja2::ValuesMap map;
+            for (int i = 0; i < n; ++i)
+            {
+                map.emplace(std::to_string(i), i);
+            }
+        });
+    };
+    const double ratio = build(40000) / std::max(build(10000), 0.05);
+    std::printf("0565 dict teardown: x%.1f\n", ratio);
+    EXPECT_LT(ratio, 10.0);
+}
+
+// super.super() past the root of the chain names the block, as Jinja2's undefined does. The parity case
+// statements.super_super_past_the_root compares the error class only, so this pins the text (docs/tasks/0565: a probe
+// cleanup dropped the check of #1193 and no test noticed)
+using SuperPastTheRootTest = TemplateEnvFixture;
+
+TEST_F(SuperPastTheRootTest, NamesTheMissingParentBlock)
+{
+    AddFile("a", "{% block x %}A{% endblock %}");
+    auto tpl = Load("{% extends 'a' %}{% block x %}{{ super.super() }}{% endblock %}");
+    const auto result = tpl.RenderAsString({});
+    ASSERT_FALSE(result.has_value());
+    EXPECT_NE(std::string::npos, result.error().ToString().find("there is no parent block called 'x'.")) << result.error().ToString();
 }

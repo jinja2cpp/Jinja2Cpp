@@ -83,7 +83,11 @@ public:
     // swap() keeps iterators valid on every standard library, a move constructor only since LWG 2321.
     // MSVC's list and unordered_map allocate in their default constructors, so a move there can throw
     OrderedMap(OrderedMap&& other) noexcept(NothrowDefault) { swap(other); }
-    ~OrderedMap() = default;
+    // MSVC's checked iterators (_ITERATOR_DEBUG_LEVEL != 0, the default of a Debug build) register each list iterator the
+    // index holds in a chain of the list; one that dies while the list lives unlinks itself by walking that chain, so
+    // tearing down an index of n entries took O(n^2) (docs/tasks/0565). The list dies first and unlinks every iterator
+    // in one pass, after which each is released in O(1)
+    ~OrderedMap() { ReleaseItemsFirst(); }
     ///@}
 
     //! \name Assignment
@@ -141,8 +145,9 @@ public:
     //! Erases every entry
     void clear() noexcept
     {
-        m_index.clear();
+        // The list first, as in the destructor
         m_items.clear();
+        m_index.clear();
     }
     //! Reserves room in the hash index for `count` entries
     void reserve(size_type count) { m_index.reserve(count); }
@@ -445,6 +450,14 @@ private:
             throw;
         }
         return item;
+    }
+
+    // Empties the list before the index lets go of its iterators into it: see the destructor
+    void ReleaseItemsFirst() noexcept
+    {
+#if defined(_ITERATOR_DEBUG_LEVEL) && _ITERATOR_DEBUG_LEVEL != 0
+        m_items.clear();
+#endif
     }
 
     void Reindex()
