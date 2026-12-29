@@ -5426,7 +5426,7 @@ public:
         {
             return cell->Map().GetEntries();
         }
-        return IMapAccessor::GetEntries();
+        return m_node ? JsonEntries() : IMapAccessor::GetEntries();
     }
     [[nodiscard]] InternalValueList GetKeyValues() const override
     {
@@ -5534,6 +5534,23 @@ private:
         }
 
         return LendGenericItem(GenericOwner(m_values), std::move(*val));
+    }
+    // A JSON object's members in one walk of the document, not a lookup per key (docs/tasks/0727). Another host's map keeps
+    // to GetKeys and Find: its GetItems may have keys that are not strings, which no lookup of the template would find
+    JINJA2CPP_NOINLINE std::vector<KeyValuePair> JsonEntries() const
+    {
+        auto items = m_values.Get().GetItems();
+        const auto owner = GenericOwner(m_values);
+        const bool emptyIsNone = m_values.Get().GetAccessor()->EmptyIsNone();
+        std::vector<KeyValuePair> result;
+        result.reserve(items.size());
+        for (auto& [key, item] : items)
+        {
+            auto value = !item.IsNone() ? LendGenericItem(owner, std::move(item)) : emptyIsNone ? InternalValue(NoneValue{})
+                                                                                                : InternalValue();
+            result.push_back(KeyValuePair{ LendGenericItem(owner, std::move(key)), std::move(value) });
+        }
+        return result;
     }
     // The call operator of a joiner the host passes on is its `__call__`, the same method, which the host's view gives
     // where it hides the engine's call slot: `j()` calls it in its module (docs/tasks/0594)
