@@ -49,6 +49,8 @@ public:
     // environment, where its traverse reaches, since one may hold the environment (a bound method of it)
     [[nodiscard]] nb::tuple GettextGlobals() const;
     void SetGettextGlobals(nb::handle callables);
+    // The callables of a newstyle install (Environment._gettext_newstyle), else None: the fallback installs them in Jinja2
+    [[nodiscard]] nb::object NewstyleCallables() const;
     // With jinja2.ext.i18n and no translations installed, an undefined value for each gettext global, as Jinja2 has
     // none of them until an install (docs/tasks/0417): `_()` and `{% trans %}` then raise UndefinedError. Added
     // where `globals` has no value of that name, below env.globals, which may set one by hand

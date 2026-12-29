@@ -1,5 +1,5 @@
 ---
-status: open
+status: in-progress
 priority: low
 area: api
 depends: [0354]
@@ -47,3 +47,15 @@ where it matters, or document that it is class-level; decide whether `jinja2` ca
 
 For 7, hold the generated class on the user's class (as the fallback template class is) instead of in a
 global dict. For 8, make jinja2cpp's Undefined classes subclass Jinja2's when it is installed, so no conversion is needed.
+
+**Outcome (2026-12-29).**
+
+1. Newstyle gettext: Jinja2 installs its own wrappers in the delegate.
+2. Already matched when the task was picked up (both raise `KeyError` at the use of the missing key); pinned by a test.
+3. `_warned` holds at most 100 reasons, after which no more are reported.
+4. Loaders get the jinja2cpp environment, also through `ChoiceLoader` and `PrefixLoader`.
+5. An instance's `context_class` and `code_generator_class` are used for the templates loaded after the assignment.
+6. Kept eager: `except jinja2.TemplateError` catches jinja2cpp's exceptions, and `except` looks at real base
+   classes, so a lazy import would need an import hook that rewrites `__bases__`.
+7. Already fixed when picked up (the generated class is held on the user's class); pinned by a test.
+8. jinja2cpp's undefined classes subclass Jinja2's. A subclass of them can now be the `undefined` of a fallback.

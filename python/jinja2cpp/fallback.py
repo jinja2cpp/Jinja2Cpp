@@ -33,7 +33,10 @@ class FallbackWarning(UserWarning):
 # ---------------------------------------------------------------------------------------------
 
 _default_mode: t.Optional[str] = None
+# The reasons warned about, at most _MAX_WARNED: a reason quotes the engine's error, so there is no end of them, and
+# Python's own warning registry keeps each message too
 _warned: t.Set[str] = set()
+_MAX_WARNED = 100
 _counts: t.Dict[str, int] = {
     "environments_native": 0,
     "environments_fallback": 0,
@@ -138,8 +141,11 @@ def require(reason: str, mode: t.Optional[str] = None) -> t.Any:
         raise UnsupportedError(f"{reason} is outside the jinja2cpp subset, and Jinja2 is not installed for the fallback (docs/python.md)")
     if mode == "warn":
         with _lock:
-            fresh = reason not in _warned
-            _warned.add(reason)
+            fresh = reason not in _warned and len(_warned) < _MAX_WARNED
+            if fresh:
+                _warned.add(reason)
+                if len(_warned) == _MAX_WARNED:
+                    reason += f" (the {_MAX_WARNED}th reason: further ones are not reported until stats(reset=True))"
         if fresh:
             warnings.warn(f"jinja2cpp falls back to Jinja2: {reason}", FallbackWarning, stacklevel=_caller_stacklevel())
     return jinja2
@@ -257,7 +263,8 @@ def _wrap_loader(jinja2: t.Any, loader: t.Any) -> t.Any:
                 self.has_source_access = getattr(inner, "has_source_access", True)
 
             def get_source(self, environment: t.Any, template: str) -> t.Any:
-                return self.inner.get_source(environment, template)
+                # The loader is the jinja2cpp environment's: it reads that one, not the delegate
+                return self.inner.get_source(environment.__dict__.get("_jinja2cpp_owner", environment), template)
 
             def list_templates(self) -> t.List[str]:
                 return t.cast(t.List[str], self.inner.list_templates())
@@ -276,14 +283,14 @@ _UNDEFINED_NAMES = ("Undefined", "ChainableUndefined", "DebugUndefined", "Strict
 
 def _convert_undefined(jinja2: t.Any, value: t.Any) -> t.Any:
     """Jinja2's Undefined class for the `undefined` option: the four classes of jinja2cpp are mapped, a class of Jinja2's is
-    given as it is, any other is refused (Jinja2 asserts a ``jinja2.Undefined`` subclass, and a subclass of jinja2cpp's
-    cannot be re-based on Jinja2's without breaking its ``super()`` calls)."""
-    if isinstance(value, type) and issubclass(value, jinja2.Undefined):
-        return value
+    and a subclass of theirs (all ``jinja2.Undefined`` subclasses) are given as they are, any other is refused (Jinja2
+    asserts a ``jinja2.Undefined`` subclass)."""
     if isinstance(value, type) and value.__module__ == "jinja2cpp.runtime" and value.__name__ in _UNDEFINED_NAMES:
         return getattr(jinja2.runtime, value.__name__)
+    if isinstance(value, type) and issubclass(value, jinja2.Undefined):
+        return value
     name = getattr(value, "__qualname__", repr(value))
-    raise UnsupportedError(f"the undefined class {name} is not a jinja2.Undefined subclass, so Jinja2 cannot use it (docs/python.md, \"Fallback\"); subclass jinja2.Undefined to use it with the fallback")
+    raise UnsupportedError(f"the undefined class {name} is not a jinja2.Undefined subclass, so Jinja2 cannot use it (docs/python.md, \"Fallback\")")
 
 
 def _convert_option(jinja2: t.Any, name: str, value: t.Any) -> t.Any:
@@ -296,12 +303,27 @@ def _convert_option(jinja2: t.Any, name: str, value: t.Any) -> t.Any:
     return value
 
 
+#: The classes of Jinja2's Environment that a jinja2cpp one can replace, on its class or on an instance
+CUSTOM_CLASS_NAMES = ("context_class", "code_generator_class")
+
+
+def is_stock_class(value: t.Any) -> bool:
+    """Whether a ``context_class`` or ``code_generator_class`` is unset or Jinja2's own."""
+    return value is None or (value.__module__.split(".")[0] in ("jinja2", "jinja2cpp") and value.__name__ in ("Context", "CodeGenerator"))
+
+
 def _custom_class(env_class: type, name: str) -> t.Any:
     """``context_class`` or ``code_generator_class`` of a jinja2cpp Environment class when it is not Jinja2's own, else None."""
     value = getattr(env_class, name, None)
-    if value is None or (value.__module__.split(".")[0] in ("jinja2", "jinja2cpp") and value.__name__ in ("Context", "CodeGenerator")):
-        return None
-    return value
+    return None if is_stock_class(value) else value
+
+
+def instance_reason(env: t.Any) -> t.Optional[str]:
+    """Why an environment with a ``context_class`` or ``code_generator_class`` set on the instance needs Jinja2."""
+    for name in CUSTOM_CLASS_NAMES:
+        if not is_stock_class(env.__dict__.get(name)):
+            return f"a custom {name}"
+    return None
 
 
 def _owner_of(jenv: t.Any) -> t.Any:
@@ -472,8 +494,18 @@ def build_environment(env: t.Any, options: t.Optional[t.Dict[str, t.Any]] = None
     kwargs = {name: _convert_option(jinja2, name, value) for name, value in options.items()}
     jenv = jinja2_class(jinja2, type(env))(**kwargs)
     jenv.__dict__["_jinja2cpp_owner"] = env
+    for name in CUSTOM_CLASS_NAMES:  # set on the instance: it wins over the class's, as in Jinja2
+        if name in env.__dict__:
+            setattr(jenv, name, env.__dict__[name])
     if construction:
         return jenv  # the environment has no filters, tests or globals of its own yet
+    callables = env._gettext_newstyle
+    if callables is not None and hasattr(jenv, "install_gettext_callables"):
+        # Newstyle gettext runs in the engine and is not in env.globals: Jinja2 installs its own wrappers, before the
+        # dicts are chained, so that they go to the delegate's own globals
+        jenv.install_gettext_callables(callables[0], callables[1], newstyle=True, pgettext=callables[2], npgettext=callables[3])
+    else:
+        jenv.newstyle_gettext = env.newstyle_gettext
     for name in ("filters", "tests", "globals"):
         setattr(jenv, name, collections.ChainMap(getattr(env, name), getattr(jenv, name)))
     jenv.policies = env.policies
@@ -486,7 +518,8 @@ def delegate_for(env: t.Any) -> t.Any:
     Jinja2 caches the templates it loads in it, so ``get_template`` is as cached as Jinja2's.
     """
     key = [getattr(env, name) for name in OPTION_NAMES]
-    key += [type(env), env.filters, env.tests, env.globals, env.policies]
+    key += [type(env), env.filters, env.tests, env.globals, env.policies, env.newstyle_gettext, env._gettext_newstyle]
+    key += [env.__dict__.get(name) for name in CUSTOM_CLASS_NAMES]
     def matches(cached: t.Any) -> bool:  # compares the user's objects (loader, extensions): never under the lock
         return cached is not None and all(a is b or (not isinstance(a, dict) and a == b) for a, b in zip(cached[0], key))
 

@@ -660,6 +660,15 @@ class Environment(_jinja2cpp.Environment):
         else:
             self.__dict__["_policies"] = value
 
+    def __setattr__(self, name: str, value: t.Any) -> None:
+        super().__setattr__(name, value)
+        # Set on the instance, as Jinja2 allows: a delegating environment's Jinja2 one takes it too
+        if name in fallback.CUSTOM_CLASS_NAMES and (delegate := self.__dict__.get("_delegate")) is not None:
+            if fallback.is_stock_class(value):
+                delegate.env.__dict__.pop(name, None)
+            else:
+                setattr(delegate.env, name, value)
+
     def __getattr__(self, name: str) -> t.Any:
         # Called only for a name the environment lacks: a delegating one has Jinja2's
         delegate = self.__dict__.get("_delegate") if not name.startswith("__") else None
@@ -673,7 +682,7 @@ class Environment(_jinja2cpp.Environment):
         if delegate is not None:
             env = delegate.env
         else:
-            reason = fallback.policies_reason(self.policies)
+            reason = self._jinja2_reason()
             assert reason is not None
             fallback.require(reason, self._fallback_mode_)
             env = fallback.delegate_for(self)
@@ -683,8 +692,12 @@ class Environment(_jinja2cpp.Environment):
             jt = make(env)
         return fallback.fallback_template(self, jt, template_class, source)
 
+    def _jinja2_reason(self) -> t.Optional[str]:
+        """Why the next template of a native environment is Jinja2's, or None: what can change after construction."""
+        return fallback.instance_reason(self) or fallback.policies_reason(self.policies)
+
     def _uses_jinja2(self) -> bool:
-        return "_delegate" in self.__dict__ or fallback.policies_reason(self.policies) is not None
+        return "_delegate" in self.__dict__ or self._jinja2_reason() is not None
 
     def from_string(self, source: t.Any, globals: t.Optional[t.Mapping[str, t.Any]] = None, template_class: t.Optional[t.Type[Template]] = None) -> Template:
         """Load a template from a source string without using ``loader``."""
