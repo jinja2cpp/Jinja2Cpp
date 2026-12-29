@@ -1740,6 +1740,39 @@ TEST(LimitsScalingTest, DictTeardownIsLinear)
     EXPECT_LT(ratio, 10.0);
 }
 
+// erase() and moves of a big map (docs/tasks/0726). libstdc++'s debug mode has the same quadratic erase (0728)
+#ifndef _GLIBCXX_DEBUG
+TEST(LimitsScalingTest, DictEraseAndMoveAreLinear)
+{
+    const auto run = [](int n) {
+        jinja2::ValuesMap map;
+        std::vector<std::string> keys;
+        keys.reserve(static_cast<std::size_t>(n));
+        for (int i = 0; i < n; ++i)
+        {
+            keys.push_back(std::to_string(i));
+            map.emplace(keys.back(), i);
+        }
+        jinja2::ValuesMap copy = map;
+        const auto begin = std::chrono::steady_clock::now();
+        for (const auto& key : keys)
+        {
+            map.erase(key);
+        }
+        while (!copy.empty())
+        {
+            jinja2::ValuesMap moved = std::move(copy);
+            moved.erase(moved.begin());
+            copy = std::move(moved);
+        }
+        return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count();
+    };
+    const double ratio = run(40000) / std::max(run(10000), 0.05);
+    std::printf("0726 dict erase and move: x%.1f\n", ratio);
+    EXPECT_LT(ratio, 10.0);
+}
+#endif
+
 // super.super() past the root of the chain names the block, as Jinja2's undefined does. The parity case
 // statements.super_super_past_the_root compares the error class only, so this pins the text (docs/tasks/0565: a probe
 // cleanup dropped the check of #1193 and no test noticed)
