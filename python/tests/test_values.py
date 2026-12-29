@@ -1383,7 +1383,7 @@ PAIR_ITERATORS = [
 def test_pairs_of_an_iterator_unpack_as_in_jinja2(make, autoescape, source):
     """A pair is read where it is, in an object the walk uses again for the next one (0713)"""
     if make is _mixed_pairs and " if k" in source:
-        pytest.skip("a filtered loop unpacks a one-shot item twice (0720)")
+        pytest.skip("a filtered loop unpacks a one-shot item twice (0725)")
     results = []
     for module in (jinja2cpp, jinja2):
         env = module.Environment(autoescape=autoescape, extensions=["jinja2.ext.loopcontrols"])
