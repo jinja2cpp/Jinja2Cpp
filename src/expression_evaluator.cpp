@@ -2242,9 +2242,9 @@ void CallExpression::RenderCallable(OutStream& stream, RenderContext& values, co
         WriteOutput(stream, result, values);
         return;
     }
-    if (callable.GetKind() == Callable::Macro && values.IsOutputAutoescape() && !values.IsAutoescape())
+    if (callable.GetKind() == Callable::Macro && values.IsOutputAutoescape() && !ResultIsMarkup(callable, values))
     {
-        // Autoescape off at run time but on where the code is written: the result is a plain
+        // Autoescape off at run time, or for the block called, but on where the code is written: the result is a plain
         // string, which the output escapes (InvokeCallable)
         InternalValue result;
         HomeCall::Snapshot snapshot(values);
@@ -2333,9 +2333,8 @@ InternalValue InvokeCallable(RenderContext& values, const Callable& callable, co
 
     TargetString resultStr =
         RenderToString(values.GetRendererCallback(), [&](OutStream& stream) { callable.GetStatementCallable()(callParams, stream, values); });
-    // A macro returns Markup when autoescape is on where it is called, at run time
     InternalValue result(resultStr);
-    result.SetMarkup(values.IsAutoescape());
+    result.SetMarkup(ResultIsMarkup(callable, values));
     return result;
 }
 } // namespace

@@ -212,7 +212,13 @@ public:
     [[nodiscard]] bool HasSlots() const { return !m_firstSlot.IsDynamic(); }
     // As FilterInFrame, from wherever the loop's body peeks at its next item (`loop.last`
     // read in the body or a macro it calls): the loop's frame and tree are found again
-    bool FetchFiltered(ListAccessorEnumeratorPtr& items, InternalValue& item, RenderContext& values, size_t depth, FrameHandle handle, const ArenaView& nodes) const;
+    bool FetchFiltered(ListAccessorEnumeratorPtr& items,
+                       InternalValue& item,
+                       RenderContext& values,
+                       size_t depth,
+                       FrameHandle handle,
+                       const ArenaView& nodes,
+                       const EvalContextPlace& place) const;
 
 private:
     // `site`: where the outermost level of a recursive loop runs; null for that level

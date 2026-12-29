@@ -922,6 +922,7 @@ public:
             if (JINJA2CPP_CELL_UNLIKELY(keeper != nullptr))
             {
                 context.SetEndsBeforeRender();
+                context.NewEvalContext();
             }
             const auto output = BeginOutput(os);
             OutStream outStream(*target);
