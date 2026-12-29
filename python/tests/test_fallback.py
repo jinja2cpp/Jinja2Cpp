@@ -10,6 +10,7 @@ import warnings
 
 import jinja2
 import jinja2.ext
+import jinja2.sandbox
 import jinja2cpp
 import jinja2cpp.ext
 import jinja2cpp.sandbox

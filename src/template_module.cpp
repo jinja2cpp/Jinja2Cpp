@@ -393,6 +393,11 @@ bool IsCopiedGeneric(const Value& value)
     {
         return false;
     }
+    // An accessor that carries a host object has no items of its own: the object is the value
+    if (map->GetAccessor()->AsHostObject())
+    {
+        return false;
+    }
     return !IsSelfOwningHostMap(*map->GetAccessor()) && map->GetObjectClass() == nullptr;
 }
 
