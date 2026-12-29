@@ -10,21 +10,21 @@ touches: [.claude/agents/, CLAUDE.md, scripts/preflight.sh, scripts/task_index.p
 
 **Problem.** Two pressures pull on the agent workflow. Quality wants the strongest model
 on every step and a thread that remembers everything; cost and speed want cheap models
-and short contexts. Measured on 25 project sessions (2026-10-10, $1,137 at list prices),
+and short contexts. Measured on 25 project sessions (2026-10-10, at list prices),
 the second pressure is not where it was assumed to be: 86% of spend is cache reads and
 writes and 14% is output. Every wake re-reads the whole conversation, so a thread's cost
-grows with its age, and four long-lived threads (the wave 2 arena thread $355, the merge
-steward $176, the performance track $155, the remaining clang-tidy thread $149) were 74%
-of the total. The steward's output was 5% of its cost: it pays $3-6 per wake to re-cache
+grows with its age, and four long-lived threads (the wave 2 arena thread 31%, the merge
+steward 15%, the performance track 14%, the remaining clang-tidy thread 13%) were 74%
+of the total. The steward's output was 5% of its cost: it pays on each wake to re-cache
 370k-740k tokens in order to merge a PR or refresh a status line.
 
-| Session kind | Sessions | Spend | Cache write / read / output |
+| Session kind | Sessions | Share of spend | Cache write / read / output |
 |---|---|---|---|
-| Multi-phase task threads | 2 | $504 | 38 / 46 / 16% |
-| Standing tracks | 2 | $197 | 51 / 39 / 13% |
-| Merge steward | 1 | $176 | 55 / 40 / 5% |
-| One-task threads (parity, perf, API, bench) | 17 | $228 | 22-49 / 41-64 / 12-23% |
-| Mechanical, docs and CI threads | 3 | $32 | 23-54 / 37-64 / 12-18% |
+| Multi-phase task threads | 2 | 44% | 38 / 46 / 16% |
+| Standing tracks | 2 | 17% | 51 / 39 / 13% |
+| Merge steward | 1 | 15% | 55 / 40 / 5% |
+| One-task threads (parity, perf, API, bench) | 17 | 20% | 22-49 / 41-64 / 12-23% |
+| Mechanical, docs and CI threads | 3 | 3% | 23-54 / 37-64 / 12-18% |
 
 Opus was 85% of spend; the verifier and other Sonnet subagents about 18%.
 
@@ -55,7 +55,7 @@ had still drifted (0153 shown open, 0155 and 0156 missing).
 5. *`advisor`* (Fable 5.1, high effort): a second opinion on explicit triggers (blocking
    verifier findings two rounds running, two red pushes with one cause, a perf phase
    below half its plan, a value-model, arena or public-API plan before it goes to Ruslan).
-   About $3-8 a consult; Fable costs 2.5 times Opus per token.
+   Fable costs 2.5 times Opus per token.
 6. *`scripts/task_index.py`*: the README index is generated from the task files; PRs do
    not edit it, the steward regenerates it after a merge batch, the format workflow warns
    on drift.
@@ -87,23 +87,23 @@ predate it. Totals are the newest `result` event's cumulative cost at list price
 
 | | Baseline (25 sessions, to 10-10) | Now (37 sessions, 10-10 to 10-16) |
 |---|---:|---:|
-| Spend | $1,137 | $536 (Opus $382, Sonnet $149, Fable $5) |
-| Mean / median per session | $45.5 / n.a. | $14.5 / $8.9 |
+| Spend, baseline = 100 | 100 | 47 (Opus 71%, Sonnet 28%, Fable 1%) |
+| Mean spend per session, baseline = 100 | 100 | 32 |
 | Cache write+read share | 86% | about 80% (fitted; the events carry no per-token prices) |
-| Spend in threads over 75M cache-read tokens | 74% (4 threads) | 26% (2 threads: 0038 plan $85.7, performance track $54.0) |
-| Merge steward | $176 (all Opus) | $218.7: +$42.7, all Sonnet; its Opus line is unchanged at $175.7 |
-| Remaining clang-tidy thread | $149 | $169.4 (+$20.3, idle since 10-12) |
-| Mechanical threads (ccache, status cleanup, 0082, 0156) | $32 (3 threads) | $9.6 (4 threads, $1.7-3.4 each, Sonnet) |
+| Spend in threads over 75M cache-read tokens | 74% (4 threads) | 26% (2 threads: 0038 plan 16%, performance track 10%) |
+| Merge steward | all Opus | grew by a quarter, all Sonnet; its Opus line is unchanged |
+| Remaining clang-tidy thread | 13% of spend | grew by 14%, idle since 10-12 |
+| Mechanical threads (ccache, status cleanup, 0082, 0156) | 3% of spend (3 threads) | 2% of spend (4 threads, Sonnet) |
 
 Verdict: the rules work. Spend per session fell by two thirds, the steward stopped
-accruing Opus, mechanical threads cost a few dollars, and the long-thread share dropped
+accruing Opus, mechanical threads became cheap, and the long-thread share dropped
 from three quarters to a quarter. Caveats: the window is six days against ten, the
 cohort is mostly finished one-task threads, and the six sessions started on 10-16 are
 excluded.
 
 What the rules did not stop:
-- The 0038 plan thread ran 22 hours across plan, review and implementation and cost
-  $85.7 (109M Opus cache-read tokens, 6.5M cache-write); alone it is 16% of the window.
+- The 0038 plan thread ran 22 hours across plan, review and implementation (109M Opus
+  cache-read tokens, 6.5M cache-write); alone it is 16% of the window.
   Nothing rotated it at plan approval, and the rule depends on the thread or the
   coordinator noticing. The brief for any multi-phase task should say "rotate at plan
   approval" and the coordinator should start the implementation thread then.
