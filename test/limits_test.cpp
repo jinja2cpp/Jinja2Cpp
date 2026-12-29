@@ -1747,7 +1747,7 @@ TEST(LimitsScalingTest, DictEraseAndMoveAreLinear)
     const auto run = [](int n) {
         jinja2::ValuesMap map;
         std::vector<std::string> keys;
-        keys.reserve(n);
+        keys.reserve(static_cast<std::size_t>(n));
         for (int i = 0; i < n; ++i)
         {
             keys.push_back(std::to_string(i));

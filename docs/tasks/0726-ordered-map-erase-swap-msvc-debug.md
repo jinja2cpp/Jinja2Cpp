@@ -5,6 +5,7 @@ area: performance
 depends: [0565]
 touches: [include/jinja2cpp/utils/ordered_map.h]
 shares: [test/limits_test.cpp]
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1210
 ---
 # OrderedMap erase and swap may still walk MSVC's iterator chain in Debug builds
 
