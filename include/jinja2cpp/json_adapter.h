@@ -77,7 +77,8 @@ using JsonResult = nonstd::expected<T, std::string>;
  * static S AsString(Node);                        // S: std::string_view, std::string, std::wstring(_view)
  * template<class F> static R ForEachMember(Node, F f);  // calls f(key, Node) -> bool for each member of an
  *                                                 // object in the library's order and stops when it returns false;
- *                                                 // key: std::string_view or std::string, valid during the call
+ *                                                 // key: std::string_view or std::string, valid during the call;
+ *                                                 // Reflect keeps the Node: valid while the document lives
  * ```
  * Optional:
  * ```c++
@@ -596,6 +597,18 @@ public:
             return true;
         });
         return keys;
+    }
+    // In one walk: Find of each key is a scan of the members for a library that keeps them in a vector
+    // (nlohmann::ordered_json), which made a loop over the items quadratic (docs/tasks/0727)
+    [[nodiscard]] std::vector<std::pair<Value, Value>> GetItems() const override
+    {
+        std::vector<std::pair<Value, Value>> items;
+        items.reserve(Traits<J>::Size(m_ref.node));
+        Traits<J>::ForEachMember(m_ref.node, [this, &items](auto&& key, auto&& child) {
+            items.emplace_back(Value(std::string(std::string_view(key))), MakeValue<J>(Ref<J>{ child, m_ref.owner }));
+            return true;
+        });
+        return items;
     }
     // A null member is none and a missing key undefined, as in Python
     [[nodiscard]] bool EmptyIsNone() const override { return true; }
