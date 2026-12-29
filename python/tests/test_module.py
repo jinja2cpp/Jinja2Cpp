@@ -316,9 +316,32 @@ def test_module_macro_takes_callables_and_big_numbers():
     assert mod.apply(len, [1, 2, 3]) == "3"
 
 
-def test_module_tuple_argument_arrives_as_a_list():
-    mod = jinja2cpp.Template("{% macro show(x) %}{{ x }}{% endmacro %}").module
-    assert mod.show((1, "a")) == "[1, 'a']"  # Jinja2: (1, 'a'); the host API has no tuple (docs/python.md)
+@pytest.mark.parametrize(
+    "source",
+    [
+        "{{ m.echo(p) }}",
+        "{{ m.echo([p]) }}",
+        "{{ m.echo({'k': p}) }}",
+        "{% set ns = namespace() %}{% set ns.kept = m.echo(p) %}{{ ns.kept }}",
+        "{{ m.echo(p)|length }}",
+    ],
+)
+def test_a_tuple_given_to_a_module_macro_stays_a_tuple(source):
+    """A tuple of the host goes in as itself, as in Jinja2 (docs/tasks/0721)"""
+    results = []
+    for module in (jinja2cpp, jinja2):
+        env = module.Environment()
+        m = env.from_string("{% macro echo(x) %}{{ x }}{% endmacro %}").module
+        results.append(env.from_string(source).render(m=m, p=(1, "a")))
+    assert results[0] == results[1]
+
+
+def test_a_tuple_of_module_variables_outlives_the_call():
+    tpl = jinja2cpp.Template("{% set y = t %}{% macro show() %}{{ y }}{% endmacro %}")
+    mod = tpl.make_module({"t": (1, ["b"], (2,))})
+    gc.collect()
+    assert mod.show() == "(1, ['b'], (2,))"
+    assert mod.y == (1, ["b"], (2,))
 
 
 def test_module_macro_called_from_another_render():
@@ -336,7 +359,7 @@ def _nested(kind, depth):
     return value
 
 
-@pytest.mark.parametrize("kind,depth", [("list", 10000), ("dict", 10000), ("tuple", 10000), ("list", 200000)])
+@pytest.mark.parametrize("kind,depth", [("list", 10000), ("dict", 10000), ("list", 200000)])
 def test_deeply_nested_module_arguments_raise_recursion_error(kind, depth):
     tpl = jinja2cpp.Template("{% macro m(x) %}{{ x|length }}{% endmacro %}{{ x|length }}")
     value = _nested(kind, depth)
@@ -346,6 +369,16 @@ def test_deeply_nested_module_arguments_raise_recursion_error(kind, depth):
         tpl.module.m(value)
     del value
 
+
+
+def test_a_deeply_nested_tuple_given_to_a_module_is_not_copied():
+    # A tuple goes in as itself (docs/tasks/0721): nothing walks it, as in Jinja2
+    tpl = jinja2cpp.Template("{% macro m(x) %}{{ x|length }}{% endmacro %}{{ x|length }}")
+    value = _nested("tuple", 100000)
+    assert tpl.make_module({"x": value}).m(value) == "1"
+    assert tpl.module.m(value) == "1"
+    with pytest.raises(RecursionError):
+        jinja2cpp.Template("{% macro m(x) %}{{ x }}{% endmacro %}").module.m(value)
 
 
 def test_shared_references_in_module_arguments_are_bounded():

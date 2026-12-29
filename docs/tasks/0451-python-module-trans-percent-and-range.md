@@ -1,5 +1,5 @@
 ---
-status: open
+status: in-progress
 priority: low
 area: api
 depends: [0354]
@@ -25,3 +25,6 @@ compiled call does. Make `range()` with no argument raise the TypeError Python d
 Jinja2 for both styles. A corpus case `globals.range_without_arguments` with the TypeError.
 
 **Done when.** Both match Jinja2 3.1.6.
+
+**Result (2026-12-29).** The `{% trans %}100%{% endtrans %}` half already matched Jinja2 for both styles
+(`python/tests/test_i18n.py`). `range()` with no argument now fails with Python's message.

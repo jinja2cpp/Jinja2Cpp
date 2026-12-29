@@ -97,9 +97,11 @@ struct PyNames
     nb::object ioStringType;      // io.StringIO
     nb::object prettyPrinterType; // pprint.PrettyPrinter
     nb::object dictItems;         // dict.items
+    nb::object dictGetItem;       // dict.__getitem__
+    nb::object dictIter;          // dict.__iter__
     nb::object mappingItems;      // collections.abc.Mapping.items
-    // A set of the types whose pprint layout is their own (_dispatch of pprint): the exact collections types below
-    nb::object layoutTypes;
+    // The __repr__ of each type pprint has a layout for that the engine does not (PyHost::PrettyPrint)
+    nb::object layoutReprs;
     // The stand-in classes the sandbox policy made, by name (adapters.cpp, StubClass)
     nb::dict stubClasses;
     // A weakref.WeakValueDictionary of the module objects Python holds (template_module.cpp, LiveModuleObjects)

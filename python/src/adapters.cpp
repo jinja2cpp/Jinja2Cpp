@@ -391,10 +391,40 @@ bool PyHost::SetItem(const jinja2::Value& key, const jinja2::Value& value) const
     return true;
 }
 
-// `x.items()` of a mapping whose type overrides `items` (docs/tasks/0685): what Jinja2's dictsort, xmlattr, items, tojson,
-// pprint and urlencode read, where the engine would take the keys of iter(x) and x[key]. An `items` that is dict's or
-// Mapping's leaves the engine's reading, which differs from it only for a dict subclass that overrides __iter__ or
-// __getitem__ (docs/tasks/0707)
+namespace
+{
+// How PyHost::Items reads a mapping: 0 the engine's way, over the keys of iter(x) and x[key], 1 through x.items(), 2
+// from the dict itself
+int ReadsOwnItems(PyObject* object)
+{
+    auto* const type = reinterpret_cast<PyObject*>(Py_TYPE(object));
+    const auto own = Steal(PyObject_GetAttrString(type, "items"));
+    if (!own.is(Names().dictItems) && !own.is(Names().mappingItems))
+    {
+        return 1;
+    }
+    // `x.items = ...` set on the object itself
+    const auto attributes = nb::steal(PyObject_GetAttrString(object, "__dict__"));
+    if (!attributes)
+    {
+        PyErr_Clear();
+    }
+    else if (PyDict_Check(attributes.ptr()) && PyDict_GetItemString(attributes.ptr(), "items"))
+    {
+        return 1;
+    }
+    if (!own.is(Names().dictItems) || !PyDict_Check(object))
+    {
+        return 0;
+    }
+    const auto getItem = Steal(PyObject_GetAttrString(type, "__getitem__"));
+    const auto iter = Steal(PyObject_GetAttrString(type, "__iter__"));
+    return getItem.is(Names().dictGetItem) && iter.is(Names().dictIter) ? 0 : 2;
+}
+} // namespace
+
+// `x.items()` of a mapping (docs/tasks/0685, 0707): what Jinja2's dictsort, xmlattr, items, tojson, pprint and urlencode
+// read, where the engine would take the keys of iter(x) and x[key]
 std::optional<std::vector<std::pair<jinja2::Value, jinja2::Value>>> PyHost::Items() const
 {
     if (m_kind != Kind::Other || !IsMapping())
@@ -403,14 +433,14 @@ std::optional<std::vector<std::pair<jinja2::Value, jinja2::Value>>> PyHost::Item
     }
     if (m_ownItems < 0)
     {
-        const auto own = Steal(PyObject_GetAttrString(reinterpret_cast<PyObject*>(Py_TYPE(m_object)), "items"));
-        m_ownItems = !own.is(Names().dictItems) && !own.is(Names().mappingItems) ? 1 : 0;
+        m_ownItems = static_cast<signed char>(ReadsOwnItems(m_object));
     }
     if (m_ownItems == 0)
     {
         return std::nullopt;
     }
-    const auto items = Steal(PyObject_CallMethod(m_object, "items", nullptr));
+    // dict.items() reads the dict itself, past a subclass's __getitem__ and __iter__
+    const auto items = m_ownItems == 1 ? Steal(PyObject_CallMethod(m_object, "items", nullptr)) : Steal(PyDict_Items(m_object));
     const auto iterator = Steal(PyObject_GetIter(items.ptr()));
     std::vector<std::pair<jinja2::Value, jinja2::Value>> pairs;
     while (const auto item = nb::steal(PyIter_Next(iterator.ptr())))
@@ -432,16 +462,17 @@ std::optional<std::vector<std::pair<jinja2::Value, jinja2::Value>>> PyHost::Item
     return pairs;
 }
 
-// The layout pprint gives the collections types it has one for (docs/tasks/0686): its own PrettyPrinter, at the column the
-// engine reached, so the result is what pformat writes there. An exact type only: a subclass may hide in its repr what
-// the layout reads
+// The layout pprint gives the types it has one for (docs/tasks/0686): its own PrettyPrinter, at the column the engine
+// reached, so the result is what pformat writes there. As pprint does, by the type's __repr__ (docs/tasks/0708): a
+// subclass that keeps it is laid out as its base, one that replaces it prints its repr
 std::optional<std::string> PyHost::PrettyPrint(size_t indent, size_t allowance, size_t width, size_t level) const
 {
     if (m_kind != Kind::Other)
     {
         return std::nullopt;
     }
-    const int known = PySet_Contains(Names().layoutTypes.ptr(), reinterpret_cast<PyObject*>(Py_TYPE(m_object)));
+    const auto repr = Steal(PyObject_GetAttrString(reinterpret_cast<PyObject*>(Py_TYPE(m_object)), "__repr__"));
+    const int known = PySet_Contains(Names().layoutReprs.ptr(), repr.ptr());
     if (known < 0)
     {
         ThrowPending();

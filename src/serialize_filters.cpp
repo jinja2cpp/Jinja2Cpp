@@ -65,6 +65,17 @@ bool PrintsAsHostRepr(const MapRef& map)
     const auto* host = map.GetHostObject();
     return host != nullptr && !host::HasDictRepr(*host) && !IsHostMappingProxy(map);
 }
+
+// The entries pprint and tojson write. Python's both ask whether a dict is empty before they call its items(), so a
+// dict subclass with no entries of its own prints `{}` whatever its items() gives (docs/tasks/0707)
+std::vector<KeyValuePair> DumpedEntries(const MapRef& map)
+{
+    if (const auto* host = map.GetHostObject(); host && host->Len() == std::optional<std::size_t>(0))
+    {
+        return {};
+    }
+    return map.GetItemEntries();
+}
 } // namespace
 
 
@@ -257,7 +268,7 @@ struct PrettyPrinter : visitors::BaseVisitor<std::string>
             {
                 return false;
             }
-            const auto entries = map->GetItemEntries();
+            const auto entries = DumpedEntries(*map);
             return std::any_of(entries.begin(), entries.end(), [&seen](const KeyValuePair& entry) { return HasSinglePassList(entry.key, seen) || HasSinglePassList(entry.value, seen); });
         }
         if (const auto* pair = GetIf<KeyValuePair>(&val))
@@ -289,7 +300,7 @@ struct PrettyPrinter : visitors::BaseVisitor<std::string>
         if (auto map = AsMap(val); map && !map->GetObjectClass() && !map->GetProxiedMapping() && !PrintsAsHostRepr(*map))
         {
             TemplateDict copy;
-            for (const auto& entry : map->GetItemEntries())
+            for (const auto& entry : DumpedEntries(*map))
             {
                 copy.Set(ReadOnce(entry.key), ReadOnce(entry.value));
             }
@@ -469,7 +480,7 @@ struct PrettyPrinter : visitors::BaseVisitor<std::string>
             out += ')';
             return;
         }
-        auto entries = map.GetItemEntries();
+        auto entries = DumpedEntries(map);
         SortEntriesByKey(entries);
         out += '{';
         FormatDictItems(out, entries, indent, allowance + 1, level + 1);
@@ -505,7 +516,7 @@ struct PrettyPrinter : visitors::BaseVisitor<std::string>
         if (auto map = AsMap(val); map && !map->GetObjectClass() && !map->GetProxiedMapping() && !IsHostMappingProxy(*map) && !PrintsAsHostRepr(*map))
         {
             const StackEntry stackEntry(Stack(), identity);
-            return EntriesWidthAtMost(map->GetItemEntries(), limit);
+            return EntriesWidthAtMost(DumpedEntries(*map), limit);
         }
         if (const auto* pair = GetIf<KeyValuePair>(&val))
         {
@@ -833,7 +844,7 @@ struct PrettyPrinter : visitors::BaseVisitor<std::string>
         fmt::format_to(os, "{{");
 
         // Python's pprint sorts dict keys; UTF-8 byte order is code point order
-        auto entries = map.GetItemEntries();
+        auto entries = DumpedEntries(map);
         SortEntriesByKey(entries);
 
         bool isFirst = true;
@@ -1312,7 +1323,7 @@ private:
             {
                 throw TemplateRuntimeError("Object of type mappingproxy is not JSON serializable");
             }
-            auto entries = map->GetItemEntries();
+            auto entries = DumpedEntries(*map);
             std::vector<std::pair<std::string, size_t>> order;
             order.reserve(entries.size());
             if (!m_sortKeys)

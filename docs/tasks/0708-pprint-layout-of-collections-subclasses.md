@@ -1,5 +1,5 @@
 ---
-status: open
+status: in-progress
 priority: low
 area: parity
 depends: [0686]
@@ -16,3 +16,6 @@ chosen because a subclass may hide in its `__getitem__` what its repr shows; ppr
 check what each layout reads before widening).
 
 **Done when.** Wide rows for subclasses that keep and that replace `__repr__` match Jinja2.
+
+**Result (2026-12-29).** `PrettyPrint` picks the layout by `type(x).__repr__`, as pprint does. The exact `set`,
+`frozenset`, `bytes`, `bytearray` and `types.SimpleNamespace` were not broken over lines either; they are now.
