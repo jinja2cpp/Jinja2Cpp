@@ -9,6 +9,8 @@
 // Response: {"ok": true, "output": text} or {"ok": false, "error": text}
 // Every member but "template" may be left out.
 
+#include "exact_json.h"
+
 #include <jinja2cpp/binding/nlohmann_json.h>
 #include <jinja2cpp/error_info.h>
 #include <jinja2cpp/filesystem_handler.h>
@@ -28,7 +30,7 @@
 namespace
 {
 
-using Json = nlohmann::ordered_json;
+using Json = jinja2::tools::ExactJson;
 
 // The name of the request's "template" among the templates, as Python's Template() has none
 constexpr const char* kMainName = "<template>";
@@ -62,7 +64,12 @@ jinja2::Settings MakeSettings(const Json& options)
 
 std::string Render(const std::string& requestText)
 {
-    const Json request = Json::parse(requestText);
+    Json request;
+    std::string reason;
+    if (!jinja2::tools::ParseExactJson(requestText, request, reason))
+    {
+        return Respond(false, reason);
+    }
 
     auto files = std::make_shared<jinja2::MemoryFileSystem>();
     if (const auto it = request.find("templates"); it != request.end())
