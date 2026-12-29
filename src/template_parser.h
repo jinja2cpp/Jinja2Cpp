@@ -367,14 +367,40 @@ struct StatementInfo
     // A block's: the tree's count of `super` names that may outlive the call before its body (NodeArena::SuperEscapes)
     std::uint32_t superEscapes = 0;
 
+    // What a tag asks about all the statements open around it, kept with the innermost one: a walk of the stack at
+    // each tag took quadratic time in templates nested deeply, which Limits::maxBlockNesting 0 allows (docs/tasks/0282).
+    // The template's root has the defaults, and StatementsParser::Push fills them in for the others
+    //
+    // The types of this statement and those around it, a bit each (Bit)
+    std::uint16_t openTypes = 1U << TemplateRoot;
+    // A `break` in the body has a loop: the innermost one of the same function, not from the loop's `else`
+    bool inLoop = false;
+    // The body is in volatile code (InVolatileCode)
+    bool isVolatile = false;
+    // This statement and those around it, less the `elif` and `else` ones
+    std::uint32_t nesting = 1;
+    // The size of the stack up to the innermost macro, call block, `generation` or block, this statement included; 0
+    // for none
+    std::uint32_t namesScope = 0;
+    // The place in the stack of the `if` or `for` an `elif` or `else` is a branch of; of any other statement, its own
+    std::uint32_t head = 0;
+
+    static constexpr unsigned Bit(Type type) { return 1U << type; }
+    // The types whose body is a frame of the resolver of its own
+    static constexpr unsigned FrameTypes()
+    {
+        return Bit(TemplateRoot) | Bit(ForStatement) | Bit(BlockStatement) | Bit(MacroStatement) | Bit(MacroCallStatement) | Bit(WithStatement) | Bit(SetStatement) | Bit(FilterStatement) | Bit(AutoescapeStatement) | Bit(GenerationStatement);
+    }
     // Whether the body of a statement of `type` is a frame of the resolver of its own
     static bool OwnsFrame(Type type)
     {
         // One test of a mask, not a chain of compares: it runs for every statement (docs/tasks/0205)
-        constexpr unsigned mask = (1U << TemplateRoot) | (1U << ForStatement) | (1U << BlockStatement) | (1U << MacroStatement) | (1U << MacroCallStatement) | (1U << WithStatement)
-                                  | (1U << SetStatement) | (1U << FilterStatement) | (1U << AutoescapeStatement) | (1U << GenerationStatement);
-        return ((mask >> type) & 1U) != 0;
+        return (Bit(type) & FrameTypes()) != 0;
     }
+    // All but the root and `if`: a tag in one of these is not at the top level
+    static constexpr unsigned GuardingTypes() { return ~(Bit(TemplateRoot) | Bit(IfStatement) | Bit(ElseIfStatement)); }
+    // Whether a statement of one of `types` is open here, this one included
+    [[nodiscard]] bool HasOpen(unsigned types) const { return (openTypes & types) != 0; }
 
     static StatementInfo Create(Type type, const Token& tok, std::size_t tagOffset)
     {
@@ -407,9 +433,6 @@ struct TemplateRootInfo
     bool knownExtends = false;
     // A second `extends` after a known one: Jinja2 compiles nothing after it (CompilerExit)
     bool compilerExit = false;
-    // A `{% autoescape %}` with a value that is not constant was parsed: only then can a tag
-    // be in volatile code (TemplateParser::IsInVolatileCode)
-    bool hasVolatileAutoescape = false;
     // Set by the statement parser when the tag it parsed outputs like `{{ }}` (`print`), so
     // that its unknown filters and tests are placed as an output tag's (PlaceUnknownCallables)
     bool lastTagIsOutput = false;
@@ -471,11 +494,9 @@ enum class OutputCheck
 };
 JINJA2CPP_OUTLINE_INLINE OutputCheck OutputCheckAfterExtends(const TemplateRootInfo& root, const StatementInfoList& stack)
 {
-    const bool compiled = std::any_of(stack.begin(), stack.end(), [](const StatementInfo& info) {
-        return info.type == StatementInfo::MacroStatement || info.type == StatementInfo::MacroCallStatement || info.type == StatementInfo::SetStatement
-               || info.type == StatementInfo::BlockStatement;
-    });
-    if (compiled)
+    constexpr unsigned compiled = StatementInfo::Bit(StatementInfo::MacroStatement) | StatementInfo::Bit(StatementInfo::MacroCallStatement)
+                                  | StatementInfo::Bit(StatementInfo::SetStatement) | StatementInfo::Bit(StatementInfo::BlockStatement);
+    if (stack.back().HasOpen(compiled))
     {
         return OutputCheck::None;
     }
@@ -493,20 +514,9 @@ inline OutputCheck OutputCheckOf(const TemplateRootInfo& root, const StatementIn
 // Whether the innermost tag is in volatile code: inside `{% autoescape %}` with a value that
 // is not constant (RenderContext::IsVolatileAutoescape). A block body is not, as Jinja2
 // compiles it on its own
-JINJA2CPP_HOT_INLINE bool InVolatileCode(const TemplateRootInfo& root, const NodeArena& nodes, const StatementInfoList& stack)
+inline bool InVolatileCode(const StatementInfoList& stack)
 {
-    if (!root.hasVolatileAutoescape)
-    {
-        return false;
-    }
-    for (auto info = stack.rbegin(); info != stack.rend() && info->type != StatementInfo::BlockStatement; ++info)
-    {
-        if (info->type == StatementInfo::AutoescapeStatement && nodes.Get<AutoescapeStatement>(info->renderer).IsVolatile())
-        {
-            return true;
-        }
-    }
-    return false;
+    return !stack.empty() && stack.back().isVolatile;
 }
 
 // An assignment target, and whether it names `loop`, which a loop may not bind
@@ -593,8 +603,10 @@ private:
     void Push(StatementInfoList& statementsInfo, StatementInfo&& info)
     {
         info.bodyStart = m_bodies.Size();
+        NoteEnclosing(statementsInfo, info);
         statementsInfo.push_back(std::move(info));
     }
+    void NoteEnclosing(const StatementInfoList& statementsInfo, StatementInfo& info) const;
     // The statement on top of the stack, taken off it. Inlined: outlined, it costs every
     // closing tag a call and a move of the struct at load
     JINJA2CPP_HOT_INLINE static StatementInfo PopStatement(StatementInfoList& statementsInfo)
@@ -2201,9 +2213,9 @@ private:
     }
 
     // Whether the innermost tag is in volatile code (InVolatileCode)
-    bool IsInVolatileCode(const StatementInfoList& statementsStack) const
+    static bool IsInVolatileCode(const StatementInfoList& statementsStack)
     {
-        return InVolatileCode(m_root, m_nodes, statementsStack);
+        return InVolatileCode(statementsStack);
     }
 
     // Jinja2: required blocks can only contain comments or whitespace
@@ -2338,7 +2350,9 @@ private:
             return;
         }
         // Only an enclosing macro, call block or `generation` body takes the marks
-        if (std::any_of(m_openStatements->begin(), m_openStatements->end(), [](const StatementInfo& info) { return IsMacroScope(info) || info.type == StatementInfo::GenerationStatement; }))
+        constexpr unsigned scopes =
+            StatementInfo::Bit(StatementInfo::MacroStatement) | StatementInfo::Bit(StatementInfo::MacroCallStatement) | StatementInfo::Bit(StatementInfo::GenerationStatement);
+        if (m_openStatements->back().HasOpen(scopes))
         {
             MarkSpecialNamesInMacro(tokens, isStatement);
         }
@@ -2386,23 +2400,24 @@ private:
         }
 
         // Innermost first, up to a block: Jinja2's find_undeclared stops at a block, whose names are none of the body's
-        // around it (docs/tasks/0704)
-        for (auto it = m_openStatements->rbegin(); it != m_openStatements->rend() && it->type != StatementInfo::BlockStatement; ++it)
+        // around it (docs/tasks/0704). A body is told no more than the ones around it, so where nothing is new to one,
+        // nothing is to them
+        auto& stack = *m_openStatements;
+        bool isNews = true;
+        for (auto scope = stack.back().namesScope; isNews && scope != 0 && stack[scope - 1].type != StatementInfo::BlockStatement; scope = stack[scope - 2].namesScope)
         {
-            auto& info = *it;
+            auto& info = stack[scope - 1];
             // transformers' `generation` body is a call block's, which has names of its own (docs/tasks/0448)
             if (info.type == StatementInfo::GenerationStatement)
             {
                 auto& generation = m_nodes.Get<GenerationStatement>(info.renderer);
+                isNews = !generation.KnowsSpecialNames(stores | loads);
                 generation.DiscardSpecialNames(stores);
                 generation.AddSpecialNames(loads);
                 continue;
             }
-            if (!IsMacroScope(info))
-            {
-                continue;
-            }
             auto& macro = m_nodes.Get<MacroStatement>(info.renderer);
+            isNews = !macro.KnowsSpecialNames(stores | loads);
             macro.DiscardSpecialNames(stores);
             macro.AddSpecialNames(loads);
         }

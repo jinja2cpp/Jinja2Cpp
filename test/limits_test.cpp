@@ -1888,6 +1888,72 @@ TEST(LimitsScalingTest, SetMethodsOverARangeAreLinear)
     }
 }
 
+// Each tag asks what is open around it: the parser walked all the open tags, and the branches of a chain of `elif` too,
+// which maxBlockNesting does not count (docs/tasks/0282)
+TEST(LimitsScalingTest, ParsingOpenTagsIsLinear)
+{
+    const auto repeat = [](const std::string& text, int n) {
+        std::string result;
+        for (int i = 0; i < n; ++i)
+        {
+            result += text;
+        }
+        return result;
+    };
+    const auto loadMs = [](const std::string& source) {
+        jinja2::Settings settings;
+        settings.limits.maxBlockNesting = 0;
+        jinja2::TemplateEnv env;
+        env.SetSettings(settings);
+        return BestMs([&] {
+            jinja2::Template tpl(&env);
+            EXPECT_TRUE(tpl.Load(source).has_value());
+        });
+    };
+    const std::vector<std::function<std::string(int)>> sources{
+        [&](int n) { return "{% if x %}" + repeat("{% elif y %}", n) + "{% endif %}"; },
+        [&](int n) { return repeat("{% if x %}{% else %}", n) + repeat("{% endif %}", n); },
+        [&](int n) { return "{% macro m() %}" + repeat("{% if caller %}", n) + repeat("{% endif %}", n) + "{% endmacro %}"; },
+        [&](int n) { return "{% autoescape x %}" + repeat("{% if x %}{{ x }}", n) + repeat("{% endif %}", n) + "{% endautoescape %}"; },
+    };
+    constexpr int small = 5000;
+    constexpr int large = 20000;
+    for (const auto& source : sources)
+    {
+        const double ratio = loadMs(source(large)) / std::max(loadMs(source(small)), 0.05);
+        std::printf("0282 scaling %s: x%.1f\n", source(1).c_str(), ratio);
+        EXPECT_LT(ratio, 10.0) << source(1);
+    }
+}
+
+// What a tag asks of the statements around it: `break` needs a loop of the same function, not from its `else`
+TEST_F(LimitsEnvTest, TagsKnowWhatIsOpenAroundThem)
+{
+    const auto loads = [this](const std::string& source) {
+        Settings settings;
+        settings.extensions.loopControls = true;
+        m_env.SetSettings(settings);
+        Template tpl(&m_env);
+        return tpl.Load(source).has_value();
+    };
+    EXPECT_TRUE(loads("{% for i in x %}{% if i %}{% elif x %}{% with %}{% break %}{% endwith %}{% endif %}{% endfor %}"));
+    EXPECT_TRUE(loads("{% for i in x %}{% for j in x %}{% else %}{% if x %}{% break %}{% endif %}{% endfor %}{% endfor %}"));
+    EXPECT_FALSE(loads("{% for i in x %}{% else %}{% break %}{% endfor %}"));
+    EXPECT_FALSE(loads("{% for i in x %}{% else %}{% if x %}{% else %}{% break %}{% endif %}{% endfor %}"));
+    EXPECT_FALSE(loads("{% for i in x %}{% endfor %}{% break %}"));
+    EXPECT_FALSE(loads("{% for i in x %}{% macro m() %}{% break %}{% endmacro %}{% endfor %}"));
+    EXPECT_FALSE(loads("{% for i in x %}{% call m() %}{% if x %}{% break %}{% endif %}{% endcall %}{% endfor %}"));
+    EXPECT_FALSE(loads("{% for i in x %}{% block b %}{% continue %}{% endblock %}{% endfor %}"));
+    // `caller` is used, or assigned first, in the macros around the tag
+    EXPECT_EQ("[c]", [this] {
+        Template tpl(&m_env);
+        EXPECT_TRUE(tpl.Load("{% macro m() %}{% if x %}{% elif true %}{% macro n() %}{{ caller() }}{% endmacro %}{% endif %}[{{ caller() }}]{% endmacro %}"
+                             "{% call m() %}c{% endcall %}")
+                        .has_value());
+        return tpl.RenderAsString({}).value();
+    }());
+}
+
 TEST(LimitsScalingTest, DictTeardownIsLinear)
 {
     const auto build = [](int n) {

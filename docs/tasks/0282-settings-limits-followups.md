@@ -41,8 +41,10 @@ Found while `Settings::Limits` was built and verified (0262). None is in its sco
    about 140 ms; of the first 115, 26 ran longer than 6 s before. What still runs to its end is one bulk copy or encoding
    conversion of a value, the freeing of the values and host code: with strings near the built-in cap, up to about a
    second, the wide templates last.
-2. Follows once PR #1211, which edits the same file, is merged: each tag walks all the open ones, and `elif` the
-   branches before it.
+2. Each tag walked all the open ones, in several places, and `elif` the branches before it, also with the default
+   limits: 20,000 `elif` tags took 0.4 s to load, and 20,000 nested `if`/`else` 4.6 s. Each open statement now keeps
+   what a tag asks about those around it. What is left with `maxBlockNesting` 0 is the name lookup through every scope
+   open around a name, so `template_env.h` documents 0 as for trusted templates.
 3. The shared stack check is the contract, as the stack is real: documented at `maxRenderDepth`.
 4. The three documents name the `Settings::Limits` fields.
 
