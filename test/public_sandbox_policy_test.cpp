@@ -364,6 +364,20 @@ TEST(PublicSandboxPolicyTest, TemplateObjectsReachThePolicyWithTheirClass)
     }
 }
 
+// loop['index'] is an attribute of `loop` to the sandbox, as loop.index is
+TEST(PublicSandboxPolicyTest, ALoopSubscriptAsksThePolicy)
+{
+    auto policy = std::make_shared<const ToyPolicy>();
+    TemplateEnv env;
+    env.GetSettings().sandboxPolicy = policy;
+    EXPECT_EQ("12[]22[]", RenderOrError(env, "{% for i in [1, 2] %}{{ loop['index'] }}{{ loop['length'] }}[{{ loop['nope'] }}]{% endfor %}"));
+    const auto asked = policy->Asked();
+    for (const char* expected : { "index of LoopContext", "length of LoopContext", "nope of LoopContext" })
+    {
+        EXPECT_NE(std::find(asked.begin(), asked.end(), expected), asked.end()) << expected;
+    }
+}
+
 TEST(PublicSandboxPolicyTest, AClassGlobalReachesThePolicyAsAType)
 {
     auto policy = std::make_shared<const ToyPolicy>();

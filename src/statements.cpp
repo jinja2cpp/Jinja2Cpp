@@ -2613,7 +2613,7 @@ bool ForStatement::FetchFiltered(ListAccessorEnumeratorPtr& items,
 void IfStatement::Render(OutStream& os, RenderContext& values)
 {
     InternalValue val = values.Nodes()[m_expr].Evaluate(values);
-    bool isTrue = Apply<visitors::BooleanEvaluator>(val);
+    const bool isTrue = ConvertToBool(val);
 
     if (isTrue)
     {
@@ -2640,7 +2640,7 @@ bool ElseBranchStatement::ShouldRender(RenderContext& values) const
         return true;
     }
 
-    return Apply<visitors::BooleanEvaluator>(values.Nodes()[m_expr].Evaluate(values));
+    return ConvertToBool(values.Nodes()[m_expr].Evaluate(values));
 }
 
 void ElseBranchStatement::Render(OutStream& os, RenderContext& values)

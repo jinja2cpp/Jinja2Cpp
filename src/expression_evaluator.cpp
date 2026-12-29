@@ -83,11 +83,6 @@ void WriteEscaped(OutStream& stream, const InternalValue& val, IRendererCallback
 
 void ExpressionEvaluatorBase::Render(OutStream& stream, RenderContext& values)
 {
-    if (const auto value = EvaluateRef(values))
-    {
-        WriteOutput(stream, *value, values);
-        return;
-    }
     WriteOutput(stream, Evaluate(values), values);
 }
 
@@ -236,6 +231,27 @@ JINJA2CPP_NOINLINE LookupResult ValueRefExpression::FindByName(RenderContext& va
     return values.FindValueCached(values.Nodes().KeyOf(m_valueName), m_cacheSlot, [this, &values] { return GetHashedName(values.Nodes()); });
 }
 
+// A value read in place needs none on the stack, nor the canary that one brings (docs/tasks/0454)
+void ValueRefExpression::Render(OutStream& stream, RenderContext& values)
+{
+    if (const auto value = EvaluateRef(values))
+    {
+        WriteOutput(stream, *value, values);
+        return;
+    }
+    RenderEvaluated(*this, stream, values);
+}
+
+void ConstantExpression::Render(OutStream& stream, RenderContext& values)
+{
+    WriteOutput(stream, m_constant, values);
+}
+
+void ScalarConstantExpression::Render(OutStream& stream, RenderContext& values)
+{
+    WriteOutput(stream, m_constant.Get(), values);
+}
+
 InternalValue ValueRefExpression::Evaluate(RenderContext& values)
 {
     // EvaluateRef's steps spelled out, so that the lookup by name inlines here as before
@@ -251,7 +267,14 @@ InternalValue ValueRefExpression::Evaluate(RenderContext& values)
         return *value;
     }
 
-    return MakeUndefined(values, std::string(GetName(values.Nodes())));
+    InternalValue result;
+    MakeMissing(result, values);
+    return result;
+}
+
+JINJA2CPP_NOINLINE void ValueRefExpression::MakeMissing(InternalValue& result, RenderContext& values) const
+{
+    result = MakeUndefined(values, std::string(GetName(values.Nodes())));
 }
 
 LookupResult SelfRefExpression::EvaluateRef(RenderContext& values)
@@ -535,7 +558,7 @@ InternalValue SubscriptExpression::ApplyIndex(const InternalValue& cur, const In
     {
         return LookupIndex(cur, idx, nullptr, values);
     }
-    InternalValue key = values.Nodes()[idx.expr].Evaluate(values);
+    const InternalValue key = values.Nodes()[idx.expr].Evaluate(values);
     return LookupIndex(cur, idx, &key, values);
 }
 
@@ -551,23 +574,39 @@ InternalValue SubscriptExpression::LookupIndex(const InternalValue& cur, const I
     return LookupDefinedIndex(cur, idx, key, values);
 }
 
-// One returned object, so that it is constructed in the caller's storage
 InternalValue SubscriptExpression::LookupDefinedIndex(const InternalValue& cur, const Index& idx, const InternalValue* key, RenderContext& values)
 {
-    if (idx.sandboxed)
+    return idx.sandboxed ? LookupSandboxed(cur, idx, key, values) : LookupPlainIndex(cur, idx, key, values);
+}
+
+JINJA2CPP_NOINLINE InternalValue SubscriptExpression::LookupSandboxed(const InternalValue& cur, const Index& idx, const InternalValue* key, RenderContext& values)
+{
+    // x.name, and x["name"] of an object that has no __getitem__ in Python (loop, a cycler, a macro, a namespace)
+    if (auto replacement = !key ? methods::SandboxedSyntheticAttribute(&values, cur, idx.attrName) : IsStringValue(*key) ? methods::SandboxedSyntheticAttribute(&values, cur, AsString(*key))
+                                                                                                                         : std::nullopt)
     {
-        // x.name, and x["name"] of an object that has no __getitem__ in Python (loop, a cycler, a macro, a namespace)
-        if (auto replacement = !key ? methods::SandboxedSyntheticAttribute(&values, cur, idx.attrName) : IsStringValue(*key) ? methods::SandboxedSyntheticAttribute(&values, cur, AsString(*key))
-                                                                                                                             : std::nullopt)
-        {
-            return std::move(*replacement);
-        }
+        return std::move(*replacement);
     }
+    return LookupPlainIndex(cur, idx, key, values);
+}
+
+namespace
+{
+// A missing attribute or item (`key`), as MakeMissingAttr
+JINJA2CPP_NOINLINE_INLINE void MakeMissingIndex(InternalValue& result, const InternalValue& cur, const std::string& attrName, const InternalValue* key, RenderContext& values)
+{
+    result = MakeUndefined(&values, cur, key ? *key : InternalValue(attrName));
+}
+} // namespace
+
+// One returned object, so that it is constructed in the caller's storage
+InternalValue SubscriptExpression::LookupPlainIndex(const InternalValue& cur, const Index& idx, const InternalValue* key, RenderContext& values)
+{
     auto result = !key ? (idx.maybeMethod ? methods::GetAttr(cur, idx.attrName, &values) : SubscriptRead(cur, idx.attrName, values))
                        : methods::GetItem(cur, *key, &values);
     if (result.IsUndefined() && !GetUndefinedInfo(result))
     {
-        result = MakeUndefined(&values, cur, key ? *key : InternalValue(idx.attrName));
+        MakeMissingIndex(result, cur, idx.attrName, key, values);
     }
     else if (key || idx.maybeMethod)
     {
@@ -607,6 +646,21 @@ InternalValue SubscriptExpression::EvaluateIndices(InternalValue cur, size_t fir
     return cur;
 }
 
+// One returned object, as ApplyFirstIndex. `root` holds `map`
+JINJA2CPP_HOT_INLINE InternalValue SubscriptExpression::ReadMapAttribute(const MapRef& map, const InternalValue& root, const Index& idx, RenderContext& values)
+{
+    auto result = SubscriptRead(map, root, idx.attrName, values);
+    if (result.IsUndefined())
+    {
+        MakeMissingAttr(result, root, idx.attrName, values);
+    }
+    if (root.ShouldExtendLifetime())
+    {
+        result.SetParentData(root);
+    }
+    return result;
+}
+
 InternalValue SubscriptExpression::Evaluate(RenderContext& values)
 {
     CheckStack();
@@ -620,18 +674,12 @@ InternalValue SubscriptExpression::Evaluate(RenderContext& values)
     {
         // x.name of a mapping, the common case, straight to the map's lookup (docs/tasks/0154)
         const auto& idx = m_subscriptExprs[0];
-        if (idx.isAttr && !idx.maybeDictMethod && AsMap(*root))
+        if (idx.isAttr && !idx.maybeDictMethod)
         {
-            auto result = SubscriptRead(*root, idx.attrName, values);
-            if (result.IsUndefined())
+            if (const auto map = AsMap(*root))
             {
-                MakeMissingAttr(result, *root, idx.attrName, values);
+                return ReadMapAttribute(*map, *root, idx, values);
             }
-            if (root->ShouldExtendLifetime())
-            {
-                result.SetParentData(*root);
-            }
-            return result;
         }
         return ApplyFirstIndex(*root, values);
     }
@@ -657,22 +705,25 @@ InternalValue SubscriptExpression::ApplyFirstIndex(const InternalValue& root, Re
 InternalValue LoopAttrExpression::Evaluate(RenderContext& values)
 {
     CheckStack();
+    // One returned object, which GetLoopAttr fills in the caller's storage
+    InternalValue value;
+    bool isRead = false;
     if (const auto root = values.Nodes()[m_value].EvaluateRef(values))
     {
-        if (const auto loop = AsMap(*root))
-        {
-            InternalValue value;
-            if (loop->GetLoopAttr(m_attr, value))
-            {
-                if (m_subscriptExprs.size() == 1)
-                {
-                    return value;
-                }
-                return EvaluateIndices(std::move(value), 1, m_subscriptExprs.size(), values, false);
-            }
-        }
+        const auto loop = AsMap(*root);
+        isRead = loop && loop->GetLoopAttr(m_attr, value);
     }
-    return SubscriptExpression::Evaluate(values);
+    if (!isRead || m_subscriptExprs.size() != 1)
+    {
+        ReadOther(value, isRead, values);
+    }
+    return value;
+}
+
+// More indices after the loop's attribute, or a map that is no loop's object
+JINJA2CPP_NOINLINE void LoopAttrExpression::ReadOther(InternalValue& value, bool isRead, RenderContext& values)
+{
+    value = isRead ? EvaluateIndices(std::move(value), 1, m_subscriptExprs.size(), values, false) : SubscriptExpression::Evaluate(values);
 }
 
 bool LoopAttrExpression::TryCallCycle(RenderContext& values, const ArenaCallParams& params, InternalValue& result) const
@@ -975,11 +1026,21 @@ InternalValue InterceptedExpression::Evaluate(RenderContext& context)
     return nodes.Get<BinaryExpression>(m_operation).Apply(params.posParams[0], params.posParams[1], context);
 }
 
+NodeRef<BinaryExpression> BinaryExpression::MakePlain(NodeArena& nodes, Operation oper, NodeRef<Expression> leftExpr, NodeRef<Expression> rightExpr)
+{
+    const auto leftOperation = nodes.As<BinaryExpression>(leftExpr);
+    if (leftOperation && !nodes[leftOperation].m_leftByRef)
+    {
+        return nodes.Make<OperatorChainExpression>(nodes, oper, leftExpr, rightExpr);
+    }
+    return nodes.Make<BinaryExpression>(nodes, oper, leftExpr, rightExpr);
+}
+
 NodeRef<Expression> BinaryExpression::Make(NodeArena& nodes, Operation oper, NodeRef<Expression> leftExpr, NodeRef<Expression> rightExpr)
 {
     if (const auto op = InterceptableOperator(oper); op && IsIntercepted(*op))
     {
-        const NodeRef<Expression> plain = nodes.Make<BinaryExpression>(nodes, oper, leftExpr, rightExpr);
+        const NodeRef<Expression> plain = MakePlain(nodes, oper, leftExpr, rightExpr);
         return nodes.Make<InterceptedExpression>(*op, plain);
     }
     if (oper == DivRemainder)
@@ -995,7 +1056,7 @@ NodeRef<Expression> BinaryExpression::Make(NodeArena& nodes, Operation oper, Nod
     const auto literal = oper == In ? nodes.As<TupleCreator>(rightExpr) : NodeRef<TupleCreator>();
     if (!literal)
     {
-        return nodes.Make<BinaryExpression>(nodes, oper, leftExpr, rightExpr);
+        return MakePlain(nodes, oper, leftExpr, rightExpr);
     }
     const auto literalItems = nodes[nodes[literal].GetItems()];
     InternalValueList items;
@@ -1005,7 +1066,7 @@ NodeRef<Expression> BinaryExpression::Make(NodeArena& nodes, Operation oper, Nod
         const auto* constant = nodes[item].GetConstant(nodes);
         if (!constant || !IsImmutableScalar(*constant))
         {
-            return nodes.Make<BinaryExpression>(nodes, oper, leftExpr, rightExpr);
+            return MakePlain(nodes, oper, leftExpr, rightExpr);
         }
         items.push_back(*constant);
     }
@@ -1039,20 +1100,6 @@ InternalValue BinaryExpression::WithRight(RenderContext& context, const F& f)
     return f(context.Nodes()[m_rightExpr].Evaluate(context));
 }
 
-InternalValue BinaryExpression::Evaluate(RenderContext& context)
-{
-    CheckStack();
-    // A plain variable or constant is read in place when the right operand cannot change it
-    if (m_leftByRef)
-    {
-        if (const auto leftVal = context.Nodes()[m_leftExpr].EvaluateRef(context))
-        {
-            return EvaluateWithLeft(*leftVal, context);
-        }
-    }
-    return EvaluateWithLeft(context.Nodes()[m_leftExpr].Evaluate(context), context);
-}
-
 InternalValue InLiteralExpression::Evaluate(RenderContext& context)
 {
     CheckStack();
@@ -1077,28 +1124,6 @@ InternalValue ConstFormatExpression::Evaluate(RenderContext& context)
         // What Apply does for a narrow string on the left: the directives check an undefined
         return InternalValue(TargetString(m_format->Format(rightVal)));
     });
-}
-
-InternalValue BinaryExpression::EvaluateWithLeft(const InternalValue& leftVal, RenderContext& context)
-{
-    // `and` and `or` short-circuit and return the deciding operand, as in Python
-    if (m_oper == LogicalAnd)
-    {
-        return ConvertToBool(leftVal) ? context.Nodes()[m_rightExpr].Evaluate(context) : leftVal;
-    }
-    if (m_oper == LogicalOr)
-    {
-        return ConvertToBool(leftVal) ? leftVal : context.Nodes()[m_rightExpr].Evaluate(context);
-    }
-
-    if (m_rightByRef)
-    {
-        if (const auto rightVal = context.Nodes()[m_rightExpr].EvaluateRef(context))
-        {
-            return Apply(leftVal, *rightVal, context);
-        }
-    }
-    return Apply(leftVal, context.Nodes()[m_rightExpr].Evaluate(context), context);
 }
 
 namespace
@@ -1259,28 +1284,8 @@ JINJA2CPP_NOINLINE_INLINE InternalValue MarkupJoin(Span<const LookupResult> valu
 }
 } // namespace
 
-InternalValue BinaryExpression::Apply(const InternalValue& leftVal, const InternalValue& rightVal, RenderContext& context) const
+JINJA2CPP_HOT_INLINE InternalValue BinaryExpression::ApplyToDefined(const InternalValue& leftVal, const InternalValue& rightVal, RenderContext& context) const
 {
-    if (m_oper >= LogicalEq && m_oper <= Pow && m_oper != In && visitors::IsNumber(leftVal) && visitors::IsNumber(rightVal))
-    {
-        return visitors::ApplyToNumbers(leftVal, rightVal, m_oper);
-    }
-    InternalValue result;
-    // StrictUndefined fails on any operator; the others fail in the arithmetic below. `in` asks
-    // the container, which compares or hashes its left operand only when it has to (docs/tasks/0495)
-    if (m_oper != In)
-    {
-        CheckUndefinedUse(leftVal, UndefinedUse::Operator);
-    }
-    // A string formats an undefined right operand by its directives, so StrictUndefined fails
-    // only where one converts it: `'xy' % missing` is 'xy' (docs/tasks/0297)
-    if (m_oper == DivRemainder)
-    {
-        if (auto formatted = ApplyPercentFormat(leftVal, rightVal, context))
-        {
-            return std::move(*formatted);
-        }
-    }
     CheckUndefinedUse(rightVal, UndefinedUse::Operator);
 
     switch (m_oper)
@@ -1299,17 +1304,106 @@ InternalValue BinaryExpression::Apply(const InternalValue& leftVal, const Intern
     case jinja2::BinaryExpression::DivInteger:
     case jinja2::BinaryExpression::Pow:
         CheckUndefinedOperands(m_oper, leftVal, rightVal);
-        result = ApplyMathOperation(m_oper, leftVal, rightVal, context);
-        break;
+        return ApplyMathOperation(m_oper, leftVal, rightVal, context);
     case jinja2::BinaryExpression::In:
-    {
-        result = testers::IsValueIn(leftVal, rightVal);
-        break;
-    }
+        return InternalValue(testers::IsValueIn(leftVal, rightVal));
     default:
-        break;
+        return InternalValue();
     }
-    return result;
+}
+
+JINJA2CPP_NOINLINE InternalValue BinaryExpression::ApplyToValues(const InternalValue& leftVal, const InternalValue& rightVal, RenderContext& context) const
+{
+    // StrictUndefined fails on any operator; the others fail in the arithmetic below. `in` asks
+    // the container, which compares or hashes its left operand only when it has to (docs/tasks/0495)
+    if (m_oper != In)
+    {
+        CheckUndefinedUse(leftVal, UndefinedUse::Operator);
+    }
+    // A string formats an undefined right operand by its directives, so StrictUndefined fails
+    // only where one converts it: `'xy' % missing` is 'xy' (docs/tasks/0297)
+    if (m_oper == DivRemainder)
+    {
+        return ApplyRemainder(leftVal, rightVal, context);
+    }
+    return ApplyToDefined(leftVal, rightVal, context);
+}
+
+JINJA2CPP_NOINLINE InternalValue BinaryExpression::ApplyRemainder(const InternalValue& leftVal, const InternalValue& rightVal, RenderContext& context) const
+{
+    if (auto formatted = ApplyPercentFormat(leftVal, rightVal, context))
+    {
+        return std::move(*formatted);
+    }
+    return ApplyToDefined(leftVal, rightVal, context);
+}
+
+JINJA2CPP_NOINLINE InternalValue BinaryExpression::ApplyToMixedNumbers(const InternalValue& leftVal, const InternalValue& rightVal) const
+{
+    return visitors::ApplyToNumbers(leftVal, rightVal, m_oper);
+}
+
+JINJA2CPP_HOT_INLINE InternalValue BinaryExpression::ApplyInline(const InternalValue& leftVal, const InternalValue& rightVal, RenderContext& context) const
+{
+    if (m_oper >= LogicalEq && m_oper <= Pow && m_oper != In && visitors::IsNumber(leftVal) && visitors::IsNumber(rightVal))
+    {
+        const auto* leftInt = GetIf<int64_t>(&leftVal);
+        const auto* rightInt = GetIf<int64_t>(&rightVal);
+        return leftInt && rightInt ? visitors::BinaryMathOperation(m_oper).ApplyToInts(*leftInt, *rightInt) : ApplyToMixedNumbers(leftVal, rightVal);
+    }
+    return ApplyToValues(leftVal, rightVal, context);
+}
+
+InternalValue BinaryExpression::Apply(const InternalValue& leftVal, const InternalValue& rightVal, RenderContext& context) const
+{
+    return ApplyInline(leftVal, rightVal, context);
+}
+
+JINJA2CPP_HOT_INLINE InternalValue BinaryExpression::EvaluateWithLeftInline(const InternalValue& leftVal, RenderContext& context) const
+{
+    // `and` and `or` short-circuit and return the deciding operand, as in Python
+    if (m_oper == LogicalAnd)
+    {
+        return ConvertToBool(leftVal) ? context.Nodes()[m_rightExpr].Evaluate(context) : leftVal;
+    }
+    if (m_oper == LogicalOr)
+    {
+        return ConvertToBool(leftVal) ? leftVal : context.Nodes()[m_rightExpr].Evaluate(context);
+    }
+
+    if (m_rightByRef)
+    {
+        if (const auto rightVal = context.Nodes()[m_rightExpr].EvaluateRef(context))
+        {
+            return ApplyInline(leftVal, *rightVal, context);
+        }
+    }
+    return Apply(leftVal, context.Nodes()[m_rightExpr].Evaluate(context), context);
+}
+
+InternalValue BinaryExpression::EvaluateWithLeft(const InternalValue& leftVal, RenderContext& context)
+{
+    return EvaluateWithLeftInline(leftVal, context);
+}
+
+InternalValue BinaryExpression::Evaluate(RenderContext& context)
+{
+    CheckStack();
+    // A plain variable or constant is read in place when the right operand cannot change it
+    if (m_leftByRef)
+    {
+        if (const auto leftVal = context.Nodes()[m_leftExpr].EvaluateRef(context))
+        {
+            return EvaluateWithLeftInline(*leftVal, context);
+        }
+    }
+    return EvaluateWithLeftInline(context.Nodes()[m_leftExpr].Evaluate(context), context);
+}
+
+InternalValue OperatorChainExpression::Evaluate(RenderContext& context)
+{
+    CheckStack();
+    return EvaluateWithLeft(context.Nodes()[GetLeftExpr()].Evaluate(context), context);
 }
 
 // `a ~ b`, the common case, without the containers of a longer run: each operand is read in

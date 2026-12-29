@@ -942,14 +942,10 @@ inline void ResolveCallOperator(InternalValue& result, RenderContext* values)
     }
 }
 
-// As ResolveCallOperator, for a value a template reads from `container` (NoteItemRead): a map or a callable takes the
-// same one comparison a map alone did
-inline void ResolveReadItem(InternalValue& result, const InternalValue& container, RenderContext& values)
+} // namespace
+
+void ResolveReadItem(InternalValue& result, const InternalValue& container, RenderContext& values)
 {
-    if (detail::InternalValueAccess::Data(result).index() < detail::IndexOf<detail::MapHandle>)
-    {
-        return;
-    }
     if (auto map = AsMap(result))
     {
         ResolveMapCallOperator(result, *map, &values);
@@ -957,7 +953,6 @@ inline void ResolveReadItem(InternalValue& result, const InternalValue& containe
     }
     NoteItemRead(result, container);
 }
-} // namespace
 
 InternalValue Subscript(const InternalValue& val, const InternalValue& subscript, RenderContext* values)
 {
@@ -994,11 +989,9 @@ void NoteBoundMethodRead(InternalValue& value, const InternalValue& container)
 
 InternalValue SubscriptRead(const InternalValue& val, const std::string& subscript, RenderContext& values)
 {
-    if (auto map = AsMap(val))
+    if (const auto map = AsMap(val))
     {
-        auto result = SubscriptionVisitor::GetField(*map, subscript);
-        ResolveReadItem(result, val, values);
-        return result;
+        return SubscriptRead(*map, val, subscript, values);
     }
     auto result = Subscript(val, InternalValue(subscript), &values);
     NoteItemRead(result, val);
@@ -3044,11 +3037,19 @@ InternalValue LendHeldItem(const std::shared_ptr<const void>& owner, const Value
 
 // A map item of the caller's data, as the convertor makes it, without the convertor's visit
 // (Render/chat_llama); defined after the adapters
-JINJA2CPP_CELL_NOINLINE InternalValue LendMapItem(const ValuesMap& map);
+JINJA2CPP_CELL_NOINLINE void LendMapItem(InternalValue& result, const ValuesMap& map);
+
+// Any item, put in `result` as LendMapItem does. A function that returns a value, or calls one that does, has a stack canary with
+// GCC, so the reads of the usual items call none that does (docs/tasks/0454)
+JINJA2CPP_NOINLINE void ConvertItem(InternalValue& result, const Value& item)
+{
+    result = Value2IntValue(item);
+}
 
 // Borrows the item when the caller owns the storage for the whole render (ByRef, ByHeldRef)
+// Forced inline: a frame of its own would have a stack canary for every item (docs/tasks/0454)
 template<template<typename> class Holder, typename T>
-InternalValue LendItem([[maybe_unused]] const Holder<T>& holder, const Value& item)
+JINJA2CPP_HOT_INLINE InternalValue LendItem([[maybe_unused]] const Holder<T>& holder, const Value& item)
 {
     if constexpr (std::is_same_v<Holder<T>, BySharedVal<T>>)
     {
@@ -3066,7 +3067,8 @@ InternalValue LendItem([[maybe_unused]] const Holder<T>& holder, const Value& it
             // std::get_if<std::string> leaves a Markup to the convertor: do not switch it to GetIf<std::string>
             if (const auto* s = std::get_if<std::string>(&item.GetData()))
             {
-                return InternalValue(TargetStringView(std::string_view(*s)));
+                // Not through a TargetStringView: a variant on the stack is a canary for every item (docs/tasks/0454)
+                return InternalValue(std::string_view(*s));
             }
             if (const auto* i = std::get_if<int64_t>(&item.GetData()))
             {
@@ -3074,9 +3076,13 @@ InternalValue LendItem([[maybe_unused]] const Holder<T>& holder, const Value& it
             }
             if (const auto* map = std::get_if<RecWrapper<ValuesMap>>(&item.GetData()))
             {
-                return LendMapItem(**map);
+                InternalValue result;
+                LendMapItem(result, **map);
+                return result;
             }
-            return Value2IntValue(item);
+            InternalValue result;
+            ConvertItem(result, item);
+            return result;
         }
     }
 }
@@ -3201,10 +3207,14 @@ public:
     {
         if (JINJA2CPP_CELL_UNLIKELY(step.cell))
         {
-            return CellItem(*step.cell, idx).value_or(InternalValue());
+            InternalValue result;
+            StepCellItem(result, step, idx);
+            return result;
         }
         return HostCurrentItem(idx);
     }
+    // Out of line, as the other cell paths: its optional would give GetCurrent a stack canary (docs/tasks/0454)
+    JINJA2CPP_CELL_NOINLINE void StepCellItem(InternalValue& result, const CellStep& step, int64_t idx) const { result = CellItem(*step.cell, idx).value_or(InternalValue()); }
 
     // Sets the step an enumeration starts with: the host's size, unless the list may have a
     // cell, which the first step then looks up (Restep). In place: a rebound enumerator keeps
@@ -3315,7 +3325,7 @@ public:
                 }
                 else
                 {
-                    return InternalValue(TargetStringView(std::string_view(*s)));
+                    return InternalValue(std::string_view(*s));
                 }
             }
             if (const auto* i = std::get_if<int64_t>(&item.GetData()))
@@ -3324,13 +3334,19 @@ public:
             }
             if (const auto* list = std::get_if<RecWrapper<ValuesList>>(&item.GetData()))
             {
-                return LendNested(static_cast<size_t>(idx), **list);
+                InternalValue result;
+                LendNested(result, static_cast<size_t>(idx), **list);
+                return result;
             }
             if (const auto* map = std::get_if<RecWrapper<ValuesMap>>(&item.GetData()))
             {
-                return LendNested(static_cast<size_t>(idx), **map);
+                InternalValue result;
+                LendNested(result, static_cast<size_t>(idx), **map);
+                return result;
             }
-            return Value2IntValue(item);
+            InternalValue result;
+            ConvertItem(result, item);
+            return result;
         }
         else
         {
@@ -3409,9 +3425,10 @@ private:
         return HostCurrentItem(idx);
     }
 
-    // A list or map item of the caller's list, lent from the block of adapters the list keeps
+    // Puts a list or map item of the caller's list, lent from the block of adapters the list keeps, in `result`
+    // (as ConvertItem)
     template<typename T>
-    [[nodiscard]] InternalValue LendNested(size_t idx, const T& container) const;
+    void LendNested(InternalValue& result, size_t idx, const T& container) const;
 
     Holder<ValuesList> m_values;
     // The render's copy of the list once the render wrote to it (docs/tasks/0049)
@@ -5604,7 +5621,7 @@ InternalValue LendKey([[maybe_unused]] const Holder<T>& holder, const std::strin
 {
     if constexpr (std::is_same_v<Holder<T>, ByRef<T>>)
     {
-        return InternalValue(TargetStringView(std::string_view(key)));
+        return InternalValue(std::string_view(key));
     }
     else
     {
@@ -5919,7 +5936,7 @@ struct ItemAdapters final : ValueObject
 
 template<template<typename> class Holder>
 template<typename T>
-InternalValue ValuesListAdapter<Holder>::LendNested(size_t idx, const T& container) const
+void ValuesListAdapter<Holder>::LendNested(InternalValue& result, size_t idx, const T& container) const
 {
     // A global's items keep its owner (ByHeldRef); the caller's params are borrowed (ByRef)
     using ItemHolder = std::conditional_t<std::is_same_v<Holder<T>, ByHeldRef<T>>, ByHeldRef<T>, ByRef<T>>;
@@ -5963,7 +5980,7 @@ InternalValue ValuesListAdapter<Holder>::LendNested(size_t idx, const T& contain
         }
     }
     // Owned by the block: the item outlives the list adapter if the template keeps it
-    return InternalValue(ResultType(adapter, ValueObjectPtr(m_items)));
+    result = InternalValue(ResultType(adapter, ValueObjectPtr(m_items)));
 }
 
 ListAdapter LendNestedList(std::shared_ptr<ValuesList> list)
@@ -5976,9 +5993,9 @@ MapAdapter LendNestedMap(std::shared_ptr<ValuesMap> map)
     return MapAdapter(MakeRef<OwnedAdapter<ValuesMapAdapter<BySharedVal>>>(BySharedVal<ValuesMap>(std::move(map))));
 }
 
-JINJA2CPP_CELL_NOINLINE InternalValue LendMapItem(const ValuesMap& map)
+JINJA2CPP_CELL_NOINLINE void LendMapItem(InternalValue& result, const ValuesMap& map)
 {
-    return InternalValue(MapAdapter(MakeRef<OwnedAdapter<ValuesMapAdapter<ByRef>>>(map)));
+    result = InternalValue(MapAdapter(MakeRef<OwnedAdapter<ValuesMapAdapter<ByRef>>>(map)));
 }
 
 // inSnapshot: the global's own adapter, which the thread's snapshot keeps; an item is lent afresh
