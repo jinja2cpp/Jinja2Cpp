@@ -1739,3 +1739,17 @@ TEST(LimitsScalingTest, DictTeardownIsLinear)
     std::printf("0565 dict teardown: x%.1f\n", ratio);
     EXPECT_LT(ratio, 10.0);
 }
+
+// super.super() past the root of the chain names the block, as Jinja2's undefined does. The parity case
+// statements.super_super_past_the_root compares the error class only, so this pins the text (docs/tasks/0565: a probe
+// cleanup dropped the check of #1193 and no test noticed)
+using SuperPastTheRootTest = TemplateEnvFixture;
+
+TEST_F(SuperPastTheRootTest, NamesTheMissingParentBlock)
+{
+    AddFile("a", "{% block x %}A{% endblock %}");
+    auto tpl = Load("{% extends 'a' %}{% block x %}{{ super.super() }}{% endblock %}");
+    const auto result = tpl.RenderAsString({});
+    ASSERT_FALSE(result.has_value());
+    EXPECT_NE(std::string::npos, result.error().ToString().find("there is no parent block called 'x'.")) << result.error().ToString();
+}

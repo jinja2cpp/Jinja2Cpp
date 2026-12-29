@@ -42,3 +42,5 @@ index then releases them in O(1). Test: `LimitsScalingTest` (time of 4n over n f
 **Result (MSVC Debug /MD, CI of PR #1199).** `issubset(range(20000))` 1024 ms before, 64 ms after; `range(300000)`
 1225 ms, against 403 ms in the GCC Debug build here (3x, acceptance 20x). Time of 4n over n: x4.1 to x4.3. MSVC Release
 was linear before and is unchanged.
+
+Filed 0726: `erase()` and `swap()` of a large map on MSVC Debug were not measured.
