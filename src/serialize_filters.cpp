@@ -73,7 +73,7 @@ std::vector<KeyValuePair> DumpedEntries(const MapRef& map)
 {
     const auto* host = map.GetHostObject();
     bool empty = false;
-    if (host != nullptr && host->IsDict())
+    if (host && host->IsDict())
     {
         const auto keys = host->Iterate();
         empty = keys && keys->begin() == keys->end();
