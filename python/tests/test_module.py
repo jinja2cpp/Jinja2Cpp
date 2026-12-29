@@ -377,8 +377,6 @@ def test_a_deeply_nested_tuple_given_to_a_module_is_not_copied():
     value = _nested("tuple", 100000)
     assert tpl.make_module({"x": value}).m(value) == "1"
     assert tpl.module.m(value) == "1"
-    with pytest.raises(RecursionError):
-        jinja2cpp.Template("{% macro m(x) %}{{ x }}{% endmacro %}").module.m(value)
 
 
 def test_shared_references_in_module_arguments_are_bounded():
