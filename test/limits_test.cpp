@@ -27,7 +27,6 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
-#include <ratio>
 #include <optional>
 #include <istream>
 #include <sstream>
