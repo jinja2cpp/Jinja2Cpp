@@ -662,12 +662,18 @@ through the nlohmann JSON binding (`jinja2::Reflect`) instead of converting it t
 `ValuesMap`, so every lookup goes through a user `IMapItemAccessor`. Wide cases still
 convert. Compare a reflect run only with another reflect run.
 
+CI counts this path too (docs/tasks/0329), for the `Render/*` cases, with
+`count.py --data reflect --filter '^Render/' --skip-same convert.json`: the rows that count
+the same as the default run (no data, or a wide template) are left out. The PR gate compares
+base and head in the step summary and does not fail on them.
+
 ## Trend
 
 The `trend` job of `.github/workflows/benchmark.yml` runs `count.py` on every push to
 master that touches the engine and appends the counts to `history.jsonl` on the
 [`bench-data`](https://github.com/jinja2cpp/Jinja2Cpp/tree/bench-data) branch, one record
-per commit. `bench/trend.py` then rewrites that branch's README (latest counts against
+per commit. Rows named `Render/<case>@reflect` are the same case with the data passed through
+the nlohmann binding, and drift watches them like any other row. `bench/trend.py` then rewrites that branch's README (latest counts against
 the previous and the first record, and a table of cache misses against the previous record)
 and one SVG chart per benchmark with instructions, allocations, memory, D1 read misses and
 I1 misses per iteration, so a merged change shows up as a step. Drift ignores the misses. To draw it locally:

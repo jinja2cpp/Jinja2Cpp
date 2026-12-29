@@ -97,7 +97,6 @@ deprecated alias of `internal`, removed in 3.0.
 | CMake | 3.23+ | BSD-3-Clause | tooling | required to build |
 | CPython, clang-tidy, clang-format, PyYAML | 3.12, 22.1.8, 18, 6.0.3 | various | tooling | CI and scripts only |
 | GitHub Actions | commit SHAs | MIT | tooling | seven actions, each pinned by commit SHA with its release tag in a comment (`sha` in components.json, checked by `sbom.py --check`); two are third-party (`hendrikmuhs/ccache-action`, `ilammy/msvc-dev-cmd`) |
-| CodeCoverage.cmake (Lars Bilke) | vendored | BSD-3-Clause | redundant | `cmake/code_coverage.cmake`, included by nothing (0010 owns the file) |
 
 ## What a consumer actually needs
 
