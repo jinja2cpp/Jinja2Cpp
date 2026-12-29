@@ -697,7 +697,7 @@ std::vector<LongStepCase> LongStepCases()
         { "ReplaceFilter", search + "{{ hay|replace(needle, 'c') }}" },
         { "ReplaceMethod", search + "{{ hay.replace(needle, 'c') }}" },
         { "FindMethod", search + "{{ hay.find(needle) }}" },
-        { "RfindMethod", search + "{{ hay.rfind('b' ~ 'a' * 2000000) }}" },
+        { "RfindMethod", search + "{{ hay.rfind(needle) }}" },
         { "CountMethod", search + "{{ hay.count(needle) }}" },
         { "SplitMethod", search + "{{ hay.split(needle) }}" },
         { "PartitionMethod", search + "{{ hay.partition(needle) }}" },
