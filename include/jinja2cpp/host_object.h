@@ -199,7 +199,10 @@ enum class HostReprKind : unsigned char
  * `std::string_view` or `std::wstring_view`, alone or in a \ref ValuesList or \ref ValuesMap the object built, is copied
  * into an owned string when the call returns (docs/tasks/0665). A \ref GenericList or \ref GenericMap is the object's
  * own data and stays borrowed, so it must not refer to the arguments; the string views its items give follow the rule
- * of \ref IListItemAccessor's and \ref IMapItemAccessor's lookups.
+ * of \ref IListItemAccessor's and \ref IMapItemAccessor's lookups. The engine keeps the object alive as long as such a
+ * list or map, so `Reflect(&m_member)` is safe also when nothing else holds the object (docs/tasks/0723); an object that
+ * stores one it is handed back holds itself, and should store a copy. A \ref UserCallable must own what it captures: one
+ * that captures `this` does not keep the object.
  *
  * One operation writes, and only for an object that implements it: \ref SetItem, for a block set into an attribute
  * (`{% set d.v %}...{% endset %}`). Any other write a template asks for reaches the object through its own method

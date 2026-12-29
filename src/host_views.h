@@ -6,6 +6,7 @@
 #include <jinja2cpp/value.h>
 
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -13,7 +14,8 @@
 // The string views host code hands back to the engine (docs/tasks/0661, 0665). What the engine passes to a host's
 // callable, object, map or sandbox policy is often a temporary of that call, and a std::string_view the host returns may
 // point into it, so the engine copies such a view before the call's arguments go. Reflected data (GenericList,
-// GenericMap) in a result is the host's own and stays borrowed
+// GenericMap) in a result is the host's own and stays borrowed; what a host object returns keeps the object
+// (LendContainers)
 
 namespace jinja2
 {
@@ -44,6 +46,16 @@ void ForEachItem(Value& container, const std::function<void(Value&)>& fn);
 
 // Makes every string view in `value`, alone or in a ValuesList or ValuesMap at any depth, own its text
 void OwnViews(Value& value);
+
+// Makes every GenericList and GenericMap in `value`, alone or in a ValuesList or ValuesMap at any depth, keep `owner`: the
+// host object that returned it, whose own data it may refer to (docs/tasks/0723). A host object in it keeps itself
+void LendContainers(Value& value, const std::shared_ptr<const void>& owner);
+
+// Whether LendContainers may have something to do for `value`
+inline bool MayLendContainers(const Value& value) noexcept
+{
+    return value.GetIf<GenericList>() != nullptr || value.GetIf<GenericMap>() != nullptr || value.GetIf<ValuesList>() != nullptr || value.GetIf<ValuesMap>() != nullptr;
+}
 
 // What a host's call returned as a value of the engine that refers to none of the call's arguments
 InternalValue HostResultToInternal(Value&& value);

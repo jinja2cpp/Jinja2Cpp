@@ -6,6 +6,7 @@
 #include <jinja2cpp/host_object.h>
 #include <jinja2cpp/value.h>
 
+#include <functional>
 #include <memory>
 
 // The engine's side of the public host object (jinja2cpp/host_object.h, docs/tasks/0357 B1/B2): one bridge class
@@ -27,6 +28,10 @@ InternalValue Value2IntValue(Value&& val);
 // when it is lent from a container (LendGenericItem)
 bool IsSelfOwningHostMap(const IMapItemAccessor& accessor);
 
+// `nested` with an accessor that keeps `owner` alive too (internal_value.cpp)
+GenericList WithOwner(std::shared_ptr<const void> owner, GenericList&& nested);
+GenericMap WithOwner(std::shared_ptr<const void> owner, GenericMap&& nested);
+
 // `a, b = item` of a host object that is read by index and has two items: writes them and gives true. False for any
 // other value, which is unpacked as a value of the engine (docs/tasks/0713)
 bool UnpackHostPair(const Value& item, InternalValue& first, InternalValue& second);
@@ -38,10 +43,10 @@ Value UndefinedToHost(const UndefinedValue& undefined);
 // is MakeUndefined's, anything else as IntValue2Value gives it
 Value ToHostValue(const InternalValue& value);
 
-// The call of `object` as a callable of the engine (a UserCallable declared with ArgInfo::VarArgs and
+// `call`, the call of a host object, as a callable of the engine (a UserCallable declared with ArgInfo::VarArgs and
 // ArgInfo::VarKwArgs that keeps undefined values), so that its arguments are lent the way those of a host's callable
 // are. Defined with the call scope in internal_value.cpp
-InternalValue MakeHostObjectCallable(std::shared_ptr<const IHostObject> object);
+InternalValue MakeHostObjectCallable(std::function<Value(const UserCallableParams&)> call);
 } // namespace v2
 } // namespace jinja2
 

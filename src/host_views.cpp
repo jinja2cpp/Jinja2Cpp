@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -115,6 +116,26 @@ void OwnViews(Value& value)
         return;
     }
     AnyView{}(value);
+}
+
+void LendContainers(Value& value, const std::shared_ptr<const void>& owner)
+{
+    const auto lend = [&owner](Value& item) {
+        if (auto* list = item.GetIf<GenericList>(); list && list->IsValid())
+        {
+            *list = WithOwner(owner, std::move(*list));
+        }
+        else if (auto* map = item.GetIf<GenericMap>(); map && map->GetAccessor() && !IsSelfOwningHostMap(*map->GetAccessor()))
+        {
+            *map = WithOwner(owner, std::move(*map));
+        }
+    };
+    if (HasItems(value))
+    {
+        OwnAllItems(value, lend);
+        return;
+    }
+    lend(value);
 }
 
 InternalValue HostResultToInternal(Value&& value)

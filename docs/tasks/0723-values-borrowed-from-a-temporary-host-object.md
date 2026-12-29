@@ -1,9 +1,9 @@
 ---
-status: open
+status: in-progress
 priority: high
 area: robustness
 depends: []
-touches: [src/public_host_object.cpp, src/statements.cpp#AssignTo, src/expression_evaluator.cpp#SubscriptExpression, include/jinja2cpp/host_object.h]
+touches: [src/public_host_object.cpp, src/host_views.cpp, src/internal_value.cpp#GenericListAdapter, include/jinja2cpp/host_object.h]
 ---
 # A value borrowed from a temporary host object outlives it
 
@@ -28,3 +28,10 @@ list, where the object is held by a `shared_ptr` or a bridge of its own. Count t
 rows first; if the owner costs too much for every read, only for an object the statement is the last to hold.
 
 **Done when.** The four templates run clean under ASan, as rows of a test in `test/public_host_object_test.cpp`.
+
+**Outcome.** A `GenericList` or `GenericMap` that any operation of a host object returns (attribute, item, slice, call, operator,
+iteration, `items()`), alone or in a `ValuesList` or `ValuesMap`, keeps the object: `LendContainers` (src/host_views.cpp) wraps its
+accessor with the object as owner, as `LendGenericItem` does for the items of a list. The cost is one allocation for each container
+read from a host object; a scalar, a string or another host object pays for none, and the Python module's items stay as they are. The
+walk of pairs no longer holds the pair itself. No public signature changed: `HostResult` still points to a value of the library's, now with
+the object beside it, and `host_object.h` documents the rule. A `UserCallable` an object returns must own what it captures, as before.
