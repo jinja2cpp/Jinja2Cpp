@@ -1,5 +1,6 @@
 ---
 status: in-progress
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1191
 priority: medium
 area: release
 touches: [.github/workflows/scorecard.yml, .github/workflows/release.yml]
@@ -39,15 +40,22 @@ change it), and top-level read permissions for CodeQL.
 | Vulnerabilities: RUSTSEC-2026-0649, -0650, -0659 (`serde_json`, dev-only bench) | 5 | fixed: `bench/rust/Cargo.lock` updated |
 | Vulnerabilities: PYSEC-2026-1845, GHSA-p9cj-vqc4-6qf6 (test-only Python pins) | | expected to be the two Dependabot alerts: PRs #807 and #1085 (merge steward) |
 | Security-Policy: no linked content | 4 | fixed: `SECURITY.md` links the report form |
-| Pinned-Dependencies: `pip install` without hashes, 13 places | 5 | open: needs hash-locked requirement files per job |
-| Dependency-Update-Tool: none | 0 | open: an update tool must also update `sbom/components.json` |
+| Pinned-Dependencies: `pip install` without hashes, 13 places | 5 | fixed: every CI install is from a hash lock |
+| Dependency-Update-Tool: none | 0 | fixed: `.github/dependabot.yml`, with `scripts/sbom.py --sync` |
 | Branch-Protection: none on `master` and old release branches | 0 | Ruslan's repository setting; blocking force pushes and deletion of `master` is the first tier |
 | Code-Review: no approved changesets | 0 | accepted: one maintainer cannot approve their own pull requests |
 | CII-Best-Practices: no badge | 0 | Ruslan applies, see below |
 | SAST: 28 of 30 commits | 9 | accepted: docs-only changes skip CodeQL |
 
+**Pinned installs and updates** (2026-12-28). Every `requirements.txt` is a hash lock compiled from
+the `requirements.in` next to it (`scripts/lock_requirements.sh`); the tools CI installs have theirs
+in `.github/requirements/`. Dependabot proposes monthly updates, and `sbom.py --check` fails an update
+until `sbom.py --sync` records it. The locks take in the two alerts: pytest 9.0.3 (#807; the upstream
+Jinja2 suite gives the same 651 of 856 as with 8.3.4) and transformers 5.25.0 (#1085; the chat-template
+expectations are unchanged). Not pinned by hash: what cibuildwheel installs inside its own build
+environment to build a wheel, and the venv of the developer-only `JINJA2CPP_TEST_ORACLE=venv`.
+
 **Next.**
-- Pinned pip installs and a dependency update tool (the two open rows above).
 - Ruslan applies for the Best Practices badge with
-  [openssf-best-practices.md](../openssf-best-practices.md), after #807 and #1085 merge.
-- 0619 adds its binaries to `release.yml`, so that they are attested with the archive.
+  [openssf-best-practices.md](../openssf-best-practices.md).
+- Ruslan turns on branch protection for `master`.

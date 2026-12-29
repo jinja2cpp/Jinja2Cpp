@@ -41,7 +41,7 @@ class _Generation(jinja2.ext.Extension):
 
 
 def transformers_environment():
-    """transformers 5.22.1's chat-template environment (chat_template_utils._compile_jinja_template),
+    """transformers 5.25.0's chat-template environment (chat_template_utils._compile_jinja_template),
     without the transformers dependency; strftime_now reads the fixed clock of test/chat_templates"""
     def raise_exception(message):
         raise jinja2.exceptions.TemplateError(message)

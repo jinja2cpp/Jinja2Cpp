@@ -15,12 +15,12 @@ where Jinja2C++ has to match Python exactly.
 | `divergences.txt` | Allow-list of renders that differ, with kind, owning task and reason |
 | `chat_template_test.cpp` | The gtest suite (`ctest -R chat_templates`) |
 | `update_templates.py` | Refreshes `templates/` from a llama.cpp checkout |
-| `requirements.txt` | Pinned transformers; Jinja2 and MarkupSafe come from `test/parity/requirements.txt` |
+| `requirements.in`, `requirements.txt` | Pinned transformers and the hash lock (`scripts/lock_requirements.sh`); Jinja2 and MarkupSafe come from `test/parity/requirements.in` |
 | `hub/` | The weekly sweep of the top 500 Hub models' templates (`scripts/hub_sweep.py`, docs/tasks/0614) |
 
 ## The oracle
 
-transformers 5.22.1 compiles a chat template in
+transformers 5.25.0 compiles a chat template in
 `chat_template_utils._compile_jinja_template`: an `ImmutableSandboxedEnvironment` with
 `trim_blocks`, `lstrip_blocks`, `jinja2.ext.loopcontrols` and the `{% generation %}` tag, a
 `tojson` filter of its own (`json.dumps` with `ensure_ascii=False`, keys in insertion order, no

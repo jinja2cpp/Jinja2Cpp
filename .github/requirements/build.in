@@ -1,0 +1,5 @@
+# The Python module's build requirements (pyproject.toml [build-system]), so that CI installs them by hash
+# and builds with `pip install --no-build-isolation`. nanobind stays at the pin of
+# thirdparty/internal_deps.cmake, which python/CMakeLists.txt checks
+nanobind==3.1.0
+scikit-build-core==1.2.1

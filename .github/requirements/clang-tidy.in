@@ -1,0 +1,4 @@
+# The clang-tidy and bindings jobs. The same clang-tidy version as .clang-tidy and scripts/preflight.sh name
+clang-tidy==22.1.8
+# scripts/clang_tidy_fix.py
+pyyaml==6.0.3

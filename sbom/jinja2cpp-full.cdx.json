@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:d53824e4-a068-514b-a989-723ad44891e1",
+  "serialNumber": "urn:uuid:95a95a9d-b28e-5a3a-8669-06502c4fb9c7",
   "version": 1,
   "metadata": {
     "timestamp": "2026-10-18T00:00:00Z",
@@ -1586,7 +1586,7 @@
       "type": "application",
       "bom-ref": "scikit-build-core",
       "name": "scikit-build-core",
-      "version": ">=0.10",
+      "version": "1.2.1",
       "supplier": {
         "name": "scikit-build"
       },
@@ -1598,7 +1598,7 @@
           }
         }
       ],
-      "purl": "pkg:pypi/scikit-build-core",
+      "purl": "pkg:pypi/scikit-build-core@1.2.1",
       "externalReferences": [
         {
           "type": "website",
@@ -2189,7 +2189,7 @@
       "type": "library",
       "bom-ref": "python-pytest",
       "name": "pytest",
-      "version": "8.3.4",
+      "version": "9.0.3",
       "supplier": {
         "name": "pytest-dev"
       },
@@ -2201,7 +2201,7 @@
           }
         }
       ],
-      "purl": "pkg:pypi/pytest@8.3.4",
+      "purl": "pkg:pypi/pytest@9.0.3",
       "externalReferences": [
         {
           "type": "website",
@@ -2361,7 +2361,7 @@
       "type": "library",
       "bom-ref": "python-transformers",
       "name": "transformers",
-      "version": "5.22.1",
+      "version": "5.25.0",
       "supplier": {
         "name": "Hugging Face"
       },
@@ -2373,7 +2373,7 @@
           }
         }
       ],
-      "purl": "pkg:pypi/transformers@5.22.1",
+      "purl": "pkg:pypi/transformers@5.25.0",
       "externalReferences": [
         {
           "type": "website",
@@ -2727,6 +2727,7 @@
       "type": "application",
       "bom-ref": "pyyaml",
       "name": "PyYAML",
+      "version": "6.0.3",
       "supplier": {
         "name": "PyYAML contributors"
       },
@@ -2738,7 +2739,7 @@
           }
         }
       ],
-      "purl": "pkg:pypi/pyyaml",
+      "purl": "pkg:pypi/pyyaml@6.0.3",
       "externalReferences": [
         {
           "type": "website",
@@ -2764,7 +2765,7 @@
         },
         {
           "name": "jinja2cpp:selected-by",
-          "value": "clang-tidy CI job (unpinned) and scripts/clang_tidy_fix.py"
+          "value": "clang-tidy CI job (.github/requirements/clang-tidy.in) and scripts/clang_tidy_fix.py"
         },
         {
           "name": "jinja2cpp:used-for",
@@ -2776,7 +2777,123 @@
         },
         {
           "name": "jinja2cpp:lighten",
-          "value": "Not part of any build. Unpinned in CI"
+          "value": "Not part of any build"
+        }
+      ]
+    },
+    {
+      "type": "application",
+      "bom-ref": "python-cyclonedx",
+      "name": "cyclonedx-python-lib",
+      "version": "11.12.0",
+      "supplier": {
+        "name": "OWASP Foundation"
+      },
+      "scope": "excluded",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "purl": "pkg:pypi/cyclonedx-python-lib@11.12.0",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/CycloneDX/cyclonedx-python-lib"
+        }
+      ],
+      "properties": [
+        {
+          "name": "jinja2cpp:role",
+          "value": "tooling"
+        },
+        {
+          "name": "jinja2cpp:phases",
+          "value": "ci"
+        },
+        {
+          "name": "jinja2cpp:exposure",
+          "value": "none"
+        },
+        {
+          "name": "jinja2cpp:delivery",
+          "value": "system"
+        },
+        {
+          "name": "jinja2cpp:selected-by",
+          "value": "pip install -r .github/requirements/sbom.txt (format-check CI)"
+        },
+        {
+          "name": "jinja2cpp:used-for",
+          "value": "Validates the CycloneDX documents (scripts/sbom.py --validate)"
+        },
+        {
+          "name": "jinja2cpp:why",
+          "value": "Checks the generated documents against their specification"
+        },
+        {
+          "name": "jinja2cpp:lighten",
+          "value": "Not part of any build"
+        }
+      ]
+    },
+    {
+      "type": "application",
+      "bom-ref": "python-spdx-tools",
+      "name": "spdx-tools",
+      "version": "0.8.5",
+      "supplier": {
+        "name": "SPDX"
+      },
+      "scope": "excluded",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "purl": "pkg:pypi/spdx-tools@0.8.5",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/spdx/tools-python"
+        }
+      ],
+      "properties": [
+        {
+          "name": "jinja2cpp:role",
+          "value": "tooling"
+        },
+        {
+          "name": "jinja2cpp:phases",
+          "value": "ci"
+        },
+        {
+          "name": "jinja2cpp:exposure",
+          "value": "none"
+        },
+        {
+          "name": "jinja2cpp:delivery",
+          "value": "system"
+        },
+        {
+          "name": "jinja2cpp:selected-by",
+          "value": "pip install -r .github/requirements/sbom.txt (format-check CI)"
+        },
+        {
+          "name": "jinja2cpp:used-for",
+          "value": "Validates the SPDX documents (scripts/sbom.py --validate)"
+        },
+        {
+          "name": "jinja2cpp:why",
+          "value": "Checks the generated documents against their specification"
+        },
+        {
+          "name": "jinja2cpp:lighten",
+          "value": "Not part of any build"
         }
       ]
     },
@@ -2954,7 +3071,7 @@
       "type": "library",
       "bom-ref": "conan",
       "name": "Conan",
-      "version": ">=2.0,<3",
+      "version": "2.36.0",
       "supplier": {
         "name": "JFrog"
       },
@@ -2966,7 +3083,7 @@
           }
         }
       ],
-      "purl": "pkg:pypi/conan",
+      "purl": "pkg:pypi/conan@2.36.0",
       "externalReferences": [
         {
           "type": "website",
@@ -3800,6 +3917,8 @@
         "doxygen",
         "libiconv-doxygen",
         "pyyaml",
+        "python-cyclonedx",
+        "python-spdx-tools",
         "clang-format",
         "libabigail",
         "cmake",

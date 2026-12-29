@@ -1,0 +1,5 @@
+# The upstream suite's own test requirements (jinja2-3.1.6 requirements/tests.in), at the versions
+# its requirements/tests.txt pins (pytest is newer: 8.3.4 has CVE-2025-71176). Jinja2 and MarkupSafe come from test/parity/requirements.txt
+-c ../../../test/parity/requirements.in
+pytest==9.0.3
+trio==0.27.0

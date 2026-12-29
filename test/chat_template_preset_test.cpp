@@ -1,6 +1,6 @@
 // ConfigureForChatTemplates (docs/tasks/0360): what the preset changes, in narrow and wide
 // templates, and that plain environments keep Jinja2's behaviour. Expected texts are
-// transformers 5.22.1's (test/chat_templates/requirements.txt).
+// transformers 5.25.0's (test/chat_templates/requirements.in).
 
 #include "test_tools.h"
 
@@ -264,7 +264,7 @@ TEST(ChatTemplatePreset, SettingsAndVersion)
     EXPECT_TRUE(settings.extensions.loopControls);
     EXPECT_FALSE(settings.autoescape);
     EXPECT_EQ(settings.limits.maxRange, 10U); // a lower limit stays
-    EXPECT_STREQ(JINJA2CPP_CHAT_TEMPLATES_TRANSFORMERS, "5.22.1");
+    EXPECT_STREQ(JINJA2CPP_CHAT_TEMPLATES_TRANSFORMERS, "5.25.0");
 }
 
 // The dialect is the environment's: templates of other environments, and templates loaded
@@ -310,7 +310,7 @@ TEST(ChatTemplatePreset, UnsafeMethodIsSecurityError)
 }
 
 // The assistant token mask (docs/tasks/0377): RenderOptions::generationSpans. Expected spans are
-// what transformers 5.22.1 records in activate_tracker's generation_indices, in code points
+// what transformers 5.25.0 records in activate_tracker's generation_indices, in code points
 struct SpanCase
 {
     const char* tpl;

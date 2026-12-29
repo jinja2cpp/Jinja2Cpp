@@ -428,16 +428,16 @@
       "used_for": "The Python module jinja2cpp._jinja2cpp (python/src/, docs/python.md): bindings, a stable-ABI (abi3) module with nanobind's runtime linked in (NB_STATIC); the sdist carries robin-map (MIT, ext/robin_map)",
       "why": "Lower per-call overhead than pybind11 for the Python callables templates call, the CPython 3.12 stable ABI, and type slots for tp_traverse/tp_clear (0248 plan D2)",
       "lighten": "Only the Python module builds it; the library and its packages never see it. The PyPI sdist rather than a GitHub archive, which lacks the robin_map submodule",
-      "evidence": [{"file": "thirdparty/internal_deps.cmake", "contains": ["nanobind-3.1.0.tar.gz", "6661e3dc1434d78781ccf7913442d90361dab395c3424efadb63bbb6ddea7ea3"]}, {"file": "pyproject.toml", "contains": ["\"nanobind==3.1.0\""]}]
+      "evidence": [{"file": "thirdparty/internal_deps.cmake", "contains": ["nanobind-3.1.0.tar.gz", "6661e3dc1434d78781ccf7913442d90361dab395c3424efadb63bbb6ddea7ea3"]}, {"file": "pyproject.toml", "contains": ["\"nanobind==3.1.0\""]}, {"file": ".github/requirements/build.in", "contains": ["nanobind==3.1.0"]}]
     },
     {
       "id": "scikit-build-core",
       "name": "scikit-build-core",
-      "version": ">=0.10",
+      "version": "1.2.1",
       "license": "Apache-2.0",
       "supplier": "scikit-build",
       "url": "https://github.com/scikit-build/scikit-build-core",
-      "purl": "pkg:pypi/scikit-build-core",
+      "purl": "pkg:pypi/scikit-build-core@1.2.1",
       "delivery": "system",
       "role": "tooling",
       "phases": ["build"],
@@ -446,7 +446,7 @@
       "used_for": "Builds the Python module's wheel from the root CMakeLists.txt with -DJINJA2CPP_BUILD_PYTHON=ON (docs/python.md)",
       "why": "The CMake build backend nanobind documents; it runs the project's own CMake build (0248 plan D2, D11)",
       "lighten": "Only wheel builds use it",
-      "evidence": [{"file": "pyproject.toml", "contains": ["scikit-build-core>=0.10"]}]
+      "evidence": [{"file": "pyproject.toml", "contains": ["scikit-build-core>=0.10"]}, {"file": ".github/requirements/build.in", "contains": ["scikit-build-core==1.2.1"]}]
     },
     {
       "id": "inja",
@@ -596,7 +596,7 @@
       "used_for": "The behavioural oracle: regenerates test/parity expectations (generate.py), differential fuzzing, Python side of bench/",
       "why": "Parity with Python Jinja2 is the project goal; the expectations it produces are committed, so ordinary builds do not need it",
       "lighten": "Not part of any build",
-      "evidence": [{"file": "test/parity/requirements.txt", "contains": ["jinja2==3.1.6"]}]
+      "evidence": [{"file": "test/parity/requirements.in", "contains": ["jinja2==3.1.6"]}]
     },
     {
       "id": "python-markupsafe",
@@ -615,16 +615,16 @@
       "used_for": "Jinja2's escaping dependency, pinned with it; the Python module's Markup, which is jinja2cpp.Markup (0248 plan D6)",
       "why": "Transitive dependency of the oracle; the module shares Jinja2's Markup type, so that Markup crosses between the two",
       "lighten": "Not part of the library's build; only the Python module needs it, at run time",
-      "evidence": [{"file": "test/parity/requirements.txt", "contains": ["markupsafe==3.0.3"]}, {"file": "pyproject.toml", "contains": ["markupsafe>=2.0"]}]
+      "evidence": [{"file": "test/parity/requirements.in", "contains": ["markupsafe==3.0.3"]}, {"file": "pyproject.toml", "contains": ["markupsafe>=2.0"]}]
     },
     {
       "id": "python-pytest",
       "name": "pytest",
-      "version": "8.3.4",
+      "version": "9.0.3",
       "license": "MIT",
       "supplier": "pytest-dev",
       "url": "https://github.com/pytest-dev/pytest",
-      "purl": "pkg:pypi/pytest@8.3.4",
+      "purl": "pkg:pypi/pytest@9.0.3",
       "delivery": "system",
       "role": "test",
       "phases": ["dev"],
@@ -633,7 +633,7 @@
       "used_for": "Runs the Python module's tests and Jinja2 3.1.6's own test suite through the module (python/tests/upstream/run.py, docs/tasks/0355)",
       "why": "The upstream suite is written for pytest; pinned to the version it was measured with",
       "lighten": "Not part of any build",
-      "evidence": [{"file": "python/tests/upstream/requirements.txt", "contains": ["pytest==8.3.4"]}]
+      "evidence": [{"file": "python/tests/upstream/requirements.in", "contains": ["pytest==9.0.3"]}]
     },
     {
       "id": "python-trio",
@@ -651,7 +651,7 @@
       "used_for": "Imported by Jinja2's upstream async tests, so their files collect (python/tests/upstream/run.py, docs/tasks/0355)",
       "why": "Without it the async test files fail to collect; their tests are listed as outside the supported subset",
       "lighten": "Not part of any build",
-      "evidence": [{"file": "python/tests/upstream/requirements.txt", "contains": ["trio==0.27.0"]}]
+      "evidence": [{"file": "python/tests/upstream/requirements.in", "contains": ["trio==0.27.0"]}]
     },
     {
       "id": "python-starlette",
@@ -669,16 +669,16 @@
       "used_for": "Streams a template through StreamingResponse over Template.generate_async (python/tests/test_generate.py, docs/tasks/0461)",
       "why": "The use case of the lazy async iterator; pinned to the version it was checked with",
       "lighten": "Not part of any build",
-      "evidence": [{"file": "python/tests/requirements.txt", "contains": ["starlette==1.10.0"]}]
+      "evidence": [{"file": "python/tests/requirements.in", "contains": ["starlette==1.10.0"]}]
     },
     {
       "id": "python-transformers",
       "name": "transformers",
-      "version": "5.22.1",
+      "version": "5.25.0",
       "license": "Apache-2.0",
       "supplier": "Hugging Face",
       "url": "https://github.com/huggingface/transformers",
-      "purl": "pkg:pypi/transformers@5.22.1",
+      "purl": "pkg:pypi/transformers@5.25.0",
       "delivery": "system",
       "role": "test",
       "phases": ["dev"],
@@ -687,7 +687,7 @@
       "used_for": "The chat-template oracle: regenerates test/chat_templates expectations with its own apply_chat_template environment (generate.py, docs/tasks/0360)",
       "why": "Inference servers render chat templates as transformers does; the expectations it produces are committed, so ordinary builds do not need it",
       "lighten": "Not part of any build",
-      "evidence": [{"file": "test/chat_templates/requirements.txt", "contains": ["transformers==5.22.1"]}]
+      "evidence": [{"file": "test/chat_templates/requirements.in", "contains": ["transformers==5.25.0"]}]
     },
     {
       "id": "python-huggingface-hub",
@@ -705,7 +705,7 @@
       "used_for": "Lists the most-downloaded Hub models and fetches their chat templates for scripts/hub_sweep.py (docs/tasks/0614)",
       "why": "The sweep measures parity on the templates engine users actually render; nothing is committed from it",
       "lighten": "Not part of any build",
-      "evidence": [{"file": "test/chat_templates/hub/requirements.txt", "contains": ["huggingface_hub==2.5.0"]}]
+      "evidence": [{"file": "test/chat_templates/hub/requirements.in", "contains": ["huggingface_hub==2.5.0"]}]
     },
     {
       "id": "python",
@@ -741,7 +741,7 @@
       "used_for": "Static analysis gate (docs/tasks/0054)",
       "why": "Code quality",
       "lighten": "Not part of any build",
-      "evidence": [{"file": ".github/workflows/clang-tidy.yml", "contains": ["22.1.8"]}]
+      "evidence": [{"file": ".github/requirements/clang-tidy.in", "contains": ["clang-tidy==22.1.8"]}]
     },
     {
       "id": "doxygen",
@@ -784,20 +784,56 @@
     {
       "id": "pyyaml",
       "name": "PyYAML",
-      "version": "NOASSERTION",
+      "version": "6.0.3",
       "license": "MIT",
       "supplier": "PyYAML contributors",
       "url": "https://github.com/yaml/pyyaml",
-      "purl": "pkg:pypi/pyyaml",
+      "purl": "pkg:pypi/pyyaml@6.0.3",
       "delivery": "system",
       "role": "tooling",
       "phases": ["dev"],
       "exposure": "none",
-      "selected_by": "clang-tidy CI job (unpinned) and scripts/clang_tidy_fix.py",
+      "selected_by": "clang-tidy CI job (.github/requirements/clang-tidy.in) and scripts/clang_tidy_fix.py",
       "used_for": "Reading clang-tidy fix-it YAML",
       "why": "Tooling",
-      "lighten": "Not part of any build. Unpinned in CI",
-      "evidence": [{"file": ".github/workflows/clang-tidy.yml", "contains": ["pyyaml"]}]
+      "lighten": "Not part of any build",
+      "evidence": [{"file": ".github/requirements/clang-tidy.in", "contains": ["pyyaml==6.0.3"]}]
+    },
+    {
+      "id": "python-cyclonedx",
+      "name": "cyclonedx-python-lib",
+      "version": "11.12.0",
+      "license": "Apache-2.0",
+      "supplier": "OWASP Foundation",
+      "url": "https://github.com/CycloneDX/cyclonedx-python-lib",
+      "purl": "pkg:pypi/cyclonedx-python-lib@11.12.0",
+      "delivery": "system",
+      "role": "tooling",
+      "phases": ["ci"],
+      "exposure": "none",
+      "selected_by": "pip install -r .github/requirements/sbom.txt (format-check CI)",
+      "used_for": "Validates the CycloneDX documents (scripts/sbom.py --validate)",
+      "why": "Checks the generated documents against their specification",
+      "lighten": "Not part of any build",
+      "evidence": [{"file": ".github/requirements/sbom.in", "contains": ["==11.12.0"]}]
+    },
+    {
+      "id": "python-spdx-tools",
+      "name": "spdx-tools",
+      "version": "0.8.5",
+      "license": "Apache-2.0",
+      "supplier": "SPDX",
+      "url": "https://github.com/spdx/tools-python",
+      "purl": "pkg:pypi/spdx-tools@0.8.5",
+      "delivery": "system",
+      "role": "tooling",
+      "phases": ["ci"],
+      "exposure": "none",
+      "selected_by": "pip install -r .github/requirements/sbom.txt (format-check CI)",
+      "used_for": "Validates the SPDX documents (scripts/sbom.py --validate)",
+      "why": "Checks the generated documents against their specification",
+      "lighten": "Not part of any build",
+      "evidence": [{"file": ".github/requirements/sbom.in", "contains": ["==0.8.5"]}]
     },
     {
       "id": "clang-format",
@@ -856,11 +892,11 @@
     {
       "id": "conan",
       "name": "Conan",
-      "version": ">=2.0,<3",
+      "version": "2.36.0",
       "license": "MIT",
       "supplier": "JFrog",
       "url": "https://conan.io",
-      "purl": "pkg:pypi/conan",
+      "purl": "pkg:pypi/conan@2.36.0",
       "delivery": "system",
       "role": "optional",
       "phases": ["build"],
@@ -869,7 +905,7 @@
       "used_for": "Supplies the dependencies listed in conanfile.txt",
       "why": "Package-manager build mode",
       "lighten": "Optional",
-      "evidence": [{"file": ".github/workflows/conan-build.yml", "contains": ["conan>=2.0,<3"]}]
+      "evidence": [{"file": ".github/requirements/conan.in", "contains": ["conan==2.36.0"]}]
     },
     {
       "id": "lars-bilke-codecoverage",

@@ -55,8 +55,7 @@ jobs:
 
     - name: Install the oracle, nanobind and huggingface_hub
       run: |
-        python -m pip install "$(grep -o 'nanobind==[0-9.]*' pyproject.toml)"
-        python -m pip install -r test/parity/requirements.txt -r test/chat_templates/requirements.txt -r test/chat_templates/hub/requirements.txt
+        python -m pip install --require-hashes -r test/parity/requirements.txt -r test/chat_templates/requirements.txt -r test/chat_templates/hub/requirements.txt -r .github/requirements/build.txt
 
     - uses: ./.github/actions/setup-ccache
       with:
