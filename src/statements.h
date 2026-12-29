@@ -1311,6 +1311,7 @@ public:
     {
         refs(m_expr);
         refs(m_body);
+        detail::VisitSlotNameRefs(refs, m_reads);
         detail::VisitSlotNameRefs(refs, m_resetsAtEnd);
     }
 
@@ -1323,6 +1324,8 @@ public:
     }
     [[nodiscard]] bool IsVolatile() const { return m_isVolatile; }
 
+    // The names `expr` reads (NameResolver::NamesRead)
+    void SetReads(ArenaSpan<SlotName> names) { m_reads = names; }
     void SetBody(NodeRef<IRendererBase> renderer) { m_body = renderer; }
     // The names the body stores, which its closures kept past it read as undefined (NameResolver::NamesResetAtEnd)
     void SetResetsAtEnd(ArenaSpan<SlotName> names) { m_resetsAtEnd = names; }
@@ -1330,8 +1333,11 @@ public:
     void Render(OutStream&, RenderContext&) override;
 
 private:
+    [[nodiscard]] bool EscapesForResetName(const InternalValue& value, const RenderContext& values) const;
+
     NodeRef<Expression> m_expr;
     NodeRef<IRendererBase> m_body;
+    ArenaSpan<SlotName> m_reads;
     ArenaSpan<SlotName> m_resetsAtEnd;
     bool m_isVolatile;
 };

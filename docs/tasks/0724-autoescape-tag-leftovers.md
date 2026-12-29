@@ -1,5 +1,5 @@
 ---
-status: open
+status: in-progress
 priority: medium
 area: parity
 depends: [0717]
@@ -27,3 +27,14 @@ restoring is the safer behaviour when the body turns escaping off, so a delibera
 third, LoopState would need the context that reads it (PeekNow has none).
 
 **Done when.** The first case escapes and the others match or are listed as deliberate.
+
+**As built (2026-12-29).** The undefined value of a name that an ended frame reset is marked (`UndefinedInfo::isReset`),
+and an `{% autoescape %}` whose value is false and whose tag reads such a name escapes. That covers a `with` or loop
+target too, where Jinja2 escapes because its `missing` sentinel is true, and the engine did not. For a name the body only
+read, from the context, the value there decides: an undefined or false one does not escape, as in Jinja2.
+
+It escapes more than Jinja2, always deliberately, where the text would be let through on the word of a value that is
+gone: a tag that computes with the name (`not name`, `name == 1`), a name the body bound, also when a later run has bound it
+as false, and a name that is only read where the context holds it as true and Jinja2 finds it undefined. A name copied out of the tag first
+(`{% set e = not name %}{% autoescape e %}`) is not covered: `e` is a value of its own.
+The setting after a `break` and the filter read ahead are listed as deliberate.

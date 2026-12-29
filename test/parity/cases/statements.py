@@ -268,6 +268,9 @@ CASES = [
      {"env": {"autoescape": ["html"]},
       "templates": {"i.txt": "{% macro m() %}{{ caller() }}{% endmacro %}{% set ns.m = m %}{% block d %}{% endblock %}",
                     "p.html": "{% include 'i.txt' %}{% block d %}{% endblock %}{% call ns.m() %}{{ self.d() is escaped }}{% endcall %}"}}),
+    ("include_kept_self_super_three_templates", "{% set ns = namespace() %}{% include 'ch' %}|{{ ns.k.super() }}{{ ns.k.super.super() }}{{ ns.k() }}", {"templates": {"ch": "{% extends 'b' %}{% set ns.k = self.x %}{% set v = 1 %}{% block x %}c{{ v }}{% endblock %}", "b": "{% extends 'a' %}{% set v = 2 %}{% block x %}b{{ v }}{% endblock %}", "a": "{% block x %}a{{ v }}{% endblock %}{% set v = 3 %}"}}),
+    # task 0729: the parent reads `v` in a body before it stores the name
+    ("extends_block_kept_macro_name_parent_reads_before_store", "{% set ns = namespace() %}{% extends 'r' %}{% block y %}{% macro m() %}{{ v }}{% endmacro %}{% set ns.a = m %}{% endblock %}{% set x = self.y() %}{% set v = 7 %}", {"templates": {"r": "{{ ns.a() }}{% set v %}{{ v }}{% endset %}"}}),
     ("super_kept_past_block_called_under_autoescape", "{% autoescape true %}{% set v = '<x>' %}{% set ns = namespace() %}{% include 'c' %}{{ ns.s() }}{% endautoescape %}", {"templates": {"c": "{% extends 'p' %}{% block b %}{% set ns.s = super %}{% endblock %}", "p": "{% block b %}<p>{{ v }}</p>{% endblock %}"}}),
     # task 0659: a block set into an attribute stores into a dict too, and any name may follow the dot
     ("block_set_dict_attribute", "{% set m = {'v': 1} %}{% set k = m %}{% set m.v %}x{% endset %}{% set m.w | upper %}y{% endset %}{{ k }}"),

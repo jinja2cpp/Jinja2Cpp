@@ -9525,6 +9525,92 @@
    "output": "True"
   },
   {
+   "id": "statements.include_kept_self_super_three_templates",
+   "template": "{% set ns = namespace() %}{% include 'ch' %}|{{ ns.k.super() }}{{ ns.k.super.super() }}{{ ns.k() }}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "ch": "{% extends 'b' %}{% set ns.k = self.x %}{% set v = 1 %}{% block x %}c{{ v }}{% endblock %}",
+    "b": "{% extends 'a' %}{% set v = 2 %}{% block x %}b{{ v }}{% endblock %}",
+    "a": "{% block x %}a{{ v }}{% endblock %}{% set v = 3 %}"
+   },
+   "output": "c2|b3a3c3"
+  },
+  {
+   "id": "statements.extends_block_kept_macro_name_parent_reads_before_store",
+   "template": "{% set ns = namespace() %}{% extends 'r' %}{% block y %}{% macro m() %}{{ v }}{% endmacro %}{% set ns.a = m %}{% endblock %}{% set x = self.y() %}{% set v = 7 %}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "r": "{{ ns.a() }}{% set v %}{{ v }}{% endset %}"
+   },
+   "output": "7"
+  },
+  {
    "id": "statements.super_kept_past_block_called_under_autoescape",
    "template": "{% autoescape true %}{% set v = '<x>' %}{% set ns = namespace() %}{% include 'c' %}{{ ns.s() }}{% endautoescape %}",
    "context": {

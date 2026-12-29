@@ -230,6 +230,8 @@ public:
     // frame and resets them too (docs/tasks/0655). Whether a frame around reads one is known once the template has
     // parsed: Resolve blanks the ones it does (an entry with an empty name, which no reset uses)
     [[nodiscard]] ArenaSpan<SlotName> NamesResetAtEnd(FrameId frame, NodeArena& nodes, bool withReads = true);
+    // The names `frame` itself has read so far
+    [[nodiscard]] ArenaSpan<SlotName> NamesRead(FrameId frame, NodeArena& nodes) const;
     // A recursive loop's resets are copied after its reads (ForStatement::SetRecursiveBody): the copy at `to`, whose
     // first `shift` entries are not from `from`, is the one Resolve finishes
     void MoveResets(ArenaSpan<SlotName> from, ArenaSpan<SlotName> to, std::size_t shift);
