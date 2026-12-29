@@ -712,7 +712,7 @@ New divergence lines, which pin 0038's semantics so that P4 has to change them o
   or return; the Debug cross-check catches it.
 - *Exceptions.* `UnitCall` and range resets are RAII. ASan with `detect_leaks` covers macro
   errors thrown mid-binding (`CheckMacroCallArgs`) and filter errors in the adapter.
-- *Recursion.* Macro recursion to `MaxRenderDepth` (256) takes slots from the arena, not the
+- *Recursion.* Macro recursion to `Settings::Limits::maxRenderDepth` (256) takes slots from the arena, not the
   C++ stack.
 - *Threads.* Layouts and node fields are written only during `Load`, before a template is
   published (env cache, `LoadTemplate` per render, 0105). The arena is per render. `MT/Render`

@@ -232,6 +232,18 @@ void PollDeadline()
     }
 }
 
+void CountWorkSlow(std::uint64_t units)
+{
+    auto& limits = t_renderLimits;
+    if (units < WorkPerPoll - limits.work)
+    {
+        limits.work += static_cast<std::uint32_t>(units);
+        return;
+    }
+    limits.work = 0;
+    PollDeadline();
+}
+
 namespace
 {
 void StepsSlow()
@@ -307,6 +319,13 @@ void InstallRenderLimits(const RenderLimits& limits)
 }
 } // namespace detail
 
+void WorkMeter::Poll()
+{
+    // Out of line and rare: a loop without a deadline would need 2^64 units to come here
+    m_left = detail::t_renderLimits.countsWork ? detail::WorkPerPoll : UINT64_MAX;
+    detail::PollDeadline();
+}
+
 void RenderLimitsScope::Install(const Settings::Limits* limitsOrNone, const BigIntBackend* bigInts)
 {
     m_saved = detail::t_renderLimits;
@@ -362,6 +381,7 @@ void RenderLimitsScope::Install(const Settings::Limits* limitsOrNone, const BigI
         if (limits.maxRenderTime < room)
         {
             state.hasDeadline = true;
+            state.countsWork = true;
             state.deadline = (now + limits.maxRenderTime).time_since_epoch().count();
         }
     }

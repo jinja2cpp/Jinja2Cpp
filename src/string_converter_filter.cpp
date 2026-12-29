@@ -9,6 +9,7 @@
 #include "prompt_escape.h"
 #include "render_context.h"
 #include "span.h"
+#include "text_search.h"
 #include "undefined.h"
 #include "unicode_case.h"
 #include "unicode_tables.h"
@@ -128,6 +129,8 @@ public:
         std::vector<String> lines;
         for (auto& paragraph : SplitParagraphs(text))
         {
+            // The chunks of a paragraph and their lines are counted as they are made
+            CountWork();
             m_line = &paragraph;
             lines.push_back(Join(WrapChunks(SplitChunks()), wrapString));
         }
@@ -161,8 +164,10 @@ private:
     static String Join(const std::vector<String>& parts, const String& separator)
     {
         String result;
+        WorkMeter meter;
         for (size_t n = 0; n != parts.size(); ++n)
         {
+            meter.Count(1 + parts[n].size());
             CheckSequenceSize(uint64_t{ result.size() } + (n != 0 ? separator.size() : 0) + parts[n].size(), "a wrapped string");
             result += (n == 0 ? String() : separator) + parts[n];
         }
@@ -174,8 +179,10 @@ private:
         std::vector<std::vector<View>> paragraphs;
         std::vector<View> current;
         auto chars = SplitCodePoints(text);
+        WorkMeter meter;
         for (size_t n = 0; n < chars.size(); ++n)
         {
+            meter.Count();
             if (!IsLineBreak(chars[n]))
             {
                 current.push_back(chars[n]);
@@ -282,9 +289,11 @@ private:
     [[nodiscard]] std::vector<Range> SplitChunks() const
     {
         std::vector<Range> chunks;
+        WorkMeter meter;
         for (size_t pos = 0; pos < Line().size();)
         {
             auto end = ChunkEnd(pos);
+            meter.Count(end - pos);
             chunks.emplace_back(pos, end);
             pos = end;
         }
@@ -373,9 +382,11 @@ private:
     [[nodiscard]] std::vector<String> WrapChunks(std::vector<Range> chunks) const
     {
         std::vector<String> wrapped;
+        WorkMeter meter;
         size_t next = 0;
         while (next < chunks.size())
         {
+            const auto lineStart = next;
             std::vector<Range> curLine;
             int64_t curLen = 0;
             if (!wrapped.empty() && IsSpaceChunk(chunks[next]))
@@ -402,6 +413,8 @@ private:
             {
                 wrapped.push_back(LineText(curLine));
             }
+            // The chunks of the line and its characters
+            meter.Count(1 + (next - lineStart) + static_cast<size_t>(curLine.empty() ? 0 : curLine.back().second - curLine.front().first));
         }
         return wrapped;
     }
@@ -450,8 +463,10 @@ std::basic_string<CharT> PythonReplace(std::basic_string_view<CharT> str, std::b
     size_t pos = 0;
     if (oldStr.empty())
     {
+        WorkMeter meter;
         for (;;)
         {
+            meter.Count();
             if (done < count)
             {
                 append(newStr);
@@ -474,7 +489,7 @@ std::basic_string<CharT> PythonReplace(std::basic_string_view<CharT> str, std::b
     }
     for (; done < count; ++done)
     {
-        const auto found = str.find(oldStr, pos);
+        const auto found = FindText(str, oldStr, pos);
         if (found == std::basic_string_view<CharT>::npos)
         {
             break;
@@ -497,8 +512,10 @@ std::basic_string<CharT> Indent(std::basic_string_view<CharT> text, const std::b
     std::vector<std::basic_string<CharT>> lines;
     std::basic_string<CharT> current;
     auto chars = SplitCodePoints(std::basic_string_view<CharT>(str));
+    WorkMeter meter;
     for (size_t n = 0; n < chars.size(); ++n)
     {
+        meter.Count();
         auto cp = CodePointValue(chars[n]);
         if (!IsLineBreak(cp))
         {
@@ -516,6 +533,7 @@ std::basic_string<CharT> Indent(std::basic_string_view<CharT> text, const std::b
     std::basic_string<CharT> result;
     for (size_t n = 0; n != lines.size(); ++n)
     {
+        meter.Count(1 + indention.size() + lines[n].size());
         if (n != 0)
         {
             result.push_back('\n');
@@ -560,6 +578,7 @@ public:
         auto escaped = isMarkup ? String(text) : EscapeHtml(text);
         auto chars = SplitCodePoints(View(escaped));
         String result;
+        WorkMeter meter;
         for (size_t pos = 0; pos < chars.size();)
         {
             bool isSpace = unicode::IsSpace(CodePointValue(chars[pos]));
@@ -568,6 +587,7 @@ public:
             {
                 word.append(chars[pos].begin(), chars[pos].end());
             }
+            meter.Count(1 + word.size());
             // Whitespace runs come out unchanged
             result += isSpace ? word : ProcessWord(std::move(word));
         }
@@ -881,6 +901,8 @@ private:
             {
                 break;
             }
+            // The erase moves what is left of the word
+            CountWork(middle.size());
             auto len = std::strlen(lead);
             head += middle.substr(0, len);
             middle.erase(0, len);
@@ -904,6 +926,8 @@ private:
             {
                 break;
             }
+            // The insert moves the whole tail
+            CountWork(tail.size());
             auto len = std::strlen(trail);
             tail.insert(0, middle.substr(middle.size() - len));
             middle.erase(middle.size() - len);
@@ -925,6 +949,8 @@ private:
             }
             for (auto n = std::min(startCount, Count(tail, endChar)); n != 0; --n)
             {
+                // The erase moves what is left of the tail
+                CountWork(tail.size());
                 auto endIndex = tail.find(endChar) + endChar.size();
                 middle += tail.substr(0, endIndex);
                 tail.erase(0, endIndex);
@@ -1024,6 +1050,7 @@ std::basic_string_view<CharT> PythonStrip(std::basic_string_view<CharT> str, con
         {
             return unicode::IsSpace(CodePointValue(ch));
         }
+        CountWork(stripSet.size());
         return std::find(stripSet.begin(), stripSet.end(), ch) != stripSet.end();
     };
     size_t first = 0;
@@ -1109,6 +1136,7 @@ JINJA2CPP_OUTLINE_INLINE InternalValue TitleCaseUnicode(std::basic_string_view<C
     {
         if (isDelim(idx))
         {
+            CountWork();
             AppendUnchanged(result, chars, idx);
             ++idx;
             continue;
@@ -1118,6 +1146,7 @@ JINJA2CPP_OUTLINE_INLINE InternalValue TitleCaseUnicode(std::basic_string_view<C
         {
             ++end;
         }
+        CountWork();
         AppendMapped(result, chars, idx, unicode::ToUpper);
         AppendLower(result, chars, idx + 1, idx + 1, end);
         idx = end;
@@ -1174,8 +1203,10 @@ std::vector<std::pair<size_t, size_t>> IdentifierWords(const CaseChars<CharT>& c
     const auto& cps = chars.cps;
     auto inWord = [&cps](size_t idx) { return cps[idx] != '_' && unicode::IsWordChar(cps[idx]); };
     std::vector<std::pair<size_t, size_t>> words;
+    WorkMeter meter;
     for (size_t idx = 0; idx < cps.size();)
     {
+        meter.Count();
         if (!inWord(idx))
         {
             ++idx;
@@ -1184,6 +1215,7 @@ std::vector<std::pair<size_t, size_t>> IdentifierWords(const CaseChars<CharT>& c
         auto begin = idx++;
         for (; idx < cps.size() && inWord(idx); ++idx)
         {
+            meter.Count();
             if (!IsUpperChar(cps[idx]))
             {
                 continue;
@@ -1212,6 +1244,7 @@ InternalValue Camelize(std::basic_string_view<CharT> str, bool upperFirst)
     bool first = true;
     for (const auto& [begin, end] : IdentifierWords(chars))
     {
+        CountWork();
         if (first && !upperFirst)
         {
             AppendLower(result, chars, begin, begin, end);
@@ -1235,6 +1268,7 @@ InternalValue Underscorize(std::basic_string_view<CharT> str)
     std::basic_string<CharT> result;
     for (const auto& [begin, end] : IdentifierWords(chars))
     {
+        CountWork();
         if (!result.empty())
         {
             CheckCaseMappedSize(result, 1);
@@ -1260,8 +1294,10 @@ std::basic_string<CharT> EscapeCpp(std::basic_string_view<CharT> str)
             result.push_back(static_cast<CharT>(*text));
         }
     };
+    WorkMeter meter;
     for (auto ch : str)
     {
+        meter.Count();
         const auto unit = CodeUnit(ch);
         switch (unit)
         {
@@ -1456,8 +1492,10 @@ template<typename CharT>
 std::basic_string<CharT> HtmlUnescape(const std::basic_string<CharT>& str)
 {
     std::basic_string<CharT> result;
+    WorkMeter meter;
     for (size_t pos = 0; pos < str.size();)
     {
+        meter.Count();
         if (str[pos] == '&')
         {
             bool numeric = pos + 1 < str.size() && str[pos + 1] == '#';
@@ -1485,6 +1523,8 @@ std::basic_string<CharT> StripTags(std::basic_string_view<CharT> text)
             {
                 break;
             }
+            // The search from the start and the erase, which moves the rest
+            CountWork(value.size());
             value.erase(start, end + close.size() - start);
         }
     };
@@ -1494,8 +1534,10 @@ std::basic_string<CharT> StripTags(std::basic_string_view<CharT> text)
     // " ".join(value.split())
     String collapsed;
     bool pendingSpace = false;
+    WorkMeter meter;
     for (auto ch : SplitCodePoints(std::basic_string_view<CharT>(value)))
     {
+        meter.Count();
         if (unicode::IsSpace(CodePointValue(ch)))
         {
             pendingSpace = !collapsed.empty();
@@ -1517,8 +1559,10 @@ inline std::string UrlQuote(const std::string& str, bool forQuery)
 {
     static const char hexDigits[] = "0123456789ABCDEF";
     std::string result;
+    WorkMeter meter;
     for (auto ch : str)
     {
+        meter.Count();
         auto byte = static_cast<unsigned char>(ch);
         if ((std::isalnum(byte) && byte < 0x80) || ch == '_' || ch == '.' || ch == '-' || ch == '~' || (ch == '/' && !forQuery))
         {

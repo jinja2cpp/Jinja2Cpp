@@ -152,7 +152,7 @@ fuzz runs clean.
   slot name is `{ArenaText, hash}` read through the `ArenaView` its `FrameView` carries: the
   loop's or the macro's tree, not the running template's. The relocated hook is gone
   (`NodeOps::relocated`, `OnRelocated`, `ArenaView::Rewrite`); `ForStatement` and the three
-  `set` statements own nothing. A parenthesised target is bounded by `MaxExpressionDepth`
+  `set` statements own nothing. A parenthesised target is bounded by `Settings::Limits::maxExpressionDepth`
   (`RecursionLimitExceeded`; it recursed without a bound before). A `set` inserts by the
   name's stored hash through `try_emplace_transparent`, a local addition to the vendored
   robin_hood.h, so the key string is made only for a new name; the slotted loop filter binds

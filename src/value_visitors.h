@@ -454,8 +454,10 @@ void ValueRendererBase<CharT>::AppendString(std::basic_string_view<CharT> str) c
     CharT quote = hasSingle && !hasDouble ? CharT('"') : CharT('\'');
 
     m_os->push_back(quote);
+    WorkMeter meter;
     for (size_t pos = 0; pos < str.size();)
     {
+        meter.Count();
         uint32_t cp = 0;
         size_t len = detail::DecodeCodePoint(str, pos, cp);
         if (cp == static_cast<uint32_t>(quote) || cp == '\\')
@@ -2268,6 +2270,8 @@ struct BinaryMathOperation : BaseVisitor<>
     {
         ResultType result;
 
+        // A comparison may read both to the end of the shorter one; what makes a string counts it (StringObject::Make)
+        CountWork(std::min(left.size(), right.size()));
         switch (m_oper)
         {
         case jinja2::BinaryExpression::Plus:
@@ -2823,10 +2827,12 @@ auto ApplyStringConverter(const InternalValue& str, const Fn& fn)
     using R = decltype(fn(std::string_view()));
     if (const auto narrow = AsStringView<char>(str))
     {
+        CountWork(narrow->size());
         return R(fn(*narrow));
     }
     if (const auto wide = AsStringView<wchar_t>(str))
     {
+        CountWork(wide->size());
         return R(fn(*wide));
     }
     return R();

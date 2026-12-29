@@ -681,6 +681,7 @@ struct PrettyPrinter : visitors::BaseVisitor<std::string>
         for (size_t partStart = from; partStart < to;)
         {
             const size_t partEnd = text.PartEnd(partStart, to);
+            CountWork(partEnd - partStart);
             if (partEnd == to)
             {
                 maxWidth -= lastAllowance;
@@ -724,6 +725,7 @@ struct PrettyPrinter : visitors::BaseVisitor<std::string>
         for (size_t from = 0; from < str.size();)
         {
             const size_t to = text.LineEnd(from);
+            CountWork(to - from);
             const bool lastLine = to == str.size();
             rep = text.Repr(from, to);
             if (PprintText::Width(rep) <= maxWidth - (lastLine ? allowance : 0))
@@ -1474,8 +1476,10 @@ private:
     static void ForEachChar(std::string_view str, const Fn& fn)
     {
         size_t pos = 0;
+        WorkMeter meter;
         while (pos != str.size())
         {
+            meter.Count();
             auto end = pos + 1;
             while (end != str.size() && IsCodePointTail(str[end]))
             {

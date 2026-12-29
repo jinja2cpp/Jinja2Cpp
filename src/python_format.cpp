@@ -493,6 +493,7 @@ void ParsePercentFormat(std::string_view format, const Sink& sink)
         {
             break;
         }
+        CountWork(1 + percent - pos);
         PercentDirective directive;
         directive.literalStart = literalStart;
         directive.literalSize = percent - literalStart;

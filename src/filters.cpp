@@ -343,6 +343,7 @@ std::vector<size_t> SortedOrderByPaths(const InternalValueList& values, const st
     {
         for (const auto& path : paths)
         {
+            CountWork();
             keys.push_back(GetAttributeByPath(val, path, InternalValue(), context));
         }
     }
@@ -840,6 +841,7 @@ InternalValue GroupBy::Filter(const InternalValue& baseVal, RenderContext& conte
         auto groupEnd = p;
         for (; groupEnd != items.end() && isSameGroup(*groupEnd); ++groupEnd)
         {
+            CountWork();
             group.push_back(groupEnd->value);
         }
         result.emplace_back(ListAdapter::CreateAdapter(InternalValueList{ p->key, ListAdapter::CreateAdapter(std::move(group)) }).MarkAsNamedTuple(fieldNames));
@@ -1158,8 +1160,10 @@ InternalValue Reverse(const ListAdapter& list, const InternalValue& baseVal) // 
             // Walk back over the characters; a multi-unit one keeps its unit order
             std::basic_string<typename decltype(strView)::value_type> reversed;
             reversed.reserve(strView.size());
+            WorkMeter meter;
             for (size_t end = strView.size(); end != 0;)
             {
+                meter.Count();
                 size_t start = end - 1;
                 while (start != 0 && IsCodePointTail(strView[start]))
                 {
@@ -1218,6 +1222,7 @@ InternalValue Reverse(const ListAdapter& list, const InternalValue& baseVal) // 
         InternalValueList resultList(size);
         for (std::size_t n = 0; n < size; ++n)
         {
+            CountWork();
             resultList[size - n - 1] = WithParent(baseVal, list.GetValueByIndex(static_cast<int64_t>(n)));
         }
         return ListAdapter::CreateIterator(std::move(resultList), kind);
@@ -1319,7 +1324,10 @@ void DropDuplicates(std::vector<UniqueItem>& items, BinaryExpression::CompareTyp
         uniqueItems.clear();
         for (auto& item : items)
         {
-            if (std::none_of(uniqueItems.begin(), uniqueItems.end(), [&](const UniqueItem& u) { return isEqual(u, item); }))
+            if (std::none_of(uniqueItems.begin(), uniqueItems.end(), [&](const UniqueItem& u) {
+                    CountWork();
+                    return isEqual(u, item);
+                }))
             {
                 uniqueItems.push_back(item);
             }
@@ -1370,6 +1378,7 @@ InternalValue Unique(const ListAdapter& list,
     // Jinja2 keeps a set of the keys it saw: a strict undefined refuses its hash (docs/tasks/0413)
     for (const auto& item : items)
     {
+        CountWork();
         CheckUndefinedUse(item.val, UndefinedUse::Operator);
         if (const char* type = UnhashableType(item.val))
         {
@@ -1543,6 +1552,7 @@ InternalValue SequenceAccessor::Filter(const InternalValue& baseVal, RenderConte
         }
         int64_t chars = -1;
         if (ApplyStringConverter(baseVal, [&chars](auto str) {
+                CountWork(str.size());
                 chars = static_cast<int64_t>(CodePointCount(std::basic_string_view<typename decltype(str)::value_type>(str)));
                 return true;
             }))
@@ -1707,8 +1717,10 @@ InternalValue Slice::Filter(const InternalValue& baseVal, RenderContext& context
             }
             auto end = offset + ((slice + 1) * perSlice);
             InternalValueList column;
+            CountWork();
             for (auto idx = start; idx < end; ++idx)
             {
+                CountWork();
                 column.push_back(protectedValue(items[static_cast<size_t>(idx)]));
             }
             if (IsArgumentSet(fillWith, fillGiven) && slice >= withExtra)
@@ -2353,10 +2365,12 @@ std::optional<std::string> NumberTextOf(const InternalValue& val)
     std::string result;
     if (auto narrow = AsStringView<char>(val))
     {
+        CountWork(narrow->size());
         return TransformUtf8(*narrow, result) ? std::optional<std::string>(std::move(result)) : std::nullopt;
     }
     if (auto wide = AsStringView<wchar_t>(val))
     {
+        CountWork(wide->size());
         return TransformWide(*wide, result) ? std::optional<std::string>(std::move(result)) : std::nullopt;
     }
     // A host string reference

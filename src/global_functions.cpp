@@ -474,6 +474,7 @@ std::string LipsumParagraph(std::minstd_rand& random, int64_t minWords, int64_t 
     auto words = LipsumRandRange(random, minWords, maxWords);
     for (int64_t idx = 0; idx < words; ++idx)
     {
+        CountWork();
         last = PickLipsumWord(random, last);
 
         std::string word = *last;

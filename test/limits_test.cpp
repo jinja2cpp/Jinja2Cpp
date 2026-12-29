@@ -662,7 +662,7 @@ TEST_F(LimitsEnvTest, RenderTime)
 
 TEST_F(LimitsEnvTest, RenderTimeHeavySteps)
 {
-    // Few steps, each a long filter: the clock is polled when the render ends
+    // Few steps, each a long filter: the clock is polled in the filter and when the render ends
     Settings settings;
     settings.limits.maxRenderTime = std::chrono::milliseconds(1);
     m_env.SetSettings(settings);
@@ -671,6 +671,125 @@ TEST_F(LimitsEnvTest, RenderTimeHeavySteps)
     auto result = tpl.RenderAsString({});
     ASSERT_FALSE(result.has_value());
     EXPECT_EQ("maxRenderTime", ToString(result.error().GetExtraParams()[1]));
+}
+
+// One step that would run for minutes, or hours, stops at the deadline inside the step (docs/tasks/0282): each of
+// these is a handful of steps
+struct LongStepCase
+{
+    std::string name;
+    std::string source;
+};
+
+std::vector<LongStepCase> LongStepCases()
+{
+    // A search for `needle` in `hay` compares two million characters at each of two million positions, and items of
+    // `same` and `other` compare equal up to their last character
+    const std::string search = "{% set hay = 'a' * 4000000 %}{% set needle = 'a' * 2000000 ~ 'b' %}";
+    const std::string items = "{% set a = 'a' * 4000000 ~ 'b' %}{% set same = [a] * 100000 %}"
+                              "{% set other = ['a' * 4000000 ~ 'c'] * 100000 %}";
+    return {
+        { "ReplaceFilter", search + "{{ hay|replace(needle, 'c') }}" },
+        { "ReplaceMethod", search + "{{ hay.replace(needle, 'c') }}" },
+        { "FindMethod", search + "{{ hay.find(needle) }}" },
+        { "RfindMethod", search + "{{ hay.rfind('b' ~ 'a' * 2000000) }}" },
+        { "CountMethod", search + "{{ hay.count(needle) }}" },
+        { "SplitMethod", search + "{{ hay.split(needle) }}" },
+        { "PartitionMethod", search + "{{ hay.partition(needle) }}" },
+        { "InString", search + "{{ needle in hay }}" },
+        { "StripSet", "{{ ('ab' * 2000000).strip('c' * 1000000 ~ 'ab') }}" },
+        { "UrlizeBrackets", "{{ ('(' * 4000000)|urlize }}" },
+        { "UrlizeTail", "{{ ('www.a.com' ~ ')' * 4000000)|urlize }}" },
+        { "Striptags", "{{ ('<b>x' * 4000000)|striptags }}" },
+        { "ListEquality", items + "{{ same == [a ~ ''] * 100000 }}" },
+        { "InList", items + "{{ a in other }}" },
+        { "ListIndex", items + "{{ same.index(other[0]) }}" },
+        { "ListCount", items + "{{ same.count(other[0]) }}" },
+        { "Unique", items + "{{ (same + other)|unique|list }}" },
+        { "Sort", items + "{{ (same + other)|sort }}" },
+        { "Max", items + "{{ (same + other)|max }}" },
+        { "Groupby", items + "{{ (same + other)|map('batch', 1)|groupby('0')|list }}" },
+        { "MapUpper", items + "{{ same|map('upper')|list }}" },
+        { "MapEscape", items + "{{ same|map('e')|list }}" },
+        { "MapReplace", items + "{{ same|map('replace', 'x', 'y')|list }}" },
+        { "MapWordcount", items + "{{ same|map('wordcount')|list }}" },
+        { "MapInt", items + "{{ same|map('int')|list }}" },
+        { "MapFirst", items + "{{ same|map('last')|list }}" },
+        { "SelectTest", items + "{{ same|select('startsWith', a)|list }}" },
+        { "SumOfLists", "{{ ([[1]] * 100000)|sum(start=[0] * 1000000)|length }}" },
+        { "DictOfLongKeys", items + "{{ dict([(a, 1)] * 100000) }}" },
+        { "DictLookups", items + "{{ [{ a: 1 }]|map(attribute=a)|list }}{{ ([{ a: 1 }] * 100000)|map(attribute=a)|list }}" },
+    };
+}
+
+class LongStepTest : public testing::TestWithParam<LongStepCase>
+{
+};
+
+template<typename Tpl, typename CharT>
+void ExpectStoppedInTheStep(const std::basic_string<CharT>& source)
+{
+    Settings settings;
+    settings.limits.maxRenderTime = std::chrono::milliseconds(20);
+    TemplateEnv env;
+    env.SetSettings(settings);
+    Tpl tpl(&env);
+    ASSERT_TRUE(tpl.Load(source).has_value());
+    const auto start = std::chrono::steady_clock::now();
+    auto result = tpl.RenderAsString({});
+    const auto elapsed = std::chrono::steady_clock::now() - start;
+    ASSERT_FALSE(result.has_value());
+    EXPECT_EQ(ErrorCode::ResourceLimitExceeded, result.error().GetCode());
+    EXPECT_EQ("maxRenderTime", ToString(result.error().GetExtraParams()[1]));
+    // Loose, for a loaded machine and a build without optimization: the work of any row takes minutes
+    EXPECT_LT(elapsed, std::chrono::seconds(20));
+}
+
+TEST_P(LongStepTest, StopsInsideTheStep)
+{
+    ExpectStoppedInTheStep<Template>(GetParam().source);
+}
+
+TEST_P(LongStepTest, StopsInsideTheStepWide)
+{
+    // The sources are ASCII
+    const auto& source = GetParam().source;
+    ExpectStoppedInTheStep<TemplateW>(std::wstring(source.begin(), source.end()));
+}
+
+INSTANTIATE_TEST_SUITE_P(Limits, LongStepTest, ::testing::ValuesIn(LongStepCases()), [](const auto& p) { return p.param.name; });
+
+TEST_F(LimitsEnvTest, ADeadlineChangesNoResult)
+{
+    // A search under a deadline runs in slices (src/text_search.h) of 2^20 / len(sub) start positions: matches before,
+    // across and after a slice's end, overlapping ones, near misses and none
+    const std::string source = "{% for n in [0, 1, 7, 1022, 1023, 1024, 1025, 2047, 2048, 3000] %}"
+                               "{% set needle = 'ab' * 511 ~ 'cd' %}"
+                               "{% set hay = 'ab' * n ~ needle ~ 'ab' * 700 ~ 'c' ~ needle ~ needle ~ 'x' %}"
+                               "{{ [hay.find(needle), hay.rfind(needle), hay.find(needle, 5), hay.count(needle), hay.count('ba'),"
+                               " hay.count('zz'), hay.find('zz'), hay.rfind('zz'), hay.rfind('b'), hay.count(''), hay.find(''),"
+                               " needle in hay, needle ~ 'y' in hay, hay.replace(needle, '-')|length,"
+                               " (hay|replace(needle, '-'))|length, hay|replace(needle, '-', 2)|length, hay.replace('', '.')|length,"
+                               " hay.split(needle)|map('length')|list, hay.rsplit(needle, 1)|map('length')|list,"
+                               " hay.partition(needle)|map('length')|list, hay.rpartition(needle)|map('length')|list,"
+                               " hay.strip('abx')|length, hay is startsWith 'ab', [hay, needle]|sort|map('length')|list] }}\n"
+                               "{% endfor %}"
+                               "{{ ('a' * 3000000).rfind('a' * 1100000) }} {{ ('b' ~ 'a' * 1500000).find('a' * 1100000) }} "
+                               "{{ ('a' * 1100000).find('a' * 1100001) }} {{ ('ab' * 600000 ~ 'c').count('ab' * 300000) }}";
+    const auto render = [&source](std::chrono::milliseconds limit) {
+        Settings settings;
+        settings.limits.maxRenderTime = limit;
+        TemplateEnv env;
+        env.SetSettings(settings);
+        Template tpl(&env);
+        EXPECT_TRUE(tpl.Load(source).has_value());
+        const auto result = tpl.RenderAsString({});
+        EXPECT_TRUE(result.has_value());
+        return result.value_or(std::string());
+    };
+    const auto expected = render(std::chrono::milliseconds(0));
+    EXPECT_NE(std::string::npos, expected.find("1900000 1 -1 2"));
+    EXPECT_EQ(expected, render(std::chrono::hours(1)));
 }
 
 TEST_F(LimitsEnvTest, HostCallableIsNotInterrupted)
@@ -982,6 +1101,24 @@ TEST(LimitsCachesTest, FreeingUncountedObjectsGivesNoBudget)
     grown = InternalValue();
     // The adapter's own size comes back, the 32 KB the render added does not
     EXPECT_LE(t_renderLimits.memoryLeft, afterGrowth + 256);
+}
+
+// What outlives the render that makes it (a loaded template, the snapshot of the globals) is made whole: the render's
+// deadline does not stop the work of an UncountedMemoryScope (docs/tasks/0282)
+TEST(LimitsCachesTest, DeadlineLeavesSharedCachesWhole)
+{
+    Settings::Limits limits;
+    limits.maxRenderTime = std::chrono::milliseconds(1);
+    RenderLimitsScope scope(&limits, nullptr);
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    const std::uint64_t much = 1000000;
+    {
+        const UncountedMemoryScope uncounted;
+        EXPECT_NO_THROW(CountWork(much));
+        EXPECT_NO_THROW(WorkMeter().Count(much));
+    }
+    EXPECT_THROW(CountWork(much), ResourceLimitError);
+    EXPECT_THROW(WorkMeter().Count(much), ResourceLimitError);
 }
 
 // A nested render's cache of huge host BigInts ends under its own limits (docs/tasks/0646) and credits only its own

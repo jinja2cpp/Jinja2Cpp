@@ -48,8 +48,11 @@ apply to both tiers.
   allocates ([0263](tasks/0263-per-operation-size-checks.md)). The memory contract is the README's
   "Memory and threads" section and [api-2.0.md 3.9](api-2.0.md#39-memory-and-allocation).
 - Counted render work is bounded by `maxRenderSteps`; wall-clock time by `maxRenderTime`, when
-  the host sets it. Both are checked between engine steps and are cooperative: a step is not a
-  bounded amount of CPU (a filter over a long string is one step), and Load runs under neither.
+  the host sets it. Both are cooperative, and Load runs under neither. The step count is checked
+  between engine steps, and a step is not a bounded amount of CPU (a filter over a long string is
+  one step, and a substring search can take quadratic time). The time is also checked inside a
+  step, each few thousand characters or items, so `maxRenderTime` stops such a filter; host code,
+  one bulk copy of a value and the freeing of the values run to their end.
   Load does evaluate the constant expressions Jinja2 folds when it compiles, also in code that
   never renders: under the template's limits, or, when it sets none, under a small built-in budget
   past which an expression is left unfolded ([0569](tasks/0569-load-fold-cpu-budget.md)).
@@ -196,8 +199,6 @@ text; filter it first if it may hold something the author should not see.
 
 These apply to both tiers. The claims above stop here until these tasks land:
 
-- One step, such as a filter over a long string, can overrun `maxRenderTime`:
-  [0282](tasks/0282-settings-limits-followups.md).
 - The fuzz targets for untrusted
   templates ([0267](tasks/0267-untrusted-mode-fuzzing.md)) run under `UntrustedLimits()` with a
   shorter time limit; the structure-aware mutator and the continuous service they are meant to

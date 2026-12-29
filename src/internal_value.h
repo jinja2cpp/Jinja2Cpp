@@ -1239,6 +1239,8 @@ struct StringObject final : ValueObject
         {
             ChargeRenderMemory(Bytes(size));
         }
+        // Who asked for the object writes `size` characters next
+        CountWork(size);
         // NOLINTNEXTLINE(cppcoreguidelines-owning-memory): owned by the intrusive pointer from here on
         IntrusivePtr<StringObject> obj(new (CharCount{ size }) StringObject(size));
         if (counted)
@@ -2661,7 +2663,11 @@ template<typename CharT>
 std::vector<std::basic_string_view<CharT>> SplitCodePoints(std::basic_string_view<CharT> str)
 {
     std::vector<std::basic_string_view<CharT>> result;
-    ForEachCodePoint(str, [&result](auto ch) { result.push_back(ch); });
+    WorkMeter meter;
+    ForEachCodePoint(str, [&result, &meter](auto ch) {
+        meter.Count();
+        result.push_back(ch);
+    });
     return result;
 }
 

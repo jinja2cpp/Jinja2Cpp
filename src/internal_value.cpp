@@ -321,6 +321,7 @@ ListRef::Iterator::Iterator() = default;
 
 void ListRef::Iterator::Increment()
 {
+    CountWork();
     m_isFinished = !m_iterator || !(*m_iterator)->MoveNext();
     ++m_currentIndex;
     m_currentVal = m_isFinished || !m_iterator ? InternalValue() : (*m_iterator)->GetCurrent();
@@ -555,6 +556,7 @@ struct SubscriptionVisitor : public visitors::BaseVisitor<>
     // getitem does (HostObjectAccessor::FindItem); for every other map it is x.name
     [[nodiscard]] static InternalValue GetStringItem(const MapRef& values, const std::string& field)
     {
+        CountWork(field.size());
         if (IsHiddenCallSlot(values, field))
         {
             return InternalValue();
@@ -718,6 +720,7 @@ struct SubscriptionVisitor : public visitors::BaseVisitor<>
     template<typename CharT>
     static InternalValue StringItem(std::basic_string_view<CharT> str, int64_t index)
     {
+        CountWork(str.size());
         if (!NormalizeIndex(index, CodePointCount(str)))
         {
             return InternalValue();
@@ -1044,6 +1047,7 @@ struct SliceVisitor : public visitors::BaseVisitor<>
         ReserveHint(result, indices.count);
         for (size_t n = 0; n != indices.count; ++n)
         {
+            CountWork();
             const auto idx = indices.At(n);
             result.push_back(items.empty() ? values.GetValueByIndex(static_cast<int64_t>(idx)) : items[idx]);
         }
@@ -1099,6 +1103,7 @@ struct SliceVisitor : public visitors::BaseVisitor<>
     template<typename CharT>
     [[nodiscard]] InternalValue SliceString(std::basic_string_view<CharT> str) const
     {
+        CountWork(str.size());
         const auto length = CodePointCount(str);
         Indices indices;
         if (!GetIndices(length, indices))
@@ -1257,10 +1262,17 @@ struct StringGetter : public visitors::BaseVisitor<std::string>
 
     std::string operator()(const std::string& str) const { return str; }
     std::string operator()(const std::string_view& str) const { return std::string(str.begin(), str.end()); }
-    std::string operator()(const std::wstring& str) const { return ConvertString<std::string>(str); }
-    std::string operator()(const std::wstring_view& str) const { return ConvertString<std::string>(str); }
+    std::string operator()(const std::wstring& str) const { return Narrow(str); }
+    std::string operator()(const std::wstring_view& str) const { return Narrow(str); }
     // NOLINTNEXTLINE(bugprone-derived-method-shadowing-base-method): replaces BaseVisitor's deleted overload
     std::string operator()(const BigIntView& /*val*/) const { return {}; }
+
+private:
+    static std::string Narrow(std::wstring_view str)
+    {
+        CountWork(str.size());
+        return ConvertString<std::string>(str);
+    }
 };
 
 namespace
@@ -1283,6 +1295,7 @@ std::string AsString(const InternalValue& val)
     // visitor, whose code for it GCC does not always inline
     if (const auto text = AsStringView<char>(val))
     {
+        CountWork(text->size());
         return CopyText(*text);
     }
     return Apply<StringGetter>(val);
@@ -1335,6 +1348,7 @@ struct ListConverter : public visitors::BaseVisitor<std::optional<ListAdapter>>
         InternalValueList list;
         for (auto& k : map.GetKeyValues())
         {
+            CountWork();
             list.emplace_back(std::move(k));
         }
 
@@ -1364,7 +1378,11 @@ struct ListConverter : public visitors::BaseVisitor<std::optional<ListAdapter>>
 
         InternalValueList chars;
         ReserveHint(chars, CodePointCount(str));
-        ForEachCodePoint(str, [&chars](auto ch) { chars.push_back(InternalValue::FromText(ch)); });
+        WorkMeter meter;
+        ForEachCodePoint(str, [&chars, &meter](auto ch) {
+            meter.Count();
+            chars.push_back(InternalValue::FromText(ch));
+        });
         return result_t(ListAdapter::CreateAdapter(std::move(chars)));
     }
 };
@@ -3225,6 +3243,7 @@ public:
         // The size is read at each step: the list can get a cell, and the cell change, while fn runs
         for (size_t idx = 0; idx < StepSize(step); ++idx)
         {
+            CountWork();
             if (!fn(StepItem(step, static_cast<int64_t>(idx))))
             {
                 return;
@@ -4667,6 +4686,7 @@ void IListAccessor::ForEach(ItemVisitor fn) const
     }
     while ((*enumerator)->MoveNext())
     {
+        CountWork();
         if (!fn((*enumerator)->GetCurrent()))
         {
             return;
@@ -5058,6 +5078,7 @@ public:
         result.reserve(vals.size());
         for (const auto& [stored, value] : vals)
         {
+            CountWork();
             result.push_back(DictKeyText(vals.KeyOf(stored)));
         }
 
@@ -5070,6 +5091,7 @@ public:
         result.reserve(vals.size());
         for (const auto& [stored, value] : vals)
         {
+            CountWork();
             result.push_back(vals.KeyOf(stored));
         }
 
@@ -5082,6 +5104,7 @@ public:
         result.reserve(vals.size());
         for (const auto& [stored, value] : vals)
         {
+            CountWork();
             result.push_back(KeyValuePair{ vals.KeyOf(stored), value });
         }
 
