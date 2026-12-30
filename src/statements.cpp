@@ -187,6 +187,85 @@ const InternalValueList* PlainListItems(const InternalValue& value)
     return list->GetMutableItems();
 }
 
+// Whether a filtered loop over a tuple of names can yield the item as it is, with nothing Jinja2 does differently: it
+// is a tuple of its own already (a pair of dict.items() too), or a list that unpacks the same again and that no one can
+// read as `loop.previtem` or `loop.nextitem` (`loopVisible`)
+bool KeepsFilteredItem(TargetNodes target, const InternalValue& item, bool loopVisible)
+{
+    const auto& root = target[0];
+    if (root.size != root.count + 1U)
+    {
+        return false;
+    }
+    if (GetIf<KeyValuePair>(&item))
+    {
+        return true;
+    }
+    if (const auto list = AsList(item))
+    {
+        return list->IsTuple() || (!loopVisible && PlainListItems(item) != nullptr);
+    }
+    const auto map = AsMap(item);
+    const auto* host = map ? map->GetHostObject() : nullptr;
+    return host != nullptr && (host->IsTuple() || (!loopVisible && host->IsSequence()));
+}
+
+// What Jinja2 yields for a filtered loop over a tuple of names (docs/tasks/0725): a tuple of what the filter unpacked,
+// not the item, which may be read once only (a generator) and which the body unpacks again. One that cannot be unpacked
+// stays for AssignTo to report
+InternalValue TupleForTarget(TargetNodes target, const InternalValue& item, RenderContext& values)
+{
+    const auto& root = target[0];
+    const auto map = AsMap(item);
+    ListAdapter source;
+    if (const auto* pair = GetIf<KeyValuePair>(&item))
+    {
+        source = ListAdapter::CreateAdapter(InternalValueList{ pair->key, pair->value });
+    }
+    else if (!map || !map->GetIteration(source))
+    {
+        // A host's struct whose names are read by attribute, or an object that is not iterable
+        if (map && (map->GetObjectClass() || (map->HasAttributes() && std::all_of(target.begin() + 1, target.end(), [](const TargetNode& t) { return t.IsPlainName(); }))))
+        {
+            return item;
+        }
+        bool isConverted = false;
+        source = ConvertToList(item, isConverted, false);
+        if (!isConverted)
+        {
+            return item;
+        }
+    }
+    // One item past the targets is enough to tell that there are too many
+    InternalValueList items;
+    for (const auto& element : source)
+    {
+        items.push_back(element);
+        if (items.size() > root.count)
+        {
+            break;
+        }
+    }
+    if (items.size() == root.count)
+    {
+        std::size_t idx = 0;
+        ForEachItem(target, [&items, &idx, &values](TargetNodes sub) {
+            // A nested tuple is part of the item the loop yields, which `loop` shows
+            if (sub[0].isTuple && !KeepsFilteredItem(sub, items[idx], true))
+            {
+                items[idx] = TupleForTarget(sub, items[idx], values);
+            }
+            ++idx;
+        });
+    }
+    auto tuple = ListAdapter::CreateAdapter(std::move(items));
+    tuple.MarkAsTuple();
+    InternalValue result(std::move(tuple));
+    // What was taken out of the item may borrow from it
+    result.SetParentData(item);
+    return result;
+}
+
 // Python's assignment to a target: a name takes the value; a tuple `a, (b, c)` iterates
 // the value, which must yield exactly as many items as the tuple has targets, and assigns
 // them in turn, so a dict gives its keys. A host object (a reflected struct or another
@@ -2491,6 +2570,10 @@ ListAdapter ForStatement::CreateFilteredAdapter(const ListAdapter& loopItems, Re
                 auto curValue = e->GetCurrent();
                 try
                 {
+                    if (const auto target = values.Nodes()[m_target]; target[0].isTuple && !KeepsFilteredItem(target, curValue, m_bodyReadsLoop || m_bodyReachesContext))
+                    {
+                        curValue = TupleForTarget(target, curValue, values);
+                    }
                     AssignTo(values.Nodes()[m_target], curValue, tempContext, values);
                 }
                 catch (...)
@@ -2564,6 +2647,10 @@ bool ForStatement::FilterInFrame(IListAccessorEnumerator& items, Span<Slot> fram
                 continue;
             }
             auto curValue = items.GetCurrent();
+            if (!KeepsFilteredItem(target, curValue, m_bodyReadsLoop || m_bodyReachesContext))
+            {
+                curValue = TupleForTarget(target, curValue, values);
+            }
             AssignTo(target, curValue, sink, values);
             if (ConvertToBool(filter.Evaluate(values)))
             {
