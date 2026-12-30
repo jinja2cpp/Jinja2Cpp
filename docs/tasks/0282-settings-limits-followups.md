@@ -1,6 +1,6 @@
 ---
 status: in-progress
-pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1219
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1227
 priority: low
 area: api
 depends: [0262]
