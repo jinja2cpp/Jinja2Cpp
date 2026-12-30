@@ -3,7 +3,7 @@
 The decision is made in two places and never in the middle of an output: when an environment
 is constructed with an option outside the subset (Tier B), and when a template is loaded that the
 engine cannot parse. A template the engine renders that includes one it cannot parse raises the
-engine's error (task 0430 would route those names at load time). The policy is
+engine's error. The policy is
 ``fallback=`` of the environment, or the module default (``set_fallback``, the environment
 variable ``JINJA2CPP_FALLBACK``): ``"auto"``, ``"warn"`` or ``"never"``.
 """
