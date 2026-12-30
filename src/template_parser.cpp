@@ -832,6 +832,7 @@ void StatementsParser::NoteEnclosing(const StatementInfoList& statementsInfo, St
     info.openTypes = static_cast<std::uint16_t>(outer.openTypes | StatementInfo::Bit(info.type));
     info.nesting = outer.nesting + (info.type == StatementInfo::ElseIfStatement ? 0 : 1);
     info.namesScope = outer.namesScope;
+    info.blockScope = outer.blockScope;
     info.isVolatile = outer.isVolatile;
     info.inLoop = outer.inLoop;
     const auto size = statementsInfo.size();
@@ -851,6 +852,7 @@ void StatementsParser::NoteEnclosing(const StatementInfoList& statementsInfo, St
     case StatementInfo::BlockStatement:
         // Jinja2 compiles a block on its own
         info.isVolatile = false;
+        info.blockScope = static_cast<std::uint32_t>(size + 1);
         [[fallthrough]];
     case StatementInfo::MacroStatement:
     case StatementInfo::MacroCallStatement:

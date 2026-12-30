@@ -22,7 +22,9 @@ quadratic time in one step (measured without a sequence limit: each ran longer t
 
 Load has a quadratic walk too, reachable only with `maxBlockNesting` 0 (or a value in the thousands): a name is looked
 for in each scope open around it, 20,000 nested `for` tags take 1.3 s (`NameResolver::Find`; `AddAliases` and
-`MakeEntryBinding` for macros and `with`).
+`MakeEntryBinding` for macros and `with`). Another is on the error path and needs no setting: each wrong or unknown tag
+builds its message from all the open statements (`UnknownTagMessage`) and the parse goes on, so 80,000 `elif` with as many
+`{% endfor %}` after them take 53 s to fail.
 
 **Proposal.** Items 1 to 3 as linear algorithms, checked against Python on random inputs. Decide whether
 `UntrustedLimits()` should set a time limit by default: it has none because Python's sandbox has none to copy.

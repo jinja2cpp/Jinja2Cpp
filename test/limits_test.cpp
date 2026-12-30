@@ -1915,6 +1915,9 @@ TEST(LimitsScalingTest, ParsingOpenTagsIsLinear)
         [&](int n) { return repeat("{% if x %}{% else %}", n) + repeat("{% endif %}", n); },
         [&](int n) { return "{% macro m() %}" + repeat("{% if caller %}", n) + repeat("{% endif %}", n) + "{% endmacro %}"; },
         [&](int n) { return "{% autoescape x %}" + repeat("{% if x %}{{ x }}", n) + repeat("{% endif %}", n) + "{% endautoescape %}"; },
+        [&](int n) { return "{% if x %}" + repeat("{% elif y|nope %}{{ y|nope }}", n) + "{% endif %}"; },
+        [&](int n) { return "{% block b %}" + repeat("{% if x %}{{ y|nope }}", n) + repeat("{% endif %}", n) + "{% endblock %}"; },
+        [&](int n) { return repeat("{% macro m() %}{{ caller }}", (n + 3) / 4) + repeat("{% endmacro %}", (n + 3) / 4); },
     };
     constexpr int small = 5000;
     constexpr int large = 20000;

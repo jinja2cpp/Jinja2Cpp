@@ -382,6 +382,8 @@ struct StatementInfo
     // The size of the stack up to the innermost macro, call block, `generation` or block, this statement included; 0
     // for none
     std::uint32_t namesScope = 0;
+    // The size of the stack up to the innermost block, this statement included; 0 for none
+    std::uint32_t blockScope = 0;
     // The place in the stack of the `if` or `for` an `elif` or `else` is a branch of; of any other statement, its own
     std::uint32_t head = 0;
 
@@ -397,6 +399,8 @@ struct StatementInfo
         // One test of a mask, not a chain of compares: it runs for every statement (docs/tasks/0205)
         return (Bit(type) & FrameTypes()) != 0;
     }
+    // The types whose output Jinja2 compiles after a known `extends`
+    static constexpr unsigned CompiledTypes() { return Bit(MacroStatement) | Bit(MacroCallStatement) | Bit(SetStatement) | Bit(BlockStatement); }
     // All but the root and `if`: a tag in one of these is not at the top level
     static constexpr unsigned GuardingTypes() { return ~(Bit(TemplateRoot) | Bit(IfStatement) | Bit(ElseIfStatement)); }
     // Whether a statement of one of `types` is open here, this one included
@@ -494,9 +498,7 @@ enum class OutputCheck
 };
 JINJA2CPP_OUTLINE_INLINE OutputCheck OutputCheckAfterExtends(const TemplateRootInfo& root, const StatementInfoList& stack)
 {
-    constexpr unsigned compiled = StatementInfo::Bit(StatementInfo::MacroStatement) | StatementInfo::Bit(StatementInfo::MacroCallStatement)
-                                  | StatementInfo::Bit(StatementInfo::SetStatement) | StatementInfo::Bit(StatementInfo::BlockStatement);
-    if (stack.back().HasOpen(compiled))
+    if (stack.back().HasOpen(StatementInfo::CompiledTypes()))
     {
         return OutputCheck::None;
     }
@@ -2136,56 +2138,23 @@ private:
     void PlaceUnknownCallables(const StatementInfoList& statementsStack, std::size_t depth, std::size_t mark, bool isOutput)
     {
         bool deferred = false;
-        bool placed = false;
         bool compiled = !isOutput || !m_root.knownExtends;
         std::size_t unit = 0;
-        const auto end = statementsStack.rend();
-        for (auto p = std::prev(end, static_cast<std::ptrdiff_t>(depth)); p != end; ++p)
+        if (depth != 0)
         {
-            switch (p->type)
+            const auto& innermost = statementsStack[depth - 1];
+            compiled = compiled || innermost.HasOpen(StatementInfo::CompiledTypes());
+            if (innermost.blockScope != 0)
             {
-            case StatementInfo::MacroStatement:
-            case StatementInfo::MacroCallStatement:
-            case StatementInfo::SetStatement:
-            case StatementInfo::BlockStatement:
-                compiled = true;
-                break;
-            default:
-                break;
+                unit = statementsStack[innermost.blockScope - 1].token.range.startOffset + 1;
             }
-            if (!placed)
+            auto place = depth - 1;
+            while (place != 0 && (statementsStack[place].type == StatementInfo::ExtendsStatement || statementsStack[place].type == StatementInfo::TransStatement))
             {
-                switch (p->type)
-                {
-                case StatementInfo::IfStatement:
-                    deferred = true;
-                    placed = true;
-                    break;
-                case StatementInfo::ElseIfStatement:
-                {
-                    // An `elif` or `else` of an `if`, or the `else` of a loop
-                    auto head = p;
-                    while (head->type == StatementInfo::ElseIfStatement && std::next(head) != end)
-                    {
-                        ++head;
-                    }
-                    deferred = head->type == StatementInfo::IfStatement;
-                    placed = true;
-                    break;
-                }
-                case StatementInfo::ExtendsStatement:
-                case StatementInfo::TransStatement:
-                    break;
-                default:
-                    placed = true;
-                    break;
-                }
+                --place;
             }
-            if (p->type == StatementInfo::BlockStatement)
-            {
-                unit = p->token.range.startOffset + 1;
-                break;
-            }
+            // An `elif` or `else` is a branch of an `if`, or the `else` of a loop
+            deferred = statementsStack[statementsStack[place].head].type == StatementInfo::IfStatement;
         }
         if (!compiled || m_root.compilerExit)
         {
