@@ -15,7 +15,7 @@ if (CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     if (JINJA2CPP_STRICT_WARNINGS)
         # The library's own set (the root CMakeLists.txt)
         if (MSVC)
-            set(JINJA2CPP_TARGET_CXX_FLAGS /W4 /WX /external:W0 /wd4702)
+            set(JINJA2CPP_TARGET_CXX_FLAGS /W4 /WX /external:W0)
         else ()
             set(JINJA2CPP_TARGET_CXX_FLAGS -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wsign-conversion
                 -Wnon-virtual-dtor -Woverloaded-virtual -Wold-style-cast -Wimplicit-fallthrough -Werror)
@@ -58,6 +58,11 @@ else ()
     message(FATAL_ERROR "JINJA2CPP_BUILD_PYTHON with JINJA2CPP_DEPS_MODE=${JINJA2CPP_DEPS_MODE} needs nanobind installed in ${Python_EXECUTABLE}")
 endif ()
 message(STATUS "Jinja2C++ Python module: nanobind from ${nanobind_DIR}")
+
+# The root build's flags keep C4702 for the library; the module compiles nanobind's templates (docs/tasks/0174)
+if (MSVC AND JINJA2CPP_STRICT_WARNINGS)
+    list(APPEND JINJA2CPP_TARGET_CXX_FLAGS /wd4702)
+endif ()
 
 # NB_STATIC: nanobind's own runtime in the module; NB_SUPPRESS_WARNINGS: its headers are system
 # headers, so the library's strict warnings apply to the module's own code only;

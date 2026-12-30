@@ -7,7 +7,7 @@ option(JINJA2CPP_CLI_STATIC "Link the jinja2cpp tool without shared libraries: f
 add_library(jinja2cpp_cli_lib STATIC cli.cpp cli.h lint.cpp lint.h yaml.cpp yaml.h)
 target_include_directories(jinja2cpp_cli_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/../common)
 target_link_libraries(jinja2cpp_cli_lib PUBLIC ${LIB_TARGET_NAME} jinja2cpp::nlohmann_json yaml-cpp::yaml-cpp)
-target_compile_options(jinja2cpp_cli_lib PRIVATE ${JINJA2CPP_TARGET_CXX_FLAGS})
+target_compile_options(jinja2cpp_cli_lib PRIVATE ${JINJA2CPP_DEPENDENT_CXX_FLAGS})
 set_target_properties(jinja2cpp_cli_lib PROPERTIES
     CXX_STANDARD ${JINJA2CPP_CXX_STANDARD}
     CXX_STANDARD_REQUIRED ON)
@@ -18,7 +18,7 @@ if (WIN32)
     # CommandLineToArgvW: the command line as UTF-16 (docs/tasks/0684)
     target_link_libraries(jinja2cpp_cli PRIVATE shell32)
 endif ()
-target_compile_options(jinja2cpp_cli PRIVATE ${JINJA2CPP_TARGET_CXX_FLAGS})
+target_compile_options(jinja2cpp_cli PRIVATE ${JINJA2CPP_DEPENDENT_CXX_FLAGS})
 # The program is called `jinja2cpp`; the library of that name has its own file name and, with MSVC,
 # its own PDB
 set_target_properties(jinja2cpp_cli PROPERTIES

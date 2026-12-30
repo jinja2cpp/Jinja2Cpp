@@ -6,7 +6,7 @@ add_executable(jinja2cpp_llm_examples llm_adapters_check.cpp)
 add_executable(jinja2cpp_render_chat render_chat.cpp)
 foreach (_target jinja2cpp_llm_examples jinja2cpp_render_chat)
     target_link_libraries(${_target} PRIVATE ${LIB_TARGET_NAME} jinja2cpp::nlohmann_json)
-    target_compile_options(${_target} PRIVATE ${JINJA2CPP_TARGET_CXX_FLAGS})
+    target_compile_options(${_target} PRIVATE ${JINJA2CPP_DEPENDENT_CXX_FLAGS})
     set_target_properties(${_target} PROPERTIES
         CXX_STANDARD ${JINJA2CPP_CXX_STANDARD}
         CXX_STANDARD_REQUIRED ON)

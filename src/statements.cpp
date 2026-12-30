@@ -202,36 +202,38 @@ void AssignTo(TargetNodes target, InternalValue value, Sink& sink, RenderContext
         if constexpr (SinkSetsAttributes<Sink>::value)
         {
             sink.SetAttr(target, std::move(value), values);
-            return;
         }
-        // `set ns.attr = ...` changes a namespace() object wherever it is defined
-        // Through the lookup cache, as a read of the name: a body that makes no cached lookup
-        // (HomeCall::Run) has no set statement (detail::NeedsNoContext)
-        const auto found = values.FindValueCached(nodes.KeyOf(root.name), root.cacheSlot, [&root, &nodes] { return NameOf(root, nodes); });
-        const auto ns = found ? AsMap(*found) : std::nullopt;
-        if (!ns || !ns->IsNamespace())
+        else
         {
-            throw TemplateRuntimeError("cannot assign attribute on non-namespace object");
-        }
-        // The store may close a reference cycle, which the render frees when it ends
-        methods::NoteContainerStore(*found, value);
-        // A namespace keeps its attributes in a dict of its own (SharedDictAdapter): stored
-        // there directly, the name is built only for one it has not and the value moves in (docs/tasks/0629)
-        auto* items = ns->GetMutableItems();
-        JINJA2CPP_ASSERT(items);
-        const auto attr = nodes.Text(root.attr);
-        // An attribute it has takes the value in place, with one lookup
-        if (auto old = items->FindName(attr); old != items->end())
-        {
-            // ... and what it replaces may be one that a template module's earlier call made
-            if (CycleCollector::InModuleCall())
+            // `set ns.attr = ...` changes a namespace() object wherever it is defined
+            // Through the lookup cache, as a read of the name: a body that makes no cached lookup
+            // (HomeCall::Run) has no set statement (detail::NeedsNoContext)
+            const auto found = values.FindValueCached(nodes.KeyOf(root.name), root.cacheSlot, [&root, &nodes] { return NameOf(root, nodes); });
+            const auto ns = found ? AsMap(*found) : std::nullopt;
+            if (!ns || !ns->IsNamespace())
             {
-                CycleCollector::NoteDropped(old->second);
+                throw TemplateRuntimeError("cannot assign attribute on non-namespace object");
             }
-            old->second = std::move(value);
-            return;
+            // The store may close a reference cycle, which the render frees when it ends
+            methods::NoteContainerStore(*found, value);
+            // A namespace keeps its attributes in a dict of its own (SharedDictAdapter): stored
+            // there directly, the name is built only for one it has not and the value moves in (docs/tasks/0629)
+            auto* items = ns->GetMutableItems();
+            JINJA2CPP_ASSERT(items);
+            const auto attr = nodes.Text(root.attr);
+            // An attribute it has takes the value in place, with one lookup
+            if (auto old = items->FindName(attr); old != items->end())
+            {
+                // ... and what it replaces may be one that a template module's earlier call made
+                if (CycleCollector::InModuleCall())
+                {
+                    CycleCollector::NoteDropped(old->second);
+                }
+                old->second = std::move(value);
+                return;
+            }
+            items->SetString(std::string(attr), std::move(value));
         }
-        items->SetString(std::string(attr), std::move(value));
         return;
     }
     if (!root.isTuple)
