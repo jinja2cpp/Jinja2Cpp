@@ -1349,7 +1349,12 @@ JINJA2CPP_HOT_INLINE InternalValue BinaryExpression::ApplyInline(const InternalV
     {
         const auto* leftInt = GetIf<int64_t>(&leftVal);
         const auto* rightInt = GetIf<int64_t>(&rightVal);
-        return leftInt && rightInt ? visitors::BinaryMathOperation(m_oper).ApplyToInts(*leftInt, *rightInt) : ApplyToMixedNumbers(leftVal, rightVal);
+        // Not in a conditional expression: MSVC does not inline a function that returns a class there (C4714, /WX)
+        if (leftInt && rightInt)
+        {
+            return visitors::BinaryMathOperation(m_oper).ApplyToInts(*leftInt, *rightInt);
+        }
+        return ApplyToMixedNumbers(leftVal, rightVal);
     }
     return ApplyToValues(leftVal, rightVal, context);
 }
