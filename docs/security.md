@@ -163,8 +163,8 @@ Nesting is bounded by `Settings::Limits` fields with defaults set close to where
 stops: render nesting `maxRenderDepth` 256, expression nesting `maxExpressionDepth` 70,
 operator chains `maxExpressionOperators` 491, block nesting `maxBlockNesting` 248, each
 reported as 12. These are defaults, not hard ceilings: a host can raise them, and 0 turns a
-counter off, leaving only the thread stack check (with `maxBlockNesting` 0, deeply nested
-blocks parse in quadratic time, [0282](tasks/0282-settings-limits-followups.md)). Keep the
+counter off, leaving only the thread stack check (with `maxBlockNesting` 0, a name is looked for in every
+scope open around it, so deeply nested loops load in quadratic time). Keep the
 defaults, or lower values, for tier 1.
 
 `Settings::Limits` adds bounds that are off by default (see `template_env.h` for each field's

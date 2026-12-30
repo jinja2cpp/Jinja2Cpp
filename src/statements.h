@@ -1011,6 +1011,9 @@ public:
         m_specialNames |= names & ~m_assignedNames;
     }
 
+    // Whether the body used or assigned each of these names already: a later use changes nothing
+    [[nodiscard]] bool KnowsSpecialNames(unsigned names) const { return (names & ~(m_specialNames | m_assignedNames)) == 0; }
+
     // The body assigns these names
     void DiscardSpecialNames(unsigned names)
     {
@@ -1260,6 +1263,7 @@ public:
     void SetResetsAtEnd(ArenaSpan<SlotName> names) { m_resetsAtEnd = names; }
     // As MacroStatement's: the body is a call block's in transformers, whose own `caller`, `varargs` and
     // `kwargs` hide the enclosing macro's when the body reads them before assigning them (docs/tasks/0448)
+    [[nodiscard]] bool KnowsSpecialNames(unsigned names) const { return (names & ~(m_specialNames | m_assignedNames)) == 0; }
     void AddSpecialNames(unsigned names) { m_specialNames |= names & ~m_assignedNames; }
     void DiscardSpecialNames(unsigned names) { m_assignedNames |= names & ~m_specialNames; }
 

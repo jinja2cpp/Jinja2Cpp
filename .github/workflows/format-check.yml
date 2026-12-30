@@ -45,14 +45,15 @@ jobs:
     # test/ still has hand-aligned tables, and python/src/ was never formatted as a whole, so
     # only lines touched by the pull request are checked there. src/ and include/ are left to the whole-file step above: given
     # a vendored file, git clang-format reports it as emptied (.clang-format-ignore).
+    # The base is the first parent of the merge commit checked out: the event's base.sha is that of
+    # the last sync, which would blame the pull request for lines master changed since. git
+    # clang-format exits with 1 where it prints a diff.
     - name: Check formatting of changed lines
-      env:
-        BASE_SHA: ${{ github.event.pull_request.base.sha }}
       run: |
-        out=$(git clang-format-18 --binary clang-format-18 --diff --extensions cpp,h,hpp "$BASE_SHA" -- test python/src)
-        if [ -n "$out" ] && ! grep -q -e 'no modified files to format' -e 'did not modify any files' <<<"$out"; then
+        base=$(git rev-parse HEAD^1)
+        if ! out=$(git clang-format-18 --binary clang-format-18 --diff --extensions cpp,h,hpp "$base" -- test python/src); then
           echo "$out"
-          echo "::error::Changed lines are not clang-format clean. Run: git clang-format $BASE_SHA"
+          echo "::error::Changed lines are not clang-format clean. Run: git clang-format $base"
           exit 1
         fi
         echo "Changed lines are clang-format clean."

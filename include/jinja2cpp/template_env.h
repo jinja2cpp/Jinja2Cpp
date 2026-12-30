@@ -263,7 +263,9 @@ struct Settings
         std::uint32_t maxExpressionOperators = 491;
         //! Statement blocks open at once, the template's top level included, `elif` and `else` not. The default
         //! stops where Python Jinja2 does (248 nested `block`, `with`, `filter` tags); CPython's compiler stops
-        //! nested `if` and `for` earlier, which Jinja2C++ does not copy
+        //! nested `if` and `for` earlier, which Jinja2C++ does not copy. 0, which leaves only the check of the
+        //! thread's stack, is for trusted templates: a name is looked for in each scope open around it (a loop, a
+        //! `with`, a macro), so Load may take time in the square of the depth
         std::uint32_t maxBlockNesting = 248;
         //! Bytes the strings, lists and dicts a Render builds may hold at once: each is counted when it is made or
         //! grows and released when it is freed, so a render that keeps what it builds stops while one that drops it

@@ -170,11 +170,7 @@ bool AcceptsClosingKeyword(const NodeArena& nodes, const StatementInfoList& stat
         return false;
     }
     const auto& last = statementsInfo.back();
-    std::size_t head = statementsInfo.size() - 1;
-    while (head > 1 && statementsInfo[head].type == StatementInfo::ElseIfStatement)
-    {
-        --head;
-    }
+    const std::size_t head = statementsInfo.back().head;
     switch (statementsInfo[head].type)
     {
     case StatementInfo::IfStatement:
@@ -208,11 +204,7 @@ bool IsExpectedEndTag(const NodeArena& nodes, const StatementInfoList& statement
         return false;
     }
     // The innermost entry: an `elif` or `else` continues the statement below it
-    std::size_t head = statementsInfo.size() - 1;
-    while (head > 1 && statementsInfo[head].type == StatementInfo::ElseIfStatement)
-    {
-        --head;
-    }
+    const std::size_t head = statementsInfo.back().head;
     OpenTag tag;
     if (!DescribeOpenTag(nodes, statementsInfo[head], statementsInfo.back(), tag))
     {
@@ -301,7 +293,7 @@ StatementsParser::ParseResult StatementsParser::Parse(LexScanner& lexer, Stateme
     m_names.SetInBranch(!statementsInfo.empty() && !StatementInfo::OwnsFrame(statementsInfo.back().type) && !IsLoopElse(statementsInfo));
 
     // In volatile code Jinja2 folds none of the statement's expressions (compiler.py optimizeconst, docs/tasks/0570)
-    m_volatile = InVolatileCode(m_root, m_nodes, statementsInfo);
+    m_volatile = InVolatileCode(statementsInfo);
 
     auto keyword = tok.keyword;
     // Jinja2: required blocks can only contain comments or whitespace
@@ -422,10 +414,7 @@ StatementsParser::ParseResult StatementsParser::Parse(LexScanner& lexer, Stateme
     if (result)
     {
         // Each open block is a level of render recursion; elif and else branches are not
-        const auto openBlocks = std::count_if(statementsInfo.begin(), statementsInfo.end(), [](const StatementInfo& info) {
-            return info.type != StatementInfo::ElseIfStatement;
-        });
-        if (static_cast<std::size_t>(openBlocks) > detail::t_parseLimits.maxBlockNesting)
+        if (!statementsInfo.empty() && statementsInfo.back().nesting > detail::t_parseLimits.maxBlockNesting)
         {
             return MakeParseError(ErrorCode::RecursionLimitExceeded, tok);
         }
@@ -836,31 +825,54 @@ nonstd::expected<ParsedTarget, ParseError> StatementsParser::ParseAssignTarget(L
     return AssignTargetParser(lexer, m_nodes).Parse(withNamespace);
 }
 
+// What the statement keeps about the ones open around it (StatementInfo::openTypes and on), read off the innermost of them
+void StatementsParser::NoteEnclosing(const StatementInfoList& statementsInfo, StatementInfo& info) const
+{
+    const auto& outer = statementsInfo.back();
+    info.openTypes = static_cast<std::uint16_t>(outer.openTypes | StatementInfo::Bit(info.type));
+    info.nesting = outer.nesting + (info.type == StatementInfo::ElseIfStatement ? 0 : 1);
+    info.namesScope = outer.namesScope;
+    info.blockScope = outer.blockScope;
+    info.isVolatile = outer.isVolatile;
+    info.inLoop = outer.inLoop;
+    const auto size = statementsInfo.size();
+    info.head = info.type == StatementInfo::ElseIfStatement ? outer.head : static_cast<std::uint32_t>(size);
+    switch (info.type)
+    {
+    case StatementInfo::ForStatement:
+        info.inLoop = true;
+        break;
+    case StatementInfo::ElseIfStatement:
+        // A loop's `else` body is outside the loop
+        if (outer.type == StatementInfo::ForStatement)
+        {
+            info.inLoop = statementsInfo[size - 2].inLoop;
+        }
+        break;
+    case StatementInfo::BlockStatement:
+        // Jinja2 compiles a block on its own
+        info.isVolatile = false;
+        info.blockScope = static_cast<std::uint32_t>(size + 1);
+        [[fallthrough]];
+    case StatementInfo::MacroStatement:
+    case StatementInfo::MacroCallStatement:
+    case StatementInfo::GenerationStatement: // a call block's body in transformers
+        info.inLoop = false;
+        info.namesScope = static_cast<std::uint32_t>(size + 1);
+        break;
+    case StatementInfo::AutoescapeStatement:
+        info.isVolatile = info.isVolatile || m_nodes.Get<AutoescapeStatement>(info.renderer).IsVolatile();
+        break;
+    default:
+        break;
+    }
+}
+
 // `break` and `continue` belong to the innermost loop of the same function: a macro, call
 // or block body starts a new one, and a loop's `else` body is outside the loop
 StatementsParser::ParseResult StatementsParser::ParseLoopControl(StatementInfoList& statementsInfo, const Token& stmtTok, LoopControl control)
 {
-    bool inLoop = false;
-    bool inElse = false;
-    for (auto p = statementsInfo.rbegin(); p != statementsInfo.rend() && !inLoop; ++p)
-    {
-        switch (p->type)
-        {
-        case StatementInfo::ForStatement:
-            inLoop = !inElse;
-            break;
-        case StatementInfo::MacroStatement:
-        case StatementInfo::MacroCallStatement:
-        case StatementInfo::BlockStatement:
-        case StatementInfo::GenerationStatement: // a call block's body in transformers
-        case StatementInfo::TemplateRoot:
-            return MakeParseError(ErrorCode::UnexpectedStatement, stmtTok);
-        default:
-            break;
-        }
-        inElse = p->type == StatementInfo::ElseIfStatement;
-    }
-    if (!inLoop)
+    if (!statementsInfo.back().inLoop)
     {
         return MakeParseError(ErrorCode::UnexpectedStatement, stmtTok);
     }
@@ -920,7 +932,7 @@ StatementsParser::ParseResult StatementsParser::ParseEndFor(LexScanner&, Stateme
     renderer.SetBodyReadsLoop(renderer.IsRecursive() || bodyEndReads != info.marks.loopReads);
     renderer.SetBodyReachesContext(bodyEndContextNodes != info.marks.contextNodes);
     // An included template reads the loop it is included from only outside its own loops' bodies
-    const bool inFor = std::any_of(statementsInfo.begin(), statementsInfo.end(), [](const StatementInfo& outer) { return outer.type == StatementInfo::ForStatement; });
+    const bool inFor = statementsInfo.back().HasOpen(StatementInfo::Bit(StatementInfo::ForStatement));
     if (!inFor)
     {
         m_nodes.NoteLoopReadsInFor(bodyEndReads - info.marks.loopReads);
@@ -1064,7 +1076,7 @@ StatementsParser::ParseResult StatementsParser::ParseSet(LexScanner& lexer, Stat
     }
     // Jinja2: "Can't assign to special loop variable in for-loop target", for a `set` anywhere
     // in a loop, a macro or block defined there included
-    if (target->namesLoop && std::any_of(statementsInfo.begin(), statementsInfo.end(), [](const StatementInfo& info) { return info.type == StatementInfo::ForStatement; }))
+    if (target->namesLoop && statementsInfo.back().HasOpen(StatementInfo::Bit(StatementInfo::ForStatement)))
     {
         return MakeParseError(ErrorCode::UnexpectedToken, targetTok);
     }
@@ -1204,15 +1216,13 @@ StatementsParser::ParseResult StatementsParser::ParseBlock(LexScanner& lexer, St
     // makes those loops extended as if their bodies named `loop` (CodeGenerator.visit_For), and an include in the block
     // sees that `loop` (docs/tasks/0584). In a loop's `else` the read is counted for the template, not the loop's body: the
     // template then passes over an included `loop` as it should (HideIncludingLoop)
-    if (isScoped && std::any_of(statementsInfo.begin(), statementsInfo.end(), [](const StatementInfo& info) { return info.type == StatementInfo::ForStatement; }))
+    if (isScoped && statementsInfo.back().HasOpen(StatementInfo::Bit(StatementInfo::ForStatement)))
     {
         m_nodes.NoteLoopRead();
     }
     // Only `if` keeps Jinja2's frame at the top level (Frame.soft); every other statement
     // around the block opens an inner frame, where `visit_Block` calls the block unguarded
-    const bool inPlace = std::any_of(statementsInfo.begin(), statementsInfo.end(), [](const StatementInfo& info) {
-        return info.type != StatementInfo::TemplateRoot && info.type != StatementInfo::IfStatement && info.type != StatementInfo::ElseIfStatement;
-    });
+    const bool inPlace = statementsInfo.back().HasOpen(StatementInfo::GuardingTypes());
     m_nodes.Get<BlockStatement>(blockRenderer).SetInPlace(inPlace);
     if (!m_root.AddBlock(m_nodes, blockRenderer))
     {
@@ -1279,12 +1289,9 @@ StatementsParser::ParseResult StatementsParser::ParseExtends(LexScanner& lexer, 
     }
 
     // Jinja2 allows `extends` at the top level only, which `if` does not leave
-    for (auto& info : statementsInfo)
+    if (statementsInfo.back().HasOpen(StatementInfo::GuardingTypes()))
     {
-        if (info.type != StatementInfo::TemplateRoot && info.type != StatementInfo::IfStatement && info.type != StatementInfo::ElseIfStatement)
-        {
-            return MakeParseError(ErrorCode::UnexpectedStatement, stmtTok);
-        }
+        return MakeParseError(ErrorCode::UnexpectedStatement, stmtTok);
     }
 
     ExpressionParser exprParser(m_settings, m_env, m_nodes, m_names, m_unknown);
@@ -1555,7 +1562,7 @@ StatementsParser::ParseResult StatementsParser::ParseEndMacro(LexScanner&, State
 bool StatementsParser::AtTopLevel(const StatementInfoList& statementsInfo)
 {
     // Only `if` branches lie between the root and a top-level statement
-    return std::none_of(statementsInfo.begin() + (statementsInfo.empty() ? 0 : 1), statementsInfo.end(), [](const StatementInfo& info) { return StatementInfo::OwnsFrame(info.type); });
+    return statementsInfo.empty() || !statementsInfo.back().HasOpen(StatementInfo::FrameTypes() & ~StatementInfo::Bit(StatementInfo::TemplateRoot));
 }
 
 namespace
@@ -2245,7 +2252,6 @@ StatementsParser::ParseResult StatementsParser::ParseAutoescape(LexScanner& lexe
     }
 
     const bool isVolatile = !m_nodes[*valueExpr].IsFoldable(m_nodes);
-    m_root.hasVolatileAutoescape = m_root.hasVolatileAutoescape || isVolatile;
     auto renderer = m_nodes.Make<AutoescapeStatement>(*valueExpr, isVolatile);
     if (isVolatile)
     {
