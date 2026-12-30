@@ -471,9 +471,10 @@ void NameResolver::AddAliases(FrameId frameId, std::size_t firstEntry, const Nod
         if (const auto entry = entries.find(store.name); entry != entries.end())
         {
             m_entryNames[entry->second].isAlias = true;
+            m_entryNames[entry->second].isInBranch = store.kind == StoreKind::Branch;
             continue;
         }
-        m_entryNames.push_back(EntryName{ frameId, HashedName::Hash(store.name), store.name, false, true });
+        m_entryNames.push_back(EntryName{ frameId, HashedName::Hash(store.name), store.name, false, true, store.kind == StoreKind::Branch });
     }
 }
 
@@ -597,9 +598,10 @@ void NameResolver::ResolveEntryBindings(NodeArena& nodes, bool isIndexed)
         for (auto entry = first; entry != last; ++entry)
         {
             const bool isOutside = isIndexed ? entry->isBoundOutside : IsBoundOutside(frameId, *entry, nodes);
-            if (isOutside ? entry->isAlias : entry->isUndefined)
+            const bool isAlias = isOutside || entry->isInBranch;
+            if (isAlias ? entry->isAlias : entry->isUndefined)
             {
-                (isOutside ? aliases : names).push_back(SlotName{ nodes.MakeText(entry->name), entry->hash });
+                (isAlias ? aliases : names).push_back(SlotName{ nodes.MakeText(entry->name), entry->hash });
             }
         }
         auto& binding = nodes[m_frames[frameId].entry];

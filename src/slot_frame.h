@@ -68,6 +68,10 @@ struct SlotName
     // the resolver blanked
     static constexpr std::size_t ReadsMarker = 0x0655;
     static constexpr std::string_view ReadsMarkerName = "-";
+    // The entry of the aliases of a block or a template of a chain after which come those its body also stores in a
+    // branch (NameResolver::MakeAliases): Jinja2 passes these to an include, as it does the names a body stored
+    static constexpr std::size_t StoresMarker = 0x0729;
+    static constexpr std::string_view StoresMarkerName = "+";
 };
 
 // A value a unit binds by index. Unbound until the statement that binds it runs, so that a
@@ -158,14 +162,17 @@ struct ScopeView
 
     FrameView view;
     // The scope's index among the context's own scopes
-    std::size_t scopeIndex = 0;
+    std::uint32_t scopeIndex = 0;
+    // With a link: the scopes from there down are a context to the closure, a block's kept past its call, which passes
+    // over the names bound there at entry as the block did (RenderContext::PassOverEntryBindings, docs/tasks/0729)
+    bool isContextBelow = false;
     // The static link of a closure's body (docs/design/0038-lexical-scoping-plan.md): once a
     // lookup has searched the scope and its views, it goes on below scope `linkBelow`, an index
     // among all the scopes the context sees, passing over the scopes the caller pushed above
     // the place the closure was defined. NoLink for the others
     std::size_t linkBelow = NoLink;
 
-    bool operator==(const ScopeView& other) const { return view == other.view && scopeIndex == other.scopeIndex && linkBelow == other.linkBelow; }
+    bool operator==(const ScopeView& other) const { return view == other.view && scopeIndex == other.scopeIndex && linkBelow == other.linkBelow && isContextBelow == other.isContextBelow; }
     bool operator!=(const ScopeView& other) const { return !(*this == other); }
 };
 } // namespace v2

@@ -12,6 +12,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string_view>
+#include <tuple>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -137,7 +138,9 @@ std::unordered_set<NameResolver::FrameName, NameResolver::FrameNameHash> NameRes
     {
         for (const auto& store : m_stores)
         {
-            if (const auto& home = homes[store.frame]; home.inMacro && store.kind != StoreKind::Hidden)
+            // So may a macro one that the body around it stores in a branch (docs/tasks/0729)
+            const auto& home = homes[store.frame];
+            if (home.inMacro ? store.kind != StoreKind::Hidden : (home.frame == store.frame && store.kind == StoreKind::Branch))
             {
                 inMacros.insert({ home.frame, store.name });
             }
@@ -158,38 +161,50 @@ ArenaSpan<SlotName> NameResolver::MakeAliases(FrameId root, NodeArena& nodes) co
     {
         return {};
     }
-    std::vector<std::pair<FrameId, SlotName>> found;
-    const auto add = [&inMacros, &found, &nodes](FrameId frame, std::string_view name) {
+    struct Alias
+    {
+        FrameId frame;
+        // The body stores the name too, in a branch
+        bool isStored;
+        SlotName name;
+    };
+    std::vector<Alias> found;
+    const auto add = [&inMacros, &found, &nodes](FrameId frame, std::string_view name, bool isStored) {
         // Each name once. A block's `super` is its own
         if (name != "loop" && name != "super" && inMacros.erase({ frame, name }) != 0)
         {
-            found.emplace_back(frame, SlotName{ nodes.MakeText(name), HashedName::Hash(name) });
+            found.push_back({ frame, isStored, SlotName{ nodes.MakeText(name), HashedName::Hash(name) } });
         }
     };
-    for (std::size_t idx = 0; idx != m_reads.size(); ++idx)
-    {
-        if (const auto frame = ReadFrame(idx); homes[frame].frame == frame)
-        {
-            add(frame, ReadName(idx, nodes).name);
-        }
-    }
     for (const auto& store : m_stores)
     {
         if (homes[store.frame].frame == store.frame && store.kind == StoreKind::Branch)
         {
-            add(store.frame, store.name);
+            add(store.frame, store.name, true);
         }
     }
-    std::stable_sort(found.begin(), found.end(), [](const auto& lhs, const auto& rhs) { return lhs.first < rhs.first; });
+    for (std::size_t idx = 0; idx != m_reads.size(); ++idx)
+    {
+        if (const auto frame = ReadFrame(idx); homes[frame].frame == frame)
+        {
+            add(frame, ReadName(idx, nodes).name, false);
+        }
+    }
+    std::stable_sort(found.begin(), found.end(), [](const Alias& lhs, const Alias& rhs) { return std::tie(lhs.frame, lhs.isStored) < std::tie(rhs.frame, rhs.isStored); });
     ArenaSpan<SlotName> ofRoot;
     SmallVector<SlotName, 8> names;
     for (auto first = found.begin(); first != found.end();)
     {
-        const auto frame = first->first;
+        const auto frame = first->frame;
         names.clear();
-        for (; first != found.end() && first->first == frame; ++first)
+        for (bool isStored = false; first != found.end() && first->frame == frame; ++first)
         {
-            names.push_back(first->second);
+            if (first->isStored && !isStored)
+            {
+                isStored = true;
+                names.push_back({ nodes.MakeText(SlotName::StoresMarkerName), SlotName::StoresMarker });
+            }
+            names.push_back(first->name);
         }
         const auto span = nodes.MakeSpan(names);
         if (frame == root)
