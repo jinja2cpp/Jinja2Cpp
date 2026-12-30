@@ -19,6 +19,30 @@
    "output": "2,3,4,"
   },
   {
+   "id": "globals.range_without_arguments",
+   "template": "{{ range() }}",
+   "context": {},
+   "env": {},
+   "templates": {},
+   "error": {
+    "phase": "render",
+    "type": "TypeError",
+    "message": "range expected at least 1 argument, got 0"
+   }
+  },
+  {
+   "id": "globals.range_without_arguments_loop",
+   "template": "{% for i in range() %}x{% endfor %}",
+   "context": {},
+   "env": {},
+   "templates": {},
+   "error": {
+    "phase": "render",
+    "type": "TypeError",
+    "message": "range expected at least 1 argument, got 0"
+   }
+  },
+  {
    "id": "globals.range_keyword_arg",
    "template": "{{ range(stop=2)|list }}",
    "context": {},

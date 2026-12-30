@@ -497,7 +497,7 @@ void NameResolver::MarkCandidateReads(FrameId frameId, Span<EntryCandidate> cand
     // made quadratic (docs/tasks/0676): once the scans pass a few times the reads made, an index answers
     constexpr std::size_t scansPerRead = 4;
     constexpr std::size_t freeScans = 4096;
-    if ((m_largeIndexes && m_largeIndexes->hasReads) || (lastStore > firstRead && m_entryWork + (lastStore - firstRead) > (scansPerRead * m_reads.size()) + freeScans))
+    if ((m_rare && m_rare->hasReads) || (lastStore > firstRead && m_entryWork + (lastStore - firstRead) > (scansPerRead * m_reads.size()) + freeScans))
     {
         MarkIndexedReads(frameId, candidates, nodes);
         return;
@@ -936,9 +936,12 @@ NameResolver::DeclarationIndex NameResolver::MakeDeclarationIndex(const NodeAren
             }
         }
     };
-    for (const auto frame : m_selfReads)
+    if (m_rare)
     {
-        addRead(frame, "self");
+        for (const auto frame : m_rare->selfReads)
+        {
+            addRead(frame, "self");
+        }
     }
     for (std::size_t idx = 0; idx < m_reads.size(); ++idx)
     {

@@ -13,7 +13,6 @@
 #include <jinja2cpp/value.h>
 #include <jinja2cpp/value_ptr.h>
 
-#include <fmt/core.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -1241,6 +1240,8 @@ struct StringObject final : ValueObject
     // The caller writes them before it shares the object
     static IntrusivePtr<StringObject> Make(size_t size)
     {
+        // Who asked for the object writes `size` characters next
+        CountWork(size);
         const bool counted = RenderMemoryCounted();
         if (counted)
         {
@@ -2668,6 +2669,14 @@ template<typename CharT>
 std::vector<std::basic_string_view<CharT>> SplitCodePoints(std::basic_string_view<CharT> str)
 {
     std::vector<std::basic_string_view<CharT>> result;
+    if (CountsWork())
+    {
+        ForEachCodePoint(str, [&result](auto ch) {
+            CountWork();
+            result.push_back(ch);
+        });
+        return result;
+    }
     ForEachCodePoint(str, [&result](auto ch) { result.push_back(ch); });
     return result;
 }
@@ -2687,6 +2696,20 @@ inline void NoteItemRead(InternalValue& value, const InternalValue& container)
 }
 // Subscript(val, name, &values) for a template's read of x.name, which also notes the read (NoteItemRead)
 InternalValue SubscriptRead(const InternalValue& val, const std::string& subscript, RenderContext& values);
+// As ResolveCallOperator, for a map or callable a template reads from `container` (NoteItemRead)
+void ResolveReadItem(InternalValue& result, const InternalValue& container, RenderContext& values);
+// SubscriptRead of `map`, which `container` holds. Inline: a frame of its own would have a stack canary, as every
+// frame that calls for a value has with GCC (docs/tasks/0454)
+inline InternalValue SubscriptRead(const MapRef& map, const InternalValue& container, const std::string& subscript, RenderContext& values)
+{
+    auto result = map.GetValueByName(subscript);
+    // One comparison for the usual scalars and strings
+    if (detail::InternalValueAccess::Data(result).index() >= detail::IndexOf<detail::MapHandle>)
+    {
+        ResolveReadItem(result, container, values);
+    }
+    return result;
+}
 // The call operator of an engine object (joiner(), loop) is the engine's slot, which the call path
 // reads with Subscript(fn, "operator()"); x['operator()'] does not see it, as Python's objects
 // have no such item. A namespace's attributes are its own (docs/tasks/0420)

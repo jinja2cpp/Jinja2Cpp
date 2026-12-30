@@ -12,7 +12,7 @@
 #include <jinja2cpp/string_helpers.h>
 #include <jinja2cpp/value.h>
 
-#include <fmt/format.h>
+#include "fmt_include.h"
 
 #include <algorithm>
 #include <cmath>
@@ -496,6 +496,8 @@ std::optional<std::string> MakeDictKey(const InternalValue& key, const char** un
         }
         return std::nullopt;
     }
+    // The token is copied from the key's text, then hashed
+    CountWork(token.size());
     return token;
 }
 
@@ -723,6 +725,7 @@ TemplateDict::iterator TemplateDict::SetString(std::string name, InternalValue v
         pos->second = std::move(value);
         return pos;
     }
+    CountWork();
     // A new entry is counted before it is added
     std::uint64_t bytes = 0;
     if (counted)

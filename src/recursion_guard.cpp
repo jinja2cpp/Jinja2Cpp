@@ -157,17 +157,26 @@ detail::ThreadStack ThreadStackOf(std::uintptr_t low, std::uintptr_t high) noexc
 
 namespace detail
 {
+namespace
+{
+// Finds the bounds of the thread's stack, once a thread. Out of line, as StepsSlow
+JINJA2CPP_NOINLINE void FindThreadStack(ThreadStack& stack)
+{
+    const auto bounds = CurrentThreadStack();
+    // A stack of unknown bounds is not checked
+    const bool known = bounds.high > bounds.low;
+    const auto renderLimit = stack.renderLimit;
+    stack = known ? ThreadStackOf(bounds.low, bounds.high) : ThreadStack{ 0, 0, 0 };
+    stack.renderLimit = t_renderLimits.active || t_renderLimits.eachPiece ? renderLimit : stack.limit;
+}
+} // namespace
+
 bool StackNearlyExhaustedSlow(std::uintptr_t frame)
 {
     auto& stack = t_threadStack;
     if (stack.limit == UINTPTR_MAX)
     {
-        const auto bounds = CurrentThreadStack();
-        // A stack of unknown bounds is not checked
-        const bool known = bounds.high > bounds.low;
-        const auto renderLimit = stack.renderLimit;
-        stack = known ? ThreadStackOf(bounds.low, bounds.high) : ThreadStack{ 0, 0, 0 };
-        stack.renderLimit = t_renderLimits.active || t_renderLimits.eachPiece ? renderLimit : stack.limit;
+        FindThreadStack(stack);
     }
     // A frame below the stack runs on one of its own (a fiber, a coroutine): no check
     return frame >= stack.low && frame < stack.limit;
@@ -232,9 +241,28 @@ void PollDeadline()
     }
 }
 
+void CountWorkSlow(std::uint64_t units)
+{
+    auto& limits = t_renderLimits;
+    if (units < WorkPerPoll - limits.work)
+    {
+        limits.work += static_cast<std::uint32_t>(units);
+        return;
+    }
+    limits.work = 0;
+    PollDeadline();
+}
+
 namespace
 {
-void StepsSlow()
+[[noreturn]] JINJA2CPP_NOINLINE void ThrowOutputLimit()
+{
+    ThrowLimit("maxOutputSize", "the render wrote more characters than its output limit allows");
+}
+
+// Out of line, for CheckStackSlow, which every step of a render with limits takes: its frame would need the arrays of
+// the messages, and with them a stack canary (docs/tasks/0454)
+JINJA2CPP_NOINLINE void StepsSlow()
 {
     auto& limits = t_renderLimits;
     limits.stepsTaken += limits.chunk;
@@ -307,6 +335,13 @@ void InstallRenderLimits(const RenderLimits& limits)
 }
 } // namespace detail
 
+void WorkMeter::Poll()
+{
+    // Out of line and rare: a loop without a deadline would need 2^64 units to come here
+    m_left = detail::t_renderLimits.countsWork ? detail::WorkPerPoll : UINT64_MAX;
+    detail::PollDeadline();
+}
+
 void RenderLimitsScope::Install(const Settings::Limits* limitsOrNone, const BigIntBackend* bigInts)
 {
     m_saved = detail::t_renderLimits;
@@ -362,6 +397,7 @@ void RenderLimitsScope::Install(const Settings::Limits* limitsOrNone, const BigI
         if (limits.maxRenderTime < room)
         {
             state.hasDeadline = true;
+            state.countsWork = true;
             state.deadline = (now + limits.maxRenderTime).time_since_epoch().count();
         }
     }
@@ -387,7 +423,7 @@ void CheckRenderOutput()
     }
     if (size > limits.maxOutputEnd)
     {
-        detail::ThrowLimit("maxOutputSize", "the render wrote more characters than its output limit allows");
+        detail::ThrowOutputLimit();
     }
 }
 

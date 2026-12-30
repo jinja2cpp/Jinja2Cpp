@@ -134,11 +134,13 @@ std::basic_string<CharT> EscapeHtml(std::basic_string_view<CharT> str)
             return std::basic_string<CharT>(escaped.data(), escaped.size());
         }
     }
+    CountWork(str.size());
     auto size = detail::EscapedHtmlSize(str);
     if (size == str.size())
     {
         return std::basic_string<CharT>(str);
     }
+    CountWork(size);
     std::basic_string<CharT> result(size, CharT{});
     detail::WriteEscapedHtml(str, Span<CharT>(result.data(), result.size()));
     return result;
@@ -210,6 +212,7 @@ inline InternalValue MarkupEscape(const InternalValue& val, IRendererCallback* c
                 return result;
             }
         }
+        CountWork(text.size());
         auto size = detail::EscapedHtmlSize(text);
         if (size == text.size() && AsStringView<CharT>(val))
         {

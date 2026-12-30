@@ -16,7 +16,7 @@
 #include "value_visitors.h"
 
 #include <cctype>
-#include <fmt/format.h>
+#include "fmt_include.h"
 #include <jinja2cpp/string_helpers.h>
 #include <jinja2cpp/template_env.h>
 #include <jinja2cpp/value.h>
@@ -124,7 +124,10 @@ InternalValue CallRange(const CallParams& params, RenderContext&)
     {
         throw TemplateRuntimeError("range() takes no keyword arguments");
     }
-    // Unlike Python, a call without stop renders empty instead of failing (forloop_test)
+    if (params.posParams.empty())
+    {
+        throw TemplateRuntimeError("range expected at least 1 argument, got 0");
+    }
     bool isSucceeded = true;
     auto args = helpers::ParseCallParams({ { "start" }, { "stop", true }, { "step" } }, params, isSucceeded);
     if (!isSucceeded)
@@ -474,6 +477,7 @@ std::string LipsumParagraph(std::minstd_rand& random, int64_t minWords, int64_t 
     auto words = LipsumRandRange(random, minWords, maxWords);
     for (int64_t idx = 0; idx < words; ++idx)
     {
+        CountWork();
         last = PickLipsumWord(random, last);
 
         std::string word = *last;

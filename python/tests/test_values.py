@@ -778,6 +778,98 @@ def test_pprint_of_a_collections_subclass_prints_its_repr():
     assert_same("{{ v|pprint }}", {"v": Odd({"k" + str(i): "v" * 20 for i in range(8)})})
 
 
+class _EmptyWithItems(dict):
+    def items(self):
+        return [("a", 1)]
+
+
+class _LyingLen(dict):
+    def __len__(self):
+        return 0
+
+
+class _EmptyIter(dict):
+    def __iter__(self):
+        return iter(())
+
+
+class _OwnGetItem(dict):
+    def __getitem__(self, key):
+        return "z"
+
+
+class _OwnIter(dict):
+    def __iter__(self):
+        return iter(["q"])
+
+
+def _with_instance_items():
+    class Plain(dict):
+        pass
+
+    value = Plain(a=1)
+    value.items = lambda: [("z", 2)]
+    return value
+
+
+# docs/tasks/0707: pprint and tojson take an empty dict for `{}` before its items(); dict.items() reads past a
+# subclass's __getitem__ and __iter__; `x.items = ...` of the object is the items() Jinja2 calls
+@pytest.mark.parametrize(
+    "make",
+    [
+        _EmptyWithItems,
+        lambda: _OwnGetItem(a=1),
+        lambda: _OwnIter(a=1),
+        lambda: _EmptyIter(a=1),
+        _with_instance_items,
+    ],
+)
+@pytest.mark.parametrize(
+    "source",
+    ["{{ x|pprint }}{{ [x]|pprint }}", "{{ x|tojson }}{{ [x]|tojson }}", "{{ x|items|list }}", "{{ x|dictsort }}"],
+)
+def test_the_items_of_a_dict_subclass(source, make):
+    assert_same(source, {"x": make()})
+
+
+@pytest.mark.parametrize("make", [_LyingLen, _EmptyIter])
+def test_a_dict_with_entries_is_not_empty(make):
+    assert_same("{{ x|tojson }}{{ [x]|tojson }}", {"x": make(a=1)})
+
+
+# docs/tasks/0708: pprint picks a layout by the type's __repr__, so a subclass that keeps it is broken as its base
+def _subclasses_that_keep_their_repr():
+    words = {"key%02d" % i: i for i in range(12)}
+    numbers = range(100000, 100020)
+    text = "abc def " * 20
+
+    def sub(base):
+        return type("Sub" + base.__name__, (base,), {})
+
+    return [
+        sub(collections.OrderedDict)(words),
+        sub(collections.defaultdict)(int, words),
+        sub(collections.Counter)(words),
+        sub(collections.deque)(numbers),
+        sub(collections.ChainMap)(words),
+        sub(collections.UserDict)(words),
+        sub(collections.UserList)(numbers),
+        sub(collections.UserString)(text),
+        sub(set)(numbers),
+        sub(frozenset)(numbers),
+        set(numbers),
+        frozenset(numbers),
+        text.encode(),
+        bytearray(text.encode()),
+        types.SimpleNamespace(**words),
+    ]
+
+
+@pytest.mark.parametrize("value", _subclasses_that_keep_their_repr(), ids=lambda v: type(v).__name__)
+def test_pprint_lays_out_a_subclass_that_keeps_its_repr(value):
+    assert_same("{{ v|pprint }}|{{ [1, v]|pprint }}|{{ {'a': v}|pprint }}", {"v": value})
+
+
 # A deep copy of a subclass with its own __iter__ is rebuilt from it, so each engine gets objects of its own (0453)
 def _containers_that_hold_themselves():
     class L(list):
@@ -1382,8 +1474,6 @@ PAIR_ITERATORS = [
 )
 def test_pairs_of_an_iterator_unpack_as_in_jinja2(make, autoescape, source):
     """A pair is read where it is, in an object the walk uses again for the next one (0713)"""
-    if make is _mixed_pairs and " if k" in source:
-        pytest.skip("a filtered loop unpacks a one-shot item twice (0725)")
     results = []
     for module in (jinja2cpp, jinja2):
         env = module.Environment(autoescape=autoescape, extensions=["jinja2.ext.loopcontrols"])

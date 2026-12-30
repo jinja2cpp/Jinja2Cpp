@@ -82,6 +82,7 @@ enum class NodeKind : std::uint8_t
     UnaryExpr,
     IsExpr,
     BinaryExpr,
+    OperatorChainExpr,
     InLiteralExpr,
     ConstFormatExpr,
     CompareExpr,
@@ -1033,6 +1034,7 @@ constexpr bool NeedsNoContext(NodeKind kind)
     case NodeKind::DictExpr:
     case NodeKind::UnaryExpr:
     case NodeKind::BinaryExpr:
+    case NodeKind::OperatorChainExpr:
     case NodeKind::InLiteralExpr:
     case NodeKind::ConstFormatExpr:
     case NodeKind::CompareExpr:

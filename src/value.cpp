@@ -6,7 +6,7 @@
 #include <jinja2cpp/user_callable.h>
 #include <jinja2cpp/value.h>
 
-#include <fmt/format.h>
+#include "fmt_include.h"
 
 #include <algorithm>
 #include <charconv>

@@ -1,5 +1,6 @@
 ---
-status: open
+status: done
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1218
 priority: low
 area: parity
 depends: [0685]
@@ -17,3 +18,7 @@ touches: [src/serialize_filters.cpp, python/src/adapters.cpp, python/tests/test_
 - An instance-level `d.items = ...` is ignored (the type's `items` is cached).
 
 **Done when.** Rows in python/tests/test_values.py match Jinja2, or a line in the module divergences says why not.
+
+**Result (2026-12-29).** An empty dict subclass prints `{}` in `pprint` and `tojson`; a subclass that keeps
+`dict.items` is read with it; an `items` set on the object is called. A malformed `items()` result stays rejected:
+docs/python.md records it.

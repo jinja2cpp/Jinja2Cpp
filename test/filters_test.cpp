@@ -1637,6 +1637,22 @@ TEST(PromptFragments, WhenItRuns)
     EXPECT_FALSE(settings == Settings());
 }
 
+// The errors of a Load are in the order of the source, the check's among them
+TEST(PromptFragments, ComeInTheOrderOfTheSource)
+{
+    EXPECT_EQ("1:3 <|im_start|>", PromptFragmentOf<char>("<|{{ x }}|>{% bogus %}"));
+    TemplateEnv env;
+    auto& settings = env.GetSettings();
+    settings.autoescape = true;
+    settings.autoescapeMode = AutoescapeMode::Prompt;
+    settings.promptFragments = PromptFragmentCheck::Error;
+    settings.promptEscaper = PromptEscaper({ { "<|im_start|>" }, {} });
+    Template tpl(&env);
+    const auto loaded = tpl.Load("{{ 1 + }}<|{{ x }}|>");
+    ASSERT_FALSE(loaded.has_value());
+    EXPECT_NE(ErrorCode::TemplateAssertionError, loaded.error().GetCode()) << loaded.error().ToString();
+}
+
 // The check ends with its first error. Reading the text again for each value after it would take minutes here
 TEST(PromptFragments, OneErrorEndsTheCheck)
 {

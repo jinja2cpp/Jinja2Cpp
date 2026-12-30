@@ -4,7 +4,7 @@
 #include <fast_float/float_common.h>
 #include <fast_float/parse_number.h>
 
-#include <fmt/format.h>
+#include "fmt_include.h"
 
 #include <cmath>
 #include <cstddef>

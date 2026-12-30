@@ -154,6 +154,10 @@ struct RenderLimits
     // installs the defaults
     bool scoped = false;
     bool hasDeadline = false;
+    // Whether CountWork counts: with a deadline, but not under UncountedMemoryScope
+    bool countsWork = false;
+    // Work of the running steps since the clock was last read for it (CountWork), below WorkPerPoll
+    std::uint32_t work = 0;
     // A render that writes each piece (RenderOptions::writeEachPiece, EachPieceScope) runs: every check
     // takes the slow path, where a body reads its stream's flag, so the usual render pays nothing for it
     bool eachPiece = false;
@@ -217,6 +221,58 @@ public:
 
 private:
     detail::HostPoll m_saved;
+};
+
+// The work inside one step (docs/tasks/0282). A step may be a filter over a string or a list as long as maxSequenceSize
+// allows, or compare two of them at each item of a third, so the operations count what they do here, about one unit for
+// each character or item they look at, and a render with maxRenderTime reads the clock once per WorkPerPoll units. A
+// render without it pays one test of a thread-local flag. It is no step count: maxRenderSteps does not see it. Throws
+// ResourceLimitError, so nothing noexcept may count, and what counts leaves its data as an exception of the work itself
+// would
+namespace detail
+{
+inline constexpr std::uint32_t WorkPerPoll = 4096;
+JINJA2CPP_EXPORT void CountWorkSlow(std::uint64_t units);
+} // namespace detail
+// Whether the running render counts its work, for a loop so tight that it has a second body for that
+inline bool CountsWork() noexcept
+{
+    return detail::t_renderLimits.countsWork;
+}
+inline void CountWork(std::uint64_t units = 1)
+{
+    if (CountsWork())
+    {
+        detail::CountWorkSlow(units);
+    }
+}
+
+// CountWork for a tight loop: what is left until the next poll is kept in the loop's own frame, so a turn costs a
+// compare and a subtraction and no thread-local
+class WorkMeter
+{
+public:
+    WorkMeter() noexcept
+        : m_left(CountsWork() ? detail::WorkPerPoll : UINT64_MAX)
+    {
+    }
+
+    void Count(std::uint64_t units = 1)
+    {
+        if (units >= m_left)
+        {
+            Poll();
+        }
+        else
+        {
+            m_left -= units;
+        }
+    }
+
+private:
+    JINJA2CPP_EXPORT void Poll();
+
+    std::uint64_t m_left;
 };
 
 // The limits of a render that has a poll but no limits of its own: it counts its steps, to
@@ -519,22 +575,29 @@ struct CountedAllocator
 
 // Objects made while it lives are not counted against the running render's memory budget: those of a cache that
 // outlives the render (a loaded template, the thread's snapshot of the globals, the built-in globals), which the
-// first render alone would pay for otherwise (docs/tasks/0478)
+// first render alone would pay for otherwise (docs/tasks/0478). Nor is their making cut short by the render's deadline
+// (CountWork): another render may wait for the template or read the snapshot
 class UncountedMemoryScope
 {
 public:
     UncountedMemoryScope() noexcept
         : m_saved(std::exchange(detail::t_renderLimits.memoryLeft, UINT64_MAX))
+        , m_countsWork(std::exchange(detail::t_renderLimits.countsWork, false))
     {
     }
     UncountedMemoryScope(const UncountedMemoryScope&) = delete;
     UncountedMemoryScope(UncountedMemoryScope&&) = delete;
     UncountedMemoryScope& operator=(const UncountedMemoryScope&) = delete;
     UncountedMemoryScope& operator=(UncountedMemoryScope&&) = delete;
-    ~UncountedMemoryScope() { detail::t_renderLimits.memoryLeft = m_saved; }
+    ~UncountedMemoryScope()
+    {
+        detail::t_renderLimits.memoryLeft = m_saved;
+        detail::t_renderLimits.countsWork = m_countsWork;
+    }
 
 private:
     std::uint64_t m_saved;
+    bool m_countsWork;
 };
 
 namespace detail

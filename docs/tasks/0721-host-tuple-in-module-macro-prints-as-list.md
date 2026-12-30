@@ -1,5 +1,6 @@
 ---
-status: open
+status: done
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1218
 priority: low
 area: parity
 depends: []
@@ -21,3 +22,7 @@ A tuple the template prints or loops over itself is right. Found by the security
 part in it, a plain variable shows it.
 
 **Done when.** The rows above render as in Jinja2, with a test in `python/tests/test_values.py`.
+
+**Result (2026-12-29).** `ModuleParams` no longer copies a tuple: it goes in as itself, as a tuple subclass already did,
+so the macro gets a tuple. Nothing walks it, so a tuple nested past the copy's depth no longer raises `RecursionError`
+(Jinja2 does not either).

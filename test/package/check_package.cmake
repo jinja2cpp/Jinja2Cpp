@@ -45,8 +45,9 @@ list(REMOVE_ITEM _components go)
 
 run(${CMAKE_COMMAND} --install "${BUILD_DIR}" --prefix "${PREFIX}" --config ${CONFIG})
 file(TOUCH "${PREFIX}/.jinja2cpp-check-package")
-# Windows has no run path: the consumers find the DLLs on PATH (docs/tasks/0261)
-if (EXPECT_SHARED AND CMAKE_HOST_WIN32)
+# Windows has no run path: the consumers find the DLLs on PATH (docs/tasks/0261). A static build has one
+# too when it has the C API, and a missing DLL stops a consumer on a dialog that nobody closes
+if (CMAKE_HOST_WIN32)
     file(TO_NATIVE_PATH "${PREFIX}/bin" _bindir)
     set(ENV{PATH} "${_bindir};$ENV{PATH}")
 endif ()
@@ -261,8 +262,19 @@ run(${CMAKE_COMMAND} -S "${_src}" -B "${PREFIX}-consumer" -G Ninja
     -DJINJA2CPP_EXPECT_BIGINT=${_bigint} "-DJINJA2CPP_EXPECT_COMPONENTS=${_expect_components}"
     -DJINJA2CPP_CHECK_PKGCONFIG=ON -DJINJA2CPP_EXPECT_C_API=${_c_api}
     ${_crt_args} ${CONSUMER_ARGS})
-run(${CMAKE_COMMAND} --build "${PREFIX}-consumer" --config ${CONFIG})
-run(${CMAKE_CTEST_COMMAND} --test-dir "${PREFIX}-consumer" -C ${CONFIG} --output-on-failure)
+# MSVC's linker only warns (LNK4099) when a library's debug information is not where its objects say,
+# so the build's output is read for it (docs/tasks/0238). The caller removes the .pdb files of BUILD_DIR
+# first: on the machine that built the library the linker would find them there
+message(STATUS "> building the consumer")
+execute_process(COMMAND ${CMAKE_COMMAND} --build "${PREFIX}-consumer" --config ${CONFIG}
+    RESULT_VARIABLE _rc OUTPUT_VARIABLE _out ERROR_VARIABLE _out ECHO_OUTPUT_VARIABLE)
+if (NOT _rc EQUAL 0)
+    message(FATAL_ERROR "failed (${_rc}): building the consumer")
+endif ()
+if (_out MATCHES "LNK4099")
+    message(FATAL_ERROR "the installed libraries carry no usable debug information (LNK4099)")
+endif ()
+run(${CMAKE_CTEST_COMMAND} --test-dir "${PREFIX}-consumer" -C ${CONFIG} --output-on-failure --timeout 120)
 
 # The Go binding against the installed C API, which pkg-config finds (docs/tasks/0618). -count=1: Go would answer from its
 # cache, which does not see that the library changed

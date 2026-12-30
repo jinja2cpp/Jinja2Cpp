@@ -686,6 +686,22 @@ TEST_F(RecursionLimitsTest, TinyThreadStacks)
         }
     }
 }
+
+#if defined(__GNUC__) && !defined(__clang__) && defined(__OPTIMIZE__) && defined(__x86_64__) && !defined(__SANITIZE_ADDRESS__) && !defined(__SANITIZE_THREAD__)
+// The longest run of operators the default limit allows fits a small thread: each takes one small frame
+// (OperatorChainExpression, docs/tasks/0454). Only where the frame's size is known: this stack holds about 700, and held 474 before
+TEST_F(RecursionLimitsTest, LongOperatorRunsOnASmallStack)
+{
+    ValuesMap params;
+    params["one"] = 1;
+    for (const char* oper : { " + one", " and one", " % 7" })
+    {
+        const auto result = RenderOnStackOf(&m_env, "{{ one" + Repeat(oper, 490) + " }}", std::size_t{ 160 } * 1024, params);
+        ASSERT_TRUE(result.has_value()) << oper << ": " << result.error().ToString();
+        EXPECT_EQ(oper == std::string(" + one") ? "491" : "1", result.value());
+    }
+}
+#endif
 #endif
 
 // A loop nests a value as deep as it iterates (docs/tasks/0093). Destroying such a value

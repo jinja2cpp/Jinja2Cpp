@@ -1,5 +1,6 @@
 ---
-status: open
+status: done
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1220
 priority: low
 area: build
 issues: ["https://github.com/jinja2cpp/Jinja2Cpp/issues/224"]

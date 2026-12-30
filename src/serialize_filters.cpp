@@ -65,6 +65,21 @@ bool PrintsAsHostRepr(const MapRef& map)
     const auto* host = map.GetHostObject();
     return host != nullptr && !host::HasDictRepr(*host) && !IsHostMappingProxy(map);
 }
+
+// The entries pprint and tojson write. Python's both ask whether a dict is empty before they call its items(), so a
+// dict subclass with no entries prints `{}` whatever its items() gives (docs/tasks/0707). json.dumps asks the dict's own
+// storage, which the host does not show, so it counts as empty when both its keys and its len() say so: either may lie
+std::vector<KeyValuePair> DumpedEntries(const MapRef& map)
+{
+    const auto* host = map.GetHostObject();
+    bool empty = false;
+    if (host && host->IsDict())
+    {
+        const auto keys = host->Iterate();
+        empty = keys && keys->begin() == keys->end() && host->Len() == std::optional<std::size_t>(0);
+    }
+    return empty ? std::vector<KeyValuePair>() : map.GetItemEntries();
+}
 } // namespace
 
 
@@ -257,7 +272,7 @@ struct PrettyPrinter : visitors::BaseVisitor<std::string>
             {
                 return false;
             }
-            const auto entries = map->GetItemEntries();
+            const auto entries = DumpedEntries(*map);
             return std::any_of(entries.begin(), entries.end(), [&seen](const KeyValuePair& entry) { return HasSinglePassList(entry.key, seen) || HasSinglePassList(entry.value, seen); });
         }
         if (const auto* pair = GetIf<KeyValuePair>(&val))
@@ -289,7 +304,7 @@ struct PrettyPrinter : visitors::BaseVisitor<std::string>
         if (auto map = AsMap(val); map && !map->GetObjectClass() && !map->GetProxiedMapping() && !PrintsAsHostRepr(*map))
         {
             TemplateDict copy;
-            for (const auto& entry : map->GetItemEntries())
+            for (const auto& entry : DumpedEntries(*map))
             {
                 copy.Set(ReadOnce(entry.key), ReadOnce(entry.value));
             }
@@ -427,7 +442,13 @@ struct PrettyPrinter : visitors::BaseVisitor<std::string>
                 Write(out, Print(val));
                 return;
             }
-            std::vector<InternalValue> sorted(list.begin(), list.end());
+            // Item by item: a deadline can stop the iterator between two items, where libstdc++'s range constructor
+            // would lose the last one it made
+            std::vector<InternalValue> sorted;
+            for (const auto& item : list)
+            {
+                sorted.push_back(item);
+            }
             StableSortValues(sorted.begin(), sorted.end(), [](const InternalValue& left, const InternalValue& right) { return SafeKeyLess(left, right); });
             out += '{';
             FormatItems(out, sorted, indent, allowance + 1, level + 1);
@@ -469,7 +490,7 @@ struct PrettyPrinter : visitors::BaseVisitor<std::string>
             out += ')';
             return;
         }
-        auto entries = map.GetItemEntries();
+        auto entries = DumpedEntries(map);
         SortEntriesByKey(entries);
         out += '{';
         FormatDictItems(out, entries, indent, allowance + 1, level + 1);
@@ -505,7 +526,7 @@ struct PrettyPrinter : visitors::BaseVisitor<std::string>
         if (auto map = AsMap(val); map && !map->GetObjectClass() && !map->GetProxiedMapping() && !IsHostMappingProxy(*map) && !PrintsAsHostRepr(*map))
         {
             const StackEntry stackEntry(Stack(), identity);
-            return EntriesWidthAtMost(map->GetItemEntries(), limit);
+            return EntriesWidthAtMost(DumpedEntries(*map), limit);
         }
         if (const auto* pair = GetIf<KeyValuePair>(&val))
         {
@@ -681,6 +702,7 @@ struct PrettyPrinter : visitors::BaseVisitor<std::string>
         for (size_t partStart = from; partStart < to;)
         {
             const size_t partEnd = text.PartEnd(partStart, to);
+            CountWork(partEnd - partStart);
             if (partEnd == to)
             {
                 maxWidth -= lastAllowance;
@@ -724,6 +746,7 @@ struct PrettyPrinter : visitors::BaseVisitor<std::string>
         for (size_t from = 0; from < str.size();)
         {
             const size_t to = text.LineEnd(from);
+            CountWork(to - from);
             const bool lastLine = to == str.size();
             rep = text.Repr(from, to);
             if (PprintText::Width(rep) <= maxWidth - (lastLine ? allowance : 0))
@@ -833,7 +856,7 @@ struct PrettyPrinter : visitors::BaseVisitor<std::string>
         fmt::format_to(os, "{{");
 
         // Python's pprint sorts dict keys; UTF-8 byte order is code point order
-        auto entries = map.GetItemEntries();
+        auto entries = DumpedEntries(map);
         SortEntriesByKey(entries);
 
         bool isFirst = true;
@@ -1141,6 +1164,7 @@ private:
                 --pos;
             }
             m_out.append(str.data() + start, pos - start);
+            CountWork(pos - start + 1);
             if (pos == str.size())
             {
                 break;
@@ -1312,7 +1336,7 @@ private:
             {
                 throw TemplateRuntimeError("Object of type mappingproxy is not JSON serializable");
             }
-            auto entries = map->GetItemEntries();
+            auto entries = DumpedEntries(*map);
             std::vector<std::pair<std::string, size_t>> order;
             order.reserve(entries.size());
             if (!m_sortKeys)
@@ -1474,8 +1498,10 @@ private:
     static void ForEachChar(std::string_view str, const Fn& fn)
     {
         size_t pos = 0;
+        WorkMeter meter;
         while (pos != str.size())
         {
+            meter.Count();
             auto end = pos + 1;
             while (end != str.size() && IsCodePointTail(str[end]))
             {

@@ -209,9 +209,9 @@ public:
     // `self` read in the current frame, by no name expression (SelfRefExpression): for UndeclaredNames only
     void NoteSelfRead()
     {
-        if (m_current != NoFrame && (m_selfReads.empty() || m_selfReads.back() != m_current))
+        if (m_current != NoFrame)
         {
-            m_selfReads.push_back(m_current);
+            RecordSelfRead();
         }
     }
     // Called when the body of `frame` (a template, block, macro, call block, loop or `with`)
@@ -465,7 +465,7 @@ private:
         return place == loop.binders.size() ? NoSlot : loop.offset + (isFilter ? loop.binders.size() - 1 : 0) + place;
     }
     // The place of `name` among the binders of a loop or macro of more than FewBinders from `first` on (LoopSlotOf,
-    // FindInMacro), by LargeIndexes::binders
+    // FindInMacro), by RareState::binders
     static constexpr std::size_t FewBinders = 16;
     // Indexes the binders of `frameId`, which has more than FewBinders, as ResolveSlots places them
     void IndexBinders(const NodeArena& nodes, FrameId frameId);
@@ -518,8 +518,6 @@ private:
     // by their place in m_reads (AddStores, docs/tasks/0658)
     SmallVector<std::pair<NodeRef<ValueRefExpression>, FrameId>, 64, SmallVectorDoubling> m_reads;
     SmallVector<std::pair<std::uint32_t, HashedName>, 16, SmallVectorDoubling> m_targetReads;
-    // The frames NoteSelfRead was called in, one repeated in turn once
-    SmallVector<FrameId, 4> m_selfReads;
     // The resets NamesResetAtEnd made with reads, from entry `firstRead` on, that Resolve finishes
     struct PendingResets
     {
@@ -540,6 +538,7 @@ private:
     std::uint32_t m_noBodyCalls = 0;
     // Out of line: the parse of every name expression inlines the check of AddRead
     void RecordRead(std::size_t hash);
+    void RecordSelfRead();
 
     // BeginReads. Inline: a template's macros read a few dozen names, and a heap buffer showed
     // in Load/macros (bench/count.py)
@@ -554,16 +553,20 @@ private:
     mutable std::size_t m_storesScanned = 0;
     // EntryWork
     mutable std::size_t m_entryWork = 0;
-    // The indexes of a big template (docs/tasks/0676), made on first use; most parses make none. `reads` once the
-    // scans pass their budget (MarkCandidateReads, `hasReads`); `binders` by loop or macro and name, the places of the
-    // binders of those of more than FewBinders (IndexBinders, m_hasBinderIndex)
-    struct LargeIndexes
+    // What few templates need, made on first use, behind one pointer that every Load tests once (docs/tasks/0711)
+    struct RareState
     {
+        // The frames NoteSelfRead was called in; one repeated in turn is there once
+        std::vector<FrameId> selfReads;
+        // The indexes of a big template (docs/tasks/0676): the reads, once the scans pass their budget
+        // (MarkCandidateReads), and by loop or macro and name, the places of the binders of those of more than
+        // FewBinders (IndexBinders, m_hasBinderIndex)
         ReadIndex reads;
         bool hasReads = false;
         std::unordered_map<FrameName, std::size_t, FrameNameHash> binders;
     };
-    mutable std::unique_ptr<LargeIndexes> m_largeIndexes;
+    [[nodiscard]] RareState& Rare() const;
+    mutable std::unique_ptr<RareState> m_rare;
     bool m_hasBinderIndex = false;
 };
 } // namespace v2

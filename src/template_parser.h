@@ -493,7 +493,7 @@ inline OutputCheck OutputCheckOf(const TemplateRootInfo& root, const StatementIn
 // Whether the innermost tag is in volatile code: inside `{% autoescape %}` with a value that
 // is not constant (RenderContext::IsVolatileAutoescape). A block body is not, as Jinja2
 // compiles it on its own
-inline bool InVolatileCode(const TemplateRootInfo& root, const NodeArena& nodes, const StatementInfoList& stack)
+JINJA2CPP_HOT_INLINE bool InVolatileCode(const TemplateRootInfo& root, const NodeArena& nodes, const StatementInfoList& stack)
 {
     if (!root.hasVolatileAutoescape)
     {
@@ -692,6 +692,7 @@ public:
         if (setts.settings.promptFragments != PromptFragmentCheck::Off && setts.promptEscaper && !setts.promptEscaper->Empty())
         {
             m_fragments = std::make_unique<detail::PromptFragmentFinder<CharT>>(setts.promptEscaper->Options());
+            m_fineParse = FineParse::Checked;
         }
     }
     // Whether the template escapes its output, when Settings::autoescapeSelector decides it
@@ -775,13 +776,14 @@ public:
     using ConvertedTexts = std::forward_list<string_t>;
     std::unique_ptr<ConvertedTexts> TakeConvertedTexts() { return std::move(m_convertedTexts); }
 
+    [[nodiscard]] bool HasMetadata() const { return !m_metadataLocation.fileName.empty(); }
     // The metadata block and where it is, without its type: the template's settings have that
     // (Settings::defaultMetadataType), so a Load does not copy the string
     // A template without the block leaves the location's file name empty
     MetadataInfo<CharT> TakeMetadataInfo()
     {
         MetadataInfo<CharT> result;
-        if (!m_metadataLocation.fileName.empty())
+        if (HasMetadata())
         {
             result.metadata = m_metadata;
             result.location = std::move(m_metadataLocation);
@@ -855,8 +857,6 @@ private:
 
     nonstd::expected<void, std::vector<ParseError>> DoRoughParsing()
     {
-        std::vector<ParseError> foundErrors;
-
         m_currentBlockInfo.range.startOffset = 0;
         m_currentBlockInfo.range.endOffset = 0;
         m_currentBlockInfo.type = TextBlockType::RawText;
@@ -871,8 +871,7 @@ private:
             auto result = ParseRoughMatch(match, pos);
             if (!result)
             {
-                foundErrors.push_back(result.error());
-                return MakeUnexpected(std::move(foundErrors));
+                return MakeUnexpected(std::vector<ParseError>{ result.error() });
             }
         }
 
@@ -881,15 +880,13 @@ private:
         {
             nonstd::expected<void, ParseError> result =
                 MakeParseError(ErrorCode::ExpectedRawEnd, MakeToken(Token::RawEnd, { m_template->size(), m_template->size() }));
-            foundErrors.push_back(result.error());
-            return MakeUnexpected(std::move(foundErrors));
+            return MakeUnexpected(std::vector<ParseError>{ result.error() });
         }
         if (m_currentBlockInfo.type == TextBlockType::MetaBlock)
         {
             nonstd::expected<void, ParseError> result =
                 MakeParseError(ErrorCode::ExpectedMetaEnd, MakeToken(Token::RawEnd, { m_template->size(), m_template->size() }));
-            foundErrors.push_back(result.error());
-            return MakeUnexpected(std::move(foundErrors));
+            return MakeUnexpected(std::vector<ParseError>{ result.error() });
         }
         if (IsBlockLeftOpen())
         {
@@ -906,16 +903,11 @@ private:
             auto eof = m_template->size();
             nonstd::expected<void, ParseError> result =
                 MakeParseError(ErrorCode::ExpectedToken, MakeToken(Token::Eof, { eof, eof }), { MakeToken(closing, { eof, eof }) });
-            foundErrors.push_back(result.error());
-            return MakeUnexpected(std::move(foundErrors));
+            return MakeUnexpected(std::vector<ParseError>{ result.error() });
         }
 
         PushCurrentBlock(m_template->size());
 
-        if (!foundErrors.empty())
-        {
-            return MakeUnexpected(std::move(foundErrors));
-        }
         return nonstd::expected<void, std::vector<ParseError>>();
     }
 
@@ -1661,6 +1653,9 @@ private:
         return result;
     }
 
+    // Whether Settings::newlineSequence is "\n", as in the source. Spelled out: the comparison with a literal is a call
+    [[nodiscard]] bool KeepsNewlines() const { return m_settings.newlineSequence.size() == 1 && m_settings.newlineSequence.front() == '\n'; }
+
     // Text is rendered straight from the template source unless newlines must become
     // newline_sequence, which needs a converted copy: the template keeps those with its
     // source (TakeConvertedTexts). Forced inline into its one caller: NodeArena::Allocate is
@@ -1668,7 +1663,7 @@ private:
     JINJA2CPP_HOT_INLINE NodeRef<RawTextRenderer> MakeRawTextRenderer(const CharRange& range)
     {
         const CharT* text = m_template->data() + range.startOffset;
-        if (m_settings.newlineSequence == "\n" || std::find(text, text + range.size(), '\n') == text + range.size())
+        if (KeepsNewlines() || std::find(text, text + range.size(), '\n') == text + range.size())
         {
             return m_nodes.Make<RawTextRenderer>(text, range.size());
         }
@@ -1686,7 +1681,7 @@ private:
     JINJA2CPP_NOINLINE_INLINE NodeRef<IRendererBase> MakeFinalizedTextRenderer(const CharRange& range)
     {
         const CharT* text = m_template->data() + range.startOffset;
-        string_t converted = m_settings.newlineSequence == "\n" ? string_t(text, range.size()) : ApplyNewlineSequence(text, range.size());
+        string_t converted = KeepsNewlines() ? string_t(text, range.size()) : ApplyNewlineSequence(text, range.size());
         return m_nodes.Make<FinalizedTextRenderer>(InternalValue(std::move(converted)), visitors::InputValueConvertor::ConvertUserCallable(m_settings.finalize));
     }
 
@@ -1726,7 +1721,8 @@ private:
     // splitter goes on, which may still find an error of its own to report
     void FineParseBlock(const TextBlockInfo& block)
     {
-        if (m_fineParseStopped)
+        // A stopped parse, and a tag the check of Settings::promptFragments has parsed
+        if (m_fineParse != FineParse::Plain && !IsLeftToParse(block))
         {
             return;
         }
@@ -1736,24 +1732,49 @@ private:
         {
         case TextBlockType::RawBlock:
         case TextBlockType::RawText:
-            FineParseRawText(block, statementsStack);
+            FineParseRawText<false>(block, statementsStack);
             break;
         case TextBlockType::MetaBlock:
             FineParseMetaBlock(block);
             break;
         case TextBlockType::Expr:
-            FineParseExpression(block, statementsStack, errors);
+            FineParseExpression<false>(block, statementsStack, errors);
             break;
         case TextBlockType::Statement:
         case TextBlockType::LineStatement:
-            if (m_fragments)
+            if (!FineParseStatement(block, statementsStack, errors))
             {
-                ReportFragment(m_fragments->Finish(), errors);
+                m_fineParse = FineParse::Stopped;
             }
-            m_fineParseStopped = !FineParseStatement(block, statementsStack, errors);
             break;
         default:
             break;
+        }
+    }
+
+    // FineParseBlock's part with the check of Settings::promptFragments: whether the block is still to be parsed, as one
+    // without the check. Out of line, so that a parse without the check tests nothing for it (docs/tasks/0711)
+    JINJA2CPP_NOINLINE_INLINE bool IsLeftToParse(const TextBlockInfo& block)
+    {
+        if (m_fineParse == FineParse::Stopped)
+        {
+            return false;
+        }
+        switch (block.type)
+        {
+        case TextBlockType::RawBlock:
+        case TextBlockType::RawText:
+            FineParseRawText<true>(block, *m_openStatements);
+            return false;
+        case TextBlockType::Expr:
+            FineParseExpression<true>(block, *m_openStatements, m_fineErrors);
+            return false;
+        case TextBlockType::Statement:
+        case TextBlockType::LineStatement:
+            ReportFragment(m_fragments->Finish(), m_fineErrors);
+            return true;
+        default:
+            return true;
         }
     }
 
@@ -1771,6 +1792,10 @@ private:
                                                std::string("the value can complete the ") + (fragment->isTag ? "tag '" : "special token '") + fragment->pattern + "' with the text around it")
                                  .error());
             m_fragments.reset();
+            if (m_fineParse == FineParse::Checked)
+            {
+                m_fineParse = FineParse::Plain;
+            }
         }
     }
 
@@ -1896,8 +1921,9 @@ private:
         {
             ReportFragment(m_fragments->Finish(), m_fineErrors);
         }
-        auto errors = std::move(m_fineErrors);
-        if (m_fineParseStopped)
+        // Moved out only where there is one: a list of its own is destroyed by every Load
+        auto& errors = m_fineErrors;
+        if (m_fineParse == FineParse::Stopped)
         {
             return MakeUnexpected(std::move(errors));
         }
@@ -1946,6 +1972,7 @@ private:
         return nonstd::expected<void, std::vector<ParseError>>();
     }
 
+    template<bool isChecked>
     void FineParseRawText(const TextBlockInfo& block, StatementInfoList& statementsStack)
     {
         auto range = block.range;
@@ -1972,7 +1999,7 @@ private:
                 return;
             }
         }
-        if (m_fragments)
+        if constexpr (isChecked)
         {
             m_fragments->AddText(ApplyNewlineSequence(m_template->data() + range.startOffset, range.size()));
         }
@@ -1999,6 +2026,7 @@ private:
         }
     }
 
+    template<bool isChecked>
     void FineParseExpression(const TextBlockInfo& block, StatementInfoList& statementsStack, std::vector<ParseError>& errors)
     {
         if (IsInRequiredBlock(statementsStack))
@@ -2020,15 +2048,24 @@ private:
         }
         m_names.SetCurrent(statementsStack.back().frame);
         const auto unknownMark = m_unknown.Mark();
-        NodeRef<Expression> root;
-        auto parseResult = InvokeParser<NodeRef<IRendererBase>, ExpressionParser>(block, IsInVolatileCode(statementsStack), m_fragments ? &root : nullptr);
+        [[maybe_unused]] NodeRef<Expression> root;
+        auto parseResult = [&] {
+            if constexpr (isChecked)
+            {
+                return InvokeParser<NodeRef<IRendererBase>, ExpressionParser>(block, IsInVolatileCode(statementsStack), root);
+            }
+            else
+            {
+                return InvokeParser<NodeRef<IRendererBase>, ExpressionParser>(block, IsInVolatileCode(statementsStack));
+            }
+        }();
         if (m_unknown.Mark() != unknownMark)
         {
             PlaceUnknownCallables(statementsStack, statementsStack.size(), unknownMark, true);
         }
         if (parseResult)
         {
-            if (m_fragments)
+            if constexpr (isChecked)
             {
                 CheckFragments(root, block.tagStart, errors);
             }
@@ -2301,11 +2338,16 @@ private:
             return;
         }
         // Only an enclosing macro, call block or `generation` body takes the marks
-        if (std::none_of(m_openStatements->begin(), m_openStatements->end(), [](const StatementInfo& info) { return IsMacroScope(info) || info.type == StatementInfo::GenerationStatement; }))
+        if (std::any_of(m_openStatements->begin(), m_openStatements->end(), [](const StatementInfo& info) { return IsMacroScope(info) || info.type == StatementInfo::GenerationStatement; }))
         {
-            return;
+            MarkSpecialNamesInMacro(tokens, isStatement);
         }
+    }
 
+    // Out of line: a tag outside every macro needs none of its containers, nor the stack canary they bring
+    // (docs/tasks/0454)
+    JINJA2CPP_NOINLINE_INLINE void MarkSpecialNamesInMacro(const TokensList& tokens, bool isStatement)
+    {
         // Most tags name none of them
         if (std::none_of(tokens.begin(), tokens.end(), [this](const Token& tok) { return SpecialNameOf(tok) != 0 || IsCallerString(tok); }))
         {
@@ -2728,9 +2770,17 @@ private:
     StatementInfoList* m_openStatements = nullptr;
     // The children of the open statements' bodies
     StatementBodies m_bodies;
-    // The errors of the fine parse so far, and whether one of them stopped it
+    // How the next block is parsed: with the check of Settings::promptFragments while m_fragments is set, not at all
+    // once an error has stopped the parse. One value, so that a block costs one test
+    enum class FineParse : std::uint8_t
+    {
+        Plain,
+        Checked,
+        Stopped
+    };
+    // The errors of the fine parse so far
     std::vector<ParseError> m_fineErrors;
-    bool m_fineParseStopped = false;
+    FineParse m_fineParse = FineParse::Plain;
     // Whether the lexer can find the end delimiters (TagLexer::UsableEnd)
     bool m_varEndLexable = TagLexer<CharT, TemplateParser>::UsableEnd(m_delims.varEnd);
     bool m_blockEndLexable = TagLexer<CharT, TemplateParser>::UsableEnd(m_delims.blockEnd);

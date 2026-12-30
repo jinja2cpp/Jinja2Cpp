@@ -1,5 +1,6 @@
 ---
-status: open
+status: done
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1220
 priority: low
 area: build
 touches: [CMakeLists.txt]
@@ -23,3 +24,9 @@ Either way, confirm on Windows CI that `/W4 /WX` still passes. The cloud cannot 
 MSVC, so this goes through CI.
 
 **Done when** `/wd4702` is gone from `CMakeLists.txt` and Windows CI is green under `/W4 /WX`.
+
+**Outcome (2026-12-29).** `/wd4702` is gone from the library and the C API, so unreachable code of
+our own fails their build; fmt's hit is scoped to `src/fmt_include.h`, and removing the flag found
+dead code in `AssignTo`. It stays on the targets that compile third-party templates (tests, tool,
+examples, Python module): nlohmann_json's `binary_reader.hpp` triggers it too.
+

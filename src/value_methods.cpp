@@ -16,13 +16,14 @@
 #include "set_index.h"
 #include "stable_sort_values.h"
 #include "template_dict.h"
+#include "text_search.h"
 #include "undefined.h"
 #include "unicode_case.h"
 #include "unicode_printable.h"
 #include "unicode_tables.h"
 #include "value_visitors.h"
 
-#include <fmt/format.h>
+#include "fmt_include.h"
 #include <jinja2cpp/exception.h>
 #include <jinja2cpp/markup.h>
 
@@ -279,6 +280,7 @@ struct StrOps
 
     static bool IsAscii(View self)
     {
+        CountWork(self.size());
         return std::all_of(self.begin(), self.end(), [](CharT ch) { return CodeUnit(ch) < 0x80; });
     }
 
@@ -288,8 +290,10 @@ struct StrOps
     {
         Str result;
         result.reserve(self.size());
+        WorkMeter meter;
         for (auto ch : self)
         {
+            meter.Count();
             result.push_back(static_cast<CharT>(fn(CodeUnit(ch))));
         }
         return result;
@@ -321,8 +325,10 @@ struct StrOps
         {
             Str result;
             CaseChars<CharT> chars(self);
+            WorkMeter meter;
             for (size_t idx = 0; idx != chars.cps.size(); ++idx)
             {
+                meter.Count();
                 AppendMapped(result, chars, idx, unicode::ToFold);
             }
             return Result(std::move(result));
@@ -382,13 +388,17 @@ struct StrOps
         CheckArgs(params, name, 0, 1);
         auto chars = SplitCodePoints(self);
         std::function<bool(View)> isStripped = [](View ch) { return unicode::IsSpace(CodePointValue(ch)); };
+        WorkMeter meter;
         Str stripChars;
         Chars stripSet;
         if (const auto* arg = ArgOrNone(params, 0))
         {
             stripChars = StrArg(self, *arg, name);
             stripSet = SplitCodePoints(View(stripChars));
-            isStripped = [&stripSet](View ch) { return std::find(stripSet.begin(), stripSet.end(), ch) != stripSet.end(); };
+            isStripped = [&stripSet, &meter](View ch) {
+                meter.Count(stripSet.size());
+                return std::find(stripSet.begin(), stripSet.end(), ch) != stripSet.end();
+            };
         }
         size_t b = 0;
         size_t e = chars.size();
@@ -410,8 +420,10 @@ struct StrOps
     {
         InternalValueList items;
         items.reserve(parts.size());
+        WorkMeter meter;
         for (auto& p : parts)
         {
+            meter.Count();
             items.emplace_back(TargetString(std::move(p)));
         }
         return ListAdapter::CreateAdapter(std::move(items));
@@ -422,9 +434,12 @@ struct StrOps
     {
         auto isSpace = [&chars](size_t idx) { return unicode::IsSpace(CodePointValue(chars[idx])); };
         std::vector<Str> parts;
+        WorkMeter meter;
         size_t pos = 0;
         while (true)
         {
+            // Each word is made and scanned; the characters were counted as they were split
+            meter.Count();
             while (pos < chars.size() && isSpace(pos))
             {
                 ++pos;
@@ -454,9 +469,11 @@ struct StrOps
     {
         auto isSpace = [&chars](size_t idx) { return unicode::IsSpace(CodePointValue(chars[idx])); };
         std::vector<Str> parts;
+        WorkMeter meter;
         size_t pos = chars.size();
         while (true)
         {
+            meter.Count();
             while (pos > 0 && isSpace(pos - 1))
             {
                 --pos;
@@ -488,7 +505,7 @@ struct StrOps
         size_t start = 0;
         while (maxSplit < 0 || static_cast<int64_t>(parts.size()) < maxSplit)
         {
-            auto p = self.find(sep, start);
+            auto p = FindText<CharT>(self, sep, start);
             if (p == View::npos)
             {
                 break;
@@ -511,7 +528,7 @@ struct StrOps
             {
                 break;
             }
-            auto p = self.substr(0, end).rfind(sep);
+            auto p = RfindText<CharT>(self.substr(0, end), sep);
             if (p == View::npos)
             {
                 break;
@@ -555,9 +572,11 @@ struct StrOps
         bool keepEnds = keepArg != nullptr && ConvertToBool(*keepArg);
         auto chars = SplitCodePoints(self);
         std::vector<Str> parts;
+        WorkMeter meter;
         size_t start = 0;
         for (size_t pos = 0; pos < chars.size(); ++pos)
         {
+            meter.Count();
             auto cp = CodePointValue(chars[pos]);
             bool isBreak = (cp >= 0x0A && cp <= 0x0D) || (cp >= 0x1C && cp <= 0x1E) || cp == 0x85 || cp == 0x2028 || cp == 0x2029;
             if (!isBreak)
@@ -620,8 +639,10 @@ struct StrOps
         {
             // An empty pattern matches before every character and at the end
             auto chars = SplitCodePoints(self);
+            WorkMeter meter;
             for (size_t n = 0; n <= chars.size(); ++n)
             {
+                meter.Count();
                 if (count < 0 || static_cast<int64_t>(n) < count)
                 {
                     CheckSequenceSize(uint64_t{ result.size() } + newStr.size() + (n < chars.size() ? chars[n].size() : 0),
@@ -638,7 +659,7 @@ struct StrOps
         size_t start = 0;
         for (int64_t done = 0; count < 0 || done < count; ++done)
         {
-            auto p = self.find(oldStr, start);
+            auto p = FindText<CharT>(self, oldStr, start);
             if (p == View::npos)
             {
                 break;
@@ -735,7 +756,7 @@ struct StrOps
         {
             return static_cast<int64_t>(fromRight ? CharIndex(self, chars, static_cast<size_t>(window.data() - self.data()) + window.size()) : startChar);
         }
-        auto p = fromRight ? window.rfind(sub) : window.find(sub);
+        auto p = fromRight ? RfindText<CharT>(window, sub) : FindText<CharT>(window, sub);
         if (p == View::npos)
         {
             return -1;
@@ -779,7 +800,7 @@ struct StrOps
             return static_cast<int64_t>(CodePointCount(window) + 1);
         }
         int64_t result = 0;
-        for (auto p = window.find(sub); p != View::npos; p = window.find(sub, p + sub.size()))
+        for (auto p = FindText<CharT>(window, sub); p != View::npos; p = FindText<CharT>(window, sub, p + sub.size()))
         {
             ++result;
         }
@@ -795,7 +816,11 @@ struct StrOps
         {
             return InternalValue(false);
         }
-        return InternalValue(std::all_of(chars.begin(), chars.end(), [&pred](View ch) { return pred(CodePointValue(ch)); }));
+        WorkMeter meter;
+        return InternalValue(std::all_of(chars.begin(), chars.end(), [&pred, &meter](View ch) {
+            meter.Count();
+            return pred(CodePointValue(ch));
+        }));
     }
     static InternalValue Isdigit(View self, const CallParams& params, RenderContext&) { return AllChars(self, params, "isdigit", unicode::IsDigit); }
     static InternalValue Isdecimal(View self, const CallParams& params, RenderContext&) { return AllChars(self, params, "isdecimal", unicode::IsDecimal); }
@@ -937,7 +962,7 @@ struct StrOps
         {
             Raise("empty separator");
         }
-        auto p = fromRight ? self.rfind(sep) : self.find(sep);
+        auto p = fromRight ? RfindText<CharT>(self, sep) : FindText<CharT>(self, sep);
         Str whole(self.begin(), self.end());
         if (p == View::npos)
         {
@@ -989,8 +1014,10 @@ struct StrOps
         uint64_t size = 0;
         auto forEachPiece = [&self, tabsize](const auto& fn) {
             int64_t column = 0;
+            WorkMeter meter;
             for (auto ch : self)
             {
+                meter.Count();
                 if (ch == '\t')
                 {
                     if (tabsize > 0)
@@ -1083,12 +1110,14 @@ struct StrOps
             const auto tableStr = StrArg(self, table, "translate");
             const auto tableChars = SplitCodePoints(View(tableStr));
             ForEachCodePoint(self, [&append, &tableChars](View ch) {
+                CountWork();
                 const auto cp = CodePointValue(ch);
                 append(cp < tableChars.size() ? tableChars[cp] : ch);
             });
             return Result(std::move(result));
         }
         ForEachCodePoint(self, [&result, &append, &table, &self, &context](View ch) {
+            CountWork();
             const auto mapped = TranslateLookup(table, CodePointValue(ch), context);
             if (!mapped)
             {
@@ -2257,9 +2286,13 @@ struct StrOps
         {
             Raise("Max string recursion exceeded");
         }
+        // A field is parsed, looked up and written
+        constexpr std::uint64_t fieldWork = 16;
         Str result;
+        WorkMeter meter;
         for (size_t pos = 0; pos < self.size();)
         {
+            meter.Count();
             auto ch = self[pos++];
             if (ch != '{' && ch != '}')
             {
@@ -2281,6 +2314,7 @@ struct StrOps
             {
                 Raise("Single '{' encountered in format string");
             }
+            meter.Count(fieldWork);
             auto field = ParseField(self, pos);
             result += ReplaceField(field, params, numbering, context, escape, depth);
             CheckSequenceSize(result.size(), "a formatted string");
@@ -2704,6 +2738,7 @@ InternalValue ListIndex(const InternalValue& self, const CallParams& params, Ren
     auto end = SliceIndex(Arg(params, 2), items.size(), items.size(), false);
     for (auto n = start; n < end; ++n)
     {
+        CountWork();
         if (ItemEquals(items[n], params.posParams[0]))
         {
             return static_cast<int64_t>(n);
@@ -2806,7 +2841,10 @@ InternalValue ListRemove(const InternalValue& self, const CallParams& params, Re
 {
     CheckArgs(params, "remove", 1, 1);
     auto& items = MutableItems(self);
-    auto p = std::find_if(items.begin(), items.end(), [&params](const InternalValue& item) { return ItemEquals(item, params.posParams[0]); });
+    auto p = std::find_if(items.begin(), items.end(), [&params](const InternalValue& item) {
+        CountWork();
+        return ItemEquals(item, params.posParams[0]);
+    });
     if (p == items.end())
     {
         Raise("list.remove(x): x not in list");
@@ -3025,6 +3063,7 @@ InternalValue PairIndex(const InternalValue& self, const CallParams& params, Ren
     const auto end = SliceIndex(Arg(params, 2), items.size(), items.size(), false);
     for (auto n = start; n < end; ++n)
     {
+        CountWork();
         if (ItemEquals(*items[n], params.posParams[0]))
         {
             return static_cast<int64_t>(n);
@@ -3503,6 +3542,7 @@ InternalDict SetFiltered(const InternalDict& source, const InternalDict& referen
     InternalDict kept;
     for (const auto& entry : source)
     {
+        CountWork();
         if ((reference.find(entry.first) != reference.end()) == keepPresent)
         {
             scratch.Entry();
@@ -3517,6 +3557,7 @@ void SetUnionInto(InternalDict& entries, const InternalDict& other, SetScratch& 
 {
     for (const auto& item : other)
     {
+        CountWork();
         if (entries.try_emplace(item.first, item.second).second)
         {
             scratch.Entry();
@@ -3534,6 +3575,7 @@ InternalDict SetIntersection(const InternalDict& entries, const InternalDict& ot
     InternalDict kept;
     for (const auto& entry : entries)
     {
+        CountWork();
         if (const auto found = other.find(entry.first); found != other.end())
         {
             scratch.Entry();
@@ -3609,7 +3651,10 @@ InternalValue SetIsSubset(const InternalValue& self, const CallParams& params, R
     SetScratch scratch;
     const auto other = SetArgumentEntries(params.posParams[0], scratch);
     const auto entries = SetEntries(ListOf(self), scratch);
-    return std::all_of(entries.begin(), entries.end(), [&other](const auto& entry) { return other.find(entry.first) != other.end(); });
+    return std::all_of(entries.begin(), entries.end(), [&other](const auto& entry) {
+        CountWork();
+        return other.find(entry.first) != other.end();
+    });
 }
 
 InternalValue SetIsSuperset(const InternalValue& self, const CallParams& params, RenderContext&)
@@ -3618,7 +3663,10 @@ InternalValue SetIsSuperset(const InternalValue& self, const CallParams& params,
     SetScratch scratch;
     const auto other = SetArgumentEntries(params.posParams[0], scratch);
     const auto entries = SetEntries(ListOf(self), scratch);
-    return std::all_of(other.begin(), other.end(), [&entries](const auto& entry) { return entries.find(entry.first) != entries.end(); });
+    return std::all_of(other.begin(), other.end(), [&entries](const auto& entry) {
+        CountWork();
+        return entries.find(entry.first) != entries.end();
+    });
 }
 
 InternalValue SetCopy(const InternalValue& self, const CallParams& params, RenderContext&)

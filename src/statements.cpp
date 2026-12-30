@@ -187,6 +187,85 @@ const InternalValueList* PlainListItems(const InternalValue& value)
     return list->GetMutableItems();
 }
 
+// Whether a filtered loop over a tuple of names can yield the item as it is, with nothing Jinja2 does differently: it
+// is a tuple of its own already (a pair of dict.items() too), or a list that unpacks the same again and that no one can
+// read as `loop.previtem` or `loop.nextitem` (`loopVisible`)
+bool KeepsFilteredItem(TargetNodes target, const InternalValue& item, bool loopVisible)
+{
+    const auto& root = target[0];
+    if (root.size != root.count + 1U)
+    {
+        return false;
+    }
+    if (GetIf<KeyValuePair>(&item))
+    {
+        return true;
+    }
+    if (const auto list = AsList(item))
+    {
+        return list->IsTuple() || (!loopVisible && PlainListItems(item) != nullptr);
+    }
+    const auto map = AsMap(item);
+    const auto* host = map ? map->GetHostObject() : nullptr;
+    return host != nullptr && (host->IsTuple() || (!loopVisible && host->IsSequence()));
+}
+
+// What Jinja2 yields for a filtered loop over a tuple of names (docs/tasks/0725): a tuple of what the filter unpacked,
+// not the item, which may be read once only (a generator) and which the body unpacks again. One that cannot be unpacked
+// stays for AssignTo to report
+InternalValue TupleForTarget(TargetNodes target, const InternalValue& item, RenderContext& values)
+{
+    const auto& root = target[0];
+    const auto map = AsMap(item);
+    ListAdapter source;
+    if (const auto* pair = GetIf<KeyValuePair>(&item))
+    {
+        source = ListAdapter::CreateAdapter(InternalValueList{ pair->key, pair->value });
+    }
+    else if (!map || !map->GetIteration(source))
+    {
+        // A host's struct whose names are read by attribute, or an object that is not iterable
+        if (map && (map->GetObjectClass() || (map->HasAttributes() && std::all_of(target.begin() + 1, target.end(), [](const TargetNode& t) { return t.IsPlainName(); }))))
+        {
+            return item;
+        }
+        bool isConverted = false;
+        source = ConvertToList(item, isConverted, false);
+        if (!isConverted)
+        {
+            return item;
+        }
+    }
+    // One item past the targets is enough to tell that there are too many
+    InternalValueList items;
+    for (const auto& element : source)
+    {
+        items.push_back(element);
+        if (items.size() > root.count)
+        {
+            break;
+        }
+    }
+    if (items.size() == root.count)
+    {
+        std::size_t idx = 0;
+        ForEachItem(target, [&items, &idx, &values](TargetNodes sub) {
+            // A nested tuple is part of the item the loop yields, which `loop` shows
+            if (sub[0].isTuple && !KeepsFilteredItem(sub, items[idx], true))
+            {
+                items[idx] = TupleForTarget(sub, items[idx], values);
+            }
+            ++idx;
+        });
+    }
+    auto tuple = ListAdapter::CreateAdapter(std::move(items));
+    tuple.MarkAsTuple();
+    InternalValue result(std::move(tuple));
+    // What was taken out of the item may borrow from it
+    result.SetParentData(item);
+    return result;
+}
+
 // Python's assignment to a target: a name takes the value; a tuple `a, (b, c)` iterates
 // the value, which must yield exactly as many items as the tuple has targets, and assigns
 // them in turn, so a dict gives its keys. A host object (a reflected struct or another
@@ -202,36 +281,38 @@ void AssignTo(TargetNodes target, InternalValue value, Sink& sink, RenderContext
         if constexpr (SinkSetsAttributes<Sink>::value)
         {
             sink.SetAttr(target, std::move(value), values);
-            return;
         }
-        // `set ns.attr = ...` changes a namespace() object wherever it is defined
-        // Through the lookup cache, as a read of the name: a body that makes no cached lookup
-        // (HomeCall::Run) has no set statement (detail::NeedsNoContext)
-        const auto found = values.FindValueCached(nodes.KeyOf(root.name), root.cacheSlot, [&root, &nodes] { return NameOf(root, nodes); });
-        const auto ns = found ? AsMap(*found) : std::nullopt;
-        if (!ns || !ns->IsNamespace())
+        else
         {
-            throw TemplateRuntimeError("cannot assign attribute on non-namespace object");
-        }
-        // The store may close a reference cycle, which the render frees when it ends
-        methods::NoteContainerStore(*found, value);
-        // A namespace keeps its attributes in a dict of its own (SharedDictAdapter): stored
-        // there directly, the name is built only for one it has not and the value moves in (docs/tasks/0629)
-        auto* items = ns->GetMutableItems();
-        JINJA2CPP_ASSERT(items);
-        const auto attr = nodes.Text(root.attr);
-        // An attribute it has takes the value in place, with one lookup
-        if (auto old = items->FindName(attr); old != items->end())
-        {
-            // ... and what it replaces may be one that a template module's earlier call made
-            if (CycleCollector::InModuleCall())
+            // `set ns.attr = ...` changes a namespace() object wherever it is defined
+            // Through the lookup cache, as a read of the name: a body that makes no cached lookup
+            // (HomeCall::Run) has no set statement (detail::NeedsNoContext)
+            const auto found = values.FindValueCached(nodes.KeyOf(root.name), root.cacheSlot, [&root, &nodes] { return NameOf(root, nodes); });
+            const auto ns = found ? AsMap(*found) : std::nullopt;
+            if (!ns || !ns->IsNamespace())
             {
-                CycleCollector::NoteDropped(old->second);
+                throw TemplateRuntimeError("cannot assign attribute on non-namespace object");
             }
-            old->second = std::move(value);
-            return;
+            // The store may close a reference cycle, which the render frees when it ends
+            methods::NoteContainerStore(*found, value);
+            // A namespace keeps its attributes in a dict of its own (SharedDictAdapter): stored
+            // there directly, the name is built only for one it has not and the value moves in (docs/tasks/0629)
+            auto* items = ns->GetMutableItems();
+            JINJA2CPP_ASSERT(items);
+            const auto attr = nodes.Text(root.attr);
+            // An attribute it has takes the value in place, with one lookup
+            if (auto old = items->FindName(attr); old != items->end())
+            {
+                // ... and what it replaces may be one that a template module's earlier call made
+                if (CycleCollector::InModuleCall())
+                {
+                    CycleCollector::NoteDropped(old->second);
+                }
+                old->second = std::move(value);
+                return;
+            }
+            items->SetString(std::string(attr), std::move(value));
         }
-        items->SetString(std::string(attr), std::move(value));
         return;
     }
     if (!root.isTuple)
@@ -2491,6 +2572,10 @@ ListAdapter ForStatement::CreateFilteredAdapter(const ListAdapter& loopItems, Re
                 auto curValue = e->GetCurrent();
                 try
                 {
+                    if (const auto target = values.Nodes()[m_target]; target[0].isTuple && !KeepsFilteredItem(target, curValue, m_bodyReadsLoop || m_bodyReachesContext))
+                    {
+                        curValue = TupleForTarget(target, curValue, values);
+                    }
                     AssignTo(values.Nodes()[m_target], curValue, tempContext, values);
                 }
                 catch (...)
@@ -2564,6 +2649,10 @@ bool ForStatement::FilterInFrame(IListAccessorEnumerator& items, Span<Slot> fram
                 continue;
             }
             auto curValue = items.GetCurrent();
+            if (!KeepsFilteredItem(target, curValue, m_bodyReadsLoop || m_bodyReachesContext))
+            {
+                curValue = TupleForTarget(target, curValue, values);
+            }
             AssignTo(target, curValue, sink, values);
             if (ConvertToBool(filter.Evaluate(values)))
             {
@@ -2613,7 +2702,7 @@ bool ForStatement::FetchFiltered(ListAccessorEnumeratorPtr& items,
 void IfStatement::Render(OutStream& os, RenderContext& values)
 {
     InternalValue val = values.Nodes()[m_expr].Evaluate(values);
-    bool isTrue = Apply<visitors::BooleanEvaluator>(val);
+    const bool isTrue = ConvertToBool(val);
 
     if (isTrue)
     {
@@ -2640,7 +2729,7 @@ bool ElseBranchStatement::ShouldRender(RenderContext& values) const
         return true;
     }
 
-    return Apply<visitors::BooleanEvaluator>(values.Nodes()[m_expr].Evaluate(values));
+    return ConvertToBool(values.Nodes()[m_expr].Evaluate(values));
 }
 
 void ElseBranchStatement::Render(OutStream& os, RenderContext& values)

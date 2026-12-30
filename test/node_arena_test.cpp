@@ -881,7 +881,7 @@ TEST(NodeArenaTest, EveryNodeClassHasItsOwnKind)
 {
     const int mismatches = CountAllKindMismatches<
         FullExpressionEvaluator, ValueRefExpression, SelfRefExpression, SubscriptExpression, LoopAttrExpression, FilteredExpression, ConstantExpression,
-        ScalarConstantExpression, TupleCreator, DictCreator, UnaryExpression, IsExpression, BinaryExpression, InLiteralExpression, ConstFormatExpression,
+        ScalarConstantExpression, TupleCreator, DictCreator, UnaryExpression, IsExpression, BinaryExpression, OperatorChainExpression, InLiteralExpression, ConstFormatExpression,
         CompareExpression, ConcatExpression, SliceExpression, CallExpression,
         ExpressionFilter, IfExpression, ComposedRenderer, RawTextRenderer, ExpressionRenderer, FinalizedExpressionRenderer, FinalizedTextRenderer, TemplateRenderer,
         ForStatement, IfStatement, ElseBranchStatement, SetLineStatement, SetRawBlockStatement, SetFilteredBlockStatement, BlockStatement,
