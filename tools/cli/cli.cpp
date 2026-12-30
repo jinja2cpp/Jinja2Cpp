@@ -1,4 +1,5 @@
 #include "cli.h"
+#include "exact_json.h"
 #include "lint.h"
 #include "yaml.h"
 
@@ -377,7 +378,7 @@ bool HasSuffixNoCase(std::string text, std::string_view suffix)
 // A JSON file as a document (a YAML file, by its name, is read as the JSON it converts to); prints the
 // reason and gives nullopt when it cannot be had
 // `format` is the --data-format value: "yaml" or "json" decide, "" goes by the file name
-std::optional<nlohmann::ordered_json> ReadJson(const std::string& path, std::istream& in, std::ostream& err, const std::string& format = std::string())
+std::optional<tools::ExactJson> ReadJson(const std::string& path, std::istream& in, std::ostream& err, const std::string& format = std::string())
 {
     auto text = ReadAll(path, in, err);
     if (!text)
@@ -394,19 +395,18 @@ std::optional<nlohmann::ordered_json> ReadJson(const std::string& path, std::ist
         }
         return doc;
     }
-    try
+    std::optional<tools::ExactJson> doc{ std::in_place };
+    std::string reason;
+    if (!tools::ParseExactJson(*text, *doc, reason))
     {
-        return nlohmann::ordered_json::parse(*text);
-    }
-    catch (const nlohmann::json::exception& e)
-    {
-        err << "jinja2cpp: " << path << ": " << e.what() << '\n';
+        err << "jinja2cpp: " << path << ": " << reason << '\n';
         return std::nullopt;
     }
+    return doc;
 }
 
 // The top-level keys of a JSON object as params
-std::optional<ValuesMap> ToParams(nlohmann::ordered_json& doc, const std::string& path, std::ostream& err)
+std::optional<ValuesMap> ToParams(tools::ExactJson& doc, const std::string& path, std::ostream& err)
 {
     if (!doc.is_object())
     {
@@ -462,7 +462,7 @@ std::optional<ValuesMap> BuildParams(const Options& opts, std::istream& in, std:
         auto doc = ReadJson(opts.chatFile, in, err);
         if (doc && doc->is_array())
         {
-            nlohmann::ordered_json wrapped = nlohmann::ordered_json::object();
+            tools::ExactJson wrapped = tools::ExactJson::object();
             wrapped["messages"] = std::move(*doc);
             *doc = std::move(wrapped);
         }

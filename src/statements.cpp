@@ -244,6 +244,18 @@ void AssignTo(TargetNodes target, InternalValue value, Sink& sink, RenderContext
     // The items of a tuple of names are the nodes after it
     const bool allNames = root.size == count + 1 && std::all_of(target.begin() + 1, target.end(), [](const TargetNode& t) { return t.IsPlainName(); });
     const auto map = AsMap(value);
+    // A host's list or tuple of two is read straight into the targets, with no list of the engine made of it
+    // (docs/tasks/0713)
+    if (const auto* host = map && count == 2 ? map->GetHostObject() : nullptr)
+    {
+        std::array<InternalValue, 2> pair;
+        if (host->UnpackPair(pair[0], pair[1]))
+        {
+            std::size_t idx = 0;
+            ForEachItem(target, [&pair, &idx, &sink, &values](TargetNodes item) { AssignTo(item, std::move(pair[idx++]), sink, values); });
+            return;
+        }
+    }
     // An object (namespace(), cycler(), joiner()) is neither a mapping nor iterable; `loop`
     // is iterable
     if (ListAdapter items; map && map->GetIteration(items))
@@ -453,6 +465,8 @@ struct LoopState : ValueObject
     size_t lazyDepth = 0;
     FrameHandle lazyFrame;
     ArenaView lazyNodes;
+    // The filter's autoescape settings, which are not lazyContext's while that runs a macro of another template
+    EvalContextPlace lazyPlace;
 
     InternalValue& Item(size_t idx) { return items[idx % items.size()]; }
 
@@ -542,7 +556,7 @@ struct LoopState : ValueObject
         isAdvancing = true;
         try
         {
-            const bool hasNext = lazyFilter ? lazyFilter->FetchFiltered(*enumerator, item, *lazyContext, lazyDepth, lazyFrame, lazyNodes) : (*enumerator)->MoveNext();
+            const bool hasNext = lazyFilter ? lazyFilter->FetchFiltered(*enumerator, item, *lazyContext, lazyDepth, lazyFrame, lazyNodes, lazyPlace) : (*enumerator)->MoveNext();
             if (hasNext && !lazyFilter)
             {
                 item = (*enumerator)->GetCurrent();
@@ -2159,10 +2173,20 @@ namespace
 // has no filter, and no node of the body can hand the context to host code, which would find `loop` and could peek
 // at the walk (ForStatement::SetBodyReachesContext): each step binds the key and the value straight to the names, the
 // item not made
-// (docs/tasks/0673). True when a pass finished without `break` or `continue`
-JINJA2CPP_NOINLINE bool RunPairWalk(LoopState& state, IRendererBase& body, OutStream& os, RenderContext& values, ScopeRef& bodyScope, const std::array<std::pair<Slot*, std::size_t>, 2>& names)
+// (docs/tasks/0673). An item of a host's iterator that is no pair is unpacked into `target` as in any other loop
+// (docs/tasks/0713). True when a pass finished without `break` or `continue`
+JINJA2CPP_NOINLINE bool RunPairWalk(LoopState& state, IRendererBase& body, OutStream& os, RenderContext& values, ScopeRef& bodyScope, const ForStatement& loop)
 {
+    // Read here and not handed over: the general loop, which most loops run, keeps its registers
+    const auto slots = values.Frame().slots.subspan(loop.GetFirstSlot().value, values.Nodes()[loop.GetBinderNames()].size());
+    const auto target = values.Nodes()[loop.GetTarget()];
     bool rendered = false;
+    auto& firstSlot = slots[target[1].slot.value];
+    auto& secondSlot = slots[target[2].slot.value];
+    const auto firstHash = target[1].hash;
+    const auto secondHash = target[2].hash;
+    // An item that is no pair, held while the body runs: what it is unpacked into may borrow from it
+    InternalValue item;
     // The loop's enumerator, which only the loop's end lets go of
     auto& enumerator = *state.enumerator; // NOLINT(bugprone-unchecked-optional-access): set while the loop runs
     for (size_t itemIdx = 0;; ++itemIdx)
@@ -2170,15 +2194,24 @@ JINJA2CPP_NOINLINE bool RunPairWalk(LoopState& state, IRendererBase& body, OutSt
         InternalValue first;
         InternalValue second;
         state.isAdvancing = true;
-        const bool hasNext = enumerator->MoveNextPair(first, second);
+        const auto step = enumerator->MoveNextPair(first, second);
         state.isAdvancing = false;
-        if (!hasNext)
+        if (step == IListAccessorEnumerator::PairStep::End)
         {
             break;
         }
         state.SetIndex(itemIdx);
-        values.BindSlot(*names[0].first, names[0].second, std::move(first));
-        values.BindSlot(*names[1].first, names[1].second, std::move(second));
+        if (step == IListAccessorEnumerator::PairStep::Pair)
+        {
+            values.BindSlot(firstSlot, firstHash, std::move(first));
+            values.BindSlot(secondSlot, secondHash, std::move(second));
+        }
+        else
+        {
+            SlotSink sink{ slots };
+            item = std::move(first);
+            AssignTo(target, item, sink, values);
+        }
         body.Render(os, values);
         bodyScope.Clear();
         const auto control = values.TakeLoopControl();
@@ -2241,6 +2274,7 @@ void ForStatement::RenderLoopInSlots(const InternalValue& loopVal, OutStream& os
         state->lazyDepth = values.GetScopesCount() - 1;
         state->lazyFrame = values.Frame().handle;
         state->lazyNodes = values.Nodes();
+        state->lazyPlace = values.PlaceHere();
     }
     else
     {
@@ -2289,8 +2323,7 @@ void ForStatement::RenderLoopInSlots(const InternalValue& loopVal, OutStream& os
     {
         if (pairWalk)
         {
-            const std::array<std::pair<Slot*, std::size_t>, 2> pairNames{ { { &slots[target[1].slot.value], target[1].hash }, { &slots[target[2].slot.value], target[2].hash } } };
-            loopRendered = RunPairWalk(*state, values.Nodes()[m_mainBody], os, values, bodyScope, pairNames);
+            loopRendered = RunPairWalk(*state, values.Nodes()[m_mainBody], os, values, bodyScope, *this);
         }
         for (size_t itemIdx = 0; hasItem; ++itemIdx)
         {
@@ -2432,10 +2465,11 @@ uint64_t ForStatement::NewLoopId()
 ListAdapter ForStatement::CreateFilteredAdapter(const ListAdapter& loopItems, RenderContext& values, InternalValue outerLoop) const
 {
     // Like the slotted one below, the filter may run while another template's code does
-    return ListAdapter::CreateAdapter([eo = loopItems.GetEnumerator(), this, &values, nodes = values.Nodes(), outerLoop = std::move(outerLoop)]() mutable {
+    return ListAdapter::CreateAdapter([eo = loopItems.GetEnumerator(), this, &values, nodes = values.Nodes(), place = values.PlaceHere(), outerLoop = std::move(outerLoop)]() mutable {
         using ResultType = std::optional<InternalValue>;
 
         const ArenaSwitch nodesSwitch(values, nodes);
+        const EvalContextScope placeScope(values, place);
         auto tempContext = values.EnterScope();
         if (m_filterReadsLoop)
         {
@@ -2558,7 +2592,8 @@ bool ForStatement::FetchFiltered(ListAccessorEnumeratorPtr& items,
                                  RenderContext& values,
                                  size_t depth,
                                  FrameHandle handle,
-                                 const ArenaView& nodes) const
+                                 const ArenaView& nodes,
+                                 const EvalContextPlace& place) const
 {
     // A peek runs the filter wherever the body read `loop`, which a macro the body calls can
     // do while the macro's frame and tree are installed: it installs the loop's frame again,
@@ -2568,6 +2603,8 @@ bool ForStatement::FetchFiltered(ListAccessorEnumeratorPtr& items,
     // scopes below the body's
     const ArenaSwitch nodesSwitch(values, nodes);
     const auto frame = RenderWorkspace::ForThisThread().Resolve(handle);
+    // On `values`: a `self` the filter is the first to read is made there, and stays (docs/tasks/0717)
+    const EvalContextScope placeScope(values, place);
     RenderContext filterContext(values, depth);
     filterContext.InstallFrame(frame);
     return FilterInFrame(*items, frame.slots, item, filterContext);
@@ -2847,15 +2884,21 @@ void CopyCaptured(ScopeRef& scope, const ClosureKept& kept)
     }
 }
 
-// CopyCaptured into the current scope of `context`, when the call `home` of the closure of
-// `site` sees what it kept
+// CopyCaptured into the current scope of `context`, when the call `home` of a block's reference sees what its `site`
+// kept: one a child stored, what the context its chain shared held (docs/tasks/0672, 0716)
 void CopyCaptured(RenderContext& context, const ClosureSite& site, const ClosureHome& home)
 {
-    if (home.kept != ClosureHome::Kept::None)
+    if (home.kept == ClosureHome::Kept::None)
     {
-        auto scope = context.GetCurrentScope();
-        CopyCaptured(scope, site.Kept(home));
+        return;
     }
+    auto capture = site.Capture();
+    if (capture && capture->isOfChild)
+    {
+        capture = std::shared_ptr<ClosureCapture>(capture->outer);
+    }
+    auto scope = context.GetCurrentScope();
+    CopyCaptured(scope, ClosureSite::KeptOf(std::move(capture)));
 }
 
 // `self` for the blocks of `stack`, Jinja2's TemplateReference printed with the context's
@@ -2956,6 +2999,8 @@ struct SelfBlockCall
         const auto home = site.Resolve(context);
         TemplateFrame* frame = LiveFrame(curFrame, home);
         RenderContext blockContext(*home.context, LinkOfBlock(frame, home));
+        WaitingEvalContext callerWaits;
+        blockContext.EnterEvalContextOf(site, context, callerWaits);
         // The `self` of a scoped block call that still runs (TopLevelBlockSelf, DerivedBlockSelf): Jinja2 calls the block
         // with that call's derived context, so the block's end copies the top level for its closures, as an unscoped
         // block in the scoped one's body does (docs/tasks/0644)
@@ -2963,19 +3008,10 @@ struct SelfBlockCall
         {
             blockContext.SetSelfOf(*home.context);
         }
-        // Its template has ended: the block sees what that saw (ClosureCapture, 0323), a `self` a child stored what the
-        // context its chain shared held (docs/tasks/0672)
+        // Its template has ended: the block sees what that saw (ClosureCapture, 0323)
+        CopyCaptured(blockContext, site, home);
         if (home.kept == ClosureHome::Kept::Frames)
         {
-            auto capture = site.Capture();
-            if (capture && capture->isOfChild)
-            {
-                capture = std::shared_ptr<ClosureCapture>(capture->outer);
-            }
-            {
-                auto scope = blockContext.GetCurrentScope();
-                CopyCaptured(scope, ClosureSite::KeptOf(std::move(capture)));
-            }
             // The copy it sees goes with the call: a super() made in the block and kept past it takes its own (docs/tasks/0693)
             blockContext.SetEndsBeforeRender();
         }
@@ -2992,6 +3028,7 @@ struct SelfBlockCall
             // 0693)
             endedFrame.baseDepth = home.kept == ClosureHome::Kept::Frames ? blockContext.GetScopesCount() : home.link;
             endedFrame.name = templateName;
+            endedFrame.SetEvalContext(blockContext.EvalContext());
             endedFrame.copy = home.kept == ClosureHome::Kept::Frames ? &blockContext.GetCurrentScope().Map() : nullptr;
             endedFrame.outer = curFrame;
             // Its scopes have ended too: a `self` in the block renders the ended blocks, seeing what this one sees. The
@@ -3055,7 +3092,7 @@ struct SuperBlockCall
         const BlocksStack* stack = owner->live ? owner->live : &owner->ended;
         // Its chain's frame: the one running it, else one of its own, so that a super() in the parent block finds
         // the block above it in the same chain
-        const TemplateFrame* chain = home.context->GetTemplateFrame();
+        auto* chain = home.context->GetTemplateFrame();
         while (chain && chain->blocks != stack)
         {
             chain = chain->outer;
@@ -3064,6 +3101,8 @@ struct SuperBlockCall
         // passes it to): a context on them in the block's own
         const auto link = LinkOfBlock(chain, home);
         RenderContext superContext(*home.context, link);
+        WaitingEvalContext callerWaits;
+        superContext.EnterEvalContextOf(site, context, callerWaits);
         // The frames it was taken in have ended: it sees what they held (ClosureCapture)
         CopyCaptured(superContext, site, home);
         if (home.kept == ClosureHome::Kept::Frames)
@@ -3087,6 +3126,7 @@ struct SuperBlockCall
             ownFrame.baseDepth = seesCopy ? superContext.GetScopesCount() : link;
             ownFrame.outer = superContext.GetTemplateFrame();
             ownFrame.name = owner->name;
+            ownFrame.SetEvalContext(superContext.EvalContext());
             ownFrame.copy = seesCopy ? &superContext.GetCurrentScope().Map() : nullptr;
             if (seesCopy)
             {
@@ -3094,9 +3134,23 @@ struct SuperBlockCall
             }
             superContext.SetTemplateFrame(&ownFrame);
         }
+        else
+        {
+            // Not that of an ended template whose macro calls it back on this context (docs/tasks/0716)
+            superContext.SetTemplateFrame(chain);
+        }
         RenderBlockAt(*stack, name, depth + 1, stream, superContext);
     }
 };
+
+// `call`, a SelfBlockCall or a SuperBlockCall, as a value
+template<typename Call>
+Callable MakeBlockReference(Call&& call)
+{
+    Callable result(Callable::Macro, std::forward<Call>(call));
+    result.SetBlockReference();
+    return result;
+}
 
 // The attributes of Jinja2's BlockReference: `name`, and `super`, the reference to the block below in the chain
 InternalValue AttributeOf(const std::string& name, std::size_t depth, const std::shared_ptr<SelfBlocks>& owner, const ClosureSite& site, const Callable& callable, std::string_view field)
@@ -3116,7 +3170,7 @@ InternalValue AttributeOf(const std::string& name, std::size_t depth, const std:
         // MakeUndefined says what is missing
         return {};
     }
-    Callable super(Callable::Macro, SuperBlockCall{ name, depth, owner, site });
+    auto super = MakeBlockReference(SuperBlockCall{ name, depth, owner, site });
     super.SetKeepAlive(callable.ShareKeepAlive());
     return InternalValue(std::move(super));
 }
@@ -3130,7 +3184,7 @@ InternalValue MakeSelfOf(const BlocksStack& stack, const std::shared_ptr<SelfBlo
     for (const auto& block : stack.blocks)
     {
         std::string blockName(block.first);
-        self[blockName] = MakeWrapped(WithKeepAlive(Callable(Callable::Macro, SelfBlockCall{ blockName, owner, site, std::string(templateName) }), keepAlive));
+        self[blockName] = MakeWrapped(WithKeepAlive(MakeBlockReference(SelfBlockCall{ blockName, owner, site, std::string(templateName) }), keepAlive));
     }
     // Who it is, which a copy of it that a frame's copy rebuilds shares, to stay `sameas` it (docs/tasks/0529)
     return CreateObjectAdapter(
@@ -3151,6 +3205,18 @@ namespace
 {
 const InternalValueMap* SelfBlocksOfValue(const InternalValue& value);
 } // namespace
+
+bool BlockResultIsMarkup(const Callable& callable, const RenderContext& context)
+{
+    const auto& function = callable.GetStatementCallable();
+    if (const auto* block = function.target<SelfBlockCall>())
+    {
+        return context.AutoescapeOf(block->site);
+    }
+    const auto* super = function.target<SuperBlockCall>();
+    JINJA2CPP_ASSERT(super);
+    return context.AutoescapeOf(super->site);
+}
 
 InternalValue BlockReferenceAttribute(const Callable& callable, std::string_view field)
 {
@@ -3233,6 +3299,8 @@ void EnterEndedTemplateFrame(RenderContext& context, std::shared_ptr<ClosureCapt
     frame.outer = outer;
     frame.self = capture->endedSelf;
     frame.isEnded = true;
+    // HomeCall::Enter switched the context to the closure's
+    frame.SetEvalContext(context.EvalContext());
     context.SetTemplateFrame(&frame);
 }
 
@@ -3308,42 +3376,70 @@ LookupResult RenderContext::FindSelf(const std::string& name)
         return value;
     }
     // An unscoped block in a scoped one's body reads that one's `self`, as Jinja2 passes it the derived context
-    if (m_selfOwner && m_selfDepth > frame->baseDepth)
+    auto* owner = this;
+    while (owner->m_selfOwner && owner->m_selfDepth > frame->baseDepth)
     {
-        return m_selfOwner->FindSelf(name);
+        owner = owner->m_selfOwner;
+        if (owner->m_selfFromContext)
+        {
+            return owner->FindSelf(name);
+        }
+        // Among the scopes this context sees: a macro kept from an ended template that calls the block back runs on the
+        // owner too, in scopes above those, whose `self` is that template's (docs/tasks/0716)
+        if (const auto value = FindInScopesFrom(name, std::max(frame->baseDepth, owner->m_selfDepth)))
+        {
+            return value;
+        }
     }
+    // ... and in the frame of that macro's template
+    auto* own = owner->m_templateFrame;
+    return owner->MadeSelf(own && own->evalContextId == frame->evalContextId ? *own : *frame);
+}
+
+LookupResult RenderContext::MadeSelf(TemplateFrame& frame)
+{
     // In a block that sees more than the template's top level (a scoped one in a loop, or one
     // such a block's `self` renders), `self` passes on what it sees: Jinja2's TemplateReference
     // of the block's derived context. One per block call, kept by its context
-    if (m_selfDepth > frame->baseDepth + 1)
+    if (m_selfDepth > frame.baseDepth + 1)
     {
-        return DerivedBlockSelf(*frame);
+        return DerivedBlockSelf(frame);
     }
     // In a scoped block called at the top level, `self` is the TemplateReference of the block's derived context too: a
     // snapshot of the top level once the call has ended (docs/tasks/0626)
-    if (m_selfDepth == frame->baseDepth + 1)
+    if (m_selfDepth == frame.baseDepth + 1)
     {
         auto* block = this;
-        while (block->m_parentDepth > frame->baseDepth && block->m_parent)
+        while (block->m_parentDepth > frame.baseDepth && block->m_parent)
         {
             block = block->m_parent;
         }
-        if (block->m_ownsDerivedCaptures && block->m_parentDepth == frame->baseDepth && block->m_templateFrame == frame)
+        if (block->m_ownsDerivedCaptures && block->m_parentDepth == frame.baseDepth && block->RunsTemplateOf(frame))
         {
-            return TopLevelBlockSelf(*frame, *block);
+            return TopLevelBlockSelf(frame, *block);
         }
     }
-    if (!frame->self)
+    if (!frame.self)
     {
-        frame->self = MakeSelfAt(*frame, frame->baseDepth, nullptr);
+        frame.self = MakeSelfAt(frame, frame.baseDepth, nullptr);
     }
-    else if (frame->selfKeepsNothing)
+    else if (frame.selfKeepsNothing)
     {
         // Strong for this call only: the capture holds the cached one, which must not hold it (docs/tasks/0639)
-        frame->self = MacroStatement::StrengthenCapture(*frame->self);
-        frame->selfKeepsNothing = false;
+        frame.self = MacroStatement::StrengthenCapture(*frame.self);
+        frame.selfKeepsNothing = false;
     }
-    return LookupResult(*frame->self);
+    return LookupResult(*frame.self);
+}
+
+bool RenderContext::RunsTemplateOf(const TemplateFrame& frame) const
+{
+    const auto* own = m_templateFrame;
+    while (own && (own->blocks != frame.blocks || own->baseDepth != frame.baseDepth))
+    {
+        own = own->outer;
+    }
+    return own != nullptr;
 }
 
 RenderContext::ChildSelf RenderContext::FindChildSelf(const std::string& name) const
@@ -3395,6 +3491,7 @@ InternalValue RenderContext::MakeSelfAt(const TemplateFrame& frame, size_t depth
     // run below this one (a `with` or a block): `self` outlives those
     auto* home = derivedHome ? derivedHome : SelfHome(depth);
     ClosureSite site(*home, depth);
+    site.SetEvalContextOf(frame);
     // An included template's `self` stored past the include sees what the include saw (0323)
     std::shared_ptr<const void> keepAlive;
     if (site.OutlivesItsFrames(*home))
@@ -3443,6 +3540,7 @@ LookupResult RenderContext::TopLevelBlockSelf(const TemplateFrame& frame, Render
         // Homed at the call's context, it reads the top level live while the call runs; the call's end copies the top
         // level for it (BlockStatement::Render), as it does the frames a scoped block in a loop sees (docs/tasks/0596)
         ClosureSite site(block, frame.baseDepth);
+        site.SetEvalContextOf(frame);
         const auto capture = site.CaptureOwnedBy(block);
         blockSelf = MakeTemplateSelf(*frame.blocks, site, frame.name, GetRendererCallback());
     }
@@ -3468,6 +3566,8 @@ ClosureSite::ClosureSite(RenderContext& context, size_t depth)
     , m_depth(static_cast<uint32_t>(depth))
     , m_serial(context.SerialBelow(depth))
     , m_endsWithCall(context.m_endsWithCall)
+    , m_evalContextSetting(context.m_evalContext.setting)
+    , m_evalContextId(context.m_evalContext.id)
 {
     // A template's top-level scope lives as long as the context it runs in
     if (const auto* frame = context.GetTemplateFrame())
@@ -3904,6 +4004,7 @@ void RenderContext::CaptureClosuresImpl(const FrameEnd& end) // NOLINT(readabili
         // Then the context names it read (docs/tasks/0655), after a marker. A closure that includes or imports with
         // context keeps them too: the include passes over the reset to the frames below or the context, as over
         // Jinja2's `missing` (EnterCapturedScope, docs/tasks/0663)
+        bool isContextName = false;
         for (const auto& name : end.resets)
         {
             // One Resolve blanked: a frame around reads the name, which the body aliased
@@ -3913,12 +4014,13 @@ void RenderContext::CaptureClosuresImpl(const FrameEnd& end) // NOLINT(readabili
             }
             if (name.hash == SlotName::ReadsMarker && Nodes().Text(name.name) == SlotName::ReadsMarkerName)
             {
+                isContextName = true;
                 continue;
             }
             if (keeps.readsAll || keeps.Reads(name.hash))
             {
                 const auto text = Nodes().Text(name.name);
-                names->emplace(std::string(text), MakeUndefined(*this, std::string(text)));
+                names->emplace(std::string(text), MakeResetUndefined(*this, std::string(text), isContextName));
             }
         }
         if (names->empty())
@@ -4349,7 +4451,7 @@ void RenderContext::HideNamesDownTo(InternalValueMap& hidden, size_t lowest, con
     const auto hide = [this, &hidden, keeps](std::string_view name, size_t hash) {
         if (!keeps || keeps->Reads(hash))
         {
-            hidden.emplace(std::string(name), MakeUndefined(*this, std::string(name)));
+            hidden.emplace(std::string(name), MakeResetUndefined(*this, std::string(name), false));
         }
     };
     VisitScopes(
@@ -4768,7 +4870,8 @@ InternalValue MakeSuperBlock(RenderContext& values, const TemplateFrame& frame, 
         site = ClosureSite(*call, frame.baseDepth);
         capture = site.CaptureOwnedBy(*call);
     }
-    Callable super(Callable::Macro, SuperBlockCall{ std::string(name), depth, std::move(owner), std::move(site) });
+    site.SetEvalContextOf(frame);
+    auto super = MakeBlockReference(SuperBlockCall{ std::string(name), depth, std::move(owner), std::move(site) });
     super.SetKeepAlive(std::move(capture));
     return InternalValue(std::move(super));
 }
@@ -4815,6 +4918,7 @@ JINJA2CPP_NOINLINE void BlockStatement::RenderInKept(OutStream& os, RenderContex
     TemplateFrame keptFrame;
     keptFrame.blocks = &blocks.Stack();
     keptFrame.name = blocks.name;
+    keptFrame.SetEvalContext(values.EvalContext());
     if (m_isScoped)
     {
         keptFrame.baseDepth = kept.depth + 1;
@@ -5046,12 +5150,17 @@ void TemplateRenderer::RenderBody(OutStream& os, RenderContext& values, BlocksSt
     // template's too; a parent runs in its child's and keeps the child's runtime setting, as
     // Jinja2's EvalContext belongs to the context
     AutoescapeGuard autoescapeGuard(values, asParent ? values.IsAutoescape() : m_autoescape, m_autoescape);
+    if (!asParent)
+    {
+        values.SetEvalContextSetting(m_autoescape);
+    }
     TemplateFrame frame;
     frame.blocks = stack ? stack : &noBlocks;
     frame.extendable = stack;
     frame.baseDepth = values.GetScopesCount();
     frame.name = name;
     frame.selfFromContext = m_selfFromContext;
+    frame.SetEvalContext(values.EvalContext());
     frame.asParent = asParent;
     TemplateFrameGuard frameGuard(values, &frame);
 
@@ -5246,7 +5355,7 @@ void CompleteSelfs(RenderContext& values, TemplateFrame& frame, const Parent& pa
             }
             auto call = *model.GetStatementCallable().template target<SelfBlockCall>();
             call.name = name;
-            Callable added(Callable::Macro, std::move(call));
+            auto added = MakeBlockReference(std::move(call));
             added.SetKeepAlive(model.ShareKeepAlive());
             map->SetValue(std::move(name), InternalValue(std::move(added)));
         }
@@ -5422,6 +5531,8 @@ void RenderIncludedTemplate(const TemplateImpl<CharT>& tpl, bool withContext, Ou
     }
     // Its macros and `self` kept past the include see what it saw (0323)
     innerContext.SetEndsBeforeRender();
+    WaitingEvalContext includerWaits;
+    innerContext.CalledFrom(values, includerWaits);
     // Declared after the context: the loop is put back once the closures of the include took what it saw
     LoopHiding hidden;
     bool failed = false;
@@ -5667,6 +5778,8 @@ void ImportedModule::Render(const Tpl& tpl, OutStream& os)
     m_frame.name = tpl.SelfName();
     m_context.SetTemplateFrame(&m_frame);
     m_context.SetNodes(tpl.Nodes());
+    m_context.SetEvalContextSetting(m_context.Nodes()[tpl.GetRenderer()].IsAutoescape());
+    m_frame.SetEvalContext(m_context.EvalContext());
     // The module's context is its template's: its macros run with the template's runtime
     // autoescape setting wherever they are called
     m_context.ResetAutoescape(m_context.Nodes()[tpl.GetRenderer()].IsAutoescape());
@@ -5729,6 +5842,32 @@ void ImportStatement::Render(OutStream& /*os*/, RenderContext& values)
     {
         module.SetTreeOwner(VisitTemplateImpl<std::shared_ptr<const void>>(tpl, true, [](const auto& tplPtr) { return std::shared_ptr<const void>(tplPtr); }));
     }
+    // The importer waits only while the module renders, which outlives this statement
+    const auto render = [&module, &values, &tpl] {
+        class ImporterWaits
+        {
+        public:
+            ImporterWaits(RenderContext& context, const RenderContext& importer)
+                : m_context(context)
+            {
+                context.CalledFrom(importer, m_waiting);
+            }
+            ImporterWaits(const ImporterWaits&) = delete;
+            ImporterWaits(ImporterWaits&&) = delete;
+            ImporterWaits& operator=(const ImporterWaits&) = delete;
+            ImporterWaits& operator=(ImporterWaits&&) = delete;
+            ~ImporterWaits() { m_context.EndCalledFrom(); }
+
+        private:
+            RenderContext& m_context;
+            WaitingEvalContext m_waiting;
+        };
+        const ImporterWaits importerWaits(module.Context(), values);
+        VisitTemplateImpl<bool>(tpl, true, [&module](const auto& tplPtr) {
+            module.Render(*tplPtr);
+            return true;
+        });
+    };
     // Made by a host's call of a module's macro, it ends with that call (docs/tasks/0301);
     // one imported without context is shared on for the module's life, and so is what its
     // top level imports
@@ -5742,10 +5881,7 @@ void ImportStatement::Render(OutStream& /*os*/, RenderContext& values)
         {
             module.SetImporter(this);
         }
-        VisitTemplateImpl<bool>(tpl, true, [&module](const auto& tplPtr) {
-            module.Render(*tplPtr);
-            return true;
-        });
+        render();
         module.Context().SetTopLevelRun();
         ImportNames(values, nodes, module, name);
         // The modules imported before, in a loop's earlier pass, go once nothing reaches them: a loop of imports that
@@ -5777,10 +5913,7 @@ void ImportStatement::Render(OutStream& /*os*/, RenderContext& values)
         bool m_shared = false;
     };
     SharedModuleScope scope(callback);
-    VisitTemplateImpl<bool>(tpl, true, [&module](const auto& tplPtr) {
-        module.Render(*tplPtr);
-        return true;
-    });
+    render();
     // Shared once complete: a module that imports itself recurses, as in Jinja2
     callback.ShareModule(tpl, module);
     scope.Shared();
@@ -7155,9 +7288,41 @@ void FilterStatement::Render(OutStream& os, RenderContext& values)
     }
 }
 
+namespace
+{
+const UndefinedInfo* ResetInfo(const InternalValue& value)
+{
+    const auto* info = GetUndefinedInfo(value);
+    return info && info->isReset ? info : nullptr;
+}
+} // namespace
+
+// A closure kept past a body does not know what a name of that body held, nor what the body's next run gives it, which
+// Jinja2 may read: its output is escaped rather than let through by an undefined value (docs/tasks/0724). `value`, false,
+// is the tag's
+bool AutoescapeStatement::EscapesForResetName(const InternalValue& value, const RenderContext& values) const
+{
+    const auto names = values.Nodes()[m_reads];
+    return std::any_of(names.begin(), names.end(), [&value, &values](const SlotName& slotName) {
+        const auto name = values.Nodes().Text(slotName.name);
+        const auto read = values.FindValue(HashedName{ name, slotName.hash });
+        const auto* info = read ? ResetInfo(*read) : nullptr;
+        if (!info || !info->isContextName)
+        {
+            return info != nullptr;
+        }
+        // The body only read the name: the context has what its next run reads. Undefined there, the tag has computed with
+        // the right value; else that decides when the tag's value is the name's
+        const auto inContext = values.FindValueWhere(std::string(name), [](const InternalValue& found) { return !ResetInfo(found); });
+        return inContext && !inContext->IsUndefined() && (!ResetInfo(value) || ConvertToBool(*inContext));
+    });
+}
+
 void AutoescapeStatement::Render(OutStream& os, RenderContext& values)
 {
-    const auto autoescapeGuard = AutoescapeGuard::Statement(values, ConvertToBool(values.Nodes()[m_expr].Evaluate(values)), m_isVolatile);
+    const auto value = values.Nodes()[m_expr].Evaluate(values);
+    const bool isOn = ConvertToBool(value) || EscapesForResetName(value, values);
+    const auto autoescapeGuard = AutoescapeGuard::Statement(values, isOn, m_isVolatile);
     values.EnterScope();
     values.Nodes()[m_body].Render(os, values);
     values.CaptureClosures(FrameEnd::Soft(values.GetScopesCount(), values.Nodes()[m_resetsAtEnd]));

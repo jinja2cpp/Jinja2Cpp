@@ -8,6 +8,7 @@ import datetime
 import decimal
 import fractions
 import itertools
+import sys
 import types
 
 import jinja2
@@ -1335,3 +1336,118 @@ def test_random_of_a_host_dict_indexes_it_like_python():
     with pytest.raises(KeyError):
         env.from_string("{{ d | random }}").render(d={"a": 1})
     assert env.from_string("{{ d | random }}").render(d={0: "z"}) == "z"
+
+
+def _mixed_pairs():
+    """Pairs of every kind that unpack into two names, exact tuples between them"""
+    yield "a", 1
+    yield ["b", 2]
+    yield "cd"
+    yield Point("e", None)
+    yield {"f": 0, "g": 0}
+    yield ("h", ("i", "j"))
+    yield (n for n in "kl")
+    yield "m", markupsafe.Markup("<n>")
+
+
+PAIR_ITERATORS = [
+    lambda: iter({"a": 1, "b": [2], 3: None}.items()),
+    lambda: {"a": 1, "b": [2], 3: None}.items(),
+    lambda: collections.OrderedDict(x="1", y="2").items(),
+    lambda: Box(x="1", y="2").items(),
+    lambda: enumerate(["p", "<q>"], 1),
+    lambda: zip("abc", (1.5, True, 10**30)),
+    lambda: iter([("a", 1), ("b", 2)]),
+    lambda: iter(()),
+    _mixed_pairs,
+]
+
+
+@pytest.mark.parametrize("make", PAIR_ITERATORS)
+@pytest.mark.parametrize("autoescape", [False, True])
+@pytest.mark.parametrize(
+    "source",
+    [
+        "{% for k, v in it %}{{ k }}={{ v }};{% else %}none{% endfor %}",
+        "{% for k, v in it %}{{ loop.index }}{{ k }}={{ v }}{{ loop.last }};{% endfor %}",
+        "{% for k, v in it if k != 'b' %}{{ k }}={{ v }};{% endfor %}",
+        "{% for k, v in it recursive %}{{ k }}={{ v }};{% endfor %}",
+        "{% for p in it %}{% set k, v = p %}{{ k }}={{ v }};{% endfor %}",
+        "{% for k, v in it|list %}{{ k }}={{ v }};{% endfor %}",
+        # stops in the middle; what is left goes to the next loop
+        "{% for k, v in it %}{{ k }}{% break %}{% endfor %}/{% for k, v in it %}{{ k }}={{ v }};{% endfor %}",
+        # an outer walk's item stays while an inner walk of the same iterator steps it
+        "{% for k, v in it %}{{ k }}[{% for x, y in it %}{{ x }}={{ y }};{% endfor %}]{{ k }}={{ v }}{% endfor %}",
+    ],
+)
+def test_pairs_of_an_iterator_unpack_as_in_jinja2(make, autoescape, source):
+    """A pair is read where it is, in an object the walk uses again for the next one (0713)"""
+    if make is _mixed_pairs and " if k" in source:
+        pytest.skip("a filtered loop unpacks a one-shot item twice (0725)")
+    results = []
+    for module in (jinja2cpp, jinja2):
+        env = module.Environment(autoescape=autoescape, extensions=["jinja2.ext.loopcontrols"])
+        results.append(env.from_string(source).render(it=make()))
+    assert results[0] == results[1]
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "{% for p in it %}{{ keep(p) }}{% endfor %}",
+        "{% for p in it %}{% do kept.append(p) %}{% endfor %}",
+        "{% for k, v in it %}{% do kept.append((k, v)) %}{% endfor %}",
+        "{% for p in it %}{% if loop.first %}{% set ns.p = p %}{% endif %}{% endfor %}{{ ns.p }}{{ keep(ns.p) }}",
+        "{% set l = it|list %}{{ l }}{% for p in l %}{{ keep(p) }}{% endfor %}",
+        "{% for p in it %}{{ loop.previtem }}{{ p }}{{ loop.nextitem }}{{ keep(loop.previtem) }}{% endfor %}",
+        "{% for a in it|batch(2) %}{{ a }}{% for p in a %}{{ keep(p) }}{% endfor %}{% endfor %}",
+    ],
+)
+def test_a_pair_kept_past_its_step_stays_itself(source):
+    """The walk makes a new object for the next pair when anything still holds the last one (0713)"""
+    results = []
+    for module in (jinja2cpp, jinja2):
+        env = module.Environment(extensions=["jinja2.ext.do"])
+        kept = []
+        text = env.from_string("{% set ns = namespace() %}" + source).render(
+            it=iter({f"k{n}": n for n in range(5)}.items()), kept=kept, keep=lambda p: kept.append(p) or ""
+        )
+        results.append((text, [p if isinstance(p, tuple) else str(p) for p in kept]))
+    assert results[0] == results[1]
+
+
+def test_a_python_tuple_an_iterator_gives_reaches_python_as_itself():
+    pairs = [("a", 1), ("b", 2), ("c", 3)]
+    kept = []
+    template = jinja2cpp.Environment().from_string("{% for p in it %}{{ keep(p) }}{% endfor %}")
+    template.render(it=iter(pairs), keep=lambda p: kept.append(p) or "")
+    assert [a is b for a, b in zip(pairs, kept, strict=True)] == [True] * 3
+
+
+@pytest.mark.parametrize("item", [("a",), ("a", 1, 2), (), 5, None, "abc"])
+def test_an_item_that_is_no_pair_fails_after_the_pairs_before_it(item):
+    outcomes = []
+    for module in (jinja2cpp, jinja2):
+        steps = []
+        template = module.Environment().from_string("{% for k, v in it %}{{ step(k) }}{% endfor %}")
+        with pytest.raises((module.TemplateRuntimeError, TypeError, ValueError)):
+            template.render(it=iter([("x", 0), ("y", 1), item]), step=steps.append)
+        outcomes.append(steps)
+    assert outcomes[0] == outcomes[1] == ["x", "y"]
+
+
+def test_a_dict_that_grows_under_its_items_walk_fails_as_in_python():
+    source = "{% for k, v in d.items() %}{% do d.update({k ~ 'x': v}) %}{% endfor %}"
+    assert_same(source, {"d": {"a": 1, "b": 2}}, {"extensions": ["jinja2.ext.do"]})
+
+
+def test_an_iterator_walk_leaves_no_reference():
+    values = [object() for _ in range(3)]
+    before = [sys.getrefcount(value) for value in values]
+    env = jinja2cpp.Environment()
+    for source in ("{% for k, v in it %}{{ k }}{% endfor %}", "{% for p in it %}{{ p[0] }}{% endfor %}", "{% for k, v in it %}{{ missing.x }}{% endfor %}"):
+        try:
+            env.from_string(source).render(it=((n, value) for n, value in enumerate(values)))
+        except jinja2cpp.UndefinedError:
+            pass
+    assert [sys.getrefcount(value) for value in values] == before

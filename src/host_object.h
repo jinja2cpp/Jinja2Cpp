@@ -126,6 +126,9 @@ public:
     // The items of an IsSequence object as Python's list or tuple operations read them, which may differ from
     // Iterate (a list subclass that overrides __iter__, docs/tasks/0441); the default is Iterate
     [[nodiscard]] virtual std::optional<ListAdapter> SequenceItems() const { return Iterate(); }
+    // The two items `a, b = x` unpacks, when the object is iterated by index and has two, with no list of them made;
+    // false leaves the unpacking to Iterate (docs/tasks/0713)
+    [[nodiscard]] virtual bool UnpackPair(InternalValue& /*first*/, InternalValue& /*second*/) const { return false; }
     // Whether the object has __html__, and its result: the object prints as that Markup under
     // autoescape, and is `escaped`
     [[nodiscard]] virtual bool IsMarkupLike() const { return false; }

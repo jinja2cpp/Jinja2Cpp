@@ -251,7 +251,7 @@ Value UndefinedToEngine(PyObject* object)
         {
             PyErr_Clear();
         }
-        else if (const auto message = attr("_undefined_message"); PyUnicode_Check(message.ptr()) && Utf8(owner) != "MissingType")
+        else if (const auto message = attr("_undefined_message"); PyUnicode_Check(message.ptr()) && Utf8(owner) != "MissingType" && Utf8(owner) != "_MissingType")
         {
             description.hint = Utf8(message);
         }

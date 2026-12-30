@@ -9418,6 +9418,199 @@
    "output": "c|RV"
   },
   {
+   "id": "statements.kept_macro_calls_back_macro_no_own_self",
+   "template": "{% macro m() %}[{{ self.b is defined }}]{% endmacro %}{% set ns = namespace() %}{% include 'c' %}{{ m() }}{{ ns.f(m) }}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "c": "{% block b %}{% endblock %}{% macro f(g) %}{{ g() }}{% endmacro %}{% set ns.f = f %}"
+   },
+   "output": "[False][False]"
+  },
+  {
+   "id": "statements.kept_macro_calls_back_call_block_self",
+   "template": "{% set ns = namespace() %}{% include 't.txt' %}{% include 'o.html' %}",
+   "context": {
+    "html": "<x>"
+   },
+   "env": {
+    "autoescape": [
+     "html"
+    ]
+   },
+   "templates": {
+    "i.html": "{% macro m() %}{{ caller() }}{% endmacro %}{% set ns.m = m %}{% block d %}{% autoescape false %}{{ html }}{% endautoescape %}{% endblock %}",
+    "t.txt": "{% include 'i.html' %}{% if 0 %}{% block d %}A{{ html }}{% endblock %}{% endif %}{% call ns.m() %}{% set ns.z = self.d() %}{% endcall %}",
+    "o.html": "|{{ ns.z }}"
+   },
+   "output": "<x>|A&lt;x&gt;"
+  },
+  {
+   "id": "statements.kept_macro_calls_back_call_block_self_is_escaped",
+   "template": "{% set ns = namespace() %}{% include 'p.html' %}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {
+    "autoescape": [
+     "html"
+    ]
+   },
+   "templates": {
+    "i.txt": "{% macro m() %}{{ caller() }}{% endmacro %}{% set ns.m = m %}{% block d %}{% endblock %}",
+    "p.html": "{% include 'i.txt' %}{% block d %}{% endblock %}{% call ns.m() %}{{ self.d() is escaped }}{% endcall %}"
+   },
+   "output": "True"
+  },
+  {
+   "id": "statements.include_kept_self_super_three_templates",
+   "template": "{% set ns = namespace() %}{% include 'ch' %}|{{ ns.k.super() }}{{ ns.k.super.super() }}{{ ns.k() }}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "ch": "{% extends 'b' %}{% set ns.k = self.x %}{% set v = 1 %}{% block x %}c{{ v }}{% endblock %}",
+    "b": "{% extends 'a' %}{% set v = 2 %}{% block x %}b{{ v }}{% endblock %}",
+    "a": "{% block x %}a{{ v }}{% endblock %}{% set v = 3 %}"
+   },
+   "output": "c2|b3a3c3"
+  },
+  {
+   "id": "statements.extends_block_kept_macro_name_parent_reads_before_store",
+   "template": "{% set ns = namespace() %}{% extends 'r' %}{% block y %}{% macro m() %}{{ v }}{% endmacro %}{% set ns.a = m %}{% endblock %}{% set x = self.y() %}{% set v = 7 %}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "r": "{{ ns.a() }}{% set v %}{{ v }}{% endset %}"
+   },
+   "output": "7"
+  },
+  {
    "id": "statements.super_kept_past_block_called_under_autoescape",
    "template": "{% autoescape true %}{% set v = '<x>' %}{% set ns = namespace() %}{% include 'c' %}{{ ns.s() }}{% endautoescape %}",
    "context": {

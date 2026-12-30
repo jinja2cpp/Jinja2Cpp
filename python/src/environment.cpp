@@ -907,6 +907,15 @@ void PyEnvironment::AddUninstalledGettext(jinja2::ValuesMap& globals) const
     }
 }
 
+nb::object PyEnvironment::NewstyleCallables() const
+{
+    if (std::all_of(std::begin(m_gettext), std::end(m_gettext), [](const nb::object& callable) { return !callable.is_valid() || callable.is_none(); }))
+    {
+        return nb::none();
+    }
+    return nb::make_tuple(m_gettext[0], m_gettext[1], m_gettext[2], m_gettext[3]);
+}
+
 nb::tuple PyEnvironment::GettextGlobals() const
 {
     nb::list result;
@@ -1504,6 +1513,8 @@ void BindEnvironment(nb::module_& module)
                                "template_class"_a)
                            .def("_set_chat_templates", &PyEnvironment::SetChatTemplates, "clock"_a.none())
                            .def("_set_gettext", &PyEnvironment::SetGettext, "gettext"_a.none(), "ngettext"_a.none(), "pgettext"_a.none(), "npgettext"_a.none())
+                           .def_prop_ro(
+                               "_gettext_newstyle", [](const PyEnvironment& self) { return self.NewstyleCallables(); })
                            .def_prop_rw(
                                "_gettext_globals", [](const PyEnvironment& self) { return self.GettextGlobals(); }, [](PyEnvironment& self, nb::handle value) { self.SetGettextGlobals(value); })
                            .def_prop_rw(

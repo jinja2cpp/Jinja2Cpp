@@ -134,6 +134,13 @@ filegroup(
     ],
 )
 
+# GCC's per-file inline budget, raised as in CMakeLists.txt (docs/tasks/0709). Bazel has no options per source
+# file, so every file of the library gets it.
+INLINE_BUDGET_COPTS = select({
+    "@rules_cc//cc/compiler:gcc": ["--param=inline-unit-growth=100"],
+    "//conditions:default": [],
+})
+
 # The headers of src/, which the unit tests include by relative path
 filegroup(
     name = "internal_headers",
@@ -147,7 +154,7 @@ cc_library(
     name = "jinja2cpp",
     srcs = glob(["src/*.cpp"]) + [":internal_headers"],
     hdrs = [":public_headers"],
-    copts = STRICT_COPTS,
+    copts = STRICT_COPTS + INLINE_BUDGET_COPTS,
     defines = [
         # Result<T> is expected-lite's nonstd::expected at every standard (docs/api-2.0.md, decision 4)
         "nsel_CONFIG_SELECT_EXPECTED=nsel_EXPECTED_NONSTD",
@@ -281,9 +288,13 @@ cc_library(
         "tools/cli/cli.h",
         "tools/cli/lint.h",
         "tools/cli/yaml.h",
+        "tools/common/exact_json.h",
     ],
     copts = STRICT_COPTS,
-    includes = ["tools/cli"],
+    includes = [
+        "tools/cli",
+        "tools/common",
+    ],
     visibility = ["//visibility:public"],
     deps = [
         ":jinja2cpp",

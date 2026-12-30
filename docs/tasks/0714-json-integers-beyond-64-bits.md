@@ -1,9 +1,10 @@
 ---
-status: open
+status: done
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1213
 priority: low
 area: api
 depends: []
-touches: [bindings/nlohmann_json/, tools/cli/cli.cpp, tools/playground/playground.cpp]
+touches: [tools/common/, tools/cli/, tools/playground/]
 ---
 # A JSON integer beyond 64 bits reaches a template as a float
 
@@ -19,3 +20,10 @@ of their own, or the binding can offer such a parse function.
 
 **Done when.** The case above prints the integer in the playground and the CLI, or the decision
 not to is recorded here.
+
+**Outcome.** The tool and the playground read their JSON with a SAX handler of their own
+(`tools/common/exact_json.h`), which keeps the text of a big integer, and give `ToValue` JsonTraits that report
+it as `JsonKind::BigInt`. The binding's public API is unchanged, and it needs no big-integer backend: without one the
+number prints and compares exactly, and arithmetic on it is an error. The tool's YAML reader keeps decimal, binary,
+octal and hex integers too (up to the width of 4300 decimal digits). The website passes the context text on as typed,
+so it needs a pin bump only. An integer of more than about 309 digits is still an error: task 0730.

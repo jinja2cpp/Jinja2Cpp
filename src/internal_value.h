@@ -674,12 +674,19 @@ struct IListAccessorEnumerator : virtual IComparable
 
     virtual bool MoveNext() = 0;
     [[nodiscard]] virtual InternalValue GetCurrent() const = 0;
-    // Whether MoveNextPair can step the walk: each item is a pair, as an item of dict.items() is, which a loop over two
-    // names takes apart without the pair being made (docs/tasks/0673)
+    // What a step of MoveNextPair gave
+    enum class PairStep : unsigned char
+    {
+        End,  // no item is left
+        Pair, // the two items of a pair
+        Item  // an item that is no pair the walk can take apart, in `first`: the loop unpacks it as any other
+    };
+    // Whether MoveNextPair can step the walk: its items are pairs, as an item of dict.items() is, or may be, as those of a
+    // host's iterator are, which a loop over two names takes apart without the pair being made (docs/tasks/0673, 0713)
     [[nodiscard]] virtual bool YieldsPairs() const { return false; }
-    // Moves to the next item and gives its two items, the item itself not made; false at the end. Only for a walk that
-    // YieldsPairs, and stepped by MoveNextPair alone: GetCurrent has no item after it
-    virtual bool MoveNextPair(InternalValue& /*first*/, InternalValue& /*second*/) { return false; }
+    // Moves to the next item and gives its two items, the item itself not made. Only for a walk that YieldsPairs, and
+    // stepped by MoveNextPair alone: GetCurrent has no item after it
+    virtual PairStep MoveNextPair(InternalValue& first, InternalValue& second);
 
     [[nodiscard]] virtual std::optional<ListAccessorEnumeratorPtr> Clone() const = 0;
     virtual std::optional<ListAccessorEnumeratorPtr> Transfer() = 0;
@@ -2302,7 +2309,7 @@ struct BoundMethodCall;
 class Callable
 {
 public:
-    enum Kind
+    enum Kind : std::uint8_t
     {
         GlobalFunc,
         SpecialFunc,
@@ -2361,6 +2368,11 @@ public:
     {
         return std::get<StatementCallable>(*m_callable);
     }
+
+    // A macro that is a block's reference, `self.b` or super() (Jinja2's BlockReference): its result is Markup under
+    // another setting than a macro's (ResultIsMarkup)
+    void SetBlockReference() { m_isBlockReference = true; }
+    [[nodiscard]] bool IsBlockReference() const { return m_isBlockReference; }
 
     void SetKeepAlive(std::shared_ptr<const void> keepAlive) { m_keepAlive = std::move(keepAlive); }
     [[nodiscard]] const void* GetKeepAlive() const { return m_keepAlive.get(); }
@@ -2475,6 +2487,7 @@ private:
     }
 
     Kind m_kind;
+    bool m_isBlockReference = false;
     // Which read of a bound method this copy is (NewRead); 0 for a callable read as it was made. In the padding after m_kind
     std::uint32_t m_read = 0;
     std::shared_ptr<const CallableHolder> m_callable;

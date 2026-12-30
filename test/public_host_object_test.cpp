@@ -6,6 +6,7 @@
 #include <jinja2cpp/generic_list_iterator.h> // IWYU pragma: keep (GenericList::iterator is only declared in generic_list.h)
 #include <jinja2cpp/host_object.h>
 #include <jinja2cpp/markup.h>
+#include <jinja2cpp/reflected_value.h>
 #include <jinja2cpp/string_helpers.h>
 #include <jinja2cpp/template.h>
 #include <jinja2cpp/template_env.h>
@@ -28,6 +29,7 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <unordered_map>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -1763,6 +1765,572 @@ TEST(PublicHostObjectTest, FastSequenceReadFollowsTheLiveLength)
         const Value s = fast ? MakeHostValue<SeqObject<true>>(state) : MakeHostValue<SeqObject<false>>(state);
         EXPECT_EQ("1,False,|1", Render("{% for i in s %}{{ i if i is defined else (i is defined) }},{% endfor %}|{{ s[0] }}{{ s[5] }}", { { "s", s } })) << fast;
     }
+}
+
+// A host's pair unpacked into two names is read by index, whatever walk gives it (docs/tasks/0713): as an item of a
+// single-pass iterator, of a host sequence and of a template's list, in a loop, a set and with the loop object in use
+TEST(PublicHostObjectTest, APairOfTheHostIsUnpackedInPlace)
+{
+    auto pairState = std::make_shared<SeqState>();
+    pairState->items = { Value("k"), Value(7) };
+    const auto pair = MakeHostValue<SeqObject<true>>(pairState);
+    auto moves = std::make_shared<int>(0);
+    auto rowsState = std::make_shared<SeqState>();
+    rowsState->items = { pair, pair };
+    const ValuesMap params{ { "it", GenericList(std::make_shared<const OnePass>(std::vector<Value>{ pair, pair }, moves)) },
+                            { "rows", MakeHostValue<SeqObject<true>>(rowsState) },
+                            { "pair", pair } };
+    for (const std::string source : { "{% for a, b in it %}{{ a }}={{ b }};{% endfor %}", "{% for a, b in rows %}{{ a }}={{ b }};{% endfor %}", "{% for a, b in [pair, pair] %}{{ a }}={{ b }};{% endfor %}",
+                                      "{% for a, b in it %}{{ a }}={{ b }}{{ ';' if loop.index }}{% endfor %}" })
+    {
+        pairState->fastReads = 0;
+        EXPECT_EQ("k=7;k=7;", Render(source, params)) << source;
+        EXPECT_EQ(4, pairState->fastReads) << source;
+    }
+    EXPECT_EQ("k7", Render("{% set a, b = pair %}{{ a }}{{ b }}", params));
+    EXPECT_EQ(L"k=7;k=7;", RenderW(L"{% for a, b in it %}{{ a }}={{ b }};{% endfor %}", params));
+}
+
+namespace
+{
+// A pair whose items are lists it reflects of its own members: they live as long as the pair
+template<bool byIndex>
+class LendingPair final : public IHostObject
+{
+public:
+    explicit LendingPair(int number)
+        : m_first(3, "the first item of the pair number " + std::to_string(number))
+        , m_second(3, "the second item of the pair number " + std::to_string(number))
+    {
+    }
+    [[nodiscard]] const char* TypeName() const override { return "Pair"; }
+    [[nodiscard]] std::string Str() const override { return "pair"; }
+    [[nodiscard]] std::string Repr() const override { return "pair"; }
+    [[nodiscard]] std::optional<Value> GetAttr(std::string_view /*name*/) const override { return std::nullopt; }
+    [[nodiscard]] std::optional<Value> GetItem(const Value& key) const override { return Reflect(key.AsInt() == 0 ? &m_first : &m_second); }
+    [[nodiscard]] bool IsSequence() const override { return true; }
+    [[nodiscard]] bool IteratesByIndex() const override { return byIndex; }
+    [[nodiscard]] std::optional<GenericList> Iterate() const override
+    {
+        return GenericList(std::make_shared<const OnePass>(std::vector<Value>{ Reflect(&m_first), Reflect(&m_second) }, std::make_shared<int>(0)));
+    }
+    [[nodiscard]] std::optional<size_t> Len() const override { return 2; }
+    bool ItemAtTo(size_t index, HostResult& out) const override
+    {
+        out.Set(Reflect(index == 0 ? &m_first : &m_second));
+        return index < 2;
+    }
+
+private:
+    std::vector<std::string> m_first;
+    std::vector<std::string> m_second;
+};
+
+// An iterator that makes a new pair for each step and keeps none
+template<bool byIndex>
+class LendingPairs final : public IListItemAccessor
+{
+public:
+    [[nodiscard]] const IIndexBasedAccessor* GetIndexer() const override { return nullptr; }
+    [[nodiscard]] std::optional<ListEnumeratorPtr> CreateEnumerator() const override { return MakeEnumerator<Enumerator>(); }
+    [[nodiscard]] std::optional<size_t> GetSize() const override { return std::nullopt; }
+
+private:
+    class Enumerator final : public IListEnumerator
+    {
+    public:
+        void Reset() override { m_step = 0; }
+        bool MoveNext() override { return ++m_step <= 2; }
+        [[nodiscard]] Value GetCurrent() const override { return MakeHostValue<LendingPair<byIndex>>(m_step); }
+        [[nodiscard]] ListEnumeratorPtr Clone() const override { return MakeEnumerator<Enumerator>(*this); }
+        ListEnumeratorPtr Move() override { return MakeEnumerator<Enumerator>(*this); }
+
+    private:
+        int m_step = 0;
+    };
+};
+} // namespace
+
+// The pair is held while the body runs, as its items may borrow from it (docs/tasks/0713): a pair read in place, and an
+// item the walk of pairs unpacks as any other. A body that prints the names alone takes that walk; one that subscripts
+// them or reads `loop` the general one
+TEST(PublicHostObjectTest, APairOutlivesTheBodyThatReadsItsItems)
+{
+    const auto listOf = [](const std::string& text) { return "['" + text + "', '" + text + "', '" + text + "']"; };
+    std::string lists;
+    std::string items;
+    for (const std::string number : { "1", "2" })
+    {
+        const auto first = "the first item of the pair number " + number;
+        const auto second = "the second item of the pair number " + number;
+        lists.append(listOf(first)).append("|").append(listOf(second)).append(";");
+        items.append(first).append("|").append(second).append(";");
+    }
+    for (const auto& pairs : { GenericList(std::make_shared<const LendingPairs<true>>()), GenericList(std::make_shared<const LendingPairs<false>>()) })
+    {
+        const ValuesMap params{ { "it", pairs } };
+        EXPECT_EQ(lists, Render("{% for a, b in it %}{{ a }}|{{ b }};{% endfor %}", params));
+        EXPECT_EQ(items, Render("{% for a, b in it %}{{ a[0] }}|{{ b|last }}{{ ';' if loop.index }}{% endfor %}", params));
+    }
+}
+
+namespace
+{
+// A struct a template reads as a map
+struct LentFields
+{
+    std::string key;
+};
+} // namespace
+
+namespace jinja2
+{
+template<>
+struct TypeReflection<LentFields> : TypeReflected<LentFields>
+{
+    static auto& GetAccessors()
+    {
+        static const std::unordered_map<std::string, FieldAccessor> accessors = { { "key", [](const LentFields& fields) { return Reflect(fields.key); } } };
+        return accessors;
+    }
+};
+} // namespace jinja2
+
+namespace
+{
+// An object that gives its own members, borrowed, from every operation that returns a value
+class LendingObject final : public IHostObject
+{
+public:
+    explicit LendingObject(std::shared_ptr<int> alive)
+        : m_list(3, "an item of the list the object reflects")
+        , m_alive(std::move(alive))
+    {
+    }
+    [[nodiscard]] const char* TypeName() const override { return "Lending"; }
+    [[nodiscard]] std::string Str() const override { return "lending"; }
+    [[nodiscard]] std::string Repr() const override { return "lending"; }
+    [[nodiscard]] std::optional<Value> GetAttr(std::string_view name) const override
+    {
+        if (name == "list")
+        {
+            return Reflect(&m_list);
+        }
+        if (name == "map")
+        {
+            return Reflect(&m_map);
+        }
+        if (name == "nested")
+        {
+            return Value(ValuesList{ Value(1), Value(ValuesMap{ { "in", Reflect(&m_list) } }) });
+        }
+        return std::nullopt;
+    }
+    [[nodiscard]] std::optional<Value> GetItem(const Value& key) const override
+    {
+        // Another type than str goes to this form
+        return key.GetIf<int64_t>() || (key.IsString() && key.AsString() == "k") ? std::optional<Value>(Reflect(&m_list)) : std::nullopt;
+    }
+    [[nodiscard]] std::optional<Value> GetSlice(const Value& /*start*/, const Value& /*stop*/, const Value& /*step*/) const override { return Reflect(&m_list); }
+    [[nodiscard]] bool IsCallable() const override { return true; }
+    [[nodiscard]] Value Call(const UserCallableParams& /*params*/) const override { return Reflect(&m_list); }
+    [[nodiscard]] bool IsIterable() const override { return true; }
+    [[nodiscard]] std::optional<GenericList> Iterate() const override { return *Reflect(&m_keys).GetIf<GenericList>(); }
+    [[nodiscard]] std::optional<GenericList> Reversed() const override { return *Reflect(&m_list).GetIf<GenericList>(); }
+    [[nodiscard]] std::optional<Value> Operate(HostOperator /*op*/, const Value& /*other*/, HostOperandSide /*side*/) const override { return Reflect(&m_list); }
+    [[nodiscard]] bool IsMapping() const override { return true; }
+    [[nodiscard]] std::optional<std::vector<std::pair<Value, Value>>> Items() const override { return std::vector<std::pair<Value, Value>>{ { Value("k"), Reflect(&m_list) } }; }
+
+private:
+    std::vector<std::string> m_list;
+    LentFields m_map{ "a value of the map the object reflects" };
+    std::vector<std::string> m_keys{ "k" };
+    std::shared_ptr<int> m_alive;
+};
+
+// A map of the host's own that carries an object, which the library's bridge does not hold
+class CarryingMap final : public IMapItemAccessor
+{
+public:
+    explicit CarryingMap(std::unique_ptr<const IHostObject> object)
+        : m_object(std::move(object))
+    {
+    }
+    [[nodiscard]] size_t GetSize() const override { return 0; }
+    [[nodiscard]] bool HasValue(const std::string& /*name*/) const override { return false; }
+    [[nodiscard]] Value GetValueByName(const std::string& /*name*/) const override { return {}; }
+    [[nodiscard]] std::vector<std::string> GetKeys() const override { return {}; }
+    [[nodiscard]] const IHostObject* AsHostObject() const noexcept override { return m_object.get(); }
+    [[nodiscard]] bool IsEqual(const IComparable& other) const override { return this == &other; }
+
+private:
+    std::unique_ptr<const IHostObject> m_object;
+};
+
+// The three ways a host's value holds an object: in the library's block, by a shared_ptr, and in an accessor of its own
+template<typename T, typename... Args>
+std::vector<std::function<Value()>> MakersOf(const Args&... args)
+{
+    return { [args...] { return MakeHostValue<T>(args...); }, [args...] { return MakeHostValue(std::shared_ptr<const IHostObject>(std::make_shared<const T>(args...))); },
+             [args...] { return Value(GenericMap(std::make_shared<const CarryingMap>(std::make_unique<const T>(args...)))); } };
+}
+} // namespace
+
+// A list the object reflects of its member keeps the object, which nothing else holds once the statement that read it is
+// over (docs/tasks/0723). Under AddressSanitizer a read of a freed member fails
+TEST(PublicHostObjectTest, ABorrowedItemKeepsATemporaryObject)
+{
+    const std::string first = "the first item of the pair number 1";
+    const std::string second = "the second item of the pair number 2";
+    std::string joined = first;
+    joined.append(",").append(first).append(",").append(first);
+    const auto listOf = [](const std::string& text) {
+        std::string list = "['";
+        list.append(text).append("', '").append(text).append("', '").append(text).append("']");
+        return list;
+    };
+    for (const bool byIndex : { true, false })
+    {
+        const auto makers = byIndex ? MakersOf<LendingPair<true>>(1) : MakersOf<LendingPair<false>>(1);
+        const auto pairs = byIndex ? GenericList(std::make_shared<const LendingPairs<true>>()) : GenericList(std::make_shared<const LendingPairs<false>>());
+        for (const auto& make : makers)
+        {
+            const ValuesMap params{ { "make", MakeCallable(make) }, { "pairs", pairs } };
+            EXPECT_EQ(listOf(first), Render("{% set x = make()[0] %}{{ x }}", params));
+            EXPECT_EQ(listOf(first), Render("{% set x = make()|first %}{{ x }}", params));
+            EXPECT_EQ(first, Render("{% set a, b = make() %}{{ a[0] }}", params));
+            EXPECT_EQ(joined, Render("{% for x in [1] %}{% set a, b = make() %}{{ a|join(',') }}{% endfor %}", params));
+            EXPECT_EQ("the first item of the pair number 2", Render("{% set ns = namespace() %}{% for a, b in pairs %}{% set ns.kept = a %}{% endfor %}{{ ns.kept[0] }}", params));
+            EXPECT_EQ(second, Render("{% set ns = namespace() %}{% for a, b in pairs %}{% set ns.kept = b[0] %}{% endfor %}{{ ns.kept }}", params));
+            EXPECT_EQ(listOf("the first item of the pair number 2"), Render("{% set ns = namespace() %}{% for p in pairs %}{% set ns.kept = p|first %}{% endfor %}{{ ns.kept }}", params));
+            EXPECT_EQ(std::wstring(first.begin(), first.end()), RenderW(L"{% set a, b = make() %}{{ a[0] }}", params));
+        }
+    }
+}
+
+// As above, for each operation of the object that returns a value; the object goes with the last value that borrows from it
+TEST(PublicHostObjectTest, ABorrowedResultKeepsItsObject)
+{
+    const std::string item = "an item of the list the object reflects";
+    const std::string mapped = "a value of the map the object reflects";
+    const auto alive = std::make_shared<int>(0);
+    for (const auto& make : MakersOf<LendingObject>(alive))
+    {
+        const ValuesMap params{ { "make", MakeCallable(make) } };
+        const std::vector<std::pair<std::string, std::string>> rows{
+            { "{% set x = make()[0] %}{{ x[0] }}", item },
+            { "{% set x = make()['k'] %}{{ x[1] }}", item },
+            { "{% set x = make().list %}{{ x|last }}", item },
+            { "{% set x = make().list[2] %}{{ x }}", item },
+            { "{% set x = make().map %}{{ x.key }}", mapped },
+            { "{% set x = make().map.key %}{{ x }}", mapped },
+            { "{% set x = make().nested %}{{ x[1]['in'][0] }}", item },
+            { "{% set x = make()[1:2] %}{{ x[0] }}", item },
+            { "{% set x = make()() %}{{ x[0] }}", item },
+            { "{% set x = make() + 1 %}{{ x[0] }}", item },
+            { "{% set x = 1 - make() %}{{ x[0] }}", item },
+            { "{% set x = make()|reverse|first %}{{ x }}", item },
+            { "{% set x = make()|reverse %}{{ x|first }}", item },
+            { "{% set x = make()|items|first %}{{ x[1][0] }}", item },
+            { "{% set x = make()|first %}{{ x }}", "k" },
+            { "{% set o = make() %}{% set x = o.list %}{% set o = 1 %}{{ x[0] }}", item },
+            { "{% macro m(o) %}{{ caller(o.list) }}{% endmacro %}{% call(l) m(make()) %}{% set x = l %}{{ x[0] }}{% endcall %}", item },
+            { "{% set x = [make()]|map(attribute='list')|list %}{{ x[0][0] }}", item },
+        };
+        for (const auto& [source, expected] : rows)
+        {
+            EXPECT_EQ(expected, Render(source, params)) << source;
+            EXPECT_EQ(std::wstring(expected.begin(), expected.end()), RenderW(std::wstring(source.begin(), source.end()), params)) << source;
+        }
+    }
+    EXPECT_EQ(1, alive.use_count());
+}
+
+namespace
+{
+// A sequence that makes its rows for each Iterate, and gives them by nothing else
+template<bool indexed>
+class MadeRows final : public IHostObject
+{
+public:
+    [[nodiscard]] const char* TypeName() const override { return "Rows"; }
+    [[nodiscard]] std::string Str() const override { return "rows"; }
+    [[nodiscard]] std::string Repr() const override { return "rows"; }
+    [[nodiscard]] std::optional<Value> GetAttr(std::string_view /*name*/) const override { return std::nullopt; }
+    [[nodiscard]] bool IsSequence() const override { return true; }
+    [[nodiscard]] std::optional<size_t> Len() const override { return 2; }
+    [[nodiscard]] std::optional<GenericList> Iterate() const override
+    {
+        std::vector<std::vector<std::string>> rows{ { "the text of the first row", "a" }, { "the text of the second row", "b" } };
+        if (indexed)
+        {
+            return *Reflect(std::move(rows)).template GetIf<GenericList>();
+        }
+        return GenericList(std::make_shared<const LendingRows>(std::move(rows)));
+    }
+
+private:
+    // Owns the rows and lends them by a single pass
+    class LendingRows final : public IListItemAccessor
+    {
+    public:
+        explicit LendingRows(std::vector<std::vector<std::string>> rows)
+            : m_rows(std::move(rows))
+        {
+        }
+        [[nodiscard]] const IIndexBasedAccessor* GetIndexer() const override { return nullptr; }
+        [[nodiscard]] std::optional<ListEnumeratorPtr> CreateEnumerator() const override { return MakeEnumerator<Enumerator>(m_rows); }
+        [[nodiscard]] std::optional<size_t> GetSize() const override { return std::nullopt; }
+
+    private:
+        class Enumerator final : public IListEnumerator
+        {
+        public:
+            explicit Enumerator(const std::vector<std::vector<std::string>>& rows)
+                : m_rows(&rows)
+            {
+            }
+            void Reset() override { m_step = 0; }
+            bool MoveNext() override { return ++m_step <= m_rows->size(); }
+            [[nodiscard]] Value GetCurrent() const override { return Reflect(&(*m_rows)[m_step - 1]); }
+            [[nodiscard]] ListEnumeratorPtr Clone() const override { return MakeEnumerator<Enumerator>(*this); }
+            ListEnumeratorPtr Move() override { return MakeEnumerator<Enumerator>(*this); }
+
+        private:
+            const std::vector<std::vector<std::string>>* m_rows;
+            size_t m_step = 0;
+        };
+
+        std::vector<std::vector<std::string>> m_rows;
+    };
+};
+
+// A host object that shows a member of another, and the pair that gives it
+class MemberView final : public IHostObject
+{
+public:
+    explicit MemberView(const std::string* text)
+        : m_text(text)
+    {
+    }
+    [[nodiscard]] const char* TypeName() const override { return "View"; }
+    [[nodiscard]] std::string Str() const override { return *m_text; }
+    [[nodiscard]] std::string Repr() const override { return *m_text; }
+    [[nodiscard]] std::optional<Value> GetAttr(std::string_view /*name*/) const override { return std::nullopt; }
+
+private:
+    const std::string* m_text;
+};
+
+class ViewPair final : public IHostObject
+{
+public:
+    [[nodiscard]] const char* TypeName() const override { return "Pair"; }
+    [[nodiscard]] std::string Str() const override { return "pair"; }
+    [[nodiscard]] std::string Repr() const override { return "pair"; }
+    [[nodiscard]] std::optional<Value> GetAttr(std::string_view /*name*/) const override { return std::nullopt; }
+    [[nodiscard]] bool IsSequence() const override { return true; }
+    [[nodiscard]] std::optional<size_t> Len() const override { return 2; }
+    bool ItemAtTo(size_t index, HostResult& out) const override
+    {
+        out.SetHostObject<MemberView>(&m_text);
+        return index < 2;
+    }
+
+private:
+    std::string m_text = "a text the pair holds and its items show";
+};
+
+// An iterator of two pairs, each made for its step
+class ViewPairs final : public IListItemAccessor
+{
+public:
+    [[nodiscard]] const IIndexBasedAccessor* GetIndexer() const override { return nullptr; }
+    [[nodiscard]] std::optional<ListEnumeratorPtr> CreateEnumerator() const override { return MakeEnumerator<Enumerator>(); }
+    [[nodiscard]] std::optional<size_t> GetSize() const override { return std::nullopt; }
+
+private:
+    class Enumerator final : public IListEnumerator
+    {
+    public:
+        void Reset() override { m_step = 0; }
+        bool MoveNext() override { return ++m_step <= 2; }
+        [[nodiscard]] Value GetCurrent() const override { return MakeHostValue<ViewPair>(); }
+        [[nodiscard]] ListEnumeratorPtr Clone() const override { return MakeEnumerator<Enumerator>(*this); }
+        ListEnumeratorPtr Move() override { return MakeEnumerator<Enumerator>(*this); }
+
+    private:
+        int m_step = 0;
+    };
+};
+} // namespace
+
+// The default ItemAtTo reads an item of the list Iterate makes for the call: the item keeps that list (docs/tasks/0723)
+TEST(PublicHostObjectTest, AnItemOfTheDefaultReadKeepsTheListItCameFrom)
+{
+    for (const auto& rows : { MakeHostValue<MadeRows<true>>(), MakeHostValue<MadeRows<false>>() })
+    {
+        const ValuesMap params{ { "rows", rows } };
+        EXPECT_EQ("the text of the first row,a;the text of the second row,b;", Render("{% for r in rows %}{{ r|join(',') }};{% endfor %}", params));
+        EXPECT_EQ("the text of the first row|b", Render("{% set x, y = rows %}{{ x[0] }}|{{ y[1] }}", params));
+    }
+}
+
+// The walk of pairs holds the pair while the body runs, for an item that shows a part of it (docs/tasks/0713)
+TEST(PublicHostObjectTest, APairOutlivesTheBodyThatReadsAViewOfIt)
+{
+    const std::string text = "a text the pair holds and its items show";
+    std::string expected;
+    expected.append(text).append("=").append(text).append(";");
+    expected += expected;
+    EXPECT_EQ(expected, Render("{% for a, b in pairs %}{{ a }}={{ b }};{% endfor %}", { { "pairs", GenericList(std::make_shared<const ViewPairs>()) } }));
+}
+
+// A callable of the host's that returns what it read of a temporary object through the object's map (docs/tasks/0723)
+TEST(PublicHostObjectTest, AListReadThroughTheMapOfAnObjectKeepsIt)
+{
+    const auto alive = std::make_shared<int>(0);
+    const auto pick = MakeCallable([](const Value& object) { return object.GetIf<GenericMap>()->GetValueByName("list"); }, ArgInfo{ "object" });
+    const auto pickItem = MakeCallable([](const Value& object) { return object.GetIf<GenericMap>()->GetItems().at(0).second; }, ArgInfo{ "object" });
+    const ValuesMap params{ { "make", MakeCallable([&alive] { return MakeHostValue<LendingObject>(alive); }) }, { "pick", pick }, { "pick_item", pickItem } };
+    EXPECT_EQ("an item of the list the object reflects", Render("{% set x = pick(make()) %}{{ x[0] }}", params));
+    EXPECT_EQ("an item of the list the object reflects", Render("{% set x = pick_item(make()) %}{{ x[0] }}", params));
+}
+
+namespace
+{
+// Gives back what it is called with, and lends a list of its own
+class EchoingObject final : public IHostObject
+{
+public:
+    [[nodiscard]] const char* TypeName() const override { return "Echo"; }
+    [[nodiscard]] std::string Str() const override { return "echo"; }
+    [[nodiscard]] std::string Repr() const override { return "echo"; }
+    [[nodiscard]] std::optional<Value> GetAttr(std::string_view name) const override
+    {
+        if (name == "list")
+        {
+            return Reflect(&m_list);
+        }
+        return name == "kept" ? std::optional<Value>(m_kept) : std::nullopt;
+    }
+    [[nodiscard]] bool IsCallable() const override { return true; }
+    [[nodiscard]] Value Call(const UserCallableParams& params) const override
+    {
+        m_kept = params.extraPosArgs.GetIf<ValuesList>()->at(0);
+        return {};
+    }
+
+private:
+    std::vector<std::string> m_list{ "an item of the list the object reflects" };
+    mutable Value m_kept;
+};
+} // namespace
+
+// Each time an object gives back a list it was handed, the list keeps one owner more: a write to it in a module, which asks
+// all of them whether the list can be lent again, takes no stack for each (docs/tasks/0723)
+TEST(PublicHostObjectTest, AListHandedBackManyTimesTakesNoStack)
+{
+    Template tpl;
+    ASSERT_TRUE(tpl.Load("{% set ns = namespace(l=first.list) %}{% for i in range(200000) %}{% set _ = second(ns.l) %}{% set ns.l = second.kept %}{% endfor %}{% set _ = second(0) %}"
+                         "{% macro m() %}{% set _ = ns.l.append('x') %}{{ ns.l|length }}{% endmacro %}"));
+    const auto made = tpl.MakeModule({ { "first", MakeHostValue<EchoingObject>() }, { "second", MakeHostValue<EchoingObject>() } });
+    ASSERT_TRUE(made) << made.error();
+    EXPECT_EQ("2", made->exports.at("m").GetIf<UserCallable>()->callable(UserCallableParams{}).ToString());
+}
+
+// A callable of the host's that keeps a borrowed list past the render keeps the object with it
+TEST(PublicHostObjectTest, AKeptBorrowedListKeepsItsObject)
+{
+    const auto alive = std::make_shared<int>(0);
+    for (const auto& make : MakersOf<LendingObject>(alive))
+    {
+        const auto before = alive.use_count();
+        Value kept;
+        const auto keep = MakeCallable(
+            [&kept](const Value& value) {
+                kept = value;
+                return std::string();
+            },
+            ArgInfo{ "value" });
+        EXPECT_EQ("", Render("{{ keep(make().list) }}", { { "make", MakeCallable(make) }, { "keep", keep } }));
+        const auto* list = kept.GetIf<GenericList>();
+        ASSERT_TRUE(list != nullptr);
+        EXPECT_EQ("an item of the list the object reflects", (*list->begin()).AsString());
+        kept = Value();
+        EXPECT_EQ(before, alive.use_count());
+    }
+}
+
+namespace
+{
+// A sequence of two that a read of its first item makes one longer
+class GrowingPair final : public IHostObject
+{
+public:
+    [[nodiscard]] const char* TypeName() const override { return "Growing"; }
+    [[nodiscard]] std::string Str() const override { return "growing"; }
+    [[nodiscard]] std::string Repr() const override { return "growing"; }
+    [[nodiscard]] std::optional<Value> GetAttr(std::string_view /*name*/) const override { return std::nullopt; }
+    [[nodiscard]] bool IsSequence() const override { return true; }
+    [[nodiscard]] std::optional<size_t> Len() const override { return m_size; }
+    bool ItemAtTo(size_t index, HostResult& out) const override
+    {
+        if (index == 0)
+        {
+            m_size = 3;
+        }
+        out.Set(Value(static_cast<int64_t>(index)));
+        return index < m_size;
+    }
+
+private:
+    mutable size_t m_size = 2;
+};
+} // namespace
+
+// The length is read as the items are, as in any other unpacking: an item added meanwhile is one too many
+TEST(PublicHostObjectTest, APairThatGrowsWhileItIsReadIsNoPair)
+{
+    for (const std::string source : { "{% set a, b = pair %}{{ a }}{{ b }}", "{% for a, b in it %}{{ a }}{{ b }}{% endfor %}" })
+    {
+        const auto pair = MakeHostValue<GrowingPair>();
+        const ValuesMap params{ { "pair", pair }, { "it", GenericList(std::make_shared<const OnePass>(std::vector<Value>{ pair }, std::make_shared<int>(0))) } };
+        Template tpl;
+        ASSERT_TRUE(tpl.Load(source));
+        const auto result = tpl.RenderAsString(params);
+        ASSERT_FALSE(result.has_value()) << source << result.value();
+        EXPECT_NE(std::string::npos, result.error().ToString().find("too many values to unpack (expected 2")) << result.error().ToString();
+    }
+}
+
+// What is no pair read by index is unpacked as any other value, one by one, in the walk that reads pairs in place
+TEST(PublicHostObjectTest, AnItemOfAnIteratorThatIsNoPairOfTheHost)
+{
+    auto moves = std::make_shared<int>(0);
+    const auto list = [&moves](std::vector<Value> items) { return ValuesMap{ { "it", GenericList(std::make_shared<const OnePass>(std::move(items), moves)) } }; };
+    auto pairState = std::make_shared<SeqState>();
+    pairState->items = { Value("k"), Value(7) };
+    const auto pair = MakeHostValue<SeqObject<true>>(pairState);
+    const std::string source = "{% for a, b in it %}{{ a }}={{ b }};{% endfor %}";
+    // An own iteration of two over three items by index; a string; a list and a dict of the engine
+    EXPECT_EQ("x=y;k=7;p=q;1=2;m=n;", Render(source, list({ MakeHostValue<OwnIterationSequence>(false), pair, Value("pq"), Value(ValuesList{ Value(1), Value(2) }), Value(ValuesMap{ { "m", Value(1) }, { "n", Value(2) } }) })));
+    EXPECT_EQ("k=;", Render("{% for a, b in it %}{{ a }}={{ b }};{% endfor %}", [&] {
+                  // A length ahead of the items: the read past the end is undefined, as when the object is listed
+                  auto shortState = std::make_shared<SeqState>();
+                  shortState->items = { Value("k") };
+                  shortState->extraLen = 1;
+                  return list({ MakeHostValue<SeqObject<true>>(shortState) });
+              }()));
+    // An object of three
+    auto tpl = Template();
+    ASSERT_TRUE(tpl.Load(source));
+    const auto tooMany = tpl.RenderAsString(list({ pair, MakeHostValue<OwnIterationSequence>(true) }));
+    ASSERT_FALSE(tooMany.has_value());
+    EXPECT_NE(std::string::npos, tooMany.error().ToString().find("too many values to unpack (expected 2")) << tooMany.error().ToString();
+    const auto noPair = tpl.RenderAsString(list({ pair, Value(5) }));
+    ASSERT_FALSE(noPair.has_value());
+    EXPECT_NE(std::string::npos, noPair.error().ToString().find("cannot unpack non-iterable")) << noPair.error().ToString();
 }
 
 namespace

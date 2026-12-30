@@ -1,6 +1,39 @@
 """HTML autoescaping and Markup semantics."""
 CONTEXT = {"html": "<b>&'\"</b>", "n": None, "l": ["<a>", "<b>"]}
 AE = {"env": {"autoescape": True}}
+CALLS = "{% autoescape true %}{{ ns.s() }}{{ ns.s() is escaped }}{% endautoescape %}{% autoescape false %}{{ ns.s() }}{{ ns.s() is escaped }}{% endautoescape %}"
+# A macro that reads a loop ahead, and loops whose filters tell which settings they ran under
+MODES_AHEAD = "{% macro m(l) %}{% autoescape true %}{{ l.length }}{% endautoescape %}{% endmacro %}{% set ns.m = m %}"
+FILTERS_AHEAD = "".join(
+    "{% for x in [1, 2] if x == 1 or (" + test + " is escaped)" + kind + " %}{% if loop.first %}{{ ns.m(loop) }}{% endif %}{% endfor %}"
+    for test in ("(html|safe ~ html)", "([html|safe, html]|join)")
+    for kind in ("", " recursive")
+)
+
+CALLED_BACK = "{% set ns = namespace() %}{% include 't' %}|{% include 'o.html' %}|{% include 'o.txt' %}"
+
+
+def called_back(own, other):
+    """A chain of `own` templates whose block `c` a macro of an `other` one calls."""
+    out = "{{ ns.r }}{{ ns.z }}{{ ns.k }}{{ ns.s() }}{{ ns.b() }}{{ ns.s() is escaped }}"
+    return {
+        "t": "{% include 'child." + own + "' %}",
+        "child." + own: "{% extends 'p." + own + "' %}{% block d %}{% set ns.r = super() %}{% set ns.s = super %}{% set ns.b = self.e %}{{ super() }}{% endblock %}",
+        "p." + own: "{% include 'i." + other + "' %}{{ ns.m(self.c) }}{% if 0 %}{% block c %}{% block d %}{% set z %}{{ html }}{% endset %}{% set ns.z = z %}"
+        "{% macro k() %}{{ html }}{% endmacro %}{% set ns.k = k() %}{{ html }}{% endblock %}{% endblock %}{% block e %}{{ html }}{% endblock %}{% endif %}",
+        "i." + other: "{% macro m(f) %}{{ f() }}{% endmacro %}{% set ns.m = m %}",
+        "o.html": out,
+        "o.txt": out,
+    }
+
+
+# A macro with an `{% autoescape %}` of its own, kept past the body that binds the name in its tag
+KEPT_AUTOESCAPE = "{%% set ns = namespace() %%}{%% %s %%}{%% macro m() %%}{%% autoescape %s %%}{{ html }}{%% endautoescape %%}{%% endmacro %%}{{ m() }}{%% set ns.m = m %%}{%% end%s %%}{{ ns.m() }}"
+# Its block `d`, called by a macro and a call block that the macro ns.f of an ended template calls back
+SELF_CALLED_BACK = (
+    "{% if 0 %}{% block d %}A{{ html }}{% endblock %}{% endif %}{% macro k() %}{{ self.d() }}{% set ns.z = self.d() %}{% set ns.s = self.d %}{% endmacro %}"
+    "{{ ns.f(k) }}{% call ns.f() %}{% set ns.y = self.d() %}{{ self.d() is escaped }}{% endcall %}")
+
 CASES = [
     ("off_by_default", "{{ html }}"),
     ("env_on", "{{ html }}", AE),
@@ -214,4 +247,138 @@ CASES = [
      {"env": {"autoescape": ["html", "xml"]},
       "templates": {"mac.html": "{% macro k() %}{% set s %}<{% endset %}{{ s }}{% endmacro %}", "mac.txt": "{% macro m() %}{{ html }}{% endmacro %}",
                     "imp.txt": "{% import 'mac.html' as M %}{{ M.k() }}"}}),
+    # A block's reference, `self.b`, super() or `self.b.super`, is Markup under the autoescape in force in its own context, not
+    # the caller's; what its body makes, and a kept macro's, follows that context too (docs/tasks/0717). `CALLS` calls ns.s
+    # with both settings
+    *[(f"env_{env}_kept_{name}_called_with_both_settings", "{% set ns = namespace() %}{% include 'c' %}" + CALLS,
+       {"env": {"autoescape": env == "on"},
+        "templates": {"c": "{% extends 'p' %}{% block b %}C" + (store if "super" == name else "") + "{% endblock %}{% block t %}" + (store if "super" != name else "") + "{% endblock %}",
+                      "p": "{% block b %}<p>{{ html }}{% set x %}<{% endset %}{{ x is escaped }}{{ (l|join('<'|safe)) is escaped }}{% endblock %}{% block t %}{% endblock %}"}})
+      for env in ("on", "off")
+      for name, store in (("self", "{% set ns.s = self.b %}"), ("super", "{% set ns.s = super %}"), ("self_super", "{% set ns.s = self.b.super %}"))],
+    *[(f"select_by_name_kept_self_{case}_called_from_{case}_{caller}", "{% set ns = namespace() %}{% include 'c." + case + "' %}|{% include 'use." + caller + "' %}",
+       {"env": {"autoescape": ["html"]},
+        "templates": {"c." + case: "{% extends 'p.html' %}{% block b %}{{ html }}{{ super() }}{% endblock %}{% set ns.s = self.b %}", "p.html": "{% block b %}<{{ html }}{% endblock %}",
+                      "use." + caller: "{% set r = ns.s() %}{{ r is escaped }}{{ r }}{{ r ~ '<' }}"}})
+      for case in ("html", "txt") for caller in ("html", "txt")],
+    # While its template waits for the caller's: the setting around the include, import or call, also when it is set in a block
+    ("block_reference_called_in_include_under_setting",
+     "{% block b %}<{{ html }}{% endblock %}{% set ns = namespace(s=self.b) %}{% autoescape true %}{% include 'i' %}{% endautoescape %}|{% include 'i' %}|{% block c %}{% autoescape true %}{% include 'i' %}{% endautoescape %}{% endblock %}",
+     {"templates": {"i": CALLS}}),
+    ("env_on_block_reference_called_in_include_under_setting",
+     "{% block b %}<{{ html }}{% endblock %}{% set ns = namespace(s=self.b) %}{% autoescape false %}{% include 'i' %}{% endautoescape %}|{% include 'i' %}|{% block c %}{% autoescape false %}{% include 'i' %}{% endautoescape %}{% endblock %}",
+     {"env": {"autoescape": True}, "templates": {"i": CALLS}}),
+    ("block_reference_called_in_import_under_setting",
+     "{% block b %}<{{ html }}{% endblock %}{% set ns = namespace(s=self.b) %}{% autoescape true %}{% import 'i' as i with context %}{{ i }}{% endautoescape %}|{% import 'i' as i with context %}{{ i }}",
+     {"templates": {"i": CALLS}}),
+    ("block_reference_called_in_imported_macro_under_setting",
+     "{% import 'i' as i %}{% block b %}<{{ html }}{% endblock %}{% autoescape true %}{{ i.m(self.b) }}{% endautoescape %}|{{ i.m(self.b) }}",
+     {"templates": {"i": "{% macro m(f) %}{{ f() is escaped }}{% autoescape true %}{{ f() }}{% endautoescape %}{% endmacro %}"}}),
+    ("env_on_super_called_in_imported_macro_under_setting",
+     "{% extends 'p' %}{% import 'i' as i %}{% block b %}{% autoescape false %}{{ i.m(super) }}{% endautoescape %}|{{ i.m(super) }}{% endblock %}",
+     {"env": {"autoescape": True}, "templates": {"p": "{% block b %}<{{ html }}{% endblock %}", "i": "{% macro m(f) %}{{ f() is escaped }}{{ f() }}{% endmacro %}"}}),
+    ("block_reference_of_module_called_under_setting",
+     "{% import 'i' as i %}{% autoescape true %}{{ i.f() }}{{ i.f() is escaped }}{% endautoescape %}",
+     {"templates": {"i": "{% block b %}<i>{% endblock %}{% set f = self.b %}"}}),
+    ("block_reference_called_through_two_includes",
+     "{% block b %}<{% set x %}<{% endset %}{{ x is escaped }}{% endblock %}{% set ns = namespace(s=self.b) %}{% autoescape true %}{% include 'i' %}{% endautoescape %}",
+     {"templates": {"i": "{% macro m() %}{% autoescape false %}{% include 'j' %}{% endautoescape %}{% endmacro %}{{ m() }}", "j": CALLS}}),
+    ("block_reference_in_set_block_filter_and_call_block",
+     "{% set ns = namespace() %}{% include 'c' %}{% autoescape true %}{% set x %}{{ ns.s() }}{% endset %}{{ x }}{% filter upper %}{{ ns.s() }}{% endfilter %}{% macro m() %}{{ caller() }}{% endmacro %}{% call m() %}{{ ns.s() }}{% endcall %}{{ [ns.s()]|join('<') }}{% endautoescape %}",
+     {"templates": {"c": "{% block b %}<{{ html }}{% endblock %}{% set ns.s = self.b %}"}}),
+    ("kept_macro_set_block_called_under_setting",
+     "{% set ns = namespace() %}{% include 'c' %}{% autoescape true %}{{ ns.m() }}{{ ns.x is escaped }}{{ ns.x }}{% endautoescape %}",
+     {"templates": {"c": "{% macro m() %}{% set ns.x %}{{ html }}{% endset %}{% endmacro %}{% set ns.m = m %}"}}),
+    ("env_on_kept_macro_set_block_called_under_setting",
+     "{% set ns = namespace() %}{% include 'c' %}{% autoescape false %}{{ ns.m() }}{{ ns.x is escaped }}{{ ns.x }}{% endautoescape %}",
+     {"env": {"autoescape": True}, "templates": {"c": "{% macro m() %}{% set ns.x %}{{ html }}{% endset %}{% endmacro %}{% set ns.m = m %}"}}),
+    ("macro_of_block_set_block_called_in_include_under_setting",
+     "{% macro m() %}{% set x %}<{% endset %}{{ x is escaped }}{{ (l|join('<'|safe)) is escaped }}{% endmacro %}{% block b %}{% autoescape true %}{% include 'i' %}{% endautoescape %}{% endblock %}|{% include 'i' %}",
+     {"templates": {"i": "{{ m() }}"}}),
+    # A kept macro of an ended template that calls back into its caller's: those run under the caller's setting again
+    ("kept_macro_calls_back_call_block",
+     "{% set ns = namespace() %}{% include 'c.html' %}{% include 'main.txt' %}{% include 'main.html' %}{% include 'o.html' %}",
+     {"env": {"autoescape": ["html"]}, "ctx": {"html": "<x>"},
+      "templates": {"c.html": "{% macro f() %}{{ caller() }}{% endmacro %}{% set ns.f = f %}", "o.html": "<div>{{ ns.z }}{{ ns.j }}</div>",
+                    "main.txt": "{% call ns.f() %}{% set z %}{{ html }}{% endset %}{% set ns.z = z %}{% set ns.j = ['<i>', html|safe]|join('') %}{{ z is escaped }}{% endcall %}",
+                    "main.html": "{% call ns.f() %}{% set z %}{{ html }}{% endset %}{{ z }}{{ z is escaped }}{% endcall %}"}}),
+    ("kept_macro_calls_back_passed_macro",
+     "{% set ns = namespace() %}{% include 'c.html' %}{% include 'main.txt' %}|{% include 'o.html' %}",
+     {"env": {"autoescape": ["html"]}, "ctx": {"html": "<x>"},
+      "templates": {"c.html": "{% macro f(g) %}{{ g() }}{% endmacro %}{% set ns.f = f %}", "o.html": "<div>{{ ns.z }}{{ ns.r }}{{ ns.s() }}</div>",
+                    "main.txt": "{% block b %}{{ html }}{% endblock %}{% macro k() %}{{ html }}{% endmacro %}{% macro i() %}{% set z %}{{ html }}{% endset %}{% set ns.z = z %}{% set ns.r = k() %}{% set ns.s = self.b %}{% endmacro %}{{ ns.f(i) }}"}}),
+    # A loop's filter that a macro of another template runs by reading ahead keeps the loop's settings, and so does the
+    # `self` it is the first to read
+    ("filter_read_ahead_by_other_template_makes_self",
+     "{% set ns = namespace() %}{% include 't.txt' %}|{{ ns.r }}",
+     {"env": {"autoescape": ["html"]}, "ctx": {"html": "<x>"},
+      "templates": {"i.html": "{% macro m(l) %}{{ l.length }}{% endmacro %}{% set ns.m = m %}",
+                    "t.txt": "{% include 'i.html' %}{% for x in [1, 2] if x == 1 or self.b %}{% if loop.first %}{% set q = ns.m(loop) %}{% endif %}{% endfor %}{% set ns.r = self.b() %}{% if 0 %}{% block b %}{{ html }}{% endblock %}{% endif %}"}}),
+    ("filter_read_ahead_by_other_template",
+     "{% set ns = namespace() %}{% include 't.txt' %}|{% include 't.html' %}",
+     {"env": {"autoescape": ["html"]}, "ctx": {"html": "<x>"},
+      "templates": {"i.html": MODES_AHEAD, "i.txt": MODES_AHEAD, "t.txt": "{% include 'i.html' %}" + FILTERS_AHEAD, "t.html": "{% include 'i.txt' %}" + FILTERS_AHEAD}}),
+    # Blocks nested in one that another template's macro calls: their `self` and super() belong to their own template
+    ("nested_block_references_called_back", CALLED_BACK, {"env": {"autoescape": ["html"]}, "ctx": {"html": "<x>"}, "templates": called_back("txt", "html")}),
+    ("nested_block_references_called_back_from_txt", CALLED_BACK, {"env": {"autoescape": ["html"]}, "ctx": {"html": "<x>"}, "templates": called_back("html", "txt")}),
+    # A `break` in an `{% autoescape %}` body (docs/tasks/0724)
+    ("setting_after_break_in_autoescape_block", "{% macro m() %}<{% endmacro %}{% for i in [1] %}{% autoescape true %}{% break %}{% endautoescape %}{% endfor %}{{ m() is escaped }}", {"env": {"extensions": ["loopcontrols"]}}),
+    # A macro that reads a loop of a block ahead under its own `{% autoescape %}` (docs/tasks/0724)
+    ("filter_read_ahead_under_macro_autoescape", "{% set ns = namespace() %}{% extends 'p' %}{% macro ra(l) %}{% autoescape false %}{{ l.length }}{% endautoescape %}{% endmacro %}{% set ns.ra = ra %}",
+     {"env": {"autoescape": True}, "ctx": {"html": "<x>"},
+      "templates": {"p": "{% block b %}{% for x in [1, 2] if x == 1 or ([html|safe, html]|join is escaped) %}{{ ns.ra(loop) }}{% endfor %}{% endblock %}"}}),
+    # The value of `{% autoescape %}` in a closure kept past a body whose name the next one binds again (docs/tasks/0724)
+    ("kept_macro_autoescape_name_of_ended_body", "{% set ns = namespace() %}{% autoescape on %}{% macro m() %}{% autoescape on %}{{ html }}{% endautoescape %}{% endmacro %}{% set ns.m = m %}{% endautoescape %}{% autoescape on %}{{ ns.m() }}{% endautoescape %}",
+     {"ctx": {"html": "<b>", "on": True}, "env": {"autoescape": True}}),
+    # So with a `with` or loop target; Jinja2 reads its `missing` sentinel there, which is true (docs/tasks/0724)
+    ("kept_macro_autoescape_target_of_ended_with", KEPT_AUTOESCAPE % ("with on = 1", "on", "with"), {"ctx": {"html": "<b>"}, "env": {"autoescape": True}}),
+    ("kept_macro_autoescape_target_of_ended_loop", KEPT_AUTOESCAPE % ("for on in [1]", "on", "for"), {"ctx": {"html": "<b>"}, "env": {"autoescape": True}}),
+    ("kept_macro_autoescape_target_of_running_loop", "{% set ns = namespace() %}{% for on in [0, 1] %}{% macro m() %}{% autoescape on %}{{ html }}{% endautoescape %}{% endmacro %}{{ m() }}{% set ns.m = m %}{% endfor %}{{ ns.m() }}", {"ctx": {"html": "<b>"}, "env": {"autoescape": True}}),
+    ("kept_macro_autoescape_not_target_of_ended_with", KEPT_AUTOESCAPE % ("with on = 1", "not on", "with"), {"ctx": {"html": "<b>"}, "env": {"autoescape": True}}),
+    ("kept_macro_autoescape_set_name_of_ended_body", KEPT_AUTOESCAPE % ("with %}{% set on = 1", "on", "with"), {"ctx": {"html": "<b>"}, "env": {"autoescape": True}}),
+    ("kept_macro_autoescape_name_unset_later_escapes_not", "{% macro m() %}{% autoescape on %}{{ html }}{% endautoescape %}{% endmacro %}{{ m() }}{% set on = 1 %}{{ m() }}", {"ctx": {"html": "<b>"}, "env": {"autoescape": True}}),
+    # Closures of the caller that a macro kept from an ended template calls back: blocks and `self` are the caller's, with
+    # its own setting (docs/tasks/0716)
+    ("called_back_closures_find_own_self", "{% set ns = namespace() %}{% include 'c.html' %}{% include 'a.txt' %}|{% include 'a.html' %}|{% include 'o.html' %}",
+     {"env": {"autoescape": ["html"]}, "ctx": {"html": "<x>"},
+      "templates": {"c.html": "{% block d %}{% autoescape false %}C{{ html }}{% endautoescape %}{% endblock %}{% macro f(g) %}{{ g() if g }}{{ caller() if caller }}{% endmacro %}{% set ns.f = f %}",
+                    "a.txt": SELF_CALLED_BACK, "a.html": SELF_CALLED_BACK, "o.html": "{{ ns.z }}{{ ns.y }}{{ ns.s() }}"}}),
+    ("called_back_through_two_ended_templates", "{% set ns = namespace() %}{% include 'c.html' %}{% include 'e.html' %}{% include 'a.txt' %}|{% include 'o.html' %}",
+     {"env": {"autoescape": ["html"]}, "ctx": {"html": "<x>"},
+      "templates": {"c.html": "{% block d %}C{{ html }}{% endblock %}{% macro f(g) %}{{ g() }}{{ self.d() }}{% endmacro %}{% set ns.f = f %}",
+                    "e.html": "{% block d %}E{{ html }}{% endblock %}{% macro h(g) %}{{ ns.f(g) }}{{ self.d() }}{% endmacro %}{% set ns.h = h %}",
+                    "a.txt": "{% if 0 %}{% block d %}A{{ html }}{% endblock %}{% endif %}{% macro k() %}{{ self.d() }}{% set ns.z = self.d() %}{% endmacro %}{{ ns.h(k) }}", "o.html": "{{ ns.z }}"}}),
+    # ... and what the ended template's macro made for that call is of its own template: a block in it is not the caller's
+    ("called_back_macro_calls_macro_of_ended_template", "{% set ns = namespace() %}{% include 'c' %}{% if 0 %}{% block e %}{% autoescape false %}A{{ html }}{% endautoescape %}{% endblock %}{% endif %}{% macro k(x) %}{{ x() }}{{ self.e() }}{% endmacro %}{{ ns.f(k) }}",
+     {"env": {"autoescape": True}, "ctx": {"html": "<x>"},
+      "templates": {"c": "{% macro f(g) %}{% macro n() %}{% block e %}C{{ html }}{% endblock %}{% endmacro %}{{ g(n) }}{% endmacro %}{% set ns.f = f %}"}}),
+    ("called_back_loop_of_ended_template", "{% set ns = namespace() %}{% include 'c' %}{% if 0 %}{% block e %}{% autoescape false %}A{{ html }}{% endautoescape %}{% endblock %}{% endif %}{% macro k(l) %}{{ l([0]) }}{% endmacro %}{{ ns.f(k) }}",
+     {"env": {"autoescape": True}, "ctx": {"html": "<x>"},
+      "templates": {"c": "{% macro f(g) %}{% for i in [1, 0] recursive %}{% if i %}{{ g(loop) }}{% else %}{% block e scoped %}C{{ html }}{% endblock %}{% endif %}{% endfor %}{% endmacro %}{% set ns.f = f %}"}}),
+    ("called_back_block_of_scoped_block_reads_self", "{% set ns = namespace() %}{% include 'c' %}{% include 'a' %}",
+     {"env": {"autoescape": True}, "ctx": {"html": "<x>"},
+      "templates": {"c": "{% macro f(g) %}{{ g() }}{% endmacro %}{% set ns.f = f %}{% block d %}{% autoescape false %}C{{ html }}{% endautoescape %}{% endblock %}",
+                    "a": "{% block y scoped %}{{ ns.f(self.w) }}{% endblock %}{% if 0 %}{% block w %}{{ self.d() }}{% endblock %}{% block d %}A{{ html }}{% endblock %}{% endif %}"}}),
+    ("called_back_block_in_call_block_of_ended_template", "{% set ns = namespace() %}{% include 'w' %}{% include 'c' %}{{ ns.f() }}",
+     {"templates": {"w": "{% macro wrap() %}[{{ caller() }}]{% endmacro %}{% set ns.w = wrap %}", "c": "{% macro f() %}{% call ns.w() %}{% block title %}Title{% endblock %}{% endcall %}{% endmacro %}{% set ns.f = f %}"}}),
+    ("called_back_through_imported_macro", "{% include 'a.html' %}",
+     {"env": {"autoescape": ["html"]}, "ctx": {"html": "<x>"},
+      "templates": {"c.html": "{% block d %}C{{ html }}{% endblock %}{% macro f(g) %}{% import 'lib' as lib %}{% macro n() %}{{ g() }}{% endmacro %}{{ lib.call(n) }}{% endmacro %}{% set ns.f = f %}",
+                    "lib": "{% if 0 %}{% block d %}{% autoescape false %}L{{ html }}{% endautoescape %}{% endblock %}{% endif %}{% macro call(x) %}{{ x() }}{% endmacro %}",
+                    "a.html": "{% set ns = namespace() %}{% include 'c.html' %}|{% if 0 %}{% block d %}A{{ html }}{% endblock %}{% endif %}{% macro k() %}{{ self.d() }}{% endmacro %}{{ ns.f(k) }}"}}),
+    ("called_back_macro_in_block_of_passed_self", "{% include 'main.html' %}",
+     {"env": {"autoescape": ["html"]}, "ctx": {"html": "<x>"}, "templates": {"main.html": "{% set ns = namespace() %}{% include 'b.html' %}|{% block w %}{{ html }}{% endblock %}|{% macro m() %}{{ self.w() }}{% endmacro %}{% set ns.m = m %}{{ ns.f(self) }}{% if 0 %}{% block t %}{{ ns.m() }}{% endblock %}{% endif %}", "b.html": "{% macro f(sf) %}{{ sf.t() }}{% endmacro %}{% set ns.f = f %}{% block w %}{{ html|safe }}{% endblock %}"}}),
+    ("called_back_super_reads_self", "{% include 'main.html' %}",
+     {"env": {"autoescape": ["html"]}, "ctx": {"html": "<x>"}, "templates": {"main.html": "{% set ns = namespace() %}{% extends 'p.html' %}{% block s %}{% set ns.sup = super %}c{% endblock %}{% block w %}{{ html }}{% endblock %}", "p.html": "{% block s %}p[{{ self.w() }}]{% endblock %}|{% include 'b.html' %}|{{ ns.f(ns.sup) }}", "b.html": "{% macro f(cb) %}{{ cb() }}{% endmacro %}{% set ns.f = f %}{% block w %}{{ html|safe }}{% endblock %}"}}),
+    # A name the ended body only read: the context has its value still, unless the tag computes with it (docs/tasks/0724)
+    ("kept_macro_autoescape_unset_name_ended_body_read", "{% set ns = namespace() %}{% autoescape zz %}{% if off or on %}{% endif %}{% macro k() %}{% autoescape zz %}{{ html }}{% endautoescape %}{% endmacro %}{% set ns.c = k %}{% endautoescape %}{{ ns.c() }}",
+     {"env": {"autoescape": True}, "ctx": {"html": "<x>", "off": 0, "on": 1}}),
+    ("kept_macro_autoescape_false_name_ended_body_read", "{% set ns = namespace() %}{% autoescape zz %}{% if off or on %}{% endif %}{% macro k() %}{% autoescape off %}{{ html }}{% endautoescape %}{% endmacro %}{% set ns.c = k %}{% endautoescape %}{{ ns.c() }}",
+     {"env": {"autoescape": True}, "ctx": {"html": "<x>", "off": 0, "on": 1}}),
+    ("kept_macro_autoescape_name_ended_body_read_set_later", "{% set ns = namespace() %}{% set off = false %}{% autoescape zz %}{% if off or on %}{% endif %}{% macro k() %}{% autoescape off %}{{ html }}{% endautoescape %}{% endmacro %}{% set ns.c = k %}{% endautoescape %}{% set off = true %}{% autoescape false %}{% if zz or off or on %}{% endif %}{{ ns.c() }}{% endautoescape %}",
+     {"env": {"autoescape": True}, "ctx": {"html": "<x>", "off": 0, "on": 1}}),
+    ("kept_macro_autoescape_name_of_ended_include_body_read", "{% set ns = namespace() %}{% include 'i' %}{{ ns.c() }}",
+     {"env": {"autoescape": True}, "ctx": {"html": "<x>", "off": 0, "on": 1}, "templates": {"i": "{% set off = True %}{% autoescape zz %}{% if off or on %}{% endif %}{% macro k() %}{% autoescape off %}{{ html }}{% endautoescape %}{% endmacro %}{% set ns.c = k %}{% endautoescape %}"}}),
+    ("kept_macro_autoescape_not_unset_name_ended_body_read", "{% set ns = namespace() %}{% autoescape zz %}{% if off or on %}{% endif %}{% macro k() %}{% autoescape not on %}{{ html }}{% endautoescape %}{% endmacro %}{% set ns.c = k %}{% endautoescape %}{% autoescape false %}{% if zz or off or on %}{% endif %}{{ ns.c() }}{% endautoescape %}",
+     {"env": {"autoescape": True}, "ctx": {"html": "<x>", "off": 0, "on": 1}}),
 ]

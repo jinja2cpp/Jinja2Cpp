@@ -41,6 +41,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <cstring>
 #include <exception>
 #include <functional>
 #include <iterator>
@@ -71,6 +72,34 @@ void ThrowSequenceTooLong(uint64_t size, const char* what)
     }
     throw ResourceLimitError("maxSequenceSize",
                              std::string(what) + " of length " + std::to_string(size) + " is longer than " + std::to_string(detail::t_renderLimits.maxSequenceSize));
+}
+
+void visitors::BinaryMathOperation::ThrowUnsupportedOperands(BinaryExpression::Operation oper,
+                                                             const char* leftType,
+                                                             const char* rightType,
+                                                             bool leftConcatenates,
+                                                             bool leftRepeats,
+                                                             bool rightRepeats)
+{
+    using namespace std::string_literals;
+    const BinaryMathOperation op(oper);
+    if (op.IsOrdering())
+    {
+        throw TemplateRuntimeError("'"s + op.OperatorName() + "' not supported between instances of '" + leftType + "' and '" + rightType + "'");
+    }
+    if (oper == BinaryExpression::Plus && std::strcmp(leftType, "str") == 0)
+    {
+        throw TemplateRuntimeError("can only concatenate str (not \""s + rightType + "\") to str");
+    }
+    if (oper == BinaryExpression::Plus && leftConcatenates)
+    {
+        throw TemplateRuntimeError("can only concatenate "s + leftType + " (not \"" + rightType + "\") to " + leftType);
+    }
+    if (oper == BinaryExpression::Mul && (leftRepeats || rightRepeats))
+    {
+        throw TemplateRuntimeError(TemplateRuntimeError::PythonClass::TypeError, "can't multiply sequence by non-int of type '"s + (leftRepeats ? rightType : leftType) + "'");
+    }
+    throw TemplateRuntimeError("unsupported operand type(s) for "s + op.OperatorName() + ": '" + leftType + "' and '" + rightType + "'");
 }
 
 namespace
@@ -1803,6 +1832,11 @@ void KeepNestedItem(const std::shared_ptr<const void>& owner, Value& item)
     }
 }
 
+IListAccessorEnumerator::PairStep IListAccessorEnumerator::MoveNextPair(InternalValue& /*first*/, InternalValue& /*second*/)
+{
+    return PairStep::End;
+}
+
 InternalValue LendGenericItem(const std::shared_ptr<const void>& owner, Value&& item)
 {
     // A number is no container: no owner to lend, and no visit to find that out
@@ -2407,12 +2441,17 @@ bool AccessorIsLent(const Container& container) noexcept
 template<typename Container>
 bool AccessorHasOtherOwners(const Container& container) noexcept
 {
-    const auto& accessor = detail::GenericAccessorAccess::Get(container);
-    if (const auto* holder = std::get_deleter<LentItemHolder<Container>>(accessor))
+    // A loop: a host that hands back what it was handed adds a holder each time (docs/tasks/0723)
+    const auto* current = &container;
+    while (const auto* holder = std::get_deleter<LentItemHolder<Container>>(detail::GenericAccessorAccess::Get(*current)))
     {
-        return !IsSoleOwner(accessor) || AccessorHasOtherOwners(holder->nested);
+        if (!IsSoleOwner(detail::GenericAccessorAccess::Get(*current)))
+        {
+            return true;
+        }
+        current = &holder->nested;
     }
-    return AccessorIsLent(container) || !IsSoleOwner(accessor);
+    return AccessorIsLent(*current) || !IsSoleOwner(detail::GenericAccessorAccess::Get(*current));
 }
 } // namespace
 
@@ -2666,6 +2705,9 @@ public:
         // The index of the next item, and whether the enumeration reads the cell from it on
         size_t m_next = 0;
         bool m_onCell = false;
+        // The pair MoveNextPair took apart last, held until the next step as a loop holds its item: a list the pair lent
+        // keeps it (docs/tasks/0723), but a host object or a callable that shows a member of the pair does not
+        std::optional<Value> m_pair;
 
         Enumerator(std::optional<ListEnumeratorPtr> e, std::shared_ptr<const void> owner, const GenericListAdapter* list)
             : m_enum(std::move(e))
@@ -2719,6 +2761,31 @@ public:
             }
             return !m_enum ? InternalValue() : LendGenericItem(m_owner, (*m_enum)->GetCurrent());
         }
+        // An iterator of the host's (a Python dict's items(), zip, enumerate): its pairs are host tuples, read where they
+        // are instead of being made values of the engine first (docs/tasks/0713)
+        [[nodiscard]] bool YieldsPairs() const override { return m_enum.has_value(); }
+        PairStep MoveNextPair(InternalValue& first, InternalValue& second) override
+        {
+            // Let go of before the step: the host may use the object again for its next pair
+            m_pair.reset();
+            if (!MoveNext())
+            {
+                return PairStep::End;
+            }
+            if (JINJA2CPP_CELL_UNLIKELY(m_onCell || !m_enum))
+            {
+                first = GetCurrent();
+                return PairStep::Item;
+            }
+            auto item = (*m_enum)->GetCurrent();
+            if (UnpackHostPair(item, first, second))
+            {
+                m_pair.emplace(std::move(item));
+                return PairStep::Pair;
+            }
+            first = LendGenericItem(m_owner, std::move(item));
+            return PairStep::Item;
+        }
         [[nodiscard]] std::optional<ListAccessorEnumeratorPtr> Clone() const override
         {
             if (!m_enum && !m_indexer)
@@ -2739,6 +2806,10 @@ public:
             auto moved = m_enum ? Enumerator(std::move(m_enum), std::move(m_owner), m_list) : Enumerator(m_accessor, m_indexer, std::move(m_owner), m_list);
             moved.m_next = m_next;
             moved.m_onCell = m_onCell;
+            if (m_pair)
+            {
+                moved.m_pair.emplace(std::move(*m_pair));
+            }
             return std::make_optional<ListAccessorEnumeratorPtr>(types::in_place_type_t<Enumerator>{}, std::move(moved));
         }
 
@@ -4016,12 +4087,10 @@ public:
         }
         return m_view->GetIteratorKind() == IteratorKind::DictItems;
     }
-    bool MoveNextPair(InternalValue& first, InternalValue& second) override
+    PairStep MoveNextPair(InternalValue& first, InternalValue& second) override
     {
-        return Step([&first, &second](InternalValue key, InternalValue value) {
-            first = std::move(key);
-            second = std::move(value);
-        });
+        const bool hasNext = Step(PairEmit{ first, second });
+        return hasNext ? PairStep::Pair : PairStep::End;
     }
     [[nodiscard]] InternalValue GetCurrent() const override { return m_current; }
     [[nodiscard]] std::optional<ListAccessorEnumeratorPtr> Clone() const override
@@ -4066,6 +4135,19 @@ private:
     // The entry's address, kept as a number: it tells whether the entry found by the token is the one the walk
     // stopped at, and is never used to reach an entry
     static std::uintptr_t NodeId(const InternalDict::value_type& entry) noexcept { return reinterpret_cast<std::uintptr_t>(&entry); } // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast)
+
+    // MoveNextPair's: runs once per entry, and GCC kept a lambda out of line or not as the rest of the file changed
+    struct PairEmit
+    {
+        InternalValue& first;
+        InternalValue& second;
+
+        JINJA2CPP_HOT_INLINE void operator()(InternalValue key, InternalValue value) const
+        {
+            first = std::move(key);
+            second = std::move(value);
+        }
+    };
 
     // Moves to the next entry and hands its key and value to `emit`, which makes the walk's item of them (MoveNext) or
     // gives them as they are (MoveNextPair); false at the end
@@ -4129,7 +4211,7 @@ private:
         return Take(*dict, std::next(at), emit);
     }
 
-    // Stops at the host entry m_pos, or ends the walk after the last one
+    // Stops at the host entry m_pos, or ends the walk after the last one.
     template<typename Emit>
     bool TakeEntry(const Emit& emit)
     {
@@ -5378,7 +5460,7 @@ public:
         {
             return cell->Map().GetEntries();
         }
-        return IMapAccessor::GetEntries();
+        return m_node ? JsonEntries() : IMapAccessor::GetEntries();
     }
     [[nodiscard]] InternalValueList GetKeyValues() const override
     {
@@ -5486,6 +5568,24 @@ private:
         }
 
         return LendGenericItem(GenericOwner(m_values), std::move(*val));
+    }
+    // A JSON object's members in one walk of the document, not a lookup per key (docs/tasks/0727). Another host's map keeps
+    // to GetKeys and Find: its GetItems may have keys that are not strings, which no lookup of the template would find
+    JINJA2CPP_NOINLINE std::vector<KeyValuePair> JsonEntries() const
+    {
+        auto items = m_values.Get().GetItems();
+        const auto owner = GenericOwner(m_values);
+        const bool emptyIsNone = m_values.Get().GetAccessor()->EmptyIsNone();
+        // Sized up front, not appended, as DictView::Entries: a second caller of the append outlined it from ValuesMapAdapter's
+        std::vector<KeyValuePair> result(items.size());
+        auto entry = result.begin();
+        for (auto& [key, item] : items)
+        {
+            auto value = !item.IsNone() ? LendGenericItem(owner, std::move(item)) : emptyIsNone ? InternalValue(NoneValue{})
+                                                                                                : InternalValue();
+            *entry++ = KeyValuePair{ LendGenericItem(owner, std::move(key)), std::move(value) };
+        }
+        return result;
     }
     // The call operator of a joiner the host passes on is its `__call__`, the same method, which the host's view gives
     // where it hides the engine's call slot: `j()` calls it in its module (docs/tasks/0594)
@@ -6692,7 +6792,7 @@ struct LentCallable
                 return IntValue2Value(fn.GetExpressionCallable()(callParams, context));
             }
             InternalValue result = RenderToString(context.GetRendererCallback(), [&](OutStream& stream) { fn.GetStatementCallable()(callParams, stream, context); });
-            result.SetMarkup(context.IsAutoescape());
+            result.SetMarkup(ResultIsMarkup(fn, context));
             return IntValue2Value(result);
         }
         catch (...)
@@ -7397,10 +7497,10 @@ InputValueConvertor::result_t InputValueConvertor::ConvertUserCallable(const Use
 
 } // namespace visitors
 
-InternalValue MakeHostObjectCallable(std::shared_ptr<const IHostObject> object)
+InternalValue MakeHostObjectCallable(std::function<Value(const UserCallableParams&)> call)
 {
     // With the call site, which a host's callable that reads the context needs (Python's pass_context)
-    UserCallable callable([object = std::move(object)](const UserCallableParams& params) { return object->Call(params); }, { ArgInfo(ArgInfo::VarArgs), ArgInfo(ArgInfo::VarKwArgs), ArgInfo(ArgInfo::Context) });
+    UserCallable callable(std::move(call), { ArgInfo(ArgInfo::VarArgs), ArgInfo(ArgInfo::VarKwArgs), ArgInfo(ArgInfo::Context) });
     callable.keepUndefined = true;
     return visitors::InputValueConvertor::ConvertUserCallable(callable);
 }

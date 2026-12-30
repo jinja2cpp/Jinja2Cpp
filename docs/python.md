@@ -277,7 +277,7 @@ installed the module hands those to it instead of refusing. The policy is `fallb
 | Mode | Effect |
 |---|---|
 | `"auto"` (default) | use Jinja2 silently when the engine cannot |
-| `"warn"` | the same, and a `jinja2cpp.FallbackWarning` the first time for each reason |
+| `"warn"` | the same, and a `jinja2cpp.FallbackWarning` the first time for each reason (for the first 100 reasons; `stats(reset=True)` starts again) |
 | `"never"` | raise `jinja2cpp.UnsupportedError` with the reason; for a template the engine cannot parse the engine's own `TemplateSyntaxError` (`RecursionError` for one nested too deep) stands |
 
 The default of environments that do not pass `fallback=` is a module setting:
@@ -289,7 +289,9 @@ Without Jinja2 installed a Tier B use raises `UnsupportedError` whatever the mod
 It is decided in two places, never in the middle of an output:
 
 1. **When an environment is constructed** with a Tier B option (a custom extension, `enable_async`,
-   a `context_class` or `code_generator_class`, `NativeEnvironment`). The environment still
+   a `context_class` or `code_generator_class`, `NativeEnvironment`). A `context_class` or
+   `code_generator_class` set later on an instance of a native environment sends the templates loaded from
+   then on to Jinja2; the ones loaded before stay the engine's. The environment still
    satisfies `isinstance(env, jinja2cpp.Environment)` and has the same attributes, but a real
    `jinja2.Environment` (`jinja2.sandbox` for the sandbox classes) does the work. The loader, filters, tests,
    globals, `finalize` and `undefined` you give are used inside it: `env.filters`, `env.tests`
@@ -357,7 +359,7 @@ What the fallback does not carry over:
   undefined value that an overridden `unsafe_undefined`, `getattr`, `getitem` or `call` returns (made by
   `self.undefined` or `super()`) becomes an undefined of Jinja2 of the same kind (the environment's own `undefined` class
   becomes the Jinja2 environment's; any other jinja2cpp `Undefined`, `ChainableUndefined`, `DebugUndefined` or
-  `StrictUndefined`, or a subclass, its nearest stock base), with its hint, object, name and exception; one stored elsewhere (in a list, say) is not converted. `call_binop` and `call_unop` always go to your
+  `StrictUndefined`, or a subclass, its nearest stock base), with its hint, object, name and exception. One stored elsewhere (in a list, say) is not converted, and needs none: jinja2cpp's undefined classes are subclasses of Jinja2's. `call_binop` and `call_unop` always go to your
   environment, so its `binop_table` and `unop_table` apply. A hook is stock only if it is the sandbox's own
   function bound to your environment itself: `env.getattr = other.getattr` is an override.
   `context_class` and `code_generator_class` are used by the Jinja2 environment. `template_class`
@@ -366,13 +368,9 @@ What the fallback does not carry over:
   nanobind base, so the fallback cannot sit between your class and the engine's) raises
   `UnsupportedError` naming them when a template falls back; its native templates are unaffected.
 - **Translations.** `install_gettext_translations` on a delegating environment is Jinja2's. For a
-  native environment whose template falls back, the oldstyle wrappers in `env.globals` are copied,
-  but newstyle gettext (which runs in the engine) is not.
-- **Undefined subclasses.** The four classes of jinja2cpp are mapped to Jinja2's, and a subclass of
-  `jinja2.Undefined` is used as it is. A subclass of jinja2cpp's `Undefined` cannot be given to Jinja2
-  (it asserts a `jinja2.Undefined` subclass, and the subclass's `super()` calls cannot be moved onto
-  another base): the fallback raises `UnsupportedError` naming the class. Subclass `jinja2.Undefined`
-  to use a custom one with the fallback.
+  native environment whose template falls back, the callables of the last install are used, oldstyle from
+  `env.globals` and newstyle through Jinja2's own wrappers. A newstyle template keeps the callables installed when
+  it was loaded.
 - **`parse` and `jinja2cpp.meta`.** `env.parse` of a source the engine cannot parse gives Jinja2's node
   tree, and the meta functions take a fallback template too (Jinja2 parses its source again).
 - **Files.** `FileSystemLoader` does not follow a link out of its search directories in either

@@ -2247,6 +2247,10 @@ StatementsParser::ParseResult StatementsParser::ParseAutoescape(LexScanner& lexe
     const bool isVolatile = !m_nodes[*valueExpr].IsFoldable(m_nodes);
     m_root.hasVolatileAutoescape = m_root.hasVolatileAutoescape || isVolatile;
     auto renderer = m_nodes.Make<AutoescapeStatement>(*valueExpr, isVolatile);
+    if (isVolatile)
+    {
+        m_nodes.Get<AutoescapeStatement>(renderer).SetReads(m_names.NamesRead(frame, m_nodes));
+    }
     auto statementInfo = StatementInfo::Create(StatementInfo::AutoescapeStatement, stmtTok, m_tagOffset);
     statementInfo.renderer = renderer;
     statementInfo.frame = frame;

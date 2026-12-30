@@ -210,9 +210,16 @@ public:
     // target names, then the target names again for the filter (docs/design/0117-name-slots-plan.md)
     void BindSlots(SlotIndex first, UnitId unit);
     [[nodiscard]] bool HasSlots() const { return !m_firstSlot.IsDynamic(); }
+    [[nodiscard]] SlotIndex GetFirstSlot() const { return m_firstSlot; }
     // As FilterInFrame, from wherever the loop's body peeks at its next item (`loop.last`
     // read in the body or a macro it calls): the loop's frame and tree are found again
-    bool FetchFiltered(ListAccessorEnumeratorPtr& items, InternalValue& item, RenderContext& values, size_t depth, FrameHandle handle, const ArenaView& nodes) const;
+    bool FetchFiltered(ListAccessorEnumeratorPtr& items,
+                       InternalValue& item,
+                       RenderContext& values,
+                       size_t depth,
+                       FrameHandle handle,
+                       const ArenaView& nodes,
+                       const EvalContextPlace& place) const;
 
 private:
     // `site`: where the outermost level of a recursive loop runs; null for that level
@@ -1305,6 +1312,7 @@ public:
     {
         refs(m_expr);
         refs(m_body);
+        detail::VisitSlotNameRefs(refs, m_reads);
         detail::VisitSlotNameRefs(refs, m_resetsAtEnd);
     }
 
@@ -1317,6 +1325,8 @@ public:
     }
     [[nodiscard]] bool IsVolatile() const { return m_isVolatile; }
 
+    // The names `expr` reads (NameResolver::NamesRead)
+    void SetReads(ArenaSpan<SlotName> names) { m_reads = names; }
     void SetBody(NodeRef<IRendererBase> renderer) { m_body = renderer; }
     // The names the body stores, which its closures kept past it read as undefined (NameResolver::NamesResetAtEnd)
     void SetResetsAtEnd(ArenaSpan<SlotName> names) { m_resetsAtEnd = names; }
@@ -1324,8 +1334,11 @@ public:
     void Render(OutStream&, RenderContext&) override;
 
 private:
+    [[nodiscard]] bool EscapesForResetName(const InternalValue& value, const RenderContext& values) const;
+
     NodeRef<Expression> m_expr;
     NodeRef<IRendererBase> m_body;
+    ArenaSpan<SlotName> m_reads;
     ArenaSpan<SlotName> m_resetsAtEnd;
     bool m_isVolatile;
 };

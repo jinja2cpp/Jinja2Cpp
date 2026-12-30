@@ -18,6 +18,7 @@ import zipimport
 from importlib import import_module
 
 from . import _jinja2cpp
+from . import fallback
 from .exceptions import TemplateNotFound
 from .exceptions import TemplatesNotFound
 from .exceptions import UnsupportedError
@@ -97,8 +98,11 @@ class BaseLoader:
 
     def load(self, environment: t.Any, name: str, globals: t.Optional[t.MutableMapping[str, t.Any]] = None) -> t.Any:
         """Loads the template `name` from get_source, bypassing the environment's cache."""
-        source, filename, uptodate = self.get_source(environment, name)
-        if not isinstance(environment, _jinja2cpp.Environment):
+        native = isinstance(environment, _jinja2cpp.Environment)
+        # get_source gets the jinja2cpp environment, also when a Jinja2 one stands for it (the fallback)
+        owner = environment if native else fallback.loader_environment(environment)
+        source, filename, uptodate = self.get_source(owner, name)
+        if not native:
             # Jinja2's own environment (these loaders work in it too): its compile and its template class
             code = environment.compile(source, name, filename)
             return environment.template_class.from_code(environment, code, globals, uptodate)

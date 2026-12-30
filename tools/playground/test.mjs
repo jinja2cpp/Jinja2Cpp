@@ -25,6 +25,11 @@ const cases = [
         "{'b': 1, 'a': {'z': 2, 'c': 3}} ba"],
     ['text is characters, not bytes', { template: '{{ s|length }} {{ s[1] }} {{ s|upper }}', context: { s: 'né€' } }, '3 é NÉ€'],
     ['big integers', { template: '{{ 2**100 }}' }, '1267650600228229401496703205376'],
+    // The request is text: JSON.stringify would round the numbers before the module sees them
+    ['integers beyond 64 bits of the context stay integers',
+        '{"template":"{{ x }} {{ y }} {{ x + 1 }} {{ x is integer }} {{ 1.5 }} {{ z }}",'
+            + '"context":{"x":123456789012345678901234567890,"y":-9223372036854775809,"z":1e3}}',
+        '123456789012345678901234567890 -9223372036854775809 123456789012345678901234567891 True 1.5 1000.0'],
     ['autoescape', { template: '{{ x }}', context: { x: '<b>' }, options: { autoescape: true } }, '&lt;b&gt;'],
     ['trim_blocks and lstrip_blocks',
         { template: '  {% if true %}\nyes\n  {% endif %}\n', options: { trimBlocks: true, lstripBlocks: true } }, 'yes\n'],

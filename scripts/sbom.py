@@ -344,6 +344,19 @@ def pip_pins():
                 yield rel, name.partition("[")[0], ver
 
 
+def constraint_cycle(path, seen=()):
+    """The first chain of -c/-r lines that leads back into itself, which pip and Dependabot reject."""
+    if path in seen:
+        return [*seen[seen.index(path):], path]
+    for line in path.read_text(encoding="utf-8").splitlines():
+        match = re.match(r"\s*-[cr]\s+(\S+)", line)
+        if match:
+            cycle = constraint_cycle((path.parent / match.group(1)).resolve(), (*seen, path))
+            if cycle:
+                return cycle
+    return None
+
+
 def lock_pins(path):
     """name -> version of a compiled requirements.txt. A line without a hash is not a lock entry."""
     if not path.is_file():
@@ -454,6 +467,11 @@ def audit(data, by_id):
         locked = lock_pins(ROOT / lock)
         if locked.get(canonical(name)) != ver:
             problems.append(f"{lock}: does not lock {name}=={ver} of {rel}; run scripts/lock_requirements.sh")
+    for rel, path in pip_files("*.in"):
+        cycle = constraint_cycle(path)
+        if cycle:
+            problems.append(f"{rel}: the -c lines form a cycle, which Dependabot rejects: "
+                            + " -> ".join(p.relative_to(ROOT).as_posix() for p in cycle))
     for rel, path in pip_files("*.txt"):
         if not path.with_suffix(".in").is_file():
             problems.append(f"{rel}: a requirements file is compiled from a .in file next to it")

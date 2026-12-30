@@ -1,9 +1,9 @@
 ---
-status: open
+status: in-progress
 priority: medium
 area: performance
 depends: [0545]
-touches: [src/value_methods.cpp#SetEntries]
+touches: [include/jinja2cpp/utils/ordered_map.h, test/limits_test.cpp]
 shares: [test/limits_test.cpp]
 ---
 # Set methods over a big range are thousands of times slower in MSVC Debug than in a GCC Debug build
@@ -27,3 +27,20 @@ Then add a limits or bench case with a size that fails if the time grows again.
 
 **Acceptance.** MSVC Debug runs `s.issubset(range(300000))` within 20x of a GCC Debug build, and the scaling is
 linear.
+
+**Cause (measured on MSVC Debug and Release in CI, PR #1199).** Release is linear. In Debug, `issubset(range(20000))`
+spent 52 ms building the table of hash tokens and 711 ms destroying it (7.7, 28, 112 and 711 ms at 2500 to 20000
+items). `InternalDict` is an `OrderedMap`: a `std::list` plus a `std::unordered_map` index whose values are list
+iterators. With checked iterators (`_ITERATOR_DEBUG_LEVEL != 0`, the Debug default) each live iterator is registered in a
+chain of its list, and one that dies while the list lives unlinks itself by walking that chain, so releasing an index of
+n entries is O(n^2). `SetEntries`, the hash and the memory charges were never the problem. Every dict and `ValuesMap`
+of a Debug build had it.
+
+**Fix.** `~OrderedMap` and `clear()` empty the list first; its destruction unlinks every iterator in one pass, so the
+index then releases them in O(1). Test: `LimitsScalingTest` (time of 4n over n for three set methods and a dict).
+
+**Result (MSVC Debug /MD, CI of PR #1199).** `issubset(range(20000))` 1024 ms before, 64 ms after; `range(300000)`
+1225 ms, against 403 ms in the GCC Debug build here (3x, acceptance 20x). Time of 4n over n: x4.1 to x4.3. MSVC Release
+was linear before and is unchanged.
+
+Filed 0726: `erase()` and `swap()` of a large map on MSVC Debug were not measured.

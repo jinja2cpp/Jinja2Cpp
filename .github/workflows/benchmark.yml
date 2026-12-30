@@ -11,9 +11,10 @@ name: benchmark
 #   runner, counts instructions per benchmark iteration under callgrind (deterministic to
 #   about 0.05%) and fails when a benchmark costs more than 3% over the base. It also
 #   simulates the caches (count.py --cache-sim) and reports D1/LL/I1 misses next to them,
-#   without gating on them (docs/tasks/0137).
+#   without gating on them (docs/tasks/0137). The Render cases that read data are counted once more
+#   with the data passed through the nlohmann binding (--data reflect), also reported only (0329).
 # - trend (pushes to master): counts instructions and allocations the same way and appends
-#   them, with the cache misses, to history.jsonl on the bench-data branch, with a README table and SVG charts
+#   them, with the cache misses and the @reflect rows, to history.jsonl on the bench-data branch, with a README table and SVG charts
 #   (bench/trend.py), so every merged change shows up as a step in the trend. When counts
 #   creep up over several merges that each passed the PR gate, it comments on the open
 #   "Benchmark drift on master" issue (or opens it).
@@ -26,6 +27,7 @@ on:
     paths:
       - 'src/**'
       - 'include/**'
+      - 'bindings/**'
       - 'bench/**'
       - 'CMakeLists.txt'
       - 'thirdparty/**'
@@ -38,6 +40,7 @@ on:
     paths:
       - 'src/**'
       - 'include/**'
+      - 'bindings/**'
       - 'bench/**'
       - 'CMakeLists.txt'
       - 'thirdparty/**'
@@ -146,8 +149,21 @@ jobs:
         grep -q '"prompt_specials"' ../base/bench/jinja2cpp_bench.cpp || base_cases=../base/bench/cases
         python bench/count.py --bench build-base/bench/jinja2cpp_bench --cases-dir "$base_cases" --cache-sim --out base.json
         python bench/count.py --bench build/bench/jinja2cpp_bench --baseline base.json --cache-sim \
-          --threshold 0.03 | tee -a "$GITHUB_STEP_SUMMARY"
-        exit "${PIPESTATUS[0]}"
+          --threshold 0.03 --out head.json | tee -a "$GITHUB_STEP_SUMMARY"
+        status=${PIPESTATUS[0]}
+
+        # The same cases with data.json passed through the nlohmann binding, as a user's own map and
+        # list accessors would see it. Reported, not gated; rows equal to the run above are left out.
+        {
+          echo
+          echo '## Data through the nlohmann binding (`--data reflect`, not gated)'
+          echo
+        } >> "$GITHUB_STEP_SUMMARY"
+        python bench/count.py --bench build-base/bench/jinja2cpp_bench --cases-dir "$base_cases" \
+          --data reflect --filter '^Render/' --out base-reflect.json > /dev/null
+        python bench/count.py --bench build/bench/jinja2cpp_bench --data reflect --filter '^Render/' \
+          --skip-same head.json --baseline base-reflect.json --threshold 1000 >> "$GITHUB_STEP_SUMMARY"
+        exit "$status"
 
 
   trend:
@@ -176,7 +192,10 @@ jobs:
         cmake --build build --target jinja2cpp_bench --parallel
 
     - name: Count
-      run: python bench/count.py --bench build/bench/jinja2cpp_bench --cache-sim --out counts.json
+      run: |
+        python bench/count.py --bench build/bench/jinja2cpp_bench --cache-sim --out counts.json
+        python bench/count.py --bench build/bench/jinja2cpp_bench --cache-sim --data reflect \
+          --filter '^Render/' --skip-same counts.json --out reflect.json
 
     - name: Append to bench-data
       env:
@@ -192,7 +211,7 @@ jobs:
           git worktree add --detach data
           git -C data switch --orphan bench-data
         fi
-        python bench/trend.py append --history data/history.jsonl --counts counts.json --sha "$SHA" \
+        python bench/trend.py append --history data/history.jsonl --counts counts.json --reflect reflect.json --sha "$SHA" \
           --date "$(git show -s --format=%cI "$SHA")" --subject "$(git show -s --format=%s "$SHA")"
         python bench/trend.py render --history data/history.jsonl --out data \
           --repo-url "${{ github.server_url }}/${{ github.repository }}"

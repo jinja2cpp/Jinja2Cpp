@@ -85,7 +85,7 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0007](0007-cxx23-support.md) | C++23 support | standards | medium | done |
 | [0008](0008-cxx-standard-floor.md) | Decide the minimum supported C++ standard | standards | medium | done |
 | [0009](0009-clang-format-convergence.md) | Converge the tree on one clang-format style | style | medium | done |
-| [0010](0010-coverage-gate.md) | Coverage as a gate, not a number | ci | medium | open |
+| [0010](0010-coverage-gate.md) | Coverage as a gate, not a number | ci | medium | done |
 | [0011](0011-performance-baseline.md) | Re-enable performance tests and track a baseline | perf | high | done |
 | [0012](0012-python-value-stringification.md) | Print values the way Python `str()` does | parity | high | done |
 | [0013](0013-literal-syntax.md) | Literal syntax: `none`, numeric forms, dict and tuple literals | parity | high | done |
@@ -398,7 +398,7 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0326](0326-nested-macro-closure-after-outer-call.md) | A macro defined in a macro loses the outer call's names after that call returned | parity | medium | done |
 | [0327](0327-change-globals-use-count-race.md) | Changing a global can race with a render that just dropped the globals map | robustness | medium | done |
 | [0328](0328-bench-meta-block.md) | A benchmark for `{% meta %}` and the internal JSON reader | perf | low | open |
-| [0329](0329-reflect-counts-in-ci.md) | Count `--data reflect` in the PR gate and the trend | perf | medium | open |
+| [0329](0329-reflect-counts-in-ci.md) | Count `--data reflect` in the PR gate and the trend | perf | medium | done |
 | [0330](0330-gate-reports-newly-outlined-frames.md) | The PR gate names hot functions that GCC stopped inlining | perf | low | open |
 | [0331](0331-kept-container-contract.md) | What a host callable keeps of a container the render hands it | parity | medium | done |
 | [0332](0332-module-cell-in-kept-container.md) | A module's live cell read through a container the host keeps | robustness | low | done |
@@ -493,9 +493,9 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0423](0423-lent-members-nested.md) | Template callables nested two levels deep in a host call's argument | api | low | open |
 | [0424](0424-host-kept-cycle-leak.md) | A template container that holds itself leaks when a host keeps its export | robustness | low | done |
 | [0425](0425-sandbox-parity-leftovers.md) | Sandbox parity leftovers of 0354 | parity | low | done |
-| [0426](0426-sandbox-refused-attribute-cost.md) | Cost of a refused attribute in the sandbox | perf | low | open |
+| [0426](0426-sandbox-refused-attribute-cost.md) | Cost of a refused attribute in the sandbox | perf | low | in-progress |
 | [0427](0427-sandbox-policy-and-template-cache.md) | Sandbox policy and the template cache (for 0357) | api | low | done |
-| [0428](0428-python-fallback-leftovers.md) | Python fallback leftovers (from the review of 0354 PR3) | api | low | open |
+| [0428](0428-python-fallback-leftovers.md) | Python fallback leftovers (from the review of 0354 PR3) | api | low | in-progress |
 | [0429](0429-preflight-python-sources.md) | `scripts/preflight.sh` skips clang-tidy for `python/src/*.cpp` and needs `build/` | tooling | low | open |
 | [0430](0430-python-fallback-static-include-routing.md) | Route static include, import and extends names at load time (Python fallback) | api | low | open |
 | [0431](0431-upstream-suite-syntax-gaps.md) | Syntax gaps the upstream Jinja2 suite found | parity | medium | done |
@@ -509,7 +509,7 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0439](0439-python-lent-engine-callable-name.md) | Python module: an engine callable lent to Python prints without its name | parity | low | done |
 | [0440](0440-python-module-call-poll.md) | Python module: Ctrl-C does not stop `Template.module` or a call of a module's macro | parity | low | done |
 | [0441](0441-host-sequence-own-iteration.md) | A host sequence with its own iteration is iterated by index | api | medium | done |
-| [0442](0442-python-sandbox-stub-and-cycler-repr.md) | Python module: one sandbox stub type per class, and the repr of a cycler or joiner | perf | low | open |
+| [0442](0442-python-sandbox-stub-and-cycler-repr.md) | Python module: one sandbox stub type per class, and the repr of a cycler or joiner | perf | low | in-progress |
 | [0443](0443-str-format-map.md) | str.format_map is missing from the engine's string methods | parity | low | done |
 | [0444](0444-fuzz-loop-frame-pool-leak.md) | A loop frame the frame pool hands out leaks under the prompt_escape fuzzer | robustness | medium | done |
 | [0445](0445-subscript-tuple-of-slices.md) | A subscript of a literal by a tuple of slices is a parse error in the engine | parity | low | done |
@@ -623,7 +623,7 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0562](0562-pprint-self-containing-container.md) | pprint of a list or dict that contains itself fails with a recursion error | parity | low | done |
 | [0563](0563-key-value-pair-tuple-methods.md) | A dictsort or items pair has no tuple methods | parity | low | done |
 | [0564](0564-reject-constants-past-str-digit-limit.md) | Reject integer constants past 4300 digits that survive folding | parity | low | done |
-| [0565](0565-set-methods-slow-on-msvc-debug.md) | Set methods over a big range are thousands of times slower in MSVC Debug than in a GCC Debug build | performance | medium | open |
+| [0565](0565-set-methods-slow-on-msvc-debug.md) | Set methods over a big range are thousands of times slower in MSVC Debug than in a GCC Debug build | performance | medium | in-progress |
 | [0566](0566-huge-host-big-int-converts-per-access.md) | Stop converting a huge host BigInt on every access | robustness | low | done |
 | [0567](0567-stored-closure-reaching-module-through-capture.md) | A stored closure that reaches a call's module only through its capture keeps the module | parity | low | done |
 | [0568](0568-huge-int-index-and-range-bound.md) | Render a huge integer used as a list index or a range() bound as Python does | robustness | low | done |
@@ -766,12 +766,26 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0705](0705-python-free-threaded-wheel.md) | Python module: free-threaded (cp314t) wheel after a TSan run | build | low | open |
 | [0707](0707-host-items-leftovers.md) | Leftovers of the host `items()` reading (0685) | parity | low | open |
 | [0708](0708-pprint-layout-of-collections-subclasses.md) | `pprint` layout of a subclass of OrderedDict, Counter, deque and the rest | parity | low | open |
-| [0709](0709-gcc-inline-budget-hot-helpers.md) | Render speed rests on GCC's per-file inline budget | perf | medium | open |
+| [0709](0709-gcc-inline-budget-hot-helpers.md) | Render speed rests on GCC's per-file inline budget | perf | medium | in-progress |
 | [0710](0710-narrow-only-build-option.md) | A narrow-only build: JINJA2CPP_WITH_WIDE_STRINGS=OFF | api | low | open |
 | [0711](0711-load-and-module-call-creep-2026-12.md) | Load of `{{ }}` and a kept module call crept +0.7-2% in the week to 2026-12-27 | perf | low | open |
 | [0712](0712-pypi-publish-job.md) | Publish the Python wheels to PyPI on a tag | release | high | open |
-| [0713](0713-module-map-items-slower-than-jinja2.md) | The Python module is slower than Jinja2 on `minijinja_map_items` | perf | medium | open |
-| [0714](0714-json-integers-beyond-64-bits.md) | A JSON integer beyond 64 bits reaches a template as a float | api | low | open |
-| [0715](0715-mingw-shared-library-exports.md) | The MinGW shared library does not export `Template` | build | medium | open |
-| [0716](0716-kept-closure-self-leftovers.md) | Kept closures and `self`: what the random comparison of 0703 and 0704 still finds | parity | low | open |
-| [0717](0717-kept-block-reference-markup.md) | A kept block reference is Markup under the caller's autoescape, not its own template's | parity | high | open |
+| [0713](0713-module-map-items-slower-than-jinja2.md) | The Python module is slower than Jinja2 on `minijinja_map_items` | perf | medium | in-progress |
+| [0714](0714-json-integers-beyond-64-bits.md) | A JSON integer beyond 64 bits reaches a template as a float | api | low | done |
+| [0715](0715-mingw-shared-library-exports.md) | The MinGW shared library does not export `Template` | build | medium | in-progress |
+| [0716](0716-kept-closure-self-leftovers.md) | Kept closures and `self`: what the random comparison of 0703 and 0704 still finds | parity | low | done |
+| [0717](0717-kept-block-reference-markup.md) | A kept block reference is Markup under the caller's autoescape, not its own template's | parity | high | in-progress |
+| [0718](0718-macos-jobs-lose-their-runner.md) | Half of the macOS runs lose a job because no runner comes | ci | high | open |
+| [0719](0719-dependabot-requirements-constraint-cycle.md) | Dependabot's uv update fails: two requirements.in files constrain each other | ci | medium | open |
+| [0720](0720-type-names-in-operator-errors.md) | Operator errors name Markup 'str' and a groupby group 'tuple' | parity | low | open |
+| [0721](0721-host-tuple-in-module-macro-prints-as-list.md) | A Python tuple given to a macro of a module object prints as a list | parity | low | open |
+| [0722](0722-python-module-other-pair-walks.md) | The Python module's other walks over pairs are slower than Jinja2's | perf | low | open |
+| [0723](0723-values-borrowed-from-a-temporary-host-object.md) | A value borrowed from a temporary host object outlives it | robustness | high | in-progress |
+| [0724](0724-autoescape-tag-leftovers.md) | `{% autoescape %}`: a name of an ended body, and a body left by `break` | parity | medium | done |
+| [0725](0725-filtered-loop-unpacks-item-twice.md) | A filtered loop unpacks a one-shot item twice | parity | low | open |
+| [0726](0726-ordered-map-erase-swap-msvc-debug.md) | OrderedMap erase and swap may still walk MSVC's iterator chain in Debug builds | performance | low | done |
+| [0727](0727-reflect-ordered-json-items-quadratic.md) | `d.items()` over an `ordered_json` object is quadratic | perf | medium | done |
+| [0728](0728-ordered-map-erase-libstdcxx-debug.md) | OrderedMap erase is quadratic under libstdc++'s debug containers | performance | low | open |
+| [0729](0729-kept-block-closures-entry-names.md) | Kept closures of a block: a name the parent reads before it stores it, and the memory of unset names | parity | low | open |
+| [0730](0730-json-integers-past-the-double-range.md) | A JSON integer of more than about 309 digits is rejected by the tool and the playground | api | low | open |
+| [0732](0732-bound-json-lookups-scan.md) | Lookups by key in a bound `ordered_json` object scan its members | perf | low | open |

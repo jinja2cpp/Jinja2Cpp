@@ -346,7 +346,7 @@ InternalValue InvokeInModule(RenderContext& context, const Callable& callable, c
         CheckRenderOutput();
     }
     InternalValue result(std::move(output));
-    result.SetMarkup(context.IsAutoescape());
+    result.SetMarkup(ResultIsMarkup(callable, context));
     return result;
 }
 
@@ -390,6 +390,11 @@ bool IsCopiedGeneric(const Value& value)
     }
     const auto* map = value.GetIf<GenericMap>();
     if (!map || !map->GetAccessor())
+    {
+        return false;
+    }
+    // An accessor that carries a host object has no items of its own: the object is the value
+    if (map->GetAccessor()->AsHostObject())
     {
         return false;
     }

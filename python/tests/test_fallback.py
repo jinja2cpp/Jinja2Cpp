@@ -2,14 +2,17 @@
 parse, the include of an unparsable template, the three modes, jinja2cpp.stats() and the behavior without Jinja2."""
 
 import asyncio
+import gc
 import os
 import subprocess
 import sys
 import textwrap
 import warnings
+import weakref
 
 import jinja2
 import jinja2.ext
+import jinja2.sandbox
 import jinja2cpp
 import jinja2cpp.ext
 import jinja2cpp.sandbox
@@ -863,16 +866,14 @@ def test_template_class_that_overrides_render_is_refused_for_fallback_templates(
         Env(extensions=[Ext]).from_string("{{ 3 }}")
 
 
-def test_custom_undefined_subclass_is_refused_with_its_name():
+def test_custom_undefined_subclasses_reach_jinja2():
     class Mine(jinja2cpp.Undefined):
         pass
 
     env = jinja2cpp.Environment(undefined=Mine)
     assert env.from_string("{{ x }}").render() == ""
-    with pytest.raises(jinja2cpp.UnsupportedError, match="Mine"):
-        env.from_string(UNPARSABLE)
-    with pytest.raises(jinja2cpp.UnsupportedError, match="Mine"):
-        jinja2cpp.Environment(undefined=Mine, extensions=[Ext])
+    assert env.from_string(UNPARSABLE + "{{ x }}").render() == UNPARSABLE_RESULT
+    assert jinja2cpp.Environment(undefined=Mine, extensions=[Ext]).from_string("[{{ x }}]").render() == "[]"
 
     class Theirs(jinja2.Undefined):
         pass
@@ -1605,3 +1606,183 @@ def test_recursion_error_of_a_render_does_not_fall_back():
     with pytest.raises(RecursionError):
         env.get_template("b").render()
     assert jinja2cpp.stats()["renders_fallback"] == 0
+
+
+# --- What the fallback carries over (docs/tasks/0428) ---------------------------------------
+
+
+def outcome(env, source, **context):
+    try:
+        return env.from_string(source).render(**context)
+    except Exception as error:  # noqa: BLE001 - compared by class name
+        return type(error).__name__
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "{{ gettext('hi %(a)s', a='x') }}",
+        "{{ ngettext('%(num)s file', '%(num)s files', 3) }}",
+        "{{ pgettext('c', 'm') }}|{{ npgettext('c', 's', 'p', 2) }}",
+        "{% trans a=1 %}v {{ a }}{% endtrans %}",
+    ],
+)
+def test_newstyle_gettext_reaches_a_fallback_template(source):
+    def install(module):
+        env = module.Environment(extensions=["jinja2.ext.i18n"])
+        env.install_gettext_callables(
+            lambda s: s,
+            lambda s, p, n: s if n == 1 else p,
+            newstyle=True,
+            pgettext=lambda c, s: f"{c}:{s}",
+            npgettext=lambda c, s, p, n: f"{c}:{p}",
+        )
+        return env
+
+    env = install(jinja2cpp)
+    assert outcome(env, NOPARSE + source) == outcome(install(jinja2), source)
+    assert jinja2cpp.stats()["loads_fallback"] == 1
+    # the delegate's own wrappers, not the environment's globals
+    assert "gettext" not in env.globals
+    # a later install rebuilds the delegate
+    env.install_gettext_callables(lambda s: s.upper(), lambda s, p, n: s, newstyle=True)
+    assert env.from_string(NOPARSE + "{{ gettext('again') }}").render() == "AGAIN"
+
+
+@pytest.mark.parametrize("missing_key", sorted(jinja2.defaults.DEFAULT_POLICIES))
+@pytest.mark.parametrize("source", ["{{ 'aaaaaaaaaaaa'|truncate(5) }}", "{{ 'a.com'|urlize }}", "{{ [1]|tojson }}", "x"])
+def test_replaced_policies_without_a_key_match_jinja2(missing_key, source):
+    results = []
+    for module in (jinja2cpp, jinja2):
+        env = module.Environment()
+        env.policies = {key: value for key, value in env.policies.items() if key != missing_key}
+        results.append(outcome(env, source))
+    assert results[0] == results[1]
+
+
+def test_warned_reasons_are_bounded(monkeypatch):
+    monkeypatch.setattr(jinja2cpp.fallback, "_MAX_WARNED", 3)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        for i in range(10):
+            jinja2cpp.fallback.require(f"reason {i}", "warn")
+    messages = [str(w.message) for w in caught]
+    assert len(messages) == 3 and "further ones are not reported" in messages[-1]
+    assert len(jinja2cpp.fallback._warned) == 3
+
+
+class RecordingLoader(jinja2cpp.DictLoader):
+    def __init__(self, mapping):
+        super().__init__(mapping)
+        self.environments = []
+
+    def get_source(self, environment, template):
+        self.environments.append(environment)
+        return super().get_source(environment, template)
+
+
+@pytest.mark.parametrize("wrap", [lambda loader: loader, lambda loader: jinja2cpp.ChoiceLoader([loader]), lambda loader: jinja2cpp.PrefixLoader({"p": loader})])
+@pytest.mark.parametrize("tier_b", [False, True])
+def test_loaders_receive_the_jinja2cpp_environment(wrap, tier_b):
+    inner = RecordingLoader({"t": UNPARSABLE})
+    loader = wrap(inner)
+    env = jinja2cpp.Environment(loader=loader, extensions=[HelloExtension] if tier_b else [])
+    name = "p/t" if isinstance(loader, jinja2cpp.PrefixLoader) else "t"
+    assert env.get_template(name).render() == UNPARSABLE_RESULT
+    assert inner.environments and all(seen is env for seen in inner.environments)
+
+
+class CustomContext(jinja2.runtime.Context):
+    def resolve_or_missing(self, key):
+        return "custom" if key == "zz" else super().resolve_or_missing(key)
+
+
+@pytest.mark.parametrize("tier_b", [False, True])
+def test_context_class_set_on_the_instance(tier_b):
+    env = jinja2cpp.Environment(extensions=[HelloExtension] if tier_b else [])
+    before = env.from_string("{{ zz }}")
+    env.context_class = CustomContext
+    assert env.from_string("{{ zz }}").render() == "custom"
+    env.context_class = jinja2.runtime.Context
+    assert env.from_string("{{ zz }}").render() == ""
+    if not tier_b:
+        assert before.render() == ""  # loaded before: the engine's
+
+
+@pytest.mark.parametrize("stock", [None, jinja2cpp.runtime.Context, jinja2.runtime.Context])
+def test_context_class_set_back_to_the_default(stock):
+    native = jinja2cpp.Environment()
+    native.context_class = stock
+    assert native.from_string(UNPARSABLE).render() == UNPARSABLE_RESULT
+    assert native.from_string(NOPARSE + "[{{ zz }}]").render() == "[]"
+
+    class Env(jinja2cpp.Environment):
+        context_class = CustomContext
+
+    env = Env()
+    env.context_class = stock
+    assert env.from_string("[{{ zz }}]").render() == "[]"
+    del env.context_class
+    assert env.from_string("{{ zz }}").render() == "custom"
+
+
+@pytest.mark.parametrize("tier_b", [False, True])
+def test_overlay_of_the_delegate_is_what_its_loader_gets(tier_b):
+    loader = RecordingLoader({"t": NOPARSE + "<< 1 >>"})
+    env = jinja2cpp.Environment(loader=loader, extensions=[HelloExtension] if tier_b else [])
+    jenv = env.__dict__["_delegate"].env if tier_b else jinja2cpp.fallback.delegate_for(env)
+    overlay = jenv.overlay(variable_start_string="<<", variable_end_string=">>")
+    assert overlay.get_template("t").render() == "1"
+    assert loader.environments == [overlay]
+
+
+def test_newstyle_gettext_turned_off_after_the_install():
+    results = []
+    for module, prefix in ((jinja2cpp, NOPARSE), (jinja2, "")):
+        env = module.Environment(extensions=["jinja2.ext.i18n"])
+        env.install_gettext_callables(lambda s: s, lambda s, p, n: s, newstyle=True)
+        env.newstyle_gettext = False
+        results.append(outcome(env, prefix + "{% trans a='<i>' %}v {{ a }} 100%{% endtrans %}"))
+    assert results[0] == results[1]
+
+
+def test_instance_context_class_with_never():
+    env = jinja2cpp.Environment(fallback="never")
+    env.context_class = CustomContext
+    with pytest.raises(jinja2cpp.UnsupportedError, match="a custom context_class"):
+        env.from_string("{{ zz }}")
+
+
+def test_environment_classes_with_a_custom_context_are_collected():
+    def use():
+        class Env(jinja2cpp.Environment):
+            pass
+
+        # the context class refers back to the environment class
+        Env.context_class = type("Ctx", (jinja2.runtime.Context,), {"environment_class": Env})
+        assert Env().from_string("x").render() == "x"
+        return weakref.ref(Env)
+
+    ref = use()
+    gc.collect()
+    assert ref() is None
+
+
+@pytest.mark.parametrize("name", ["Undefined", "ChainableUndefined", "DebugUndefined", "StrictUndefined"])
+def test_jinja2cpp_undefined_is_undefined_to_jinja2(name):
+    ours = getattr(jinja2cpp, name)
+    theirs = getattr(jinja2, name)
+    value = ours(name="u")
+    assert isinstance(value, theirs)
+    # one that an override keeps in a container reaches Jinja2's runtime as it is
+    template = "{{ x[0] is defined }} {{ x[0]|default('d') }}"
+    assert jinja2.Environment().from_string(template).render(x=[value]) == "False d"
+
+
+def test_a_subclass_of_our_undefined_works_in_the_fallback():
+    class Shouting(jinja2cpp.Undefined):
+        def __str__(self):
+            return super().__str__() + self._undefined_message.upper()
+
+    env = jinja2cpp.Environment(undefined=Shouting)
+    assert env.from_string(UNPARSABLE + "|{{ nope }}|{{ {}.k }}").render() == "a1b|'NOPE' IS UNDEFINED|'DICT OBJECT' HAS NO ATTRIBUTE 'K'"

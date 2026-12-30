@@ -1,7 +1,10 @@
 #include "yaml.h"
 
+#include <jinja2cpp/big_int.h>
+
 #include <yaml-cpp/yaml.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <exception>
@@ -9,6 +12,7 @@
 #include <locale>
 #include <map>
 #include <sstream>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -131,9 +135,23 @@ double ParseDouble(const std::string& text)
 }
 
 // The scalar of a plain (unquoted) YAML 1.1 node, as PyYAML's safe_load resolves it
-nlohmann::ordered_json ResolvePlain(const std::string& text)
+// An integer beyond 64 bits, kept exact as the JSON reader keeps it (docs/tasks/0714)
+tools::ExactJson BigScalar(const std::string& text, const std::string& digits, int base, bool negative)
 {
-    using Json = nlohmann::ordered_json;
+    // Python's int() stops at 4300 decimal digits. The same width bounds the other bases: the conversion is
+    // quadratic, an alias repeats it, and Python cannot print a wider number either
+    const double bitsPerDigit = std::log2(static_cast<double>(base));
+    const std::size_t significant = digits.size() - std::min(digits.find_first_not_of('0'), digits.size());
+    if (static_cast<double>(significant) * bitsPerDigit > static_cast<double>(kYamlMaxDecimalDigits) * std::log2(10.0))
+    {
+        throw YamlError{ "the integer '" + text.substr(0, 40) + "...' is wider than " + std::to_string(kYamlMaxDecimalDigits) + " decimal digits", YAML::Mark::null_mark() };
+    }
+    return tools::BigInteger(BigInt::FromDigits(digits, base, negative).ToString());
+}
+
+tools::ExactJson ResolvePlain(const std::string& text)
+{
+    using Json = tools::ExactJson;
     if (text.empty() || IsOneOf(text, { "~", "null", "Null", "NULL" }))
     {
         return Json(nullptr);
@@ -343,7 +361,7 @@ nlohmann::ordered_json ResolvePlain(const std::string& text)
             }
             if (partBig)
             {
-                // Too large for an integer here: the value is a double, as for any integer beyond 64 bits
+                // Too large for an integer here: the value is a double
                 overflow = true;
                 approx = (start != 0 ? approx * 60 : 0) + partApprox;
             }
@@ -375,8 +393,12 @@ nlohmann::ordered_json ResolvePlain(const std::string& text)
     }
     if (overflow || (negative && value > static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max()) + 1))
     {
-        // JSON has no integer this large; the JSON reader of the tool gives a double too
-        return Json(negative ? -static_cast<double>(approx) : static_cast<double>(approx));
+        // A sexagesimal number this large has no exact reading here: it is a double
+        if (base == 60)
+        {
+            return Json(negative ? -static_cast<double>(approx) : static_cast<double>(approx));
+        }
+        return BigScalar(text, StripUnderscores(digits), static_cast<int>(base), negative);
     }
     if (negative)
     {
@@ -392,9 +414,9 @@ nlohmann::ordered_json ResolvePlain(const std::string& text)
 class Converter
 {
 public:
-    nlohmann::ordered_json Convert(const YAML::Node& node, std::size_t depth)
+    tools::ExactJson Convert(const YAML::Node& node, std::size_t depth)
     {
-        using Json = nlohmann::ordered_json;
+        using Json = tools::ExactJson;
         if (++m_nodes > kYamlMaxNodes)
         {
             Fail("the document expands to more than " + std::to_string(kYamlMaxNodes) + " nodes (aliases and merge keys count at each use)", node);
@@ -474,7 +496,7 @@ private:
         Fail("the tag '" + tag + "' is not supported", node);
     }
 
-    nlohmann::ordered_json Scalar(const YAML::Node& node)
+    tools::ExactJson Scalar(const YAML::Node& node)
     {
         CheckTag(node, true);
         const std::string& text = node.Scalar();
@@ -482,7 +504,7 @@ private:
         // yaml-cpp marks a quoted scalar with the tag "!", an explicit !!str with its full name: both are strings
         if (node.Tag() == "!" || node.Tag() == "tag:yaml.org,2002:str")
         {
-            return nlohmann::ordered_json(text);
+            return tools::ExactJson(text);
         }
         try
         {
@@ -640,7 +662,7 @@ bool IsValidUtf8(const std::string& text)
 
 } // namespace
 
-std::optional<nlohmann::ordered_json> ParseYaml(const std::string& text, std::string& error)
+std::optional<tools::ExactJson> ParseYaml(const std::string& text, std::string& error)
 {
     if (text.size() > kYamlMaxBytes)
     {
@@ -662,7 +684,7 @@ std::optional<nlohmann::ordered_json> ParseYaml(const std::string& text, std::st
         }
         if (documents.empty())
         {
-            return nlohmann::ordered_json(nullptr);
+            return tools::ExactJson(nullptr);
         }
         Converter converter;
         return converter.Convert(documents.front(), 0);

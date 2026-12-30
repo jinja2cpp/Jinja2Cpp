@@ -4,6 +4,7 @@
 #include <jinja2cpp/error_info.h>
 #include <jinja2cpp/json_adapter.h>
 #include <jinja2cpp/reflected_value.h>
+#include <jinja2cpp/user_callable.h>
 #include <jinja2cpp/value.h>
 
 #include "conformance.h"
@@ -13,6 +14,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -203,4 +205,87 @@ TEST(ToyViewJsonTest, RepeatedKeyStaysInTheViewOnly)
     ASSERT_TRUE(copy.has_value());
     EXPECT_EQ(2u, copy->ToGenericMap().GetSize());
     EXPECT_EQ((std::vector<std::string>{ "a", "b" }), copy->ToGenericMap().GetKeys());
+
+    // Each member with its own value; a lookup finds the one the library finds
+    const jinja2::ValuesMap params{ { "d", jinja2::Reflect(ToyView::Parse(text)) } };
+    jc::RenderBoth(params, "{% for k, v in d.items() %}{{ k }}={{ v }};{% endfor %}{{ d.a }}", "a=1;b=2;a=3;1");
+}
+
+namespace
+{
+// A document whose traits count the lookups by key in an object of more than one member, each of which scans the members
+struct CountedDoc
+{
+    toyjson::Value root;
+    static inline int lookups = 0;
+};
+} // namespace
+
+namespace jinja2
+{
+inline namespace v2
+{
+template<>
+struct JsonTraits<CountedDoc> : JsonTraits<ToyViewDoc>
+{
+    static Node Root(const CountedDoc& doc) { return Node{ &doc.root }; }
+    static std::optional<Node> Find(Node node, std::string_view name)
+    {
+        CountedDoc::lookups += Size(node) > 1 ? 1 : 0;
+        return JsonTraits<ToyViewDoc>::Find(node, name);
+    }
+};
+} // namespace v2
+} // namespace jinja2
+
+// Whoever reads all pairs of an object walks its members once: a lookup per key made the walk quadratic for a library
+// that keeps the members in a vector (docs/tasks/0727)
+TEST(ToyViewJsonTest, PairsAreReadInOneWalk)
+{
+    const CountedDoc doc{ toyjson::Parser(R"({"b":1,"a":null,"c":{"x":[2]},"a long key, past the short string":"a long text, past the short string"})", false).Parse() };
+    const jinja2::ValuesMap params{ { "d", jinja2::Reflect(&doc) } };
+    const std::string pairs = "b=1;a=None;c={'x': [2]};a long key, past the short string=a long text, past the short string;";
+    const std::pair<const char*, std::string> rows[] = {
+        { "{% for k, v in d.items() %}{{ k }}={{ v }};{% endfor %}", pairs },
+        { "{% for p in d.items() %}{{ p[0] }}={{ p[1] }};{% endfor %}", pairs },
+        { "{% for k, v in d|items %}{{ k }}={{ v }};{% endfor %}", pairs },
+        { "{% for v in d.values() %}{{ v }};{% endfor %}", "1;None;{'x': [2]};a long text, past the short string;" },
+        { "{% for k, v in d|dictsort %}{{ k }};{% endfor %}", "a;a long key, past the short string;b;c;" },
+        { "{{ d|tojson }}", R"({"a": null, "a long key, past the short string": "a long text, past the short string", "b": 1, "c": {"x": [2]}})" },
+        { "{{ d }}", "{'b': 1, 'a': None, 'c': {'x': [2]}, 'a long key, past the short string': 'a long text, past the short string'}" },
+        { "{% for k, v in d.items() if v is none %}{{ k }}{% endfor %}", "a" },
+        // The template's copy of an object it changes
+        { "{% set _ = d.update(z=3) %}{{ d.items()|list|length }}", "5" },
+    };
+    for (const auto& [tpl, expected] : rows)
+    {
+        SCOPED_TRACE(tpl);
+        CountedDoc::lookups = 0;
+        jc::RenderBoth(params, tpl, expected);
+        EXPECT_EQ(0, CountedDoc::lookups);
+    }
+}
+
+// The items C++ reads: the members in order, each nested view with the document's owner
+TEST(ToyViewJsonTest, GetItemsKeepsTheDocument)
+{
+    std::vector<std::pair<jinja2::Value, jinja2::Value>> items;
+    {
+        const jinja2::Value view = jinja2::Reflect(ToyView::Parse(R"({"b":null,"a":{"x":"text of the nested object"}})"));
+        items = view.ToGenericMap().GetItems();
+    }
+    ASSERT_EQ(2U, items.size());
+    EXPECT_EQ("b", items[0].first.AsString());
+    EXPECT_TRUE(items[0].second.IsNone());
+    EXPECT_EQ("a", items[1].first.AsString());
+    ASSERT_TRUE(items[1].second.IsMap());
+    EXPECT_EQ("text of the nested object", items[1].second.ToGenericMap().GetValueByName("x").AsString());
+}
+
+// An item the template keeps past the loop keeps the document, though the view it was read from is gone
+TEST(ToyViewJsonTest, KeptItemOutlivesTheView)
+{
+    const char* tpl = "{% set ns = namespace(v=0) %}{% for k, v in doc().items() %}{% set ns.v = v %}{% endfor %}{{ ns.v }}{{ ns.v.x[0] }}";
+    const jinja2::ValuesMap params{ { "doc", jinja2::MakeCallable([]() { return jinja2::Reflect(ToyView::Parse(R"({"a":1,"b":{"x":["kept text, past the short string"]}})")); }) } };
+    jc::RenderBoth(params, tpl, "{'x': ['kept text, past the short string']}kept text, past the short string");
 }

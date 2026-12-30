@@ -72,8 +72,8 @@ Recipes (corrected from PRs #293-#345, measured in docs/tasks/0004):
   on clang-tidy hits it reports.
 - A red CI event: hand the job to `ci-triage` first and read its summary, not the log.
   A log read into the main session is paid for again on every later wake.
-- `advisor` (expensive: about $3-8 a consult) only when one of these holds: the verifier
-  reports blocking findings two rounds running; two red pushes share a cause; a perf
+- `advisor` (expensive) only when one of these holds: the verifier reports blocking
+  findings two rounds running; two red pushes share a cause; a perf
   phase lands at less than half its planned gain or regresses past its gate; a
   value-model, arena or public-API plan is about to go to Ruslan. Give it a written
   brief (decision, evidence, what was tried, file pointers), not the conversation.
@@ -84,11 +84,18 @@ cheap guard, CI the real one.
 
 In the PR description (the body, not a comment, so it can be collected; trains too),
 note which roles ran, how many verifier rounds it took and how many pushes went red in
-CI, with the cause of each red push. Before reporting final, also add the thread's cost so
-far: `Cost: $N list` from the `total_cost_usd` of the session's latest `result` event
-(`get_session` with no id names your session; read it with `list_events`, `kinds: ["result"]`), and put the same figure in
-the thread's memory note. Batch proposals price from these actuals (median of the last
+CI, with the cause of each red push. Before reporting final, put the thread's cost so far in
+its project memory note, never in the PR: the `total_cost_usd` of the session's latest `result`
+event (`get_session` with no id names your session; read it with `list_events`,
+`kinds: ["result"]`). Batch proposals price from these actuals (median of the last
 three batches), not from older estimates (workflow review 2026-12-19, section 3.2).
+
+This repository is public, and so is everything pushed or posted to it (Ruslan, 2026-12-29).
+Leave these out of PR descriptions, comments, commit messages and files: money spent on
+agents, the owner's account plans, personal email addresses, and links to or ids of Claude
+sessions, projects and threads. That includes the `Requested by` line and the
+`Claude-Session` trailer a runner adds by default; keep the
+`claude-projects-attribution` comment and the plain "Generated with Claude Code" line.
 
 ## External review (Codex)
 
@@ -103,7 +110,7 @@ owner threads always ask for it explicitly:
   CLAUDE.md, REVIEW.md, `.claude/`). Skip other docs-only and task-only PRs, bench
   re-measures, mechanical clang-tidy batches and merge-steward train PRs.
 - Do not ask for `@codex security review`. Codex Security Review needs a ChatGPT Pro,
-  Business, Enterprise or Edu workspace, and this project's is Plus: the command is
+  Business, Enterprise or Edu workspace, and this project does not have one: the command is
   accepted but runs another plain code review (#683 to #815) or nothing (#818). Codex's code
   review still reports security issues it sees, and its findings count as usual.
 - When the diff touches the lexer, parsers, evaluator, loaders, escaping, the sandbox
@@ -164,7 +171,7 @@ task, or whose context passes about 300k tokens, writes its handoff to project m
 (state, open PRs, decisions, traps), resolves, and the coordinator starts a fresh thread
 for the next phase. A multi-phase task also rotates at plan approval: the architect's
 plan and Ruslan's decision are the handoff, and the coordinator starts the implementation
-thread then (the 0038 plan thread ran 22 hours for $86, docs/tasks/0157). Standing threads (merge steward, tracks) rotate the same way once
+thread then (the 0038 plan thread ran 22 hours, docs/tasks/0157). Standing threads (merge steward, tracks) rotate the same way once
 per wave or week. Mechanical threads (clang-tidy batches, index or docs syncs, bench
 re-measures, CI tweaks) and the merge steward run on Sonnet; behaviour and perf work
 stays on Opus.

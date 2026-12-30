@@ -5,7 +5,8 @@ The `trend` job of .github/workflows/benchmark.yml runs count.py on every push t
 and keeps the results on the `bench-data` branch:
 
   trend.py append --history history.jsonl --counts counts.json --sha SHA --date DATE --subject TEXT
-      adds one record per commit (a commit already recorded is replaced);
+      adds one record per commit (a commit already recorded is replaced); with --reflect FILE, the
+      counts of `count.py --data reflect` go into the same record as `<benchmark>@reflect` rows;
   trend.py render --history history.jsonl --out DIR [--repo-url URL]
       writes DIR/README.md (a table of the latest counts against the previous and the first
       record) and DIR/charts/<benchmark>.svg (instructions and allocations per iteration over
@@ -67,6 +68,10 @@ def append(args):
     record = {"sha": args.sha, "date": args.date, "subject": args.subject,
               "instructions": counts.get("instructions", {}), "allocations": counts.get("allocations", {}),
               "memory": counts.get("memory", {}), "cache": counts.get("cache", {})}
+    if args.reflect:
+        reflect = json.loads(args.reflect.read_text())
+        for table in ("instructions", "allocations", "memory", "cache"):
+            record[table].update({f"{name}@reflect": value for name, value in reflect.get(table, {}).items()})
     history = [r for r in load_history(args.history) if r["sha"] != args.sha]
     history.append(record)
     args.history.write_text("".join(json.dumps(r, sort_keys=True) + "\n" for r in history))
@@ -366,6 +371,7 @@ def main():
     a = sub.add_parser("append")
     a.add_argument("--history", required=True, type=pathlib.Path)
     a.add_argument("--counts", required=True, type=pathlib.Path)
+    a.add_argument("--reflect", type=pathlib.Path, help="counts of the same binary with --data reflect")
     a.add_argument("--sha", required=True)
     a.add_argument("--date", required=True)
     a.add_argument("--subject", default="")

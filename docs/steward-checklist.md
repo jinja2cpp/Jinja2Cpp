@@ -52,8 +52,8 @@ when the PR is marked ready (`ready_for_review`) and on every push after that. C
 2. Fetch each owner branch by name (`git fetch origin <branch>`, one per call; a multi-argument
    fetch or `pull/N/head:prN` fails with "Needed a single revision"; use `git fetch -f` if a head
    moved). Merge the sha from FETCH_HEAD: `git merge --no-edit -m "Merge #N (task)" <sha>`.
-3. Merge commits and messages end with the Co-Authored-By and Claude-Session trailers; the train
-   PR body ends with the Generated-with line.
+3. Merge commits and messages end with the Co-Authored-By trailer only, never a session link
+   (CLAUDE.md, "Agent roles"); the train PR body ends with the plain Generated-with line.
 4. Train commit: set `status: done` and `pr:` (full https URL) in the task files the PRs close;
    multi-phase tasks stay in-progress. Run `python3 scripts/task_index.py`, then `--check`. Parity
    PRs: refresh the `docs/parity.md` table from `python3 test/parity/generate.py --report`
@@ -73,9 +73,13 @@ when the PR is marked ready (`ready_for_review`) and on every push after that. C
    dispatch also catches a hit in a file nobody touched (a type change in one PR moving a hit
    into a caller another PR left alone; 0600/0601). A red dispatch is a culprit to bisect like a
    red train job. It opens no issue: only the weekly run on master does.
-8. Open the train PR as a draft, subscribe, mark it ready, merge with `merge_method` merge and the
-   full 40-character `expectedHeadSha`, then unsubscribe. The merge message names perf
-   exceptions, re-run gaps and any MSVC story.
+8. Open the train PR as a draft, subscribe, mark it ready, merge with the full 40-character
+   `expectedHeadSha`, then unsubscribe. The merge message names perf exceptions, re-run gaps and
+   any MSVC story. Use `merge_method` merge when no commit new to master carries a
+   `Claude-Session` trailer (`git log origin/master..HEAD --grep=Claude-Session`). Otherwise use
+   squash and write the whole message yourself: GitHub's default squash message copies the
+   commits' trailers. After a squash GitHub does not mark the owner PRs merged, so close them as
+   merged by content; their branches must restart from master.
 
 ## Waiting on CI (liveness)
 

@@ -11,6 +11,27 @@ from .exceptions import TemplateRuntimeError, UndefinedError
 
 missing: t.Any = type("MissingType", (), {"__repr__": lambda x: "missing"})()
 
+try:  # Jinja2's undefined classes, when it is installed: ours are also subclasses of them
+    import jinja2.runtime as _jinja2_runtime
+    import jinja2.utils as _jinja2_utils
+except ImportError:  # pragma: no cover - the tests cover it in a subprocess
+    _jinja2_runtime = None  # type: ignore[assignment]
+    _MISSING: t.Tuple[t.Any, ...] = (missing,)
+else:
+    # Jinja2 passes its own `missing` when it makes an undefined of a subclass of ours
+    _MISSING = (missing, _jinja2_utils.missing)
+
+
+def _bases(name: str, *own: type) -> t.Tuple[type, ...]:
+    """The bases of the undefined class `name`: ours, then Jinja2's class of that name when it is importable.
+
+    Jinja2's runtime then treats a jinja2cpp undefined as undefined wherever one reaches it (stored in a
+    list an overridden sandbox hook returns, say). Ours come first, so that their methods are the ones run.
+    """
+    if _jinja2_runtime is None:
+        return own
+    return (*own, getattr(_jinja2_runtime, name))
+
 
 def _object_type_repr(obj: t.Any) -> str:
     if obj is None:
@@ -23,10 +44,11 @@ def _object_type_repr(obj: t.Any) -> str:
     return f"{cls.__module__}.{cls.__name__} object"
 
 
-class Undefined:
+class Undefined(*_bases("Undefined")):  # type: ignore[misc]
     """Prints as empty, is false and an empty sequence; any other use raises UndefinedError."""
 
-    __slots__ = ("_undefined_hint", "_undefined_obj", "_undefined_name", "_undefined_exception")
+    # Jinja2's class has these slots already
+    __slots__ = () if _jinja2_runtime is not None else ("_undefined_hint", "_undefined_obj", "_undefined_name", "_undefined_exception")
 
     def __init__(
         self,
@@ -44,7 +66,7 @@ class Undefined:
     def _undefined_message(self) -> str:
         if self._undefined_hint:
             return self._undefined_hint
-        if self._undefined_obj is missing:
+        if any(self._undefined_obj is m for m in _MISSING):
             return f"{self._undefined_name!r} is undefined"
         if not isinstance(self._undefined_name, str):
             return f"{_object_type_repr(self._undefined_obj)} has no element {self._undefined_name!r}"
@@ -94,7 +116,7 @@ class Undefined:
         return "Undefined"
 
 
-class ChainableUndefined(Undefined):
+class ChainableUndefined(*_bases("ChainableUndefined", Undefined)):  # type: ignore[misc]
     """An undefined whose attributes and items are itself."""
 
     __slots__ = ()
@@ -111,7 +133,7 @@ class ChainableUndefined(Undefined):
         return self
 
 
-class DebugUndefined(Undefined):
+class DebugUndefined(*_bases("DebugUndefined", Undefined)):  # type: ignore[misc]
     """An undefined that prints as {{ name }}."""
 
     __slots__ = ()
@@ -119,14 +141,14 @@ class DebugUndefined(Undefined):
     def __str__(self) -> str:
         if self._undefined_hint:
             message = f"undefined value printed: {self._undefined_hint}"
-        elif self._undefined_obj is missing:
+        elif any(self._undefined_obj is m for m in _MISSING):
             message = self._undefined_name  # type: ignore
         else:
             message = f"no such element: {_object_type_repr(self._undefined_obj)}[{self._undefined_name!r}]"
         return f"{{{{ {message} }}}}"
 
 
-class StrictUndefined(Undefined):
+class StrictUndefined(*_bases("StrictUndefined", Undefined)):  # type: ignore[misc]
     """An undefined that raises on printing, iteration, truth and comparison."""
 
     __slots__ = ()
