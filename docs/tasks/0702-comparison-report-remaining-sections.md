@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 priority: medium
 area: docs
 depends: [0246]
