@@ -1516,6 +1516,23 @@ TEST(PromptEscapeProperty, NoSpecialOfTheDataReachesTheOutput)
     EXPECT_GT(rendered, cases / 2);
 }
 
+TEST(PromptEscapeProperty, NoTagOfTheDataReachesTheOutputInHtmlMode)
+{
+    int rendered = 0;
+    constexpr int cases = 400;
+    for (const auto& input : PromptEscapeSample(cases))
+    {
+        const auto escapeCase = jinja2_fuzz::MakePromptEscapeCase(input.data(), input.size());
+        const auto narrow = jinja2_fuzz::RenderHtmlEscapeCase<char>(escapeCase);
+        const auto wide = jinja2_fuzz::RenderHtmlEscapeCase<wchar_t>(escapeCase);
+        ASSERT_NE(jinja2_fuzz::PromptEscapeResult::Leaked, narrow) << escapeCase.source;
+        ASSERT_NE(jinja2_fuzz::PromptEscapeResult::Leaked, wide) << escapeCase.source;
+        EXPECT_EQ(narrow, wide) << escapeCase.source;
+        rendered += narrow == jinja2_fuzz::PromptEscapeResult::Clean ? 1 : 0;
+    }
+    EXPECT_GT(rendered, cases / 2);
+}
+
 TEST(PromptEscapeProperty, TheGeneratorCanLeakWithoutTheEscaper)
 {
     // The same sample in HTML mode lets specials through: the generated data does reach the output

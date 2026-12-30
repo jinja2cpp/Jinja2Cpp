@@ -66,12 +66,16 @@ void RunMutants(const std::vector<char>& bytes, const std::vector<char>& next)
     std::vector<std::uint8_t> buffer(jinja2_fuzz::MaxInputSize);
     for (unsigned seed = 0; seed < g_mutations; ++seed)
     {
-        for (const auto& layout : { jinja2_fuzz::PlainTemplate, jinja2_fuzz::SettingsPrefix })
+        for (const auto& layout : { jinja2_fuzz::PlainTemplate, jinja2_fuzz::SettingsPrefix, jinja2_fuzz::EmbedPrefix })
         {
             const auto runTargets = [&layout, &buffer](std::size_t size) {
                 if (layout.prefixLength == 0)
                 {
                     jinja2_fuzz::FuzzParse(buffer.data(), size);
+                }
+                else if (layout.prefixLength == jinja2_fuzz::EmbedPrefix.prefixLength)
+                {
+                    jinja2_fuzz::FuzzEmbed(buffer.data(), size);
                 }
                 else
                 {
@@ -174,6 +178,11 @@ void RunFile(const std::filesystem::path& path, const std::filesystem::path& nex
     jinja2_fuzz::FuzzLoader(data, bytes.size());
 #ifdef JINJA2CPP_FUZZ_C_API
     jinja2_fuzz::FuzzCApi(data, bytes.size());
+#endif
+    jinja2_fuzz::FuzzEmbed(data, bytes.size());
+#ifdef JINJA2CPP_FUZZ_TOOLS
+    jinja2_fuzz::FuzzData(data, bytes.size());
+    jinja2_fuzz::FuzzTools(data, bytes.size());
 #endif
 #endif
 }

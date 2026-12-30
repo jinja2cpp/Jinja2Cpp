@@ -7,9 +7,13 @@
 
 set(_fuzz_dir ${CMAKE_CURRENT_SOURCE_DIR})
 
-add_library(jinja2cpp_fuzz_targets STATIC ${_fuzz_dir}/fuzz_targets.cpp ${_fuzz_dir}/untrusted_targets.cpp ${_fuzz_dir}/template_mutator.cpp
+add_library(jinja2cpp_fuzz_targets STATIC ${_fuzz_dir}/fuzz_targets.cpp ${_fuzz_dir}/untrusted_targets.cpp ${_fuzz_dir}/embed_target.cpp ${_fuzz_dir}/template_mutator.cpp
                                           ${_fuzz_dir}/fuzz_common.h ${_fuzz_dir}/prompt_escape_case.h ${_fuzz_dir}/template_mutator.h)
-target_link_libraries(jinja2cpp_fuzz_targets PUBLIC ${LIB_TARGET_NAME})
+# The embed target suspends renders on the Python module's fiber switch, as jinja2cpp_tests does, and prints fixed
+# addresses (src/printed_address.h) so that its renders compare
+include(${PROJECT_SOURCE_DIR}/python/src/fiber/fiber.cmake)
+target_link_libraries(jinja2cpp_fuzz_targets PUBLIC ${LIB_TARGET_NAME} PRIVATE jinja2cpp_fiber)
+target_include_directories(jinja2cpp_fuzz_targets PRIVATE ${PROJECT_SOURCE_DIR}/src)
 set_target_properties(jinja2cpp_fuzz_targets PROPERTIES
     CXX_STANDARD ${JINJA2CPP_CXX_STANDARD}
     CXX_STANDARD_REQUIRED ON)
@@ -17,6 +21,13 @@ if (JINJA2CPP_BUILD_C_API)
     target_sources(jinja2cpp_fuzz_targets PRIVATE ${_fuzz_dir}/c_api_target.cpp)
     target_link_libraries(jinja2cpp_fuzz_targets PUBLIC jinja2cpp_c)
     target_compile_definitions(jinja2cpp_fuzz_targets PUBLIC JINJA2CPP_FUZZ_C_API)
+endif ()
+
+# The JSON data target needs nlohmann_json and the tools target the command-line tool's library; a build of the tool has both
+if (JINJA2CPP_BUILD_CLI)
+    target_sources(jinja2cpp_fuzz_targets PRIVATE ${_fuzz_dir}/data_target.cpp ${_fuzz_dir}/tools_target.cpp)
+    target_link_libraries(jinja2cpp_fuzz_targets PUBLIC jinja2cpp_cli_lib)
+    target_compile_definitions(jinja2cpp_fuzz_targets PUBLIC JINJA2CPP_FUZZ_TOOLS)
 endif ()
 
 if (JINJA2CPP_BUILD_TESTS)
@@ -63,7 +74,7 @@ if (JINJA2CPP_BUILD_FUZZERS)
     # libFuzzer runtime (it brings its own main).
     target_compile_options(${LIB_TARGET_NAME} PRIVATE -fsanitize=fuzzer-no-link)
     target_compile_options(jinja2cpp_fuzz_targets PRIVATE -fsanitize=fuzzer-no-link)
-    set(_fuzzers parse render render_wide metadata prompt_escape untrusted host loader)
+    set(_fuzzers parse render render_wide metadata prompt_escape untrusted host loader embed)
     # alloc_failure replaces operator new, which the TSan and MSan runtimes define themselves
     if (NOT JINJA2CPP_WITH_SANITIZERS MATCHES "thread|memory")
         list(APPEND _fuzzers alloc_failure)
@@ -76,6 +87,10 @@ if (JINJA2CPP_BUILD_FUZZERS)
         if (TARGET jinja2cpp_c_core)
             target_compile_options(jinja2cpp_c_core PRIVATE -fsanitize=fuzzer-no-link)
         endif ()
+    endif ()
+    if (JINJA2CPP_BUILD_CLI)
+        list(APPEND _fuzzers data tools)
+        target_compile_options(jinja2cpp_cli_lib PRIVATE -fsanitize=fuzzer-no-link)
     endif ()
     foreach (_target ${_fuzzers})
         add_executable(jinja2cpp_fuzz_${_target} ${_fuzz_dir}/fuzz_${_target}.cpp)

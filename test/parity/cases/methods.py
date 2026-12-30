@@ -360,4 +360,10 @@ CASES = [
     ("set_lazy_map_loop_add_raises", "{% set s = {1: 0, 2: 0, 3: 0}.keys() - [] %}{% for x in s|map('string') %}{% do s.add(x|int + 10) %}{% endfor %}", {"env": {"extensions": ["do"]}}),
     ("set_lazy_select_sees_add", "{% set s = {1: 0, 2: 0, 3: 0}.keys() - [] %}{% set it = s|select %}{% do s.add(9) %}{{ it|list }}", {"env": {"extensions": ["do"]}}),
     ("list_lazy_map_sees_append", "{% set l = [1, 2] %}{% set it = l|map('string') %}{% do l.append(9) %}{{ it|list }}", {"env": {"extensions": ["do"]}}),
+    # task 0744: '#' keeps the decimal point and the trailing zeros of a float; a precision without a type
+    # switches to the exponent one digit before 'g' does
+    ("str_format_float_alternate", "{% for v in v %}{% for f in f.split('|') %}{{ f.format(v) }} {% endfor %}\n{% endfor %}",
+     {"ctx": {"v": [0.0, 1.0, 12.0, 100.0, 1.5, -0.5, 123456.0, 1234567.0, 0.0001, 0.00001234, 9.96, 99.5, 1e16, 1e20, 1.5e300], "f": "{:#}|{:#.0}|{:#.3}|{:.0}|{:.2}|{:.7}|{:#e}|{:#.0e}|{:#.3e}|{:.0e}|{:.2e}|{:.7e}|{:#f}|{:#.0f}|{:#.3f}|{:.0f}|{:.2f}|{:.7f}|{:#g}|{:#.0g}|{:#.3g}|{:.0g}|{:.2g}|{:.7g}|{:#G}|{:#.0G}|{:#.3G}|{:.0G}|{:.2G}|{:.7G}|{:#%}|{:#.0%}|{:#.3%}|{:.0%}|{:.2%}|{:.7%}|{:#n}|{:#.0n}|{:#.3n}|{:.0n}|{:.2n}|{:.7n}|{:#E}|{:#.0E}|{:#.3E}|{:.0E}|{:.2E}|{:.7E}"}}),
+    ("str_format_float_alternate_grouped", "{{ '{:#,.0f}|{:#014,.3g}|{:+#.0f}|{:,.2}|{:#.0%}'.format(1234567.0, 1234.0, 2.0, 1234.0, 0.5) }}"),
+    ("str_format_infinite_percent", "{{ '{:%}|{:.0%}|{:#.1%}'.format(x * 10, -x * 10, x / 10) }}", {"ctx": {"x": 1e308}}),
 ]

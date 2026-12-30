@@ -56,6 +56,10 @@ using BadResultAccess = nonstd::bad_expected_access<BasicErrorInfo<CharT>>;
  *
  * The half-open range `[start, end)` of the block's text in the output, in the units of the
  * output: bytes of UTF-8 for a narrow template, `wchar_t` units for a wide one.
+ *
+ * As in `transformers`, a block inside a captured part (`{% set x %}...{% endset %}`, a macro's
+ * body) is placed where the capture starts. When the captured text is not printed, `end` can lie
+ * past the end of the output: compare it with the output's size before reading the range.
  */
 struct GenerationSpan
 {

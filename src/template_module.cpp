@@ -138,12 +138,13 @@ public:
     // What a namespace, cycler or joiner becomes in Objects mode: a live view of it in the module `state` (ModuleObjectView)
     using WrapObject = Value (*)(void* state, const InternalValue& object, const std::string& name);
 
-    // `objects`: ModuleExports::Objects, which keeps an undefined value, a tuple and a dict's own keys
-    ExportCopier(WrapCallable wrap, void* state, const std::string& name, bool objects = false, WrapObject wrapObject = nullptr)
+    // `dropped`: the module's containers the host let go of. `objects`: ModuleExports::Objects, which keeps an undefined value, a tuple and a dict's own keys
+    ExportCopier(WrapCallable wrap, void* state, const std::string& name, std::weak_ptr<DroppedExports> dropped, bool objects = false, WrapObject wrapObject = nullptr)
         : m_wrap(wrap)
         , m_wrapObject(wrapObject)
         , m_state(state)
         , m_name(name)
+        , m_dropped(std::move(dropped))
         , m_objects(objects)
     {
     }
@@ -202,10 +203,70 @@ public:
                 return CopyMap(*map);
             }
         }
-        return IntValue2Value(value);
+        return KeepObject(value, IntValue2Value(value));
     }
 
 private:
+    // The host's copy of an object that is no dict (a cycler, a joiner, a kept `loop`), which holds what the object holds. The
+    // object may hold itself (`{% set ns.c = cycler(ns) %}`), and the copy may outlive the module: the walk that frees such a
+    // cycle starts from the object once the host let go of the copy, as for a ModuleObjectView (docs/tasks/0744)
+    [[nodiscard]] Value KeepObject(const InternalValue& value, Value copy) const
+    {
+        const auto* object = detail::InternalValueAccess::Object(value);
+        const auto* view = copy.GetIf<GenericMap>();
+        // A map of the host (it has a cell link), such as a copy it passed back, goes on as it is: no walk follows what it holds, and
+        // another layer would keep every earlier one
+        const auto map = AsMap(value);
+        const bool isHostMap = map && map->GetAccessor() != nullptr && map->GetAccessor()->GetCellLink() != nullptr;
+        if (!object || !object->IsTraversable() || isHostMap || !view || !view->GetAccessor())
+        {
+            return copy;
+        }
+        const auto* accessor = view->GetAccessor();
+        return Value(GenericMap(std::shared_ptr<const IMapItemAccessor>(std::make_shared<const DroppedObject>(value, std::move(copy), m_dropped), accessor)));
+    }
+
+    // What KeepObject's copy owns
+    class DroppedObject
+    {
+    public:
+        DroppedObject(InternalValue object, Value copy, std::weak_ptr<DroppedExports> dropped)
+            : m_object(std::move(object))
+            , m_copy(std::move(copy))
+            , m_dropped(std::move(dropped))
+        {
+        }
+        DroppedObject(const DroppedObject&) = delete;
+        DroppedObject(DroppedObject&&) = delete;
+        DroppedObject& operator=(const DroppedObject&) = delete;
+        DroppedObject& operator=(DroppedObject&&) = delete;
+        ~DroppedObject()
+        {
+            // The copy first: its references are then no longer held from outside
+            m_copy = Value();
+            const auto dropped = m_dropped.lock();
+            if (dropped && dropped->Hand(m_object))
+            {
+                return;
+            }
+            try
+            {
+                // Not an initializer list, whose element would hold the object during the walk
+                std::vector<InternalValue> objects;
+                objects.push_back(std::move(m_object));
+                CollectDroppedExports(std::move(objects));
+            }
+            catch (const std::bad_alloc&) // NOLINT(bugprone-empty-catch): best effort, a cycle through the object leaks
+            {
+            }
+        }
+
+    private:
+        InternalValue m_object;
+        Value m_copy;
+        std::weak_ptr<DroppedExports> m_dropped;
+    };
+
     // Whether the objects of the Python class `objectClass` (or null) are views in Objects mode. Not `loop` and a module, which
     // keep the copy of what they were
     static bool IsLiveObjectClass(const char* objectClass)
@@ -289,6 +350,8 @@ private:
     WrapObject m_wrapObject;
     void* m_state;
     const std::string& m_name;
+    // The module's, which a copy hands its object to while the module lives
+    std::weak_ptr<DroppedExports> m_dropped;
     bool m_objects;
     // The containers being copied
     std::unordered_set<const void*> m_path;
@@ -1036,7 +1099,7 @@ struct TemplateModuleState : std::enable_shared_from_this<TemplateModuleState<Ch
     }
 
     // The copier of a run's results, in the module's export mode
-    ExportCopier MakeCopier(const std::string& name) { return ExportCopier(&Wrap, this, name, exportObjects, &WrapObject); }
+    ExportCopier MakeCopier(const std::string& name) { return ExportCopier(&Wrap, this, name, dropped, exportObjects, &WrapObject); }
 
     // A call that failed frees the trees a source change replaced as one that returned does
     // (CallScope), once its error is made (docs/tasks/0503)
@@ -1184,7 +1247,10 @@ public:
             // Not reached while the registry is open; the destructor does not throw, so the fallback may lose the object (a leak) on bad_alloc
             try
             {
-                CollectDroppedExports(std::vector<InternalValue>{ std::move(m_object) });
+                // Not an initializer list, whose element would hold the object during the walk
+                std::vector<InternalValue> objects;
+                objects.push_back(std::move(m_object));
+                CollectDroppedExports(std::move(objects));
             }
             catch (const std::bad_alloc&) // NOLINT(bugprone-empty-catch): best effort, the comment above says what is lost
             {
@@ -1241,7 +1307,7 @@ public:
     [[nodiscard]] const InternalValue& Object() const noexcept override { return m_object; }
     [[nodiscard]] Value Snapshot() const override
     {
-        return m_state->Run(m_name, nullptr, [this](auto&) { return ExportCopier(&State::Wrap, m_state.get(), m_name, false).Copy(m_object); });
+        return m_state->Run(m_name, nullptr, [this](auto&) { return ExportCopier(&State::Wrap, m_state.get(), m_name, m_state->dropped).Copy(m_object); });
     }
 
 private:

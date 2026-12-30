@@ -327,6 +327,14 @@ void FuzzAllocFailure(const std::uint8_t* data, std::size_t size);
 // The C API (docs/tasks/0618): settings, templates, data and callback answers from the input, under FuzzLimits(). Defined in
 // c_api_target.cpp, which is built with the C API (JINJA2CPP_BUILD_C_API)
 void FuzzCApi(const std::uint8_t* data, std::size_t size);
+// The embedding API (docs/tasks/0744): chat templates, sandbox policy, live host objects, sinks, suspended renders and
+// modules, under FuzzLimits(); the ways to render have to agree. Defined in embed_target.cpp
+void FuzzEmbed(const std::uint8_t* data, std::size_t size);
+// A hostile JSON document in a fixed template: its copy and its view render alike, autoescape and `tojson` hold. Defined in
+// data_target.cpp, which is built when the build has nlohmann_json (JINJA2CPP_BUILD_CLI), as is the next one
+void FuzzData(const std::uint8_t* data, std::size_t size);
+// The command-line tool's YAML and JSON readers and its name scan. Defined in tools_target.cpp
+void FuzzTools(const std::uint8_t* data, std::size_t size);
 
 } // namespace jinja2_fuzz
 
