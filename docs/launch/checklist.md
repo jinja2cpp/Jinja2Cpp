@@ -6,6 +6,7 @@ launch adds. Tick a line with the date and a link.
 ## Before the release candidate
 
 - [ ] PyPI publish job merged, trusted publisher set up on PyPI ([0712](../tasks/0712-pypi-publish-job.md))
+- [ ] Recipes for every package manager tested, submission texts ready ([0742](../tasks/0742-package-managers-ready-for-the-tag.md))
 - [ ] Decisions 1 to 4 of [README.md](README.md#open-decisions-ruslan) answered
 - [ ] The module's slow case fixed or stated ([0713](../tasks/0713-module-map-items-slower-than-jinja2.md))
 - [ ] GitHub repository description and topics mention chat templates and the Python module
@@ -45,7 +46,7 @@ launch adds. Tick a line with the date and a link.
 
 ## After
 
-- [ ] Registry acceptances noted on the release page
+- [ ] Registry acceptances noted on the release page and on the website ([0743](../tasks/0743-site-install-pages-after-the-tag.md))
 - [ ] Runtime outreach, one row of [0620](../tasks/0620-llm-runtime-integration-kit.md) at a time
 - [ ] Talks submitted
 - [ ] Issues from launch week triaged; 2.0.1 if a crash or wrong output was reported
