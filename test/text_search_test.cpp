@@ -62,7 +62,7 @@ public:
     }
 
 private:
-    std::mt19937 m_random{ 731 };
+    std::mt19937 m_random{ 731 }; // NOLINT(bugprone-random-generator-seed): a fixed sample, the same in every run
 };
 
 using CharTypes = ::testing::Types<char, wchar_t>;

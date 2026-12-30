@@ -102,6 +102,27 @@ bool DescribeOpenTag(const NodeArena& nodes, const StatementInfo& head, const St
     }
 }
 
+bool LooksFor(const OpenTag& tag, std::string_view name)
+{
+    return std::any_of(tag.ends.begin(), tag.ends.end(), [name](const char* end) { return end && name == end; });
+}
+
+// 'elif' or 'else' or 'endif'
+std::string QuotedEnds(const OpenTag& tag)
+{
+    std::string ends;
+    for (const char* end : tag.ends)
+    {
+        if (end)
+        {
+            ends += ends.empty() ? "'" : " or '";
+            ends += end;
+            ends += "'";
+        }
+    }
+    return ends;
+}
+
 // For the keywords of the tags that close a statement or continue an `if` or `for`: the statement
 // they usually close, which the innermost one being accepts the tag at once. TemplateRoot for others
 StatementInfo::Type ClosedStatement(Keyword keyword)
@@ -182,7 +203,7 @@ bool IsExpectedEndTag(const NodeArena& nodes, const StatementInfoList& statement
     {
         return false;
     }
-    return std::any_of(tag.ends.begin(), tag.ends.end(), [name](const char* end) { return end && name == end; });
+    return LooksFor(tag, name);
 }
 
 std::string UnknownTagMessage(const NodeArena& nodes, const StatementInfoList& statementsInfo, std::string_view name)
@@ -207,7 +228,7 @@ std::string UnknownTagMessage(const NodeArena& nodes, const StatementInfoList& s
             {
                 looking = tag;
             }
-            isExpected = std::any_of(tag.ends.begin(), tag.ends.end(), [name](const char* end) { return end && name == end; });
+            isExpected = LooksFor(tag, name);
         }
         last = head - 1;
     }
@@ -215,16 +236,7 @@ std::string UnknownTagMessage(const NodeArena& nodes, const StatementInfoList& s
     std::string message = name.empty() ? "Unexpected end of template." : "Encountered unknown tag '" + std::string(name) + "'.";
     if (looking)
     {
-        std::string ends;
-        for (const char* end : looking->ends)
-        {
-            if (end)
-            {
-                ends += ends.empty() ? "'" : " or '";
-                ends += end;
-                ends += "'";
-            }
-        }
+        const auto ends = QuotedEnds(*looking);
         if (isExpected)
         {
             message += " You probably made a nesting mistake. Jinja is expecting this tag, but currently looking for " + ends + ".";

@@ -133,7 +133,7 @@ std::size_t FindTwoWay(const Text& text, const Text& sub, std::size_t pos)
 // past, and a few needles for the search that finds one soon
 constexpr std::size_t LostComparisons(std::size_t passed, std::size_t size)
 {
-    return passed + 4 * size;
+    return passed + (4 * size);
 }
 
 // FindText of a needle longer than ShortNeedle. The standard search for its first characters, which most texts do not
