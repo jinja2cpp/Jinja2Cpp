@@ -2,6 +2,7 @@
 status: in-progress
 priority: medium
 area: perf
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1237
 depends: [0282]
 touches: [src/text_search.h, src/string_converter_filter.cpp, src/name_resolver.cpp, include/jinja2cpp/template_env.h]
 ---
@@ -39,7 +40,7 @@ past a chain of `elif` in one step. Kept as they are: item 4; `NameResolver`'s w
 [0740](0740-sum-of-lists-is-quadratic.md).
 
 **Acceptance.** The time of each of items 1 to 3 grows linearly from 2^18 to 2^20 characters (a
-`LimitsScalingTest` row each), the parity corpus is unchanged, and `bench/count.py` shows no loss on the short strings
+`LimitsScalingTest` row each; the rows measure 2^16 and 2^18, where the caches add less noise), the parity corpus is unchanged, and `bench/count.py` shows no loss on the short strings
 the benchmarks use.
 
 **Found by.** The measurements of 0282.

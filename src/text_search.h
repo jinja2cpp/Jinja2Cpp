@@ -1,6 +1,7 @@
 #ifndef JINJA2CPP_SRC_TEXT_SEARCH_H
 #define JINJA2CPP_SRC_TEXT_SEARCH_H
 
+#include "hash_map.h"
 #include "internal_value.h"
 #include "recursion_guard.h"
 
@@ -9,7 +10,6 @@
 #include <cstddef>
 #include <string_view>
 #include <type_traits>
-#include <unordered_set>
 
 namespace jinja2
 {
@@ -233,6 +233,8 @@ std::size_t RfindText(std::basic_string_view<CharT> text, std::basic_string_view
         const auto passed = text.size() - pos;
         if (text.substr(pos + prefix.size(), rest.size()) == rest)
         {
+            // To the thread's count, which the meter's rest is not part of: rsplit makes a short search per separator
+            CountWork(passed);
             return pos;
         }
         lost += rest.size();
@@ -281,7 +283,13 @@ private:
     static bool IsAsciiChar(View ch) { return ch.size() == 1 && static_cast<std::make_unsigned_t<CharT>>(ch.front()) < AsciiSize; }
 
     std::bitset<AsciiSize> m_ascii;
-    std::unordered_set<View> m_others;
+    // Keyed, as the names of a template: the characters are the template's too
+    struct Hash
+    {
+        using is_avalanching = void;
+        std::size_t operator()(View ch) const noexcept { return detail::HashName(ch.data(), ch.size() * sizeof(CharT)); }
+    };
+    detail::FlatSet<View, Hash> m_others;
 };
 } // namespace v2
 } // namespace jinja2

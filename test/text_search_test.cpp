@@ -1,13 +1,18 @@
+#include "../src/recursion_guard.h"
 #include "../src/text_search.h"
+
+#include <jinja2cpp/template_env.h>
 
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cstddef>
 #include <iterator>
 #include <random>
 #include <string>
 #include <string_view>
+#include <thread>
 
 using namespace jinja2;
 
@@ -146,6 +151,71 @@ TYPED_TEST(TextSearchTest, FindsAtTheEnds)
     EXPECT_EQ(String::npos, RfindText<TypeParam>(needle, text));
     EXPECT_EQ(200U, FindText<TypeParam>(text, String(), 200));
     EXPECT_EQ(String::npos, FindText<TypeParam>(text, needle, 201));
+}
+
+// A deadline stops a search inside it, and a loop of short ones between them (docs/tasks/0282): the render's end, where
+// a deadline is checked too, would hide a search that never looks at the clock
+TYPED_TEST(TextSearchTest, StopsAtADeadline)
+{
+    using String = typename TestFixture::Text;
+    using View = typename TestFixture::TextView;
+    constexpr auto a = TypeParam('a');
+    constexpr auto b = TypeParam('b');
+    const String text(200000, a);
+    const auto shortNeedle = String(9, a) + b;
+    const auto longNeedle = String(50000, a) + b;
+    const auto longFromEnd = b + String(50000, a);
+    String accents;
+    for (int i = 0; i < 50000; ++i)
+    {
+        accents += sizeof(TypeParam) == 1 ? String{ static_cast<TypeParam>(0xC3), static_cast<TypeParam>(0xA9) } : String{ static_cast<TypeParam>(0xE9) };
+    }
+
+    Settings::Limits limits;
+    limits.maxRenderTime = std::chrono::milliseconds(1);
+    const RenderLimitsScope scope(&limits, nullptr);
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    EXPECT_ANY_THROW(FindText<TypeParam>(text, shortNeedle));
+    EXPECT_ANY_THROW(FindText<TypeParam>(text, longNeedle));
+    EXPECT_ANY_THROW(detail::FindTwoWay(View(text), View(longNeedle), 0));
+    EXPECT_ANY_THROW(RfindText<TypeParam>(text, b + String(9, a)));
+    EXPECT_ANY_THROW(RfindText<TypeParam>(text, longFromEnd));
+    EXPECT_ANY_THROW(CharSet<TypeParam>{ View(accents) });
+    const String one(1, a);
+    EXPECT_ANY_THROW({
+        for (std::size_t pos = 0; pos != View::npos; ++pos)
+        {
+            pos = FindText<TypeParam>(text, one, pos);
+        }
+    });
+    EXPECT_ANY_THROW({
+        for (auto rest = View(text); !rest.empty();)
+        {
+            rest = rest.substr(0, RfindText<TypeParam>(rest, one));
+        }
+    });
+}
+
+// The searches of a text with a deadline run in slices of 2^16 positions: matches before, across and after their ends
+TYPED_TEST(TextSearchTest, FindsAcrossSlices)
+{
+    using String = typename TestFixture::Text;
+    Settings::Limits limits;
+    limits.maxRenderTime = std::chrono::hours(1);
+    const RenderLimitsScope scope(&limits, nullptr);
+    constexpr std::size_t slice = 1U << 16;
+    for (const std::size_t size : { 1U, 2U, 31U, 32U, 33U, 100U })
+    {
+        const auto sub = String(size - 1, TypeParam('a')) + TypeParam('b');
+        for (const auto at : { slice - size, slice - 1, slice, slice + 1, (2 * slice) - 1, 2 * slice })
+        {
+            const auto text = String(at, TypeParam('a')) + sub;
+            EXPECT_EQ(at, FindText<TypeParam>(text, sub)) << size;
+            EXPECT_EQ(at, RfindText<TypeParam>(text, sub)) << size;
+            EXPECT_EQ(String::npos, FindText<TypeParam>(text, sub, at + 1)) << size;
+            EXPECT_EQ(String::npos, FindText<TypeParam>(text, sub, text.size() + 1)) << size;
+        }
+    }
 }
 
 // One look for a character of the set, whatever its size: ASCII and others, one that is part of another's bytes
