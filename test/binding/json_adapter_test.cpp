@@ -345,7 +345,7 @@ TEST(ToyViewJsonTest, LookupsOfALargeObjectUseAnIndex)
         const jinja2::ValuesMap params{ { "d", jinja2::Reflect(&doc) }, { "e", jinja2::Reflect(&same) } };
         IndexedDoc::membersRead = 0;
         jc::RenderBoth(params, tpl, expected);
-        EXPECT_LE(IndexedDoc::membersRead, 200'000U); // scans alone read 500,000 for one mapping and one render
+        EXPECT_LE(IndexedDoc::membersRead, 400'000U); // scans alone read a million at least; the sorts read more or less by library
     }
 }
 
