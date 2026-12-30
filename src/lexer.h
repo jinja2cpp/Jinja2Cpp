@@ -407,14 +407,25 @@ public:
         {
             return false;
         }
-        for (char special : { '_', '.', '=', '<', '>', '*', '/', '-', '+', '\'', '"', '\\' }) // NOLINT(readability-use-anyofallof): unrolled, Load calls this for every delimiter (0600)
+        // A switch, which compiles to a bit test: every Load asks this of two delimiters (docs/tasks/0711)
+        switch (static_cast<char>(ch))
         {
-            if (ch == static_cast<CharT>(special))
-            {
-                return false;
-            }
+        case '_':
+        case '.':
+        case '=':
+        case '<':
+        case '>':
+        case '*':
+        case '/':
+        case '-':
+        case '+':
+        case '\'':
+        case '"':
+        case '\\':
+            return false;
+        default:
+            return true;
         }
-        return true;
     }
 
 private:

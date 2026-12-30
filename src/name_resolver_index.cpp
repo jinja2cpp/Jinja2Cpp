@@ -43,17 +43,32 @@ void NameResolver::UpdateReadIndex(ReadIndex& index, const NodeArena& nodes) con
     }
 }
 
+NameResolver::RareState& NameResolver::Rare() const
+{
+    if (!m_rare)
+    {
+        m_rare = std::make_unique<RareState>();
+    }
+    return *m_rare;
+}
+
+void NameResolver::RecordSelfRead()
+{
+    auto& reads = Rare().selfReads;
+    if (reads.empty() || reads.back() != m_current)
+    {
+        reads.push_back(m_current);
+    }
+}
+
 // MarkCandidateReads by the index: a read of the frame before the store drops the candidate; one inside, before it,
 // with no block between, is a read inside. The reads from the frame's start on are its own or inside it, as frames
 // start and end around each other
 void NameResolver::MarkIndexedReads(FrameId frameId, Span<EntryCandidate> candidates, const NodeArena& nodes) const
 {
-    if (!m_largeIndexes)
-    {
-        m_largeIndexes = std::make_unique<LargeIndexes>();
-    }
-    m_largeIndexes->hasReads = true;
-    auto& index = m_largeIndexes->reads;
+    auto& rare = Rare();
+    rare.hasReads = true;
+    auto& index = rare.reads;
     UpdateReadIndex(index, nodes);
     const auto innerFirst = m_frames[frameId].firstRead;
     const auto block = index.blocks[frameId];
@@ -83,22 +98,19 @@ void NameResolver::MarkIndexedReads(FrameId frameId, Span<EntryCandidate> candid
 void NameResolver::IndexBinders(const NodeArena& nodes, FrameId frameId)
 {
     const auto binders = m_frames[frameId].binders;
-    if (!m_largeIndexes)
-    {
-        m_largeIndexes = std::make_unique<LargeIndexes>();
-    }
+    auto& index = Rare().binders;
     m_hasBinderIndex = true;
     m_storesScanned += binders.size();
     for (std::size_t idx = 0; idx != binders.size(); ++idx)
     {
-        m_largeIndexes->binders.try_emplace(FrameName{ frameId, nodes.Text(binders[idx].name) }, idx);
+        index.try_emplace(FrameName{ frameId, nodes.Text(binders[idx].name) }, idx);
     }
 }
 
 JINJA2CPP_NOINLINE std::size_t NameResolver::IndexedBinderPlace(const HashedName& name, FrameId frameId, std::size_t first) const
 {
     const auto binders = m_frames[frameId].binders;
-    const auto& index = m_largeIndexes->binders;
+    const auto& index = m_rare->binders;
     ++m_storesScanned;
     const auto found = index.find(FrameName{ frameId, name.name });
     if (found == index.end())

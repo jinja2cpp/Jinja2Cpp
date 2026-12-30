@@ -1,9 +1,10 @@
 ---
-status: open
+status: in-progress
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1222
 priority: low
 area: perf
 depends: []
-touches: [src/template_parser.h#FineParseExpression, src/name_resolver.h, src/template_module.cpp, src/host_views.cpp]
+touches: [src/expression_parser.h, src/template_parser.h, src/template_impl.h, src/name_resolver.h, src/name_resolver_index.cpp, src/name_resolver.cpp, src/expression_parser.cpp, src/lexer.h]
 ---
 # Load of `{{ }}` and a kept module call crept +0.7-2% in the week to 2026-12-27
 
@@ -44,3 +45,14 @@ Read 0709 first: GCC's inline budget is per file, so a smaller `template_parser.
 **Done when.** On `bench/count.py`, `Load/substitute`, `Load/large_static` and `Load/many_tags` are within +0.3% of
 a3d3c80, `Load/plain_text` and `Module/keep` within +1%, and no other row is above the gate; or the residue is attributed
 and accepted.
+
+**Outcome.** Against a3d3c80: `Load/plain_text` -0.78%, `Load/substitute` -0.79%, `Load/large_static` -0.47%, `Load/many_tags`
+-0.20%, `Module/keep` +0.29%. All targets are met and no other case is above 56b17a8 by more than 0.28%.
+
+- The prompt fragment check costs a template without it nothing: whether a tag is parsed plainly, with the check, or not at all
+  after an error is one value (`FineParse`), tested once as `m_fineParseStopped` was.
+- Fixed costs of every Load: `Settings::newlineSequence` is compared without a call for each text, the lexer's test of the two end
+  delimiters is a bit test, no list of errors or metadata block is made where there is none, and `NoteSelfRead`'s frames are
+  behind the pointer the big-template indexes had (`RareState`).
+- A tag outside every macro does not enter the scan for `caller`, `varargs` and `kwargs` (`MarkSpecialNamesInMacro`).
+- `Module/keep` had already come back to +0.43% with 0709, so step 3 of the proposal (`OwnView`) was not needed.

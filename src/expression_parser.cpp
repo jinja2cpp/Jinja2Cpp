@@ -239,6 +239,7 @@ bool FoldCatchesFailure(const NodeArena& nodes, NodeRef<Expression> node)
     {
     case NodeKind::UnaryExpr:
     case NodeKind::IsExpr:
+    case NodeKind::OperatorChainExpr:
     case NodeKind::InLiteralExpr:
     case NodeKind::ConstFormatExpr:
     case NodeKind::CompareExpr:
@@ -268,6 +269,7 @@ std::uint32_t LeadingOperands(const NodeArena& nodes, NodeRef<Expression> node, 
     switch (nodes[node].GetKind())
     {
     case NodeKind::BinaryExpr:
+    case NodeKind::OperatorChainExpr:
     {
         const auto& binary = nodes.Get<BinaryExpression>(node);
         return binary.IsLogical() && binary.LeftFolds() ? 1 : 0;
@@ -299,7 +301,8 @@ std::uint32_t LeadingOperands(const NodeArena& nodes, NodeRef<Expression> node, 
 }
 } // namespace
 
-ExpressionParser::ParseResult<NodeRef<IRendererBase>> ExpressionParser::Parse(LexScanner& lexer, bool isVolatile, NodeRef<Expression>* root)
+// Forced inline, so that the parse of a template without the check pays nothing for `root` (docs/tasks/0711)
+JINJA2CPP_HOT_INLINE ExpressionParser::ParseResult<NodeRef<IRendererBase>> ExpressionParser::ParseOutput(LexScanner& lexer, bool isVolatile, NodeRef<Expression>& root)
 {
     m_volatile = isVolatile;
     // The tokens outlive the parse: no copy
@@ -338,13 +341,21 @@ ExpressionParser::ParseResult<NodeRef<IRendererBase>> ExpressionParser::Parse(Le
         return MakeParseError(ErrorCode::ExpectedToken, tok, { tok1 });
     }
 
-    if (root)
-    {
-        *root = *evaluator;
-    }
+    root = *evaluator;
     // An expression that reads a name folds only by the side a conditional or `and`/`or` picks (m_foldChoice):
     // most `{{ }}` then skip the walk (PrepareFold), which costs a Load of expression-heavy templates about 3%
     return MakeExpressionRenderer(m_nodes, *evaluator, m_finalize, m_volatile, !m_readsName || m_foldChoice);
+}
+
+ExpressionParser::ParseResult<NodeRef<IRendererBase>> ExpressionParser::Parse(LexScanner& lexer, bool isVolatile)
+{
+    NodeRef<Expression> root;
+    return ParseOutput(lexer, isVolatile, root);
+}
+
+ExpressionParser::ParseResult<NodeRef<IRendererBase>> ExpressionParser::Parse(LexScanner& lexer, bool isVolatile, NodeRef<Expression>& root)
+{
+    return ParseOutput(lexer, isVolatile, root);
 }
 
 struct UnknownCallables::FoldState
@@ -2458,6 +2469,7 @@ private:
                 break;
             }
             case NodeKind::BinaryExpr:
+            case NodeKind::OperatorChainExpr:
                 link(index, nodes.Get<BinaryExpression>(node).GetLeftExpr(), StepKind::Binary);
                 break;
             case NodeKind::UnaryExpr:
@@ -2623,6 +2635,7 @@ private:
         switch (nodes[expr].GetKind())
         {
         case NodeKind::BinaryExpr:
+        case NodeKind::OperatorChainExpr:
             return BinaryLetsUndefinedOut(nodes.Get<BinaryExpression>(expr));
         case NodeKind::ConcatExpr:
             return ConcatLetsUndefinedOut(nodes.Get<ConcatExpression>(expr));

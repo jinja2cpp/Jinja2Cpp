@@ -1959,7 +1959,7 @@ struct BinaryMathOperation : BaseVisitor<>
     // Forced inline too: an out-of-line copy from one translation unit served every visit (0318 cost +0.9% on int_arith)
     JINJA2CPP_HOT_INLINE ResultType operator()(int64_t left, int64_t right) const { return ApplyToInts(left, right); }
 
-    // The int64_t overload, forced inline into ApplyToNumbers (the fast path of every binary operator)
+    // The int64_t overload, forced inline into ApplyToNumbers and BinaryExpression::ApplyInline (the fast path of every binary operator)
     [[nodiscard]] JINJA2CPP_HOT_INLINE ResultType ApplyToInts(int64_t left, int64_t right) const
     {
         int64_t result = 0;
@@ -2801,9 +2801,20 @@ struct SameStringGetter : public visitors::BaseVisitor<std::optional<std::basic_
 
 } // namespace visitors
 
-inline bool ConvertToBool(const InternalValue& val)
+// The visitor lives in this frame, not in the caller's, which then needs no stack canary for it (docs/tasks/0454)
+JINJA2CPP_OUTLINE_INLINE bool VisitToBool(const InternalValue& val)
 {
     return Apply<visitors::BooleanEvaluator>(val);
+}
+
+inline bool ConvertToBool(const InternalValue& val)
+{
+    // What a comparison or a test gives
+    if (const auto* flag = GetIf<bool>(&val))
+    {
+        return *flag;
+    }
+    return VisitToBool(val);
 }
 
 inline int64_t ConvertToInt(const InternalValue& val, int64_t def = 0)

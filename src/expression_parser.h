@@ -283,8 +283,9 @@ public:
     ExpressionParser(const Settings& settings, TemplateEnv* env, NodeArena& nodes, NameResolver& names, UnknownCallables& unknown);
     // `{{ ... }}`; isVolatile: in volatile code (RenderContext::IsVolatileAutoescape), where
     // Jinja2 folds no filter or test and escapes a folded value by the static setting
-    // `root`, when not null, gets the parsed expression, for a check of what it writes (PromptFragmentFinder)
-    ParseResult<NodeRef<IRendererBase>> Parse(LexScanner& lexer, bool isVolatile = false, NodeRef<Expression>* root = nullptr);
+    ParseResult<NodeRef<IRendererBase>> Parse(LexScanner& lexer, bool isVolatile = false);
+    // The same; `root` gets the parsed expression, for a check of what it writes (PromptFragmentFinder)
+    ParseResult<NodeRef<IRendererBase>> Parse(LexScanner& lexer, bool isVolatile, NodeRef<Expression>& root);
     // Before each of several top-level expressions of one statement (with bindings, macro
     // defaults): their operators do not add up
     void NextTopLevelExpression() { m_operators = 0; }
@@ -390,6 +391,8 @@ private:
     }
     // Out of line: only with a tuple-slice subscript
     void NoteChainStepFold(NodeRef<Expression> operand, NodeRef<ExpressionFilter> chain, unsigned foldFrom);
+    // The body of both Parse functions
+    ParseResult<NodeRef<IRendererBase>> ParseOutput(LexScanner& lexer, bool isVolatile, NodeRef<Expression>& root);
     // At the end of the top-level expression starting at `tok`: an error if one of its subscripts
     // cannot fold, else the check goes to the Load
     nonstd::expected<void, ParseError> FinishFoldRoot(const Token& tok, unsigned rootFrom);

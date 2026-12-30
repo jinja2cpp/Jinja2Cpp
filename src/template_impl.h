@@ -523,15 +523,14 @@ public:
                 }
             }
             auto convertedTexts = parser.TakeConvertedTexts();
-            auto metadataInfo = parser.TakeMetadataInfo();
             m_nodes = std::move(sealed);
             m_renderer = *parseResult;
             m_mayReadLoop = m_nodes[m_renderer].MayReadLoop();
             m_convertedTexts = std::move(convertedTexts);
             // Most templates have no metadata block, and neither had the one they replace: nothing to move
-            if (!metadataInfo.location.fileName.empty() || !m_metadataInfo.location.fileName.empty())
+            if (parser.HasMetadata() || !m_metadataInfo.location.fileName.empty())
             {
-                m_metadataInfo = std::move(metadataInfo);
+                m_metadataInfo = parser.TakeMetadataInfo();
             }
         }
         catch (...)

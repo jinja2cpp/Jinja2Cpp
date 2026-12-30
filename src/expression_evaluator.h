@@ -72,6 +72,7 @@ public:
     // on a node whose PrepareFold has run and was not 0, so by default it is true
     virtual std::uint8_t PrepareFold(const NodeArena& nodes);
     [[nodiscard]] virtual bool IsFoldableAt(RenderContext& values) const;
+    // Writes what Evaluate gives. A node that EvaluateRef can read in place overrides this, to write the value without a copy
     virtual void Render(OutStream& stream, RenderContext& values);
 protected:
     // Only the arena moves a node, when it seals the tree into one buffer
@@ -396,6 +397,7 @@ public:
     ValueRefExpression& operator=(ValueRefExpression&&) = delete;
     InternalValue Evaluate(RenderContext& values) override;
     LookupResult EvaluateRef(RenderContext& values) override;
+    void Render(OutStream& stream, RenderContext& values) override;
     [[nodiscard]] bool IsPure(const NodeArena& /*nodes*/) const override { return true; }
     template<typename Nodes>
     [[nodiscard]] std::string_view GetName(const Nodes& nodes) const
@@ -434,6 +436,7 @@ private:
     // The lookup by name of EvaluateRef: out of line, so that a slot read saves no registers
     // for it (docs/tasks/0513)
     [[nodiscard]] LookupResult FindByName(RenderContext& values) const;
+    void MakeMissing(InternalValue& result, RenderContext& values) const;
 
     ArenaText m_valueName;
     size_t m_nameHash;
@@ -531,6 +534,12 @@ protected:
     // key is the evaluated item key, or null for an attribute
     static InternalValue LookupIndex(const InternalValue& cur, const Index& idx, const InternalValue* key, RenderContext& values);
     InternalValue ApplyFirstIndex(const InternalValue& root, RenderContext& values) const;
+    // x.name of a map: forced inline into Evaluate, whose frame then has the only stack canary (docs/tasks/0454)
+    static InternalValue ReadMapAttribute(const MapRef& map, const InternalValue& root, const Index& idx, RenderContext& values);
+    // LookupDefinedIndex with and without a sandbox policy. Apart, so that each returns one object, which is constructed
+    // in the caller's storage
+    static InternalValue LookupSandboxed(const InternalValue& cur, const Index& idx, const InternalValue* key, RenderContext& values);
+    static InternalValue LookupPlainIndex(const InternalValue& cur, const Index& idx, const InternalValue* key, RenderContext& values);
     static InternalValue LookupDefinedIndex(const InternalValue& cur, const Index& idx, const InternalValue* key, RenderContext& values);
     InternalValue EvaluateIndices(InternalValue cur, size_t first, size_t count, RenderContext& values, bool forMutation) const;
 
@@ -564,6 +573,10 @@ public:
     bool TryCallCycle(RenderContext& values, const ArenaCallParams& params, InternalValue& result) const;
 
 private:
+    // Puts in `value` what Evaluate does not read directly: more indices after the attribute (`isRead`), or another
+    // value than a loop's object
+    void ReadOther(InternalValue& value, bool isRead, RenderContext& values);
+
     LoopAttr m_attr;
 };
 
@@ -609,6 +622,7 @@ public:
         return m_constant;
     }
     LookupResult EvaluateRef(RenderContext&) override { return LookupResult(m_constant); }
+    void Render(OutStream& stream, RenderContext& values) override;
     [[nodiscard]] bool IsPure(const NodeArena& /*nodes*/) const override { return true; }
     [[nodiscard]] const InternalValue* GetConstant(const NodeArena& /*nodes*/) const override { return &m_constant; }
     [[nodiscard]] const InternalValue* ConstantAt(const ArenaView& /*nodes*/) const override { return &m_constant; }
@@ -677,6 +691,7 @@ public:
     }
     InternalValue Evaluate(RenderContext&) override { return m_constant.Get(); }
     LookupResult EvaluateRef(RenderContext&) override { return LookupResult(m_constant.Get()); }
+    void Render(OutStream& stream, RenderContext& values) override;
     [[nodiscard]] bool IsPure(const NodeArena& /*nodes*/) const override { return true; }
     [[nodiscard]] const InternalValue* GetConstant(const NodeArena& /*nodes*/) const override { return &m_constant.Get(); }
     [[nodiscard]] const InternalValue* ConstantAt(const ArenaView& /*nodes*/) const override { return &m_constant.Get(); }
@@ -937,6 +952,17 @@ protected:
     InternalValue WithRight(RenderContext& context, const F& f);
 
 private:
+    // The bodies of EvaluateWithLeft and Apply, forced inline into Evaluate: with GCC every frame between it and the
+    // operator, as it returns a value, would have a stack canary (docs/tasks/0454)
+    InternalValue EvaluateWithLeftInline(const InternalValue& leftVal, RenderContext& context) const;
+    // The node for an operator that prepares nothing: an OperatorChainExpression where the left operand calls for it
+    static NodeRef<BinaryExpression> MakePlain(NodeArena& nodes, Operation oper, NodeRef<Expression> leftExpr, NodeRef<Expression> rightExpr);
+    InternalValue ApplyInline(const InternalValue& leftVal, const InternalValue& rightVal, RenderContext& context) const;
+    [[nodiscard]] InternalValue ApplyToMixedNumbers(const InternalValue& leftVal, const InternalValue& rightVal) const;
+    InternalValue ApplyToValues(const InternalValue& leftVal, const InternalValue& rightVal, RenderContext& context) const;
+    InternalValue ApplyRemainder(const InternalValue& leftVal, const InternalValue& rightVal, RenderContext& context) const;
+    InternalValue ApplyToDefined(const InternalValue& leftVal, const InternalValue& rightVal, RenderContext& context) const;
+
     Operation m_oper;
     NodeRef<Expression> m_leftExpr;
     NodeRef<Expression> m_rightExpr;
@@ -949,6 +975,19 @@ private:
     // How each operand folds (FoldBits), recorded by PrepareFold
     std::uint8_t m_leftFold = 0;
     std::uint8_t m_rightFold = 0;
+};
+
+// An operation whose left operand is one that has to evaluate its own left operand, as from the third operator of
+// `a + b + c + d` on. Such a run recurses once per operator, so this Evaluate's frame holds the left operand only;
+// BinaryExpression's, with the operator's body in it, is half as large again (docs/tasks/0454)
+class OperatorChainExpression final : public BinaryExpression
+{
+public:
+    static constexpr NodeKind Kind = NodeKind::OperatorChainExpr;
+    static bool MatchesKind(NodeKind kind) { return kind == Kind; }
+
+    using BinaryExpression::BinaryExpression;
+    InternalValue Evaluate(RenderContext& context) override;
 };
 
 // `x in [1, 2]` with a literal of scalar constants: the items, built once. They are never
