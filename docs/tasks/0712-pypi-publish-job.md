@@ -28,7 +28,7 @@ only they have `id-token: write`. `skip-existing` is on for TestPyPI so a dry ru
 1. GitHub, Settings, Environments: create `testpypi` and `pypi`; on `pypi` add himself as a required reviewer and limit it to `v*` tags.
 2. test.pypi.org, Publishing, add a pending publisher: project `jinja2cpp`, owner `jinja2cpp`, repository `Jinja2Cpp`, workflow
    `python-wheels.yml`, environment `testpypi`. Later the same on pypi.org with environment `pypi`.
-3. Run the workflow by hand from master with `testpypi` ticked; then `pip install -i https://test.pypi.org/simple/ jinja2cpp
-   --extra-index-url https://pypi.org/simple` and render a template.
+3. Run the workflow by hand from master with `testpypi` ticked. After the upload, the `verify-testpypi` job installs
+   the Linux x86_64 wheel from TestPyPI and renders a template.
 
 The task stays in-progress until the dry run has passed and the PyPI publisher exists.
