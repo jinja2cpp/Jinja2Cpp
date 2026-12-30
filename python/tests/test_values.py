@@ -788,6 +788,11 @@ class _LyingLen(dict):
         return 0
 
 
+class _EmptyIter(dict):
+    def __iter__(self):
+        return iter(())
+
+
 class _OwnGetItem(dict):
     def __getitem__(self, key):
         return "z"
@@ -815,6 +820,7 @@ def _with_instance_items():
         _EmptyWithItems,
         lambda: _OwnGetItem(a=1),
         lambda: _OwnIter(a=1),
+        lambda: _EmptyIter(a=1),
         _with_instance_items,
     ],
 )
@@ -826,8 +832,9 @@ def test_the_items_of_a_dict_subclass(source, make):
     assert_same(source, {"x": make()})
 
 
-def test_tojson_does_not_ask_the_len_of_a_dict():
-    assert_same("{{ x|tojson }}{{ [x]|tojson }}", {"x": _LyingLen(a=1)})
+@pytest.mark.parametrize("make", [_LyingLen, _EmptyIter])
+def test_a_dict_with_entries_is_not_empty(make):
+    assert_same("{{ x|tojson }}{{ [x]|tojson }}", {"x": make(a=1)})
 
 
 # docs/tasks/0708: pprint picks a layout by the type's __repr__, so a subclass that keeps it is broken as its base
