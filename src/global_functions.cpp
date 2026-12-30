@@ -16,7 +16,7 @@
 #include "value_visitors.h"
 
 #include <cctype>
-#include <fmt/format.h>
+#include "fmt_include.h"
 #include <jinja2cpp/string_helpers.h>
 #include <jinja2cpp/template_env.h>
 #include <jinja2cpp/value.h>

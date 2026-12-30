@@ -23,7 +23,7 @@
 #include "unicode_tables.h"
 #include "value_visitors.h"
 
-#include <fmt/format.h>
+#include "fmt_include.h"
 #include <jinja2cpp/exception.h>
 #include <jinja2cpp/markup.h>
 

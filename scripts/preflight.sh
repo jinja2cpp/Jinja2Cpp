@@ -1,28 +1,32 @@
 #!/usr/bin/env bash
 # Run, before a push, the pull-request checks that a cloud session can run itself, in the
-# form CI runs them: clang-format (whole src/ and include/ files, changed lines in test/),
-# clang-tidy on the whole changed files (a header on its own), the null-comparison query on
+# form CI runs them: clang-format (whole src/ and include/ files, changed lines in test/ and
+# python/src/), clang-tidy on the whole changed files (a header on its own), the null-comparison query on
 # changed lines, the task files, a pattern CodeQL flags, and with --perf the instruction-count gate.
 # Twelve of the 19 red-push causes in PRs #346-#445 were one of these checks run locally
 # in a narrower form (docs/tasks/0157). What stays out: MSVC, Apple Clang, sanitizers and
 # the test suite itself (the verifier and CI cover those).
 #
-# Usage: scripts/preflight.sh [--perf] [--build DIR] [BASE]
+# Usage: scripts/preflight.sh [--perf] [--build DIR] [--python-build DIR] [BASE]
 #   BASE     ref to compare with (default: merge base with origin/master)
-#   --build  configured build directory with compile_commands.json (default: build)
+#   --build  build directory with compile_commands.json (default: build); configured if needed
+#   --python-build
+#            the same for python/src, which needs -DJINJA2CPP_BUILD_PYTHON=ON (default: the
+#            --build directory if it has it, else build-py); used when python/src changed
 #   --perf   also build Release benchmarks of HEAD and BASE and run the CI gate
 #            (bench/count.py --threshold 0.03); takes several minutes
 set -uo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
-perf=0 build=build base=
+perf=0 build=build pybuild= base=
 # Logs per run, so that two checkouts running preflight at once do not overwrite each other's
 logs=$(mktemp -d "${TMPDIR:-/tmp}/preflight.XXXXXX")
 while [ $# -gt 0 ]; do
   case "$1" in
     --perf) perf=1 ;;
     --build) build=$2; shift ;;
-    -h|--help) sed -n '2,15p' "$0"; exit 0 ;;
+    --python-build) pybuild=$2; shift ;;
+    -h|--help) sed -n '/^# Run,/,/^set /p' "$0" | sed '$d'; exit 0 ;;
     *) base=$1 ;;
   esac
   shift
@@ -41,10 +45,10 @@ if [ ${#whole[@]} -gt 0 ] && ! $fmt --dry-run --Werror "${whole[@]}" > "$logs/pr
   head -20 "$logs/preflight-format.log"
   record FAIL "clang-format: src/include files (run: $fmt -i <file>)"
 else
-  out=$(git clang-format --binary "$fmt" --diff --extensions cpp,h,hpp "$base" -- test 2>&1)
+  out=$(git clang-format --binary "$fmt" --diff --extensions cpp,h,hpp "$base" -- test python/src 2>&1)
   if [ -n "$out" ] && ! grep -q -e 'no modified files to format' -e 'did not modify any files' <<<"$out"; then
     echo "$out" | head -40
-    record FAIL "clang-format: changed lines in test/ (run: git clang-format $base)"
+    record FAIL "clang-format: changed lines in test/ or python/src/ (run: git clang-format $base)"
   else
     record PASS "clang-format"
   fi
@@ -52,38 +56,60 @@ fi
 
 # 2. clang-tidy on the whole changed files, as .github/workflows/clang-tidy.yml (docs/tasks/0601)
 tidy_dir=$(python3 -c 'import clang_tidy, os; print(os.path.join(os.path.dirname(clang_tidy.__file__), "data", "bin"))' 2>/dev/null)
-if [ -z "$(changed src include bindings test fuzz)" ]; then
+# Configure only, as CI does. A build directory configured before the last CMake change has a
+# stale compile database (missing definitions read as errors in headers), so an existing one
+# is reconfigured too. Fails, naming the directory, when there is still no database.
+configure() { # DIR, extra cmake arguments
+  local dir=$1 init=(); shift
+  [ -n "${JINJA2CPP_CMAKE_INIT:-}" ] && [ ! -f "$dir/CMakeCache.txt" ] && init=(-C "$JINJA2CPP_CMAKE_INIT")
+  local log="$logs/preflight-configure-$(basename "$dir").log"
+  cmake -S . -B "$dir" -G Ninja "${init[@]}" -DCMAKE_EXPORT_COMPILE_COMMANDS=ON "$@" > "$log" 2>&1 \
+    || record WARN "cmake configure of $dir failed: see $log"
+  [ -f "$dir/compile_commands.json" ] && return 0
+  record FAIL "clang-tidy: no $dir/compile_commands.json (configure that directory or name another; see $log)"
+  return 1
+}
+tidy() { # label, log name, tidy_changed.sh arguments
+  local label=$1 log="$logs/$2"; shift 2
+  scripts/tidy_changed.sh --base "$base" --clang-tidy "$tidy_dir/clang-tidy" --log "$log" "$@" > /dev/null 2>&1
+  local status=$?
+  grep -E ': (warning|error): ' "$log" | sort -u | head -30
+  # CI fails on the exit status (errors and WarningsAsErrors checks), not on plain warnings
+  if [ $status = 0 ]; then
+    record PASS "$label"
+  else
+    record FAIL "$label: see $log"
+  fi
+}
+core=$(changed src include bindings test fuzz)
+python=$(changed 'python/src/*.cpp' 'python/src/*.h')
+if [ -z "$core$python" ]; then
   record SKIP "clang-tidy: no C++ changes"
 elif [ -z "$tidy_dir" ]; then
   record FAIL "clang-tidy: needs 'pip install clang-tidy==22.1.8'"
 else
-  # Configure only, as CI does. A build directory configured before the last CMake
-  # change has a stale compile database (missing definitions read as errors in
-  # headers), so an existing one is reconfigured too.
-  init=(); [ -n "${JINJA2CPP_CMAKE_INIT:-}" ] && init=(-C "$JINJA2CPP_CMAKE_INIT")
-  [ -f "$build/CMakeCache.txt" ] && init=()
-  cmake -S . -B "$build" -G Ninja "${init[@]}" -DCMAKE_EXPORT_COMPILE_COMMANDS=ON >/dev/null 2>&1 \
-    || record WARN "cmake configure of $build failed"
-  scripts/tidy_changed.sh --base "$base" --build "$build" --clang-tidy "$tidy_dir/clang-tidy" \
-    --log "$logs/preflight-tidy.log" > /dev/null 2>&1
-  tidy_status=$?
-  grep -E ': (warning|error): ' "$logs/preflight-tidy.log" | sort -u | head -30
-  # CI fails on the exit status (errors and WarningsAsErrors checks), not on plain warnings
-  if [ $tidy_status = 0 ]; then
-    record PASS "clang-tidy (whole changed files)"
-  else
-    record FAIL "clang-tidy: see $logs/preflight-tidy.log"
+  if [ -n "$core" ] && configure "$build"; then
+    tidy "clang-tidy (whole changed files)" preflight-tidy.log --build "$build"
+    query=clang-query-18; have $query || query=clang-query
+    if python3 scripts/null_compare.py -p "$build" --changed "$base" --fail --clang-query "$query"; then
+      record PASS "null comparisons in conditions"
+    else
+      record FAIL "null comparisons: scripts/null_compare.py --fix"
+    fi
+    if python3 scripts/use_count_check.py -p "$build" --changed "$base" --fail --clang-query "$query"; then
+      record PASS "use_count() calls"
+    else
+      record FAIL "use_count() calls: docs/tasks/0339 (or mark a correct one with a 'use_count: <reason>' comment)"
+    fi
   fi
-  query=clang-query-18; have $query || query=clang-query
-  if python3 scripts/null_compare.py -p "$build" --changed "$base" --fail --clang-query "$query"; then
-    record PASS "null comparisons in conditions"
-  else
-    record FAIL "null comparisons: scripts/null_compare.py --fix"
-  fi
-  if python3 scripts/use_count_check.py -p "$build" --changed "$base" --fail --clang-query "$query"; then
-    record PASS "use_count() calls"
-  else
-    record FAIL "use_count() calls: docs/tasks/0339 (or mark a correct one with a 'use_count: <reason>' comment)"
+  if [ -n "$python" ]; then
+    if [ -z "$pybuild" ]; then
+      pybuild=build-py
+      grep -q '^JINJA2CPP_BUILD_PYTHON:[A-Z]*=ON' "$build/CMakeCache.txt" 2>/dev/null && pybuild=$build
+    fi
+    if configure "$pybuild" -DJINJA2CPP_BUILD_PYTHON=ON; then
+      tidy "clang-tidy (python/src)" preflight-tidy-py.log --python --build "$pybuild"
+    fi
   fi
 fi
 

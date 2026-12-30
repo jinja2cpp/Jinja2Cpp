@@ -53,7 +53,7 @@ jobs:
         include:
           - { build-platform: x64, std: 17, build-runtime: /MT, build-config: Release, build-shared: FALSE, artifact: true }
           - { build-platform: x64, std: 20, build-runtime: "",  build-config: Debug,   build-shared: TRUE,  bigint: boost, extra_flags: -DJINJA2CPP_BUILD_C_API=ON, package: 17 }
-          - { build-platform: x64, std: 23, build-runtime: /MD, build-config: Debug,   build-shared: FALSE, extra_flags: -DJINJA2CPP_BUILD_C_API=ON }
+          - { build-platform: x64, std: 23, build-runtime: /MD, build-config: Debug,   build-shared: FALSE, extra_flags: -DJINJA2CPP_BUILD_C_API=ON, package: 17 }
 
     steps:
     - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -75,6 +75,9 @@ jobs:
         INPUT_BASE_FLAGS: -DJINJA2CPP_CXX_STANDARD=${{ matrix.std }} -DJINJA2CPP_WITH_BIGINT=${{ matrix.bigint || 'none' }}
         INPUT_BUILD_CONFIG: ${{ matrix.build-config }}
         INPUT_BUILD_SHARED: ${{ matrix.build-shared }}
+        # ccache needs /Z7. A static build picks it by itself, which the static rows leave to show
+        # (docs/tasks/0238); only the DLL has to be told
+        INPUT_DEBUG_INFO: ${{ matrix.build-shared && '-DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded' || '' }}
         INPUT_EXTRA_FLAGS: ${{ matrix.extra_flags }}
         INPUT_BUILD_PLATFORM: ${{ matrix.build-platform }}
         INPUT_BUILD_RUNTIME: ${{ matrix.build-runtime }}
@@ -82,7 +85,7 @@ jobs:
         mkdir .build
         cd .build
         cmake --version
-        cmake .. -G Ninja -DCMAKE_POLICY_DEFAULT_CMP0141=NEW -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded -DCMAKE_BUILD_TYPE=%INPUT_BUILD_CONFIG% -DJINJA2CPP_MSVC_RUNTIME_TYPE="%INPUT_BUILD_RUNTIME%" -DJINJA2CPP_DEPS_MODE=internal -DJINJA2CPP_BUILD_SHARED=%INPUT_BUILD_SHARED% %INPUT_BASE_FLAGS% %INPUT_EXTRA_FLAGS%
+        cmake .. -G Ninja -DCMAKE_POLICY_DEFAULT_CMP0141=NEW %INPUT_DEBUG_INFO% -DCMAKE_BUILD_TYPE=%INPUT_BUILD_CONFIG% -DJINJA2CPP_MSVC_RUNTIME_TYPE="%INPUT_BUILD_RUNTIME%" -DJINJA2CPP_DEPS_MODE=internal -DJINJA2CPP_BUILD_SHARED=%INPUT_BUILD_SHARED% %INPUT_BASE_FLAGS% %INPUT_EXTRA_FLAGS%
         cmake --build . --config %INPUT_BUILD_CONFIG% --parallel
 
     - name: Test
@@ -98,13 +101,17 @@ jobs:
         rem 600 s per test: a hang fails in 10 minutes, not 40 (docs/tasks/0565; train #973 held 6 h)
         ctest -C %INPUT_BUILD_CONFIG% --output-on-failure --timeout 600
 
-    # test/package against the installed DLL through its import library (JINJA2CPP_LINK_AS_SHARED), with the
-    # negative ABI link probe (docs/tasks/0261). The static library gets the same from the release source
-    # artifact step below. The consumer is older than the library's standard: the public floor
+    # test/package against the installed library, with the consumer older than the library's standard
+    # (the public floor). The DLL row links through the import library (JINJA2CPP_LINK_AS_SHARED), with the
+    # negative ABI link probe (docs/tasks/0261). The static Debug row checks that the installed library
+    # carries its debug information (docs/tasks/0238): the build tree's .pdb files go first, or the
+    # consumer's linker would find them on this machine
     - name: Installed package
       if: matrix.package
       shell: cmd
-      run: cmake -DBUILD_DIR=.build -DPREFIX="%RUNNER_TEMP%\jinja2cpp" -DCONFIG=${{ matrix.build-config }} -DCONSUMER_STD=${{ matrix.package }} -DEXPECT_SHARED=ON -P test/package/check_package.cmake
+      run: |
+        del /s /q .build\*.pdb
+        cmake -DBUILD_DIR=.build -DPREFIX="%RUNNER_TEMP%\jinja2cpp" -DCONFIG=${{ matrix.build-config }} -DCONSUMER_STD=${{ matrix.package }} -DEXPECT_SHARED=${{ matrix.build-shared && 'ON' || 'OFF' }} -P test/package/check_package.cmake
 
     # The commit's source archive, built with tests off outside the checkout, installed and
     # used by test/package with MSVC (docs/tasks/0225)

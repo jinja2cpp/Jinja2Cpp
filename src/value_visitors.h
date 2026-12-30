@@ -24,8 +24,7 @@
 #include <jinja2cpp/template_env.h>
 #include <jinja2cpp/value.h>
 
-#include <fmt/format.h>
-#include <fmt/xchar.h>
+#include "fmt_include.h"
 
 #include <algorithm>
 #include <array>

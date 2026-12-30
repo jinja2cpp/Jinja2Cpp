@@ -5,7 +5,7 @@
 
 #include <jinja2cpp/string_helpers.h>
 
-#include <fmt/format.h>
+#include "fmt_include.h"
 
 #include <cstddef>
 #include <string>

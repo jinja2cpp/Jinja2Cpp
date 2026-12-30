@@ -11,7 +11,7 @@
 #include <jinja2cpp/user_callable.h>
 #include <jinja2cpp/value.h>
 
-#include <fmt/format.h>
+#include "../src/fmt_include.h"
 
 #include <cstddef>
 #include <cstdint>
