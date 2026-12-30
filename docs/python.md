@@ -571,7 +571,7 @@ orders values: `sort`, `min`, `max`, `groupby`, `dictsort` and `sum`, and the te
   attribute of `module.ns` (`AttributeError`), and an exported list or dict is a copy, not shared with the macros (a macro's
   `{% do l.append(1) %}` does not show in `module.l`, nor Python's `module.l.append(2)` in the macros); a module's own
   namespaces are live because the module is one context whose macros already share them. The lists and dicts among a
-  module's params are copied (Jinja2's module shares them; a tuple and any other object go in as themselves, 0721), and nested at most 1000 deep (`RecursionError`, 0418), with at most 1048576 values per call once shared references are copied out (`MemoryError`).
+  module's params are copied (Jinja2's module shares them; a tuple and any other object go in as themselves, 0721, as does a dict with a key that is not a `str`, so its keys keep their types, 0735), and nested at most 1000 deep (`RecursionError`, 0418), with at most 1048576 values per call once shared references are copied out (`MemoryError`).
   Calls and reads of one module from several threads take turns, waiting with the GIL released; a Python callable in
   a macro that joins a thread using the same module, or two modules whose macros call each other from two threads, deadlock (0411).
 - A dict view (`keys()`, `values()`, `items()`) or a set (`d.keys() - []`) of the engine reaches a Python callable as a real
