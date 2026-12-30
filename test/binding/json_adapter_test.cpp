@@ -410,13 +410,13 @@ TEST(ToyViewJsonTest, NestedViewsShareTheIndexes)
     toyjson::Object root;
     for (int idx = 0; idx < 6; ++idx)
     {
-        root.push_back({ "o" + std::to_string(idx), DescendingObject(400) });
+        root.push_back({ "o" + std::to_string(idx), DescendingObject(2000) });
     }
     const IndexedDoc doc{ toyjson::Value{ std::move(root) } };
     const jinja2::ValuesMap params{ { "d", jinja2::Reflect(&doc) } };
     const std::pair<const char*, const char*> rows[] = {
-        { "{% set ns = namespace(n=0) %}{% for k in d.o1 %}{% set ns.n = ns.n + d.o1[k] %}{% endfor %}{{ ns.n }}", "79800" },
-        { "{% set ns = namespace(n=0) %}{% for k in d.o2 %}{% set ns.n = ns.n + d.o2[k] + d['o3'][k] %}{% endfor %}{{ ns.n }}", "159600" },
+        { "{% set ns = namespace(n=0) %}{% for k in d.o1 %}{% set ns.n = ns.n + d.o1[k] %}{% endfor %}{{ ns.n }}", "1999000" },
+        { "{% set ns = namespace(n=0) %}{% for k in d.o2 %}{% set ns.n = ns.n + d.o2[k] + d['o3'][k] %}{% endfor %}{{ ns.n }}", "3998000" },
     };
     for (const auto& [tpl, expected] : rows)
     {
@@ -425,10 +425,11 @@ TEST(ToyViewJsonTest, NestedViewsShareTheIndexes)
         jinja2::Template loaded;
         ASSERT_TRUE(loaded.Load(tpl).has_value());
         EXPECT_EQ(expected, loaded.RenderAsString(params).value());
-        EXPECT_LE(IndexedDoc::membersRead, 40'000U); // scans alone read 80,000 for one object
+        // Scans alone read two million for one object. The sorts read more or less by library and its debug checks
+        EXPECT_LE(IndexedDoc::membersRead, 1'000'000U);
     }
     // More objects than indexes are kept: each lookup is right whichever are dropped
-    jc::RenderBoth(params, "{% set ns = namespace(n=0) %}{% for k in d.o0 %}{% for o in d %}{% set ns.n = ns.n + d[o][k] %}{% endfor %}{% endfor %}{{ ns.n }}", "478800");
+    jc::RenderBoth(params, "{% set ns = namespace(n=0) %}{% for k in d.o0 %}{% for o in d %}{% set ns.n = ns.n + d[o][k] %}{% endfor %}{% endfor %}{{ ns.n }}", "11994000");
 }
 
 // A key the document repeats: the member the library's Find gives, before and after the index is built
