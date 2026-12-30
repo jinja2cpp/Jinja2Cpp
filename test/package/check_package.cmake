@@ -45,8 +45,9 @@ list(REMOVE_ITEM _components go)
 
 run(${CMAKE_COMMAND} --install "${BUILD_DIR}" --prefix "${PREFIX}" --config ${CONFIG})
 file(TOUCH "${PREFIX}/.jinja2cpp-check-package")
-# Windows has no run path: the consumers find the DLLs on PATH (docs/tasks/0261)
-if (EXPECT_SHARED AND CMAKE_HOST_WIN32)
+# Windows has no run path: the consumers find the DLLs on PATH (docs/tasks/0261). A static build has one
+# too when it has the C API, and a missing DLL stops a consumer on a dialog that nobody closes
+if (CMAKE_HOST_WIN32)
     file(TO_NATIVE_PATH "${PREFIX}/bin" _bindir)
     set(ENV{PATH} "${_bindir};$ENV{PATH}")
 endif ()
@@ -273,7 +274,7 @@ endif ()
 if (_out MATCHES "LNK4099")
     message(FATAL_ERROR "the installed libraries carry no usable debug information (LNK4099)")
 endif ()
-run(${CMAKE_CTEST_COMMAND} --test-dir "${PREFIX}-consumer" -C ${CONFIG} --output-on-failure)
+run(${CMAKE_CTEST_COMMAND} --test-dir "${PREFIX}-consumer" -C ${CONFIG} --output-on-failure --timeout 120)
 
 # The Go binding against the installed C API, which pkg-config finds (docs/tasks/0618). -count=1: Go would answer from its
 # cache, which does not see that the library changed
