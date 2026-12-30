@@ -143,10 +143,16 @@ if (JINJA2CPP_BUILD_PYTHON)
         message(FATAL_ERROR "JINJA2CPP_BUILD_PYTHON builds the wheel's module, which links the library statically")
     endif ()
     set(JINJA2CPP_PIC ON)
-    # Not with musl (a musllinux wheel): its loader refuses initial-exec TLS in a module loaded with dlopen
-    if (NOT UNIX OR APPLE OR JINJA2CPP_GLIBC_TARGET)
+    # Not with musl (a musllinux wheel): its loader refuses initial-exec TLS in a module loaded with dlopen. Nor with
+    # sanitizers, as above: a program linked to this static library got UBSan's false "member access within null
+    # pointer" on t_renderLimits (docs/tasks/0734)
+    if (JINJA2CPP_WITH_SANITIZERS STREQUAL "none" AND (NOT UNIX OR APPLE OR JINJA2CPP_GLIBC_TARGET))
         set(JINJA2CPP_TLS_INITIAL_EXEC ON)
     endif ()
+endif ()
+if (JINJA2CPP_TLS_INITIAL_EXEC AND JINJA2CPP_WITH_SANITIZERS STREQUAL "address+undefined" AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU"
+        AND JINJA2CPP_PIC AND NOT JINJA2CPP_BUILD_SHARED)
+    message(WARNING "JINJA2CPP_TLS_INITIAL_EXEC=ON with GCC's UBSan: a program linked to the static library reports null pointers that are none (docs/tasks/0734)")
 endif ()
 if (JINJA2CPP_TLS_INITIAL_EXEC AND UNIX AND NOT APPLE)
     # Keeps the large lookup cache on the heap (src/render_context.h), so the static block stays small
