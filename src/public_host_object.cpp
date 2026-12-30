@@ -12,6 +12,7 @@
 #include <jinja2cpp/generic_list_iterator.h>
 #include <jinja2cpp/host_object.h>
 #include <jinja2cpp/value.h>
+#include <jinja2cpp/value_ptr.h>
 
 #include <atomic>
 #include <cstddef>
@@ -25,6 +26,7 @@
 #include <string_view>
 #include <typeinfo>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace jinja2
@@ -660,9 +662,9 @@ public:
         entries.reserve(pairs->size());
         // Text, the most common, holds nothing of the object's: no question of what it lends
         const auto read = [this](Value& part) {
-            if (auto* text = std::get_if<std::string>(&part.GetData()))
+            if (const auto* text = std::get_if<std::string>(&part.GetData()))
             {
-                return InternalValue(std::move(*text));
+                return InternalValue::FromText(*text);
             }
             return ResultToEngine(std::move(part));
         };
