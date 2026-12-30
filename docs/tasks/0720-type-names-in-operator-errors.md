@@ -4,6 +4,7 @@ priority: low
 area: parity
 depends: []
 touches: [src/value_visitors.h, src/internal_value.cpp, src/expression_evaluator.cpp, src/filters.cpp, src/python_format.cpp, src/undefined.cpp, src/value_methods.cpp]
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1234
 ---
 # Operator errors name Markup 'str' and a groupby group 'tuple'
 

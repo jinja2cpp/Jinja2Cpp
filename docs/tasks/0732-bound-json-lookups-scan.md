@@ -4,6 +4,7 @@ priority: low
 area: perf
 depends: [0727]
 touches: [include/jinja2cpp/json_adapter.h, bindings/nlohmann_json/include/jinja2cpp/binding/nlohmann_json.h, src/internal_value.cpp, src/internal_value.h]
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1234
 ---
 # Lookups by key in a bound `ordered_json` object scan its members
 
