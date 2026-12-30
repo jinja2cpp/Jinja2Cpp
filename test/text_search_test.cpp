@@ -153,6 +153,8 @@ TYPED_TEST(TextSearchTest, FindsAtTheEnds)
     EXPECT_EQ(String::npos, FindText<TypeParam>(text, needle, 201));
 }
 
+// The shared library does not export RenderLimitsScope
+#ifndef JINJA2CPP_LINK_AS_SHARED
 // A deadline stops a search inside it, and a loop of short ones between them (docs/tasks/0282): the render's end, where
 // a deadline is checked too, would hide a search that never looks at the clock
 TYPED_TEST(TextSearchTest, StopsAtADeadline)
@@ -217,6 +219,8 @@ TYPED_TEST(TextSearchTest, FindsAcrossSlices)
         }
     }
 }
+
+#endif // JINJA2CPP_LINK_AS_SHARED
 
 // One look for a character of the set, whatever its size: ASCII and others, one that is part of another's bytes
 TEST(CharSetTest, HoldsTheCharactersOfItsText)
