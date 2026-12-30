@@ -39,6 +39,11 @@ past a chain of `elif` in one step. Kept as they are: item 4; `NameResolver`'s w
 `maxBlockNesting` bounds and `template_env.h` names; `sum(start=[])`, filed as
 [0740](0740-sum-of-lists-is-quadratic.md).
 
+**Time limit.** `UntrustedLimits()` sets `maxRenderTime` to 30 seconds (Ruslan, 2026-12-30). Linear steps do not bound
+a render: 100,000 rounds of `upper` on 2^20 characters took 16 s and a few percent of the 10^7 steps, and slower
+filters could take hours. The limit counts host callables and suspended renders, so it is a wide one. It costs 1.2% to
+4.0% more instructions in three small loops.
+
 **Acceptance.** The time of each of items 1 to 3 grows linearly from 2^18 to 2^20 characters (a
 `LimitsScalingTest` row each; the rows measure 2^16 and 2^18, where the caches add less noise), the parity corpus is unchanged, and `bench/count.py` shows no loss on the short strings
 the benchmarks use.

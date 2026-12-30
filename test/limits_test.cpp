@@ -1708,7 +1708,7 @@ TEST_F(LimitsEnvTest, Presets)
     EXPECT_EQ(std::uint64_t{ 1 } << 20, limits.maxSequenceSize);
     EXPECT_EQ(std::uint64_t{ 16 } << 20, limits.maxOutputSize);
     EXPECT_EQ(10000000U, limits.maxRenderSteps);
-    EXPECT_EQ(0, limits.maxRenderTime.count());
+    EXPECT_EQ(std::chrono::seconds(30), limits.maxRenderTime);
     EXPECT_EQ(std::uint64_t{ 256 } << 20, limits.maxRenderMemory);
 
     const auto settings = UntrustedSettings();

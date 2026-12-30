@@ -126,7 +126,7 @@ gives no spans.
 
 The model's template runs in your process. `ConfigureForChatTemplates` makes lists and dicts
 read-only and keeps `range()` within 100000, as `transformers` does. `ChatTemplate` adds
-`UntrustedLimits()`: at most 10^7 render steps, 16 MiB of output and 256 MiB of live strings and
+`UntrustedLimits()`: at most 10^7 render steps, 30 seconds, 16 MiB of output and 256 MiB of live strings and
 containers, so a template (or a request) that loops or blows up fails the render with an error
 instead of taking the server down. A failed render is a `ChatError` whose text names the cause;
 `raise_exception('...')` in a template, which models use to reject a conversation, arrives the same
