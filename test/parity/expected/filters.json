@@ -4323,6 +4323,76 @@
    "output": "a1"
   },
   {
+   "id": "filters.groupby_nan",
+   "template": "{% for k, l in [{'a': 'nan'|float}, {'a': 1}]|groupby('a') %}{{ k }}={{ l|length }};{% endfor %}|{{ [['nan'|float]]|groupby(0)|length }}",
+   "context": {
+    "x": 3,
+    "neg": -3,
+    "y": 2.567,
+    "s": "Hello World",
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "dup": [
+     3,
+     1,
+     3,
+     2,
+     1
+    ],
+    "words": [
+     "b",
+     "A",
+     "c"
+    ],
+    "d": {
+     "b": 2,
+     "a": 1,
+     "C": 3
+    },
+    "e": [],
+    "n": null,
+    "html": "<b>Tom & \"Jerry\"</b>",
+    "long": "The quick brown fox jumps over the lazy dog",
+    "users": [
+     {
+      "name": "bob",
+      "age": 30,
+      "city": "Oslo"
+     },
+     {
+      "name": "alice",
+      "age": 25,
+      "city": "Rome"
+     },
+     {
+      "name": "carl",
+      "age": 30,
+      "city": "Oslo"
+     },
+     {
+      "name": "dan",
+      "age": 41
+     }
+    ],
+    "lines": "a\nb\n\nc",
+    "nums_str": [
+     "10",
+     "9",
+     "100"
+    ]
+   },
+   "env": {},
+   "templates": {},
+   "error": {
+    "phase": "render",
+    "type": "NameError",
+    "message": "name 'nan' is not defined"
+   }
+  },
+  {
    "id": "filters.items_pairs_and_tuples",
    "template": "{% for k, v in d|items %}{{ k }}{{ v }};{% endfor %}|{% for p in d|items %}{{ p }}{% endfor %}|{% for k, v in d|items %}{{ loop.index }}{{ k }}{{ loop.last }};{% endfor %}|{% for k, v in d|items if v > 1 %}{{ k }}{% endfor %}",
    "context": {
@@ -4525,8 +4595,8 @@
    "output": "6|b,a,C|[('C', 3), ('a', 1), ('b', 2)]|3|True|[('b', 2), ('a', 1)][('C', 3)]"
   },
   {
-   "id": "filters.items_single_pass",
-   "template": "{% set g = d|items %}{% for k, v in g %}{{ k }}{% if v == 1 %}{% break %}{% endif %}{% endfor %}|{{ g|list }}|{{ g|list }}|{% for k, v in g %}{{ k }}{% endfor %}",
+   "id": "filters.items_stored_no_list_methods",
+   "template": "{% set x = d|items %}{% do x.pop() %}{{ x|list }}",
    "context": {
     "x": 3,
     "neg": -3,
@@ -4588,15 +4658,19 @@
    },
    "env": {
     "extensions": [
-     "loopcontrols"
+     "do"
     ]
    },
    "templates": {},
-   "output": "ba|[('C', 3)]|[]|"
+   "error": {
+    "phase": "render",
+    "type": "UndefinedError",
+    "message": "'generator object' has no attribute 'pop'"
+   }
   },
   {
-   "id": "filters.items_single_pass_readers",
-   "template": "{% set g = d|items %}{{ g|first }}|{{ ('a', 1) in g }}|{{ g|list }}|{% set h = d|items %}{% for p in h %}{{ p }}{{ loop.length }}{% endfor %}{{ h|list }}",
+   "id": "filters.items_stored_pprint",
+   "template": "{% set x = d|items %}{{ x|pprint|string|length > 20 }}{{ [x]|pprint|length > 20 }}{% for k, v in x %}{{ k }}{% endfor %}",
    "context": {
     "x": 3,
     "neg": -3,
@@ -4658,7 +4732,73 @@
    },
    "env": {},
    "templates": {},
-   "output": "('b', 2)|True|[('C', 3)]|('b', 2)3('a', 1)3('C', 3)3[]"
+   "output": "TrueTruebaC"
+  },
+  {
+   "id": "filters.items_read_inside_its_loop",
+   "template": "{% set x = d|items %}{% for k, v in x %}{{ k }}{{ v }}{% if x is iterable %}{{ x is sameas x }}{% endif %}{% endfor %}",
+   "context": {
+    "x": 3,
+    "neg": -3,
+    "y": 2.567,
+    "s": "Hello World",
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "dup": [
+     3,
+     1,
+     3,
+     2,
+     1
+    ],
+    "words": [
+     "b",
+     "A",
+     "c"
+    ],
+    "d": {
+     "b": 2,
+     "a": 1,
+     "C": 3
+    },
+    "e": [],
+    "n": null,
+    "html": "<b>Tom & \"Jerry\"</b>",
+    "long": "The quick brown fox jumps over the lazy dog",
+    "users": [
+     {
+      "name": "bob",
+      "age": 30,
+      "city": "Oslo"
+     },
+     {
+      "name": "alice",
+      "age": 25,
+      "city": "Rome"
+     },
+     {
+      "name": "carl",
+      "age": 30,
+      "city": "Oslo"
+     },
+     {
+      "name": "dan",
+      "age": 41
+     }
+    ],
+    "lines": "a\nb\n\nc",
+    "nums_str": [
+     "10",
+     "9",
+     "100"
+    ]
+   },
+   "env": {},
+   "templates": {},
+   "output": "b2Truea1TrueC3True"
   },
   {
    "id": "filters.items_generator_no_length",

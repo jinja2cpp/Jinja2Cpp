@@ -4335,60 +4335,43 @@ std::optional<ListAccessorEnumeratorPtr> DictView::CreateListAccessorEnumerator(
     return ListAccessorEnumeratorPtr(types::in_place_type_t<DictViewEnumerator>{}, DictViewEnumerator(this));
 }
 
-// What the `items` filter gives: a generator, read once, over the pairs of a mapping as they were when the filter ran. A
-// loop over two names takes each key and value as they are; any other reader gets a tuple of them (docs/tasks/0722)
-class ItemsGenerator final : public IListAccessor
+// What the `items` filter gives: the pairs of a mapping as they were when the filter ran. A loop over two names takes each
+// key and value as they are (docs/tasks/0722); the first read of anything else turns the pairs into a list of tuples, which
+// this list then stands for. As the other filters' results, it can be read again (docs/tasks/0101)
+class ItemsList final : public IndexedListAccessorImpl<ItemsList>
 {
 public:
-    // Every enumerator steps the one walk, as a second loop over a Python generator goes on where the first stopped
-    class Enumerator final : public IListAccessorEnumerator
+    class PairEnumerator final : public Enumerator
     {
     public:
-        // The list outlives its enumerators, as every generator's does (ListAdapter::CreateGenerator)
-        explicit Enumerator(const ItemsGenerator* list) noexcept
-            : m_list(list)
+        explicit PairEnumerator(const ItemsList* list)
+            : Enumerator(list)
         {
         }
 
-        void Reset() override {}
-        bool MoveNext() override { return m_list->Step(); }
-        [[nodiscard]] InternalValue GetCurrent() const override
-        {
-            const auto* pair = m_list->Current();
-            return pair ? MakeItem(*pair) : InternalValue();
-        }
         [[nodiscard]] bool YieldsPairs() const override { return true; }
         PairStep MoveNextPair(InternalValue& first, InternalValue& second) override
         {
-            if (!m_list->Step())
+            if (!MoveNext())
             {
                 return PairStep::End;
             }
-            // Nothing reads a pair the walk has passed
-            auto* pair = m_list->Current();
-            first = std::move(pair->key);
-            second = std::move(pair->value);
+            // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast): the enumerator is made for an ItemsList
+            const auto& list = *static_cast<const ItemsList*>(m_list);
+            if (list.m_tuples)
+            {
+                // The loop's body read the list as something else meanwhile
+                first = list.GetItem(static_cast<int64_t>(m_curItem)).value_or(InternalValue());
+                return PairStep::Item;
+            }
+            const auto& pair = list.m_pairs[m_curItem];
+            first = pair.key;
+            second = pair.value;
             return PairStep::Pair;
         }
-        [[nodiscard]] std::optional<ListAccessorEnumeratorPtr> Clone() const override
-        {
-            return std::make_optional<ListAccessorEnumeratorPtr>(types::in_place_type_t<Enumerator>{}, *this);
-        }
-        std::optional<ListAccessorEnumeratorPtr> Transfer() override
-        {
-            return std::make_optional<ListAccessorEnumeratorPtr>(types::in_place_type_t<Enumerator>{}, *this);
-        }
-        [[nodiscard]] bool IsEqual(const IComparable& other) const override
-        {
-            const auto* val = dynamic_cast<const Enumerator*>(&other);
-            return val != nullptr && val->m_list == m_list;
-        }
-
-    private:
-        const ItemsGenerator* m_list;
     };
 
-    explicit ItemsGenerator(std::vector<KeyValuePair>&& pairs)
+    explicit ItemsList(std::vector<KeyValuePair>&& pairs)
         : m_pairs(std::move(pairs))
         , m_isCharged(RenderMemoryCounted())
     {
@@ -4399,30 +4382,26 @@ public:
             ChargeRenderMemory(Bytes());
         }
     }
-    ItemsGenerator(const ItemsGenerator&) = delete;
-    ItemsGenerator(ItemsGenerator&&) = delete;
-    ItemsGenerator& operator=(const ItemsGenerator&) = delete;
-    ItemsGenerator& operator=(ItemsGenerator&&) = delete;
-    ~ItemsGenerator() override { DropPairs(); }
+    ItemsList(const ItemsList&) = delete;
+    ItemsList(ItemsList&&) = delete;
+    ItemsList& operator=(const ItemsList&) = delete;
+    ItemsList& operator=(ItemsList&&) = delete;
+    ~ItemsList() override { DropPairs(); }
 
-    [[nodiscard]] std::optional<size_t> GetSize() const override { return std::nullopt; }
-    [[nodiscard]] std::optional<InternalValue> GetItem(int64_t /*idx*/) const override { return std::nullopt; }
-    [[nodiscard]] bool ShouldExtendLifetime() const override { return false; }
+    [[nodiscard]] size_t GetItemsCountImpl() const { return m_tuples ? m_tuples->GetSize().value_or(0) : m_pairs.size(); }
+    [[nodiscard]] std::optional<InternalValue> GetItem(int64_t idx) const override { return Tuples().GetItem(idx); }
     [[nodiscard]] std::optional<ListAccessorEnumeratorPtr> CreateListAccessorEnumerator() const override
     {
-        return ListAccessorEnumeratorPtr(types::in_place_type_t<Enumerator>{}, Enumerator(this));
+        return std::make_optional<ListAccessorEnumeratorPtr>(types::in_place_type_t<PairEnumerator>{}, this);
     }
-    [[nodiscard]] GenericList CreateGenericList() const override
-    {
-        // The host gets a list of the items not read yet
-        InternalValueList items;
-        items.reserve(m_pairs.size() - m_next);
-        for (size_t idx = m_next; idx < m_pairs.size(); ++idx)
-        {
-            items.push_back(MakeItem(m_pairs[idx]));
-        }
-        return CreateValuesAdapter(std::move(items), GetIteratorKind()).Ref().CreateGenericList();
-    }
+    [[nodiscard]] bool ShouldExtendLifetime() const override { return false; }
+    [[nodiscard]] const void* GetIdentity() const override { return Tuples().GetIdentity(); }
+    [[nodiscard]] InternalValueList* GetMutableItems() const override { return Tuples().GetMutableItems(); }
+    [[nodiscard]] bool HasMutableItems() const override { return true; }
+    [[nodiscard]] bool HasLiveSize() const override { return true; }
+    [[nodiscard]] bool ItemsCharged() const override { return Tuples().ItemsCharged(); }
+    [[nodiscard]] bool OwnsMutableItemsAlone() const override { return !m_tuples || m_tuples->OwnsMutableItemsAlone(); }
+    [[nodiscard]] GenericList CreateGenericList() const override { return Tuples().CreateGenericList(); }
     void Traverse(const TraverseFn& fn) const override
     {
         for (const auto& pair : m_pairs)
@@ -4430,23 +4409,18 @@ public:
             TraverseValue(pair.key, fn);
             TraverseValue(pair.value, fn);
         }
+        if (m_tuples)
+        {
+            fn(m_tuples.get());
+        }
     }
-    void Clear() const noexcept override { DropPairs(); }
+    void Clear() const noexcept override
+    {
+        DropPairs();
+        const auto tuples = std::exchange(m_tuples, nullptr);
+    }
 
 private:
-    static InternalValue MakeItem(const KeyValuePair& pair) { return InternalValue(ListAdapter::CreateAdapter(InternalValueList{ pair.key, pair.value }).MarkAsTuple()); }
-    // Moves to the next pair; false once none is left
-    bool Step() const noexcept
-    {
-        if (m_next >= m_pairs.size())
-        {
-            return false;
-        }
-        ++m_next;
-        return true;
-    }
-    // The pair of the last step; null before the first, and once the collector cleared the list
-    [[nodiscard]] KeyValuePair* Current() const noexcept { return m_next == 0 || m_next > m_pairs.size() ? nullptr : &m_pairs[m_next - 1]; }
     [[nodiscard]] std::uint64_t Bytes() const noexcept { return std::uint64_t{ m_pairs.capacity() } * sizeof(KeyValuePair); }
     void DropPairs() const noexcept
     {
@@ -4455,14 +4429,30 @@ private:
             ReleaseRenderMemory(Bytes());
             m_isCharged = false;
         }
-        m_next = 0;
         // Emptied first: what goes with the pairs may lead back here
         const auto pairs = std::exchange(m_pairs, std::vector<KeyValuePair>());
     }
+    // The list of tuples, made by the first read that needs one
+    JINJA2CPP_NOINLINE const IListAccessor& Tuples() const
+    {
+        if (!m_tuples)
+        {
+            InternalValueList tuples;
+            tuples.reserve(m_pairs.size());
+            for (const auto& [key, value] : m_pairs)
+            {
+                tuples.emplace_back(ListAdapter::CreateAdapter(InternalValueList{ key, value }).MarkAsTuple());
+            }
+            const auto list = CreateValuesAdapter(std::move(tuples), IteratorKind::ItemsGenerator);
+            m_tuples = IntrusivePtr<const IListAccessor>(list.GetAccessor());
+            DropPairs();
+        }
+        return *m_tuples;
+    }
 
+    // The pairs, until `m_tuples` is made of them
     mutable std::vector<KeyValuePair> m_pairs;
-    // How many pairs were read
-    mutable size_t m_next = 0;
+    mutable IntrusivePtr<const IListAccessor> m_tuples;
     // Whether a budget counted the pairs' storage (docs/tasks/0483)
     mutable bool m_isCharged;
 };
@@ -4480,7 +4470,7 @@ ListAdapter ListAdapter::CreateIterator(InternalValueList&& values, IteratorKind
 
 ListAdapter ListAdapter::CreateItems(std::vector<KeyValuePair>&& pairs)
 {
-    return ListAdapter(MakeRef<ItemsGenerator>(std::move(pairs)));
+    return ListAdapter(MakeRef<ItemsList>(std::move(pairs)));
 }
 
 ListAdapter ListAdapter::CreateDictView(InternalValue mapping, IteratorKind kind)

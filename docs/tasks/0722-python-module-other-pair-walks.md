@@ -35,9 +35,10 @@ slower (25 against 82 ns): each key and value is copied into the engine, where P
 
 - **A list of pairs.** `IHostObject::PairAtTo`, a new optional read next to `ItemAtTo`, writes the two items of a pair into the
   engine; no host object is made for a pair that a loop over two names only takes apart.
-- **`|items`, `|dictsort`.** The module reads an exact dict in one pass (`PyHost::Items`), and `|items` gives a generator that
-  hands the loop each key and value, a tuple only to a reader that wants one. It is read once now, as Jinja2's is: a stored
-  `d|items` gave its items again to every reader.
+- **`|items`, `|dictsort`.** The module reads an exact dict in one pass (`PyHost::Items`). `|items` keeps the pairs and hands
+  the loop each key and value; the tuples are made at the first read of anything else. Its result can still be read again, as
+  the other filters' (0101).
 - **Bench.** `pair_list` and `pair_filters` print both names; the module renders both faster than Jinja2.
 - **Not above 1.00.** With a body that prints one short name, the list of pairs and `|items` stay behind Jinja2, and `|dictsort`
   is level with it. `docs/python.md` gives the reason: both strings of a pair are copied into the engine, where Python binds a reference.
+- **Found on the way.** `groupby` with a NaN key never ended and took all memory; the first item of a group is now its own.

@@ -1594,6 +1594,14 @@ def test_the_pairs_of_a_dict_through_a_filter_are_jinja2s(name, d):
     assert results[0] == results[1]
 
 
+@pytest.mark.parametrize("body", ["{% for k, v in g %}{{ k }}{{ v }}{% endfor %}", "{{ g|list }}", "{% for p in g %}{{ p }}{% endfor %}"])
+@pytest.mark.parametrize("stored", ["{% set g = {'a': 1, 'b': [2]}|items %}", "{% set g = d|items %}"])
+def test_the_items_a_module_macro_reads_outlive_the_export(stored, body):
+    source = stored + "{% macro m() %}" + body + "{% endmacro %}"
+    results = [module.Environment().from_string(source).make_module({"d": {"x": 1, "y": (2,)}}).m() for module in (jinja2cpp, jinja2)]
+    assert results[0] == results[1]
+
+
 def test_a_dict_changed_while_its_pairs_are_converted_keeps_them():
     """What converts a value may run Python that changes the dict: the pairs are those of the start (0722)"""
     d = {}

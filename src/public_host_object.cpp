@@ -472,7 +472,10 @@ public:
     class PairEnumerator final : public Enumerator
     {
     public:
-        using Enumerator::Enumerator;
+        explicit PairEnumerator(const HostSequenceList* list)
+            : Enumerator(list)
+        {
+        }
 
         [[nodiscard]] bool YieldsPairs() const override { return true; }
         PairStep MoveNextPair(InternalValue& first, InternalValue& second) override

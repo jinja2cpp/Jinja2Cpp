@@ -844,7 +844,8 @@ InternalValue GroupBy::Filter(const InternalValue& baseVal, RenderContext& conte
             return ConvertToBool(Apply2<visitors::BinaryMathOperation>(p->key, item.key, BinaryExpression::LogicalEq, compType));
         };
         auto groupEnd = p;
-        for (; groupEnd != items.end() && isSameGroup(*groupEnd); ++groupEnd)
+        // The first item is its own group's, whatever `==` says: a NaN key does not equal itself
+        for (; groupEnd != items.end() && (groupEnd == p || isSameGroup(*groupEnd)); ++groupEnd)
         {
             CountWork();
             group.push_back(groupEnd->value);
@@ -2128,7 +2129,7 @@ struct ValueConverterImpl : visitors::BaseVisitor<>
         // list() is always a new list: of a tuple, a range or a dict view it prints as [a, b], and of a
         // list the template owns or the host's an append() to it must not change the original
         const auto* accessor = val.GetAccessor();
-        if (val.IsTuple() || val.GetRangeInfo() || val.GetMutableItems() || val.GetViewMapping() || val.GetIteratorKind() == IteratorKind::ItemsGenerator || (accessor && accessor->IsBorrowed()))
+        if (val.IsTuple() || val.GetRangeInfo() || val.GetMutableItems() || val.GetViewMapping() || (accessor && accessor->IsBorrowed()))
         {
             return ListAdapter::CreateAdapter(val.ToValueList());
         }
