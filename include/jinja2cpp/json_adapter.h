@@ -120,7 +120,9 @@ using JsonResult = nonstd::expected<T, std::string>;
  * value \ref Reflect returns keeps the indexes for all views read from it, of up to 1024 objects with 64 members or more:
  * 4 bytes for each member, which `RenderLimits::maxRenderMemory` does not count; a callable that hands out one document
  * should return one such value, not reflect it anew. An object of a borrowed document that changed is indexed again, 8
- * times at most. A key that is not there is looked up with `Find` each time, as the document may have changed.
+ * times at most. A key that is not there is looked up with `Find` each time, as the document may have changed. A change
+ * that repeats a key in an indexed object, and keeps its size, may give a later member of that key until the object is
+ * indexed again: only reading all members would show it.
  * Forward-only traits (a parser that reads the input as it goes) may return `JsonResult<T>` instead of `T` from any
  * function, and `JsonResult<void>` from `ForEach*`; \ref ToValue reports the message as `ErrorCode::DataReadError`.
  * Such traits support only \ref ToValue; the view has no way to report an error, so traits whose `Kind` or `At`
