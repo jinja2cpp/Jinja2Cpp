@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Footprint table of Jinja2C++ and the rival engines (docs/tasks/0615).
+"""Footprint table of Jinja2Cpp and the rival engines (docs/tasks/0615).
 
     python3 bench/footprint/run.py [--work DIR] [--jobs N] [--out table.md] [--json counts.json]
 
@@ -11,9 +11,9 @@ measures
     ccache off and -j N,
   - headers: the non-system headers one translation unit of the program includes, with their size,
   - dependencies: the third-party code the engine needs (a table below, checked against the SBOM for
-    Jinja2C++), and the license (sbom/components.json).
-Jinja2C++ is measured in three configurations (static, shared, trimmed: no Unicode name table and no
-chat-template preset); the rivals in one tree that also builds a Jinja2C++ static program, so every
+    Jinja2Cpp), and the license (sbom/components.json).
+Jinja2Cpp is measured in three configurations (static, shared, trimmed: no Unicode name table and no
+chat-template preset); the rivals in one tree that also builds a Jinja2Cpp static program, so every
 row has an empty program of the same compiler and flags to subtract. `--only` limits the rows.
 
 The numbers are for the machine that runs it (compiler, flags, Release, -ffunction-sections and
@@ -34,7 +34,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 
-# name -> (sbom id, third-party code the engine needs besides the standard library). The Jinja2C++
+# name -> (sbom id, third-party code the engine needs besides the standard library). The Jinja2Cpp
 # row is read from the SBOM ("mandatory" components); the rivals' rows are what their headers and
 # sources include in the pinned versions of bench/engines/fetch.cmake.
 RIVALS = {
@@ -165,7 +165,7 @@ def table(rows, env, jobs, build_type):
             f"| {r['name']} | {r['added_kib']:.0f} | {r['build_seconds']:.0f} | "
             f"{r['headers']}, {r['header_kib']:.0f} | {r['deps_text']} | {r['license']} |")
     out += ["", f"{env['compiler']} on {env['system']} ({env['machine']}), {build_type} with -ffunction-sections and "
-            f"--gc-sections, `-j{jobs}`, ccache off, Jinja2C++ commit {env['commit']}. Size is the stripped hello "
+            f"--gc-sections, `-j{jobs}`, ccache off, Jinja2Cpp commit {env['commit']}. Size is the stripped hello "
             "world minus the stripped empty program; build time includes the libraries the program needs; "
             "headers are the non-system files one translation unit includes."]
     return "\n".join(out)
@@ -194,9 +194,9 @@ def main():
     mine = ", ".join(jinja2cpp_deps(components))
     
     standalone = {
-        "Jinja2C++ static": ("static", []),
-        "Jinja2C++ shared": ("shared", ["-DJINJA2CPP_BUILD_SHARED=ON"]),
-        "Jinja2C++ trimmed (no Unicode names, no chat preset)": (
+        "Jinja2Cpp static": ("static", []),
+        "Jinja2Cpp shared": ("shared", ["-DJINJA2CPP_BUILD_SHARED=ON"]),
+        "Jinja2Cpp trimmed (no Unicode names, no chat preset)": (
             "trimmed", ["-DJINJA2CPP_WITH_UNICODE_NAMES=OFF", "-DJINJA2CPP_WITH_CHAT_TEMPLATES=OFF"]),
     }
     for name, (key, extra) in standalone.items():

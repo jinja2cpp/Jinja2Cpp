@@ -1,6 +1,6 @@
 # Third-party dependencies and SBOM
 
-This page explains every piece of third-party code and data Jinja2C++ uses: why it is
+This page explains every piece of third-party code and data Jinja2Cpp uses: why it is
 there, who sees it, and whether it could go to make the library lighter. The data
 behind it lives in [`sbom/components.json`](../sbom/components.json); the CycloneDX and
 SPDX documents next to it are generated from that file by `scripts/sbom.py`, and the
@@ -22,7 +22,7 @@ Each component carries four independent labels.
 | tooling | developer or CI tooling, never part of a build product |
 | redundant | requested, fetched or installed, but nothing uses it |
 
-**Phases**: when it is needed. `build` (compiling Jinja2C++), `consumer-build` (a
+**Phases**: when it is needed. `build` (compiling Jinja2Cpp), `consumer-build` (a
 consumer compiling against the installed headers), `consumer-link` (a consumer linking
 the static library), `runtime` (a shared dependency loaded at run time), `test`, `dev`,
 `ci`.

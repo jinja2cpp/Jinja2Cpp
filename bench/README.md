@@ -1,6 +1,6 @@
 # Benchmarks
 
-A Google Benchmark suite that runs the same workloads on Jinja2C++ and on Python Jinja2,
+A Google Benchmark suite that runs the same workloads on Jinja2Cpp and on Python Jinja2,
 so every number has a reference point (docs/tasks/0011).
 
 ## Cases
@@ -51,16 +51,16 @@ cmake --build build-rel --target jinja2cpp_bench
 python3 bench/run.py --bench build-rel/bench/jinja2cpp_bench --out results.json
 ```
 
-`run.py` prints a Markdown table: the Jinja2C++ median over `--repetitions` runs, its
+`run.py` prints a Markdown table: the Jinja2Cpp median over `--repetitions` runs, its
 coefficient of variation, the Python Jinja2 time and the speedup (Python time / C++
-time; above 1 means Jinja2C++ is faster). With `--baseline old-results.json` it adds the
+time; above 1 means Jinja2Cpp is faster). With `--baseline old-results.json` it adds the
 change against an earlier run and exits with status 2 when a benchmark got slower than
 `--threshold` (10% by default). `--filter REGEX` limits the run, for example
 `--filter 'Render/mitsuhiko'`.
 
 `--python-module` adds the `jinja2cpp (Python)` column: each case loaded and rendered through
 the Python module (docs/python.md), with its data as Python objects, and how many times faster
-than Python Jinja2 that is (docs/tasks/0355). The gap to the Jinja2C++ column is the cost of
+than Python Jinja2 that is (docs/tasks/0355). The gap to the Jinja2Cpp column is the cost of
 crossing from Python. Build the module in Release and put it on the path:
 `PYTHONPATH=build-py-rel/python python3 bench/run.py --bench ... --python-module`. A case the
 module renders differently from Python Jinja2 is left out of the column and named on stderr.
@@ -74,7 +74,7 @@ plus `--cases-dir` and `--dump-dir` (write every rendered output and exit), and
 Render only, on master cf927ef plus 0119, in a 4-core cloud container (one `run.py` run;
 wall-clock numbers there move by 10-30% between runs, see Noise below):
 
-| Case | Jinja2C++ | Python Jinja2 | Speedup | Instructions | Allocations |
+| Case | Jinja2Cpp | Python Jinja2 | Speedup | Instructions | Allocations |
 |---|---:|---:|---:|---:|---:|
 | `chat_llama` | 125 µs | 238 µs | 1.9x | 980 k | 980 |
 | `chat_mistral` | 136 µs | 365 µs | 2.7x | 1.21 M | 1,046 |
@@ -94,7 +94,7 @@ narrow one.
 Cases the rival engines publish in their own benchmark suites (docs/tasks/0247). Inventory taken on
 2026-12-24 from the default branches: MiniJinja f42734b (3.1.0; the bench driver pins 2.24), Tera 6c7de2d,
 inja 381a5ac, minja 143465a, Jinja 3.1.x (b09c873). Each case renders the same text as Python Jinja2 in
-Jinja2C++ (`run.py` checks it). Where a source template used an engine's own syntax or filter, the change is the
+Jinja2Cpp (`run.py` checks it). Where a source template used an engine's own syntax or filter, the change is the
 smallest that Jinja2 accepts, and the table says which.
 
 | Case | Origin (license) | Change from the original |
@@ -136,7 +136,7 @@ What was not added, and why:
   everything with filters or `autoescape`. MiniJinja escapes `/` (`&#x2f;`) under autoescape, so its autoescape rows
   differ from Python's text and `run.py` leaves them out. minja sorts the keys of `minijinja_map_items`.
 
-Where Jinja2C++ was not ahead on these cases (median of 3 runs of 3, 2026-12-24): `Render/minijinja_map_items` 3.07 ms,
+Where Jinja2Cpp was not ahead on these cases (median of 3 runs of 3, 2026-12-24): `Render/minijinja_map_items` 3.07 ms,
 0.45x Python Jinja2 and level with MiniJinja (task 0673); `Render/tera_realistic` 0.89x Tera and `Render/tera_teams`
 0.99x (task 0674). Everywhere else it is ahead of every engine that renders the case, 1.08x to 67x. Since 0673 and 0674
 (2026-12-25, one machine): `minijinja_map_items` 1.22 ms, 0.90x Python Jinja2 (0673 stays open); `tera_realistic` 3.12 µs, 1.04x Tera;
@@ -151,7 +151,7 @@ llama.cpp used it until release b7756, so it is **legacy**; the author's maintai
 (`common/jinja`, release b7756, built from its six sources only; column `llama`) and
 [jinja.cpp](https://github.com/wangzhaode/jinja.cpp) (single header, C++11, written for LLM
 chat templates; MNN ships a copy; column `jinjacpp`), the engines an embedder would weigh
-against Jinja2C++ (docs/tasks/0120, 0613). It is off by default; enabling it fetches the four
+against Jinja2Cpp (docs/tasks/0120, 0613). It is off by default; enabling it fetches the four
 (pinned commits; llama.cpp is shallow-cloned and only `common/jinja` is compiled):
 
 ```bash
@@ -182,10 +182,10 @@ case may carry `main.inja`, the same template written for inja; `mitsuhiko_table
 
 Median of three runs on master 8ebe1ea (2026-12-22), Release, GCC 13, in a 4-core cloud container
 (expect 10-30% noise; the first run after a build is an outlier on several `Load` rows, the median
-drops it). In parentheses: how many times faster Jinja2C++ is. A blank cell is an engine that does
+drops it). In parentheses: how many times faster Jinja2Cpp is. A blank cell is an engine that does
 not render that case the way Python does.
 
-| Benchmark | Jinja2C++ | Python Jinja2 | inja | minja |
+| Benchmark | Jinja2Cpp | Python Jinja2 | inja | minja |
 |---|---:|---:|---:|---:|
 | `Render/chat_llama` | 28.5 µs | 103 µs (3.6x) |  | 139 µs (4.9x) |
 | `Render/chat_mistral` | 50.6 µs | 201 µs (4.0x) |  |  |
@@ -207,10 +207,10 @@ not render that case the way Python does.
 | `Load/plain_text` | 213 ns | 134 µs (628x) | 203 ns (0.95x) | 1.08 µs (5.1x) |
 | `Load/substitute` | 504 ns | 264 µs (525x) | 721 ns (1.43x) | 5.58 µs (11x) |
 
-Jinja2C++ renders every shared case faster than the other C++ engines, by 2.7x to 43x. On `Load`
+Jinja2Cpp renders every shared case faster than the other C++ engines, by 2.7x to 43x. On `Load`
 it is ahead of minja everywhere (5.1x to 108x) and level with inja on the smallest templates:
 `Load/plain_text` is 0.95x (203 ns against 213 ns, per run 0.96x, 1.23x and 0.89x with a CV of
-12%, so neither is clearly ahead) and `Load/substitute` 1.4x in Jinja2C++'s favour; it was 0.26x
+12%, so neither is clearly ahead) and `Load/substitute` 1.4x in Jinja2Cpp's favour; it was 0.26x
 and 0.39x in October (task 0131; the fixed cost per `Load` fell by about a fifth in
 instructions, 0515 and 0164). inja renders only five cases, none with filters: its dialect is
 too far from Jinja's for the rest, and with `nlohmann::ordered_json` as its data type v3.5.0
@@ -218,19 +218,19 @@ crashes in `range`. minja renders 13 of the 20 cases, including two of the three
 templates here (`chat_mistral` differs from Python); it has no `include`, `import` or
 `extends`, no `is even` test and no `title` or `format` filter. It falls far behind on loops that
 write many small values (31-43x on `mitsuhiko_table`, `many_tags` and `for_range`), so it is
-closest to Jinja2C++ only on the chat templates it was written for (4.9x). No row is clearly
+closest to Jinja2Cpp only on the chat templates it was written for (4.9x). No row is clearly
 lost to another C++ engine.
 
 ### llama.cpp's engine and jinja.cpp on the chat templates (docs/tasks/0613)
 
 Median of 3 runs of 0.05 s on master b44c3eb plus this change, Release, GCC 13, 4-core cloud
-container (expect 10-30% noise). In parentheses: how many times slower than Jinja2C++. Both
+container (expect 10-30% noise). In parentheses: how many times slower than Jinja2Cpp. Both
 engines render the same text as transformers on these cases (`run.py` checks it); minja and inja
 cannot run them (no `transformers` environment). llama.cpp's engine renders 11 of the 42 cases
 the same as Python, jinja.cpp 3: the rest use `include`/`import`/`extends` (neither has them),
 autoescape, filters or tests they lack, or give different text.
 
-| Benchmark | Jinja2C++ | llama.cpp (b7756) | jinja.cpp |
+| Benchmark | Jinja2Cpp | llama.cpp (b7756) | jinja.cpp |
 |---|---:|---:|---:|
 | `Render/hf_deepseek_v31` | 12.7 µs | 299 µs (23.6x) | 58.5 µs (4.6x) |
 | `Load/hf_deepseek_v31` | 51.3 µs | 244 µs (4.8x) | 135 µs (2.6x) |
@@ -243,7 +243,7 @@ autoescape, filters or tests they lack, or give different text.
 
 0247's exit criterion (Render at least on par with the fastest rival, Load within 1.1x, or the
 exception recorded) holds against llama.cpp's engine on every chat-template case: it is slower
-than Jinja2C++ on all 22 rows it renders, 2.9x to 160x. The rows where Jinja2C++ is not ahead of every
+than Jinja2Cpp on all 22 rows it renders, 2.9x to 160x. The rows where Jinja2Cpp is not ahead of every
 engine (`Load/plain_text` and the other tiny `Load` cases against inja, task 0131) do not involve it.
 
 ## Comparison report (docs/tasks/0246)
@@ -262,14 +262,14 @@ jinja2cpp.github.io). The 0613 numbers below are the ones the page carries.
 ## Robustness column (docs/tasks/0613)
 
 Speed is only half of what an embedder weighs. minja's README says its use is "at your own
-risk" and that it has "limited fuzzing tests"; Jinja2C++ fuzzes nine targets nightly and caps
+risk" and that it has "limited fuzzing tests"; Jinja2Cpp fuzzes nine targets nightly and caps
 render memory, output size and recursion. `bench/robustness/run.py` puts a number on it: it
 replays three input sets through every engine, built with AddressSanitizer, under one memory cap
 and one time cap per input, and counts the outcomes.
 
 | Set | Inputs | What |
 |---|---:|---|
-| `regressions` | 47 | `fuzz/regressions/*.j2`, the inputs that once broke Jinja2C++, rendered with an empty context |
+| `regressions` | 47 | `fuzz/regressions/*.j2`, the inputs that once broke Jinja2Cpp, rendered with an empty context |
 | `parity` | 3874 | the cases of the parity corpus that need no loader files (`test/parity/expected/`), with their contexts |
 | `chat` | 864 | the 72 chat templates of `test/chat_templates/templates/` with each of the 12 conversations |
 
@@ -286,7 +286,7 @@ python3 bench/robustness/run.py --driver build-asan/bench/robustness/robustness_
 a crash costs one input and `run.py` restarts the driver after it (the method of 0624's
 differential check). The caps are 1 GiB resident (`ASAN_OPTIONS=hard_rss_limit_mb`, with
 `allocator_may_return_null=1` so a huge request is a `bad_alloc`; without a sanitizer the driver
-sets `RLIMIT_AS`) and 10 s per input (a watchdog thread). The engines are Jinja2C++ with its
+sets `RLIMIT_AS`) and 10 s per input (a watchdog thread). The engines are Jinja2Cpp with its
 default limits (the chat-template preset for `chat`), inja, minja, llama.cpp's engine and
 jinja.cpp; the Rust engines are memory-safe by construction and their panics are not in this
 table. Outcomes:
@@ -302,7 +302,7 @@ Result on master db80756, clang 18, 4785 inputs (the parity corpus grows, so the
 
 | Engine | Accepted | Rejected | Crashes | Hangs | Memory blow-ups |
 |---|---:|---:|---:|---:|---:|
-| Jinja2C++ | 3349 | 1436 | 0 | 0 | 0 |
+| Jinja2Cpp | 3349 | 1436 | 0 | 0 | 0 |
 | inja v3.5.0 | 196 | 4583 | 6 | 0 | 0 |
 | minja (2026-05-09) | 1758 | 2981 | 41 | 1 | 4 |
 | llama.cpp engine (b7756) | 1665 | 3062 | 54 | 0 | 4 |
@@ -311,11 +311,11 @@ Result on master db80756, clang 18, 4785 inputs (the parity corpus grows, so the
 Per set, the counts and the hangs are in `counts.json` (`--out`). Only counts are published, never
 an input that takes a rival down; `--reproducers-dir` writes them locally for the engine's
 maintainers. `--expect-clean jinja2cpp` fails the run on any crash, hang or memory outcome of
-Jinja2C++, so a release candidate can use it as a gate. The `robustness` workflow (`.github/workflows/robustness.yml`, docs/tasks/0679)
+Jinja2Cpp, so a release candidate can use it as a gate. The `robustness` workflow (`.github/workflows/robustness.yml`, docs/tasks/0679)
 runs it weekly and on demand with the commands above, writes the table to the job summary and
 uploads `counts.json`; release gate G13 cites a green run on the candidate. The caps are those of 0624's
 differential check (1 GiB); the time cap is shorter because the C++ side is faster than Python.
-Read the table with its limits in mind: the inputs are ours (the regressions are Jinja2C++'s own
+Read the table with its limits in mind: the inputs are ours (the regressions are Jinja2Cpp's own
 fuzz findings, the parity cases use Jinja2 syntax that inja does not speak), so a rival's count is a
 floor on what a template author or attacker can do, not a ranking of engines.
 
@@ -327,7 +327,7 @@ token (`<|im_start|>`), the model must not read it as one. Two designs:
 - **llama.cpp marks input.** Every value from the request is a string whose parts carry
   `is_input`; the server tokenizes marked parts without parsing special tokens. The template's
   own text stays unmarked.
-- **Jinja2C++ neutralizes.** In prompt mode (`AutoescapeMode::Prompt`, docs/cpp-only-filters.md)
+- **Jinja2Cpp neutralizes.** In prompt mode (`AutoescapeMode::Prompt`, docs/cpp-only-filters.md)
   every `{{ }}` that is not Markup gets a space after the first character of each special token
   (`< |im_start|>`), so the output holds no token a tokenizer could parse as special; the
   template's literals and the params named in `ChatTemplateOptions::promptSafeParams` (`bos_token`)
@@ -340,17 +340,17 @@ message, and counts the occurrences the injection added (`<build>/bench/robustne
 
 | Engine | Renders | Leaky renders | Leaked tokens | Tokens left in marked text |
 |---|---:|---:|---:|---:|
-| Jinja2C++ prompt mode | 704 | 0 | 0 | n/a (none are written) |
+| Jinja2Cpp prompt mode | 704 | 0 | 0 | n/a (none are written) |
 | llama.cpp (b7756) | 648 | 14 | 225 | 19620 |
 
 The 14 leaky llama.cpp renders (tool conversations, a system prompt, reasoning content) have one
 thing in common: the text passed through `tojson` and came out unmarked, so a server relying on
 the marks tokenizes it with special tokens parsed. That is a property of this release on these
-templates, not a statement about its design. Jinja2C++ leaked nothing on its 704 renders; the
+templates, not a statement about its design. Jinja2Cpp leaked nothing on its 704 renders; the
 guarantee and its limits (a template that writes a fragment around a value) are in
 docs/cpp-only-filters.md.
 
-**Could a server built on llama.cpp's input marks move to Jinja2C++?** The recipe exists, the
+**Could a server built on llama.cpp's input marks move to Jinja2Cpp?** The recipe exists, the
 mechanism differs, one capability is missing:
 
 1. Read the model's special tokens (`examples/chat_template_specials.h` does it from
@@ -359,15 +359,15 @@ mechanism differs, one capability is missing:
 2. Tokenize the whole output with special tokens parsed: the escaper has already broken every
    token that came from a value.
 3. The difference: llama.cpp keeps the user's text byte for byte and tokenizes it as plain text;
-   Jinja2C++ changes it (a space inside the token), so the model reads `< |im_start|>` where the user
+   Jinja2Cpp changes it (a space inside the token), so the model reads `< |im_start|>` where the user
    typed `<|im_start|>`. A server that needs the verbatim text, or any other use of provenance,
-   needs per-part marks in the output. Jinja2C++ has none (`RenderOptions::generationSpans` marks
+   needs per-part marks in the output. Jinja2Cpp has none (`RenderOptions::generationSpans` marks
    assistant output only); task 0678 records it.
 
 ## Footprint and portability (docs/tasks/0615)
 
 LLM runtimes write their own engines mostly for footprint, build simplicity and license, so the
-first questions about Jinja2C++ are how big it is, how long it takes to build and what it needs.
+first questions about Jinja2Cpp are how big it is, how long it takes to build and what it needs.
 `bench/footprint/run.py` answers them with one command:
 
 ```bash
@@ -385,21 +385,21 @@ embedder who cares about size. The rivals are the pins of `bench/engines/fetch.c
 for the speed columns. `.github/workflows/footprint.yml` produces the table on the CI runner
 weekly and keeps it as an artifact, for the comparison report (task 0246).
 
-Measured on the 4-core container with GCC 13.3, Linux x86-64: the Jinja2C++ rows at commit 4b9d29b
+Measured on the 4-core container with GCC 13.3, Linux x86-64: the Jinja2Cpp rows at commit 4b9d29b
 (task 0699's changes), the static row's sizes with task 0709's on top of ce18fdb, the rivals at db80756 (the 2026-12-26 master; their rows do not depend on
-Jinja2C++):
+Jinja2Cpp):
 
 | Engine | Added, Release -O3 (KiB) | Added, MinSizeRel -Os (KiB) | Clean build, Release (s) | Headers a program includes (count, KiB) | Needs besides the standard library | License |
 |---|---:|---:|---:|---:|---|---|
-| Jinja2C++ static | 5614 | 3555 | 177 | 18, 340 | expected-lite, fmt, fast_float, plus vendored unordered_dense, lexertk, value_types | MPL-2.0 |
-| Jinja2C++ shared (program + library) | 6976 | n/a | 182 | 18, 340 | the same | MPL-2.0 |
-| Jinja2C++ trimmed (no Unicode names, no chat preset) | 5483 | n/a | 186 | 18, 340 | the same | MPL-2.0 |
+| Jinja2Cpp static | 5614 | 3555 | 177 | 18, 340 | expected-lite, fmt, fast_float, plus vendored unordered_dense, lexertk, value_types | MPL-2.0 |
+| Jinja2Cpp shared (program + library) | 6976 | n/a | 182 | 18, 340 | the same | MPL-2.0 |
+| Jinja2Cpp trimmed (no Unicode names, no chat preset) | 5483 | n/a | 186 | 18, 340 | the same | MPL-2.0 |
 | inja | 304 | 204 | 9 | 61, 1026 | nlohmann_json | MIT |
 | minja | 549 | 381 | 15 | 47, 1058 | nlohmann_json | MIT |
 | llama.cpp `common/jinja` | 444 | 296 | 8 | 52, 976 | nlohmann_json | MIT |
 | jinja.cpp | 268 | 176 | 7 | 3, 1042 | nlohmann_json | Apache-2.0 |
 
-Reading it honestly: Jinja2C++ is 11-22 times larger and 12-25 times slower to build than the four
+Reading it honestly: Jinja2Cpp is 11-22 times larger and 12-25 times slower to build than the four
 header-only rivals, and they win this table. The size is a known cost: what it buys is what the
 rivals leave out (the robustness column and `docs/parity.md` count it): every filter, test and
 string method, the sandbox, autoescape, narrow and wide strings, big integers, the cycle collector
@@ -421,7 +421,7 @@ thousands of functions (no single family above 0.2 MB), 0.68 MB of it in symbols
 naming `wchar_t` (about half of that is narrow code whose mangled names mention a wide type: a
 prototype without wide text saves 324 KiB, task 0710; `TemplateW` itself is about 30 KB),
 0.5 MB of unwind tables, and the 0.45 MB Unicode name table, which `-DJINJA2CPP_WITH_UNICODE_NAMES=OFF`
-removes. The header count favours Jinja2C++ only because its sources are compiled into the library:
+removes. The header count favours Jinja2Cpp only because its sources are compiled into the library:
 a consumer includes 18 headers where a header-only engine puts its whole implementation in the
 consumer's translation unit (the build-time column carries that cost).
 
@@ -436,7 +436,7 @@ not measured here.
 
 ### The license in plain terms
 
-Jinja2C++ is MPL-2.0 (`docs/licensing.md`). It has file-level copyleft: if you change one of its
+Jinja2Cpp is MPL-2.0 (`docs/licensing.md`). It has file-level copyleft: if you change one of its
 files and ship the result, you publish your change to that file under the MPL. Your own code that
 calls it, links to it or sits next to it stays yours and can be closed source, in a product you
 sell; you keep the license notice and `THIRD-PARTY-NOTICES.txt` with what you ship. inja, minja and
@@ -465,7 +465,7 @@ The driver takes `engines_bench`'s flags (`--cases-dir`, `--dump-dir` and the
 treats it as one more engines binary; it measures thread CPU time with the same
 grow-the-batch loop. The data is built once outside the timed loop, as for the other
 engines: a `minijinja::Value`, a `tera::Context`. Both crates are built with cargo's
-default release profile (no LTO), as Jinja2C++ is built without it.
+default release profile (no LTO), as Jinja2Cpp is built without it.
 
 - MiniJinja is set up as an embedder running Jinja2 templates would: with
   `minijinja-contrib` (its `truncate`, `wordcount`, ...) and Python's string and dict
@@ -493,11 +493,11 @@ default release profile (no LTO), as Jinja2C++ is built without it.
 
 Median of three `run.py` runs on master 8ebe1ea (2026-12-22), Release, GCC 13, MiniJinja 2.24 and
 Tera 2.4, in a 4-core cloud container (expect 10-30% noise; docs/tasks/0136 compares an earlier
-state with the first table, on faea865). In parentheses: the engine's time over Jinja2C++'s, so
-above 1 means Jinja2C++ is faster. minja is in the table for reference; inja's rows are in the
+state with the first table, on faea865). In parentheses: the engine's time over Jinja2Cpp's, so
+above 1 means Jinja2Cpp is faster. minja is in the table for reference; inja's rows are in the
 previous section.
 
-| Benchmark | Jinja2C++ | Python Jinja2 | MiniJinja | Tera | minja |
+| Benchmark | Jinja2Cpp | Python Jinja2 | MiniJinja | Tera | minja |
 |---|---:|---:|---:|---:|---:|
 | `Render/chat_llama` | 28.5 µs | 103 µs (3.6x) | 52.9 µs (1.9x) |  | 139 µs (4.9x) |
 | `Render/chat_mistral` | 50.6 µs | 201 µs (4.0x) | 90.6 µs (1.8x) |  |  |
@@ -530,12 +530,12 @@ Against the Rust engines no row is clearly lost any more (docs/tasks/0136 explai
 gaps; the shrinkage since then is in `perf-track/2026-12-22-engines.md`, checked by instruction
 counts, not wall clock):
 
-- **MiniJinja's `Load` is level** on the small templates: 1.02x to 1.2x in Jinja2C++'s favour on
+- **MiniJinja's `Load` is level** on the small templates: 1.02x to 1.2x in Jinja2Cpp's favour on
   `many_tags`, `for_filter_if`, `dict_ops`, `strings`, `config_file` and `for_range` (it parsed 1.4-1.7x
   as fast in October, and the CV of those cells is 10-30%, so read them as level), and 1.3-1.6x
   ahead on the chat templates, `inheritance` and `mitsuhiko_table`. `large_static` is 5.9x. Renders
   are 1.8x to 5.9x ahead on every row.
-- **Tera**: Jinja2C++ is ahead on every render it shares, from 1.05x on `for_filter_if` (level;
+- **Tera**: Jinja2Cpp is ahead on every render it shares, from 1.05x on `for_filter_if` (level;
   per run 1.09x, 0.92x, 1.05x) and 1.18x on `substitute` (it was 0.71x in October) to 4.2x on `for_range`;
   `Load` is 2.9x to 9x ahead. Tera has no parse-only step, so its `Load` includes relinking.
 - Python Jinja2 is slower on every row: renders by 1.3x (`big_int_radix`, bound by arithmetic) to
@@ -774,7 +774,7 @@ from `count.py`.
   instructions as well.
 - **LTO on top of PGO** adds two points: the profile tells the inliner where to spend.
 
-To build Jinja2C++ with PGO for your own templates, train it on renders that look like
+To build Jinja2Cpp with PGO for your own templates, train it on renders that look like
 yours (or on this suite), then rebuild with the profile. In the same build directory, since
 GCC names the profile files after the object paths:
 

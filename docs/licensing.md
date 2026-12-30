@@ -1,11 +1,11 @@
 # Licensing and distribution notices
 
-Task [0226](tasks/0226-license-metadata-and-distribution.md). What license Jinja2C++ is
+Task [0226](tasks/0226-license-metadata-and-distribution.md). What license Jinja2Cpp is
 under, which third-party code and data its artifacts carry, and where the notices for them
 are. The machine-readable inventory is [sbom/components.json](../sbom/components.json)
 (task 0187); this page records the conclusions a packager needs.
 
-## Jinja2C++ is MPL-2.0, in every release
+## Jinja2Cpp is MPL-2.0, in every release
 
 The `LICENSE` file is the Mozilla Public License 2.0 at every tag of the repository:
 `v0.5-alpha`, `v0.6-alpha`, `v0.9`, `0.9.1`, `0.9.2`, `1.0.0`, `1.1.0`, `1.2.0-beta`,
@@ -72,7 +72,7 @@ lists them.
 
 ## For packagers
 
-- Declare `MPL-2.0` for Jinja2C++ itself.
+- Declare `MPL-2.0` for Jinja2Cpp itself.
 - Ship `LICENSE` and `THIRD-PARTY-NOTICES.txt` (Conan: copy both into `licenses/`; Debian:
   `debian/copyright` can cite the sections of the notices file). A package that installs
   through CMake gets both in `share/doc/Jinja2Cpp/`.

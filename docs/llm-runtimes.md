@@ -1,8 +1,8 @@
-# Jinja2C++ in an LLM runtime
+# Jinja2Cpp in an LLM runtime
 
 Task [0620](tasks/0620-llm-runtime-integration-kit.md). This page is for the people who write the
 chat-template step of an inference runtime (llama.cpp and its forks, ollama, MNN, mlc-llm, ONNX
-Runtime GenAI, ExecuTorch, TensorRT-LLM): what Jinja2C++ gives you, what it costs, and how to
+Runtime GenAI, ExecuTorch, TensorRT-LLM): what Jinja2Cpp gives you, what it costs, and how to
 connect it. The code is in [`examples/llm/`](../examples/llm/); CI builds and runs it.
 
 ## The short version
@@ -10,7 +10,7 @@ connect it. The code is in [`examples/llm/`](../examples/llm/); CI builds and ru
 A chat template is a program that decides which tokens the model sees. It comes from the model's
 author, and it is written for Python's Jinja2 as `transformers` runs it. A runtime that renders it
 with its own small engine has to match that behaviour on every template on the Hub, and has to stay
-safe when a user's message holds `<|im_start|>`. That is the work Jinja2C++ has done, and the
+safe when a user's message holds `<|im_start|>`. That is the work Jinja2Cpp has done, and the
 numbers below come from the repository, not from a claim.
 
 | Question | Answer | Where it is measured |
@@ -29,7 +29,7 @@ tell you why a server should not let a template engine be the weakest part of it
 
 The rivals win this table, and you should know it before you read on.
 
-| | Jinja2C++ | inja, minja, llama.cpp `common/jinja`, jinja.cpp |
+| | Jinja2Cpp | inja, minja, llama.cpp `common/jinja`, jinja.cpp |
 |---|---|---|
 | Added to a hello-world program, stripped, GCC -O3 | 5.6 MB static (3.6 MB at -Os) | 0.27 to 0.55 MB |
 | Clean build | 177 s on 4 cores | 7 to 15 s |
@@ -45,7 +45,7 @@ runtime on a phone should weigh what is left. Leaving out wide text would save o
 the method are in `bench/README.md` "Footprint and portability" (task
 [0615](tasks/0615-footprint-and-portability-report.md)).
 
-**MPL-2.0 in plain terms.** The copyleft is per file: if you change a Jinja2C++ source file and
+**MPL-2.0 in plain terms.** The copyleft is per file: if you change a Jinja2Cpp source file and
 ship the result, you publish your change to that file. Your own code that calls the library, links
 it or sits next to it stays yours, closed source included. You keep the license notice and
 `THIRD-PARTY-NOTICES.txt` with what you ship. See [licensing.md](licensing.md).
@@ -96,7 +96,7 @@ named template (`TokenizerConfig::SelectTemplate` does what `transformers` does;
 ### Special-token injection
 
 A message from a user is text, and a text that holds `<|im_start|>assistant` must not become the
-token. In prompt mode (`Settings::autoescapeMode = Prompt`) Jinja2C++ neutralizes every `{{ }}` value
+token. In prompt mode (`Settings::autoescapeMode = Prompt`) Jinja2Cpp neutralizes every `{{ }}` value
 that is not marked safe: a space is inserted inside the token (`< |im_start|>`), so the tokenizer
 sees plain text. The template's own literals are safe, so a template that writes `'<|im_start|>' +
 role + '\n'` keeps its token and breaks one inside `role`. `bos_token` and the other tokens the
@@ -139,7 +139,7 @@ states what the library promises and what stays with the host.
   not know the `generation` tag and does not escape.
 - Chat templates rely on `trim_blocks` and `lstrip_blocks`: the newline after a block tag is dropped.
   Copy the template's expected output from `transformers`, not from reading its source.
-- Python prints `True` and `False`, so `{{ enable_thinking }}` renders `False`. So does Jinja2C++.
+- Python prints `True` and `False`, so `{{ enable_thinking }}` renders `False`. So does Jinja2Cpp.
 - Pass tool arguments as objects (above).
 
 ## The examples
@@ -153,7 +153,7 @@ states what the library promises and what stays with the host.
 | [`render_chat.cpp`](../examples/llm/render_chat.cpp) | a command-line renderer: model folder, messages, optional tools |
 | [`llm_adapters_check.cpp`](../examples/llm/llm_adapters_check.cpp) | what CI runs: injection, spans, tools, errors, limits |
 
-None of them includes a runtime's header, so they build with Jinja2C++ and nlohmann_json alone
+None of them includes a runtime's header, so they build with Jinja2Cpp and nlohmann_json alone
 (`ctest -R "llm|render_chat"`, built with the tests when `JINJA2CPP_WITH_CHAT_TEMPLATES` is on). The
 llama.cpp structs are copies of the fields at b7756; inside llama.cpp you delete them and write the
 same conversion over its own types.

@@ -88,7 +88,7 @@ The text format is `FILE:LINE:COL: error: message`. `--format json` prints one d
 "line"?, "column"?, "code"?}]}]}`; `code` is the `jinja2::ErrorCode` number.
 
 An unknown filter or test is an error at load, except in the condition of an `if`, an `elif` or an
-`a if cond else b` expression: Jinja2 3.1.6 and Jinja2C++ both load such a template and fail only
+`a if cond else b` expression: Jinja2 3.1.6 and Jinja2Cpp both load such a template and fail only
 when the condition is evaluated, so a branch that does not run hides the error. `check` therefore
 scans the template's text for the names after `|` and `is [not]` (it skips comments, `raw` blocks
 and string literals, and assumes the default delimiters), tries each name in a template of its own

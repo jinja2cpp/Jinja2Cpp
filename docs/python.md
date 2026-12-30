@@ -1,6 +1,6 @@
-# Jinja2C++ for Python
+# Jinja2Cpp for Python
 
-`jinja2cpp` is a Python module that renders Jinja2 templates with the Jinja2C++ engine. Its
+`jinja2cpp` is a Python module that renders Jinja2 templates with the Jinja2Cpp engine. Its
 API is Jinja2's, so `import jinja2cpp as jinja2` works for the subset below, and what is outside
 the subset goes to real Jinja2 when it is installed (see "Fallback"). This page describes phases
 P1b and P2 of docs/tasks/0248 (docs/tasks/0353, 0354). Streaming and the validation are 0355; the wheels are 0356, built by

@@ -7,7 +7,7 @@
 # can run the same configuration on an older tag. Only values that differ from Doxygen's defaults
 # are listed.
 
-PROJECT_NAME           = "Jinja2C++"
+PROJECT_NAME           = "Jinja2Cpp"
 PROJECT_NUMBER         = @JINJA2CPP_DOC_VERSION@
 PROJECT_BRIEF          = "Jinja2 template engine for C++"
 OUTPUT_DIRECTORY       = @JINJA2CPP_DOC_OUTPUT@
