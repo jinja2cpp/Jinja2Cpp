@@ -1989,7 +1989,9 @@ InternalValue StringConverter::TruncateNonString(const InternalValue& baseVal, R
         // A dict slice is a missing key
         throw TemplateRuntimeError("slice(None, " + std::to_string(length - endLength) + ", None)");
     }
-    const std::string typeName = Apply<visitors::PythonTypeNameGetter>(baseVal);
+    // The slice of a group is a plain tuple
+    const auto items = AsList(baseVal);
+    const std::string typeName = items && items->GetFieldNames() ? "tuple" : Apply<visitors::PythonTypeNameGetter>(baseVal);
     if (ConvertToBool(GetArgumentValue("killwords", context)))
     {
         // A range slice is a range, which has no + (docs/tasks/0401)

@@ -765,6 +765,52 @@ TEST_F(TemplateModuleTest, CycleMadeInACall)
     EXPECT_EQ("2", Call(module.exports["c"]).AsString());
 }
 
+// A dict a module's macro hands to a host callable while it runs: its items are the pairs GetKeys and the lookups give, read
+// in one walk (docs/tasks/0732)
+TEST_F(TemplateModuleTest, ItemsOfADictGivenToACallbackMatchItsLookups)
+{
+    const std::pair<const char*, size_t> dicts[] = {
+        { "{}", 0 },
+        { "{'b': 1, 'a': [2], 'n': none}", 3 },
+        { "namespace(x=1, y={'z': 2})", 2 },
+        { "dict(shared, k=1)", 2 },
+        { "shared", 1 },
+        // The host's own dict, and the module's copy of it once the call wrote to it, the second with a key that is no string
+        { "data", 1 },
+        { "data if data.update({'z': 1}) is none", 2 },
+        { "data if data.update({'z': 1, 4: 2}) is none", 3 },
+    };
+    int calls = 0;
+    const auto check = [&calls](const jinja2::UserCallableParams& params) {
+        const auto map = params["d"].ToGenericMap();
+        const auto items = map.GetItems();
+        const auto keys = map.GetKeys();
+        EXPECT_EQ(params["size"].AsInt(), static_cast<int64_t>(items.size()));
+        EXPECT_EQ(keys.size(), items.size());
+        for (size_t idx = 0; idx < std::min(keys.size(), items.size()); ++idx)
+        {
+            EXPECT_EQ(keys[idx], items[idx].first.AsString());
+            EXPECT_EQ(map.GetValueByName(keys[idx]).IsNone(), items[idx].second.IsNone());
+            EXPECT_EQ(map.GetValueByName(keys[idx]).IsInt(), items[idx].second.IsInt());
+            if (items[idx].second.IsInt())
+            {
+                EXPECT_EQ(map.GetValueByName(keys[idx]).AsInt(), items[idx].second.AsInt());
+            }
+        }
+        ++calls;
+        return jinja2::Value(std::string());
+    };
+    for (const auto& [dict, size] : dicts)
+    {
+        SCOPED_TRACE(dict);
+        auto module = Make(std::string("{% set shared = {'s': 7} %}{% macro m(check) %}{% set d = ") + dict + " %}{{ check(d, " + std::to_string(size) + ") }}{% endmacro %}",
+                           { { "data", jinja2::ValuesMap{ { "s", int64_t{ 7 } } } } });
+        calls = 0;
+        Call(module.exports["m"], { jinja2::UserCallable(check, { jinja2::ArgInfo("d", true), jinja2::ArgInfo("size", true) }) });
+        EXPECT_EQ(1, calls);
+    }
+}
+
 // A call that stores into a container the module holds does not walk all of it: calls stay
 // linear in their count, not quadratic (docs/tasks/0450). Counted, not timed (docs/tasks/0616):
 // the objects the cycle walks visit over n calls against 8n, where a walk of the whole

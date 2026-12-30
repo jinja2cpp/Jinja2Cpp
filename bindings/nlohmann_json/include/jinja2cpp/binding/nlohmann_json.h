@@ -14,6 +14,7 @@
 #include <string> // IWYU pragma: keep (Key() before nlohmann_json 3.11)
 #include <string_view>
 #include <type_traits>
+#include <utility>
 
 namespace jinja2
 {
@@ -24,7 +25,8 @@ inline namespace v2
  * \brief JsonTraits of nlohmann::json and nlohmann::ordered_json
  *
  * `nlohmann::json` iterates objects in key order; `nlohmann::ordered_json` keeps the document order, as a Python dict
- * from `json.loads` does (docs/tasks/0043). Binary values and discarded values read as null.
+ * from `json.loads` does (docs/tasks/0043); a view of a large object indexes its keys, as `Find` would scan them.
+ * Binary values and discarded values read as null.
  *
  * Out of memory: `nlohmann::json`'s destructor allocates (v3.12 flattens a non-empty array or object into a
  * `std::vector`) and is `noexcept`, so an allocation failure while a document is destroyed would end the process.
@@ -271,6 +273,30 @@ struct JsonTraits<nlohmann::json> : NlohmannJsonTraits<nlohmann::json>
 template<>
 struct JsonTraits<nlohmann::ordered_json> : NlohmannJsonTraits<nlohmann::ordered_json>
 {
+    // The members are a vector that a lookup by key scans (as ordered_json::find does, whose iterators cost more): with
+    // MemberAt the view indexes a large object (docs/tasks/0732)
+    static std::optional<Node> Find(Node node, std::string_view name)
+    {
+        if (const auto* members = node.get().get_ptr<const Object*>())
+        {
+            for (const auto& member : *members)
+            {
+                if (std::string_view(member.first) == name)
+                {
+                    return std::cref(member.second);
+                }
+            }
+        }
+        return std::nullopt;
+    }
+    static std::pair<std::string_view, Node> MemberAt(Node node, std::size_t idx)
+    {
+        const auto& member = *(node.get().get_ref<const Object&>().begin() + static_cast<std::ptrdiff_t>(idx));
+        return { std::string_view(member.first), std::cref(member.second) };
+    }
+
+private:
+    using Object = nlohmann::ordered_json::object_t;
 };
 #endif
 

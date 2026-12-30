@@ -13,6 +13,7 @@
 #include <string_view>
 #include <type_traits>
 #include <utility>
+#include <vector>
 
 // The rendering rows live in the conformance suite (conformance.h), which runs them on both nlohmann types; this
 // file keeps what is specific to the binding: its traits, its pointer overloads of Reflect (docs/tasks/0311)
@@ -172,6 +173,30 @@ TEST(NlohmannJsonOwnershipTest, SharedDocumentIsEmptiedOnlyByTheLastReference)
     EXPECT_EQ("1,2", tpl.RenderAsString(jinja2::ValuesMap{ { "j", *view } }).value());
     view.reset();
     EXPECT_TRUE(weak.expired());
+}
+
+// ordered_json keeps its members in a vector: the view of a large object indexes them (docs/tasks/0732)
+TEST(NlohmannJsonOrderedTest, LargeObjectFindsEveryKey)
+{
+    nlohmann::ordered_json doc = nlohmann::ordered_json::object();
+    for (int idx = 999; idx >= 0; --idx)
+    {
+        doc["k" + std::to_string(idx)] = idx;
+    }
+    const nlohmann::ordered_json same = doc;
+    const jinja2::ValuesMap params{ { "d", jinja2::Reflect(&doc) }, { "e", jinja2::Reflect(&same) } };
+    jinja2::Template tpl;
+    ASSERT_TRUE(tpl.Load("{% set ns = namespace(n=0) %}{% for k in d %}{% set ns.n = ns.n + d[k] %}{% endfor %}{{ ns.n }}|{{ d == e }}|{{ d.k7 }}|{{ 'k1000' in d }}"));
+    EXPECT_EQ("499500|True|7|False", tpl.RenderAsString(params).value());
+
+    // The document changes between two renders of one view: a key it has now is found, and an array has no keys
+    doc.erase("k50");
+    doc["renamed"] = 7;
+    ASSERT_TRUE(tpl.Load("{{ d.renamed }}|{{ 'renamed' in d }}|{{ d.k50 is defined }}"));
+    EXPECT_EQ("7|True|False", tpl.RenderAsString(params).value());
+    doc = std::vector<int>(1000);
+    ASSERT_TRUE(tpl.Load("{{ d.k7 is defined }}"));
+    EXPECT_EQ("False", tpl.RenderAsString(params).value());
 }
 
 // The nlohmann traits are viewable and copyable

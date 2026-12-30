@@ -74,6 +74,12 @@ void ThrowSequenceTooLong(uint64_t size, const char* what)
                              std::string(what) + " of length " + std::to_string(size) + " is longer than " + std::to_string(detail::t_renderLimits.maxSequenceSize));
 }
 
+void visitors::BinaryMathOperation::ThrowConcatenation(const char* leftType, const char* rightType)
+{
+    const std::string name = std::strcmp(leftType, "_GroupTuple") == 0 ? "tuple" : leftType;
+    throw TemplateRuntimeError("can only concatenate " + name + " (not \"" + rightType + "\") to " + name);
+}
+
 void visitors::BinaryMathOperation::ThrowUnsupportedOperands(BinaryExpression::Operation oper,
                                                              const char* leftType,
                                                              const char* rightType,
@@ -93,7 +99,7 @@ void visitors::BinaryMathOperation::ThrowUnsupportedOperands(BinaryExpression::O
     }
     if (oper == BinaryExpression::Plus && leftConcatenates)
     {
-        throw TemplateRuntimeError("can only concatenate "s + leftType + " (not \"" + rightType + "\") to " + leftType);
+        ThrowConcatenation(leftType, rightType);
     }
     if (oper == BinaryExpression::Mul && (leftRepeats || rightRepeats))
     {
@@ -915,8 +921,9 @@ void ResolveMapCallOperator(InternalValue& result, MapRef map, RenderContext* va
     static const std::string callOperName = "value()";
 
     // The 1.x reflected call operator: a host object has no such member, and asking it costs a lookup in the host
-    // language for every object a subscript gives (a method read, `d.get`)
-    if (map.IsHost() || !map.HasValue(callOperName))
+    // language for every object a subscript gives (a method read, `d.get`). Nor has a JSON object, where the lookup may
+    // scan its members (docs/tasks/0732)
+    if (map.IsHost() || map.IsJsonObject() || !map.HasValue(callOperName))
     {
         return;
     }
@@ -2251,6 +2258,30 @@ public:
         for (const auto& entry : *dict)
         {
             result.push_back(DictKeyText(dict->KeyOf(entry.first)));
+        }
+        return result;
+    }
+    // In one walk: the default looks each key up, a scan of the members or a snapshot of the dict for each (docs/tasks/0732)
+    [[nodiscard]] std::vector<std::pair<Value, Value>> GetItems() const override
+    {
+        std::vector<std::pair<Value, Value>> result;
+        const auto* dict = Dict();
+        if (!dict)
+        {
+            return ReadHost([&result](const IMapItemAccessor* host) { return host ? host->GetItems() : std::move(result); });
+        }
+        if (dict->HasKeyValues())
+        {
+            for (auto& [key, value] : Snapshot(*dict))
+            {
+                result.emplace_back(Value(key), std::move(value));
+            }
+            return result;
+        }
+        result.reserve(dict->size());
+        for (const auto& entry : *dict)
+        {
+            result.emplace_back(Value(DictKeyText(dict->KeyOf(entry.first))), CallExportItem(m_exports, entry.second));
         }
         return result;
     }
@@ -5533,6 +5564,7 @@ public:
     // A JSON object is a dict (IJsonNode, docs/tasks/0370); the names of any other host map, such as a
     // reflected struct, are its attributes
     [[nodiscard]] bool HasAttributes() const override { return m_node == nullptr; }
+    [[nodiscard]] bool IsJsonObject() const override { return m_node != nullptr && !m_link.Get(*this); }
     // A namespace, a cycler or a joiner of a template that the host passes on (a module's live object,
     // ModuleExports::Objects, or one a callable was lent): that object to this render too, not a dict, though not a
     // namespace the render may set on (IsNamespace stays false). Its identity is the object's, which every read of it

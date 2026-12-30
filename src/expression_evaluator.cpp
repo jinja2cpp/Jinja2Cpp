@@ -847,7 +847,7 @@ InternalValue UnaryExpression::EvaluateWith(const InternalValue& value) const
         return !ConvertToBool(value);
     }
     CheckUndefinedUse(value, UndefinedUse::Arithmetic);
-    return Apply<visitors::UnaryOperation>(value, m_oper);
+    return Apply<visitors::UnaryOperation>(value, m_oper, value);
 }
 
 namespace
@@ -1186,8 +1186,7 @@ void CheckMarkupRepeatCount(const InternalValue& count)
     default:
         break;
     }
-    const std::string type = count.IsMarkup() && IsStringValue(count) ? "Markup" : Apply<visitors::PythonTypeNameGetter>(count);
-    throw TemplateRuntimeError(TemplateRuntimeError::PythonClass::TypeError, "'" + type + "' object cannot be interpreted as an integer");
+    throw TemplateRuntimeError(TemplateRuntimeError::PythonClass::TypeError, std::string("'") + visitors::PythonTypeName(count) + "' object cannot be interpreted as an integer");
 }
 } // namespace
 
@@ -2411,7 +2410,7 @@ const Callable* ResolveCallee(InternalValue& fnVal)
         {
             return nullptr;
         }
-        throw TemplateRuntimeError("'"s + Apply<visitors::PythonTypeNameGetter>(fnVal) + "' object is not callable");
+        throw TemplateRuntimeError("'"s + visitors::PythonTypeName(fnVal) + "' object is not callable");
     }
     fnVal = std::move(callOperator);
     return GetIf<Callable>(&fnVal);

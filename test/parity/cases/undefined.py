@@ -190,4 +190,7 @@ CASES = [
     ("strict_fold_subscript_or_unrendered", "{% if false %}{{ {}.x or 1 }}{% endif %}b", STRICT),
     ("strict_fold_default_concat", "{{ ([]|first)|default(1) ~ 1 }}|{{ 'x' if [1][3] is defined else 'y' }}|{{ not [1][4] }}", STRICT),
     ("default_tests_compare", "{{ nope in [] }}|{{ nope is sameas nope }}|{{ [nope, 1] | select('equalto', 1) | list }}|{{ nope is eq(1) }}|{{ [nope, 1].count(1) }}|{{ [nope, 1].index(1) }}|{{ nope is iterable }}|{{ nope in {'a': 1}.keys() }}"),
+    # unique hashes; an undefined item in a list or tuple is ordered by nothing (docs/tasks/0720)
+    ("unique_items_with_undefined", "{{ [(nope, 1), (1, 1), (nope, 1)]|unique|list }}|{{ [nope, 1, nope]|unique|list }}|{{ [nope, nope2]|sort }}|{{ [[nope], [nope2]]|max }}"),
+    ("sort_items_with_undefined", "{{ [[1], [nope]]|sort }}"),
 ]

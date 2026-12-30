@@ -381,4 +381,5 @@ CASES = [
      {"env": {"autoescape": True}, "ctx": {"html": "<x>", "off": 0, "on": 1}, "templates": {"i": "{% set off = True %}{% autoescape zz %}{% if off or on %}{% endif %}{% macro k() %}{% autoescape off %}{{ html }}{% endautoescape %}{% endmacro %}{% set ns.c = k %}{% endautoescape %}"}}),
     ("kept_macro_autoescape_not_unset_name_ended_body_read", "{% set ns = namespace() %}{% autoescape zz %}{% if off or on %}{% endif %}{% macro k() %}{% autoescape not on %}{{ html }}{% endautoescape %}{% endmacro %}{% set ns.c = k %}{% endautoescape %}{% autoescape false %}{% if zz or off or on %}{% endif %}{{ ns.c() }}{% endautoescape %}",
      {"env": {"autoescape": True}, "ctx": {"html": "<x>", "off": 0, "on": 1}}),
+    ("markup_dict_key", "{% for k in {('<b>'|safe): 1} %}{{ k }}{% endfor %}|{{ {('<b>'|safe): 1} }}", {"env": {"autoescape": True}}),
 ]
