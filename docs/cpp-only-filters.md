@@ -1,6 +1,6 @@
 # C++-only filters
 
-Jinja2C++ adds a few filters that Python Jinja2 does not have. A template that uses them
+Jinja2Cpp adds a few filters that Python Jinja2 does not have. A template that uses them
 does not load in Jinja2 (`No filter named ...`). Since 2.0 each has the output described
 here (docs/tasks/0233); before, `camelize`, `underscorize`, `escapecpp`, `toxml` and
 `toyaml` were registered but rendered an empty string.

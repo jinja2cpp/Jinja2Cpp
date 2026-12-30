@@ -1,6 +1,6 @@
-# Jinja2C++ from Go
+# Jinja2Cpp from Go
 
-A small cgo package over the [C API](../../include/jinja2cpp/c/jinja2cpp_c.h) of Jinja2C++. It is a sample: it proves
+A small cgo package over the [C API](../../include/jinja2cpp/c/jinja2cpp_c.h) of Jinja2Cpp. It is a sample: it proves
 that a binding can be written against the installed package alone, and CI tests it that way on Linux and macOS
 (docs/tasks/0618). It is not published as a module with a version of its own.
 

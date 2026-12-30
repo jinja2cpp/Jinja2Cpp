@@ -7,7 +7,7 @@ Report vulnerabilities privately through GitHub: use
 tab, **Report a vulnerability**). Please do not open a public issue, pull request or
 discussion for a suspected vulnerability.
 
-Include the Jinja2C++ version or commit, the compiler and platform, the settings and loader
+Include the Jinja2Cpp version or commit, the compiler and platform, the settings and loader
 used, and the smallest template and data that show the problem. Use disposable files in a
 reproduction, never real secrets or host files.
 

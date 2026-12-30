@@ -1,6 +1,6 @@
-# Jinja2C++ API reference {#mainpage}
+# Jinja2Cpp API reference {#mainpage}
 
-Jinja2C++ is a C++17 implementation of the Python [Jinja2](https://jinja.palletsprojects.com)
+Jinja2Cpp is a C++17 implementation of the Python [Jinja2](https://jinja.palletsprojects.com)
 template engine. This reference is generated from the public headers in `include/jinja2cpp/`.
 
 Where to start:

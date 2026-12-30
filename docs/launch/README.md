@@ -55,7 +55,7 @@ Rules were read on 2026-12-28. Read the rules page again on the day of posting.
 | T+3 | Hugging Face forum | [Show and Tell](https://discuss.huggingface.co/t/about-the-show-and-tell-category/30513) | |
 | T+4 | r/Python | showcase post | Showcase format **not verified**; read the sidebar |
 | T+4 | isocpp.org | [Suggest an article](https://isocpp.org/blog/suggest) | link to the announcement |
-| T+7 | awesome-cpp | update the entry | Jinja2C++ is already listed under a "almost full-conformance" line; one PR with a new line ([rules](https://github.com/fffaraz/awesome-cpp/blob/master/CONTRIBUTING.md): spam means a block) |
+| T+7 | awesome-cpp | update the entry | Jinja2Cpp is already listed under a "almost full-conformance" line; one PR with a new line ([rules](https://github.com/fffaraz/awesome-cpp/blob/master/CONTRIBUTING.md): spam means a block) |
 | T+7 | [awesome-local-llm](https://github.com/rafska/awesome-local-llm) or [Awesome-LLM-Inference-Engine](https://github.com/sihyeong/Awesome-LLM-Inference-Engine) | new entry | Low value for a template library; submit only if a section fits |
 | T+7 on | runtimes | issue or discussion each | the table in [0620](../tasks/0620-llm-runtime-integration-kit.md) |
 

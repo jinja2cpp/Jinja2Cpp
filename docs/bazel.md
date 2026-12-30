@@ -1,6 +1,6 @@
-# Using Jinja2C++ with Bazel
+# Using Jinja2Cpp with Bazel
 
-Jinja2C++ is a Bzlmod module (docs/tasks/0245, 0697). CMake is still the reference build; the Bazel build covers the library, the
+Jinja2Cpp is a Bzlmod module (docs/tasks/0245, 0697). CMake is still the reference build; the Bazel build covers the library, the
 bindings, the C API, the command-line tool and the tests.
 
 ## As a dependency

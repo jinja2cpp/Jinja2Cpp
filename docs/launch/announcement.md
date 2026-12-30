@@ -4,9 +4,9 @@ Draft, not published. Numbers: the table in [README.md](README.md#numbers).
 
 ---
 
-# Jinja2C++ 2.0
+# Jinja2Cpp 2.0
 
-Jinja2C++ renders Jinja2 templates in C++, and now in Python. 2.0 is the first release since 1.3.2
+Jinja2Cpp renders Jinja2 templates in C++, and now in Python. 2.0 is the first release since 1.3.2
 in June 2024.
 
 ```bash
@@ -22,7 +22,7 @@ target_link_libraries(my_app PRIVATE jinja2cpp::jinja2cpp)
 ## What changed since 1.3.2
 
 - **It behaves like Python Jinja2.** Jinja2 3.1 is the reference, for output and for errors. On a
-  corpus of 2623 templates that several engines can be compared on, Jinja2C++ matches 2600. Every
+  corpus of 2623 templates that several engines can be compared on, Jinja2Cpp matches 2600. Every
   difference is [listed](../parity.md).
 - **Templates from users.** Limits on steps, time, output and memory, a file loader that stays in
   its root, and an optional sandbox. The [trust model](../security.md) says what is promised and
@@ -46,7 +46,7 @@ cases where another engine wins.
 
 ## What it costs
 
-Jinja2C++ is a compiled library, not a header. A small static program grows by about 6 MiB, where
+Jinja2Cpp is a compiled library, not a header. A small static program grows by about 6 MiB, where
 header-only engines add under 0.6 MiB, and a clean build takes under three minutes on our runner.
 If you need a small subset of Jinja and every kilobyte counts, one of those engines fits better.
 
@@ -72,4 +72,4 @@ Details: [python.md](../python.md).
 
 ## Thanks
 
-Jinja2C++ was created by flexferrum, who is no longer with us. This release builds on their work.
+Jinja2Cpp was created by flexferrum, who is no longer with us. This release builds on their work.

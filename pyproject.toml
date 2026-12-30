@@ -8,7 +8,7 @@ build-backend = "scikit_build_core.build"
 [project]
 name = "jinja2cpp"
 version = "2.0.0"
-description = "Jinja2C++ as a Python module: Jinja2's templates rendered by a C++ engine"
+description = "Jinja2Cpp as a Python module: Jinja2's templates rendered by a C++ engine"
 readme = "docs/python.md"
 license = "MPL-2.0"
 requires-python = ">=3.12"

@@ -1,6 +1,6 @@
-# Jinja2C++ roadmap
+# Jinja2Cpp roadmap
 
-Jinja2C++ is being prepared for **2.0**, its first release since 1.3.2 (June 2024). This page
+Jinja2Cpp is being prepared for **2.0**, its first release since 1.3.2 (June 2024). This page
 says what 2.0 brings, what still has to happen before it is tagged, and what comes after. It
 gives no dates: 2.0 ships when its gates pass, and there will be no beta.
 

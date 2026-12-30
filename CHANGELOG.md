@@ -123,10 +123,10 @@ the deprecated names. In short, besides the entries below:
 
 - Boost is no longer a dependency of the library (docs/tasks/0230). The installed package
   names no Boost in any dependencies mode: the internal mode no longer installs Boost's
-  headers and libraries next to Jinja2C++, the installed CMake config no longer calls
+  headers and libraries next to Jinja2Cpp, the installed CMake config no longer calls
   `find_dependency(Boost)`, and the exported target no longer defines
   `BOOST_SYSTEM_NO_DEPRECATED` and `BOOST_ERROR_CODE_HEADER_ONLY`. A consumer that used the
-  Boost installed with Jinja2C++, or relied on those defines, must provide them itself. The
+  Boost installed with Jinja2Cpp, or relied on those defines, must provide them itself. The
   `external-boost` dependencies mode is deprecated (it now builds as `internal`), and Conan
   builds use a header-only Boost.
 

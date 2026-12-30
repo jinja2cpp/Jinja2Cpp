@@ -5,9 +5,9 @@ links on the day. Numbers: the table in [README.md](README.md#numbers).
 
 ## r/cpp
 
-**Title:** Jinja2C++ 2.0: Jinja2 templates in C++17, checked against Python Jinja2
+**Title:** Jinja2Cpp 2.0: Jinja2 templates in C++17, checked against Python Jinja2
 
-> Jinja2C++ 2.0 is out, the first release in two and a half years.
+> Jinja2Cpp 2.0 is out, the first release in two and a half years.
 >
 > The goal is that a template renders in C++ what it renders in Python, including errors. On our
 > comparison corpus it matches 2600 of 2623 cases, and every difference is documented.
@@ -38,7 +38,7 @@ Do not ask anyone to vote or comment.
 
 **Title:** C++ Jinja engine that renders Hugging Face chat templates byte-identically to transformers
 
-> I maintain Jinja2C++. 2.0 renders all 106 distinct chat templates of the most-downloaded Hub
+> I maintain Jinja2Cpp. 2.0 renders all 106 distinct chat templates of the most-downloaded Hub
 > models byte for byte as transformers does with our test conversations (245 models; the sweep of
 > the C++ preset runs weekly).
 >
@@ -54,7 +54,7 @@ Do not ask anyone to vote or comment.
 
 ## Hugging Face forum (Show and Tell)
 
-**Title:** Jinja2C++ 2.0: chat templates rendered as transformers renders them, in C++ and Python
+**Title:** Jinja2Cpp 2.0: chat templates rendered as transformers renders them, in C++ and Python
 
 The r/LocalLLaMA text, plus:
 
@@ -80,22 +80,22 @@ The r/LocalLLaMA text, plus:
 
 ## isocpp.org (Suggest an article)
 
-> **Jinja2C++ 2.0 released.** A C++17 implementation of the Jinja2 template language, checked
+> **Jinja2Cpp 2.0 released.** A C++17 implementation of the Jinja2 template language, checked
 > against Python Jinja2, with limits for untrusted templates and a C API. `<announcement>`
 
 ## awesome-cpp
 
 Replace the existing line, keeping its place in the list:
 
-> `* [Jinja2C++](https://github.com/jinja2cpp/Jinja2Cpp) - Jinja2 templates, checked against Python Jinja2. [MPL2] [website](https://jinja2cpp.github.io/)`
+> `* [Jinja2Cpp](https://github.com/jinja2cpp/Jinja2Cpp) - Jinja2 templates, checked against Python Jinja2. [MPL2] [website](https://jinja2cpp.github.io/)`
 
 ## Runtime maintainers
 
 One issue per project, from the table in [0620](../tasks/0620-llm-runtime-integration-kit.md).
 
-> **Title:** Jinja2C++ as an option for chat templates
+> **Title:** Jinja2Cpp as an option for chat templates
 >
-> I maintain Jinja2C++. Version 2.0 renders the chat templates of the most-downloaded Hub models as
+> I maintain Jinja2Cpp. Version 2.0 renders the chat templates of the most-downloaded Hub models as
 > transformers does (with our test conversations), and there is a small adapter for your API: `<link to docs/llm-runtimes.md>`.
 > The cost is size, about 6 MiB static. If `<current engine>` already covers your templates, no
 > action is needed. If you have templates that render wrongly today, I would like to see them.

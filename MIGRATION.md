@@ -1,4 +1,4 @@
-# Migrating from Jinja2C++ 1.x to 2.0
+# Migrating from Jinja2Cpp 1.x to 2.0
 
 This file lists the changes a 1.x user has to act on, with the task that made each one.
 Most C++ renames are mechanical and `scripts/jinja2cpp_migrate.py` does them; template
@@ -99,7 +99,7 @@ under "Template behaviour".
 | `TemplateEnv::IsEqual`, `TimePoint`, `TimeStamp` | implementation details, gone | by hand |
 | `ApplyGlobals(ValuesMap&)` callbacks | take `const ValuesMap&` | by hand |
 | `ValuesMap` as a `std::unordered_map` | `jinja2::OrderedMap`: insertion order, no bucket API, node handles, `hash_function`, `key_eq`, `get_allocator` | by hand |
-| `std::cout`, `std::cerr`, `std::cin` through a Jinja2C++ header | the public headers include `<iosfwd>`, not `<iostream>` | by hand: `#include <iostream>` (or `<sstream>`, `<fstream>`) where you use them |
+| `std::cout`, `std::cerr`, `std::cin` through a Jinja2Cpp header | the public headers include `<iosfwd>`, not `<iostream>` | by hand: `#include <iostream>` (or `<sstream>`, `<fstream>`) where you use them |
 | `namespace jinja2 { class Value; }` forward declarations | `#include <jinja2cpp/fwd.h>` (everything is in the inline namespace `jinja2::v2`) | by hand |
 | `namespace jinja2 { namespace detail { template<> struct Reflector<T> ... } }` | `template<> struct jinja2::detail::Reflector<T>` (MSVC does not see through the inline namespace) | by hand |
 | `nonstd::optional`, `nonstd::nullopt`, `nonstd::string_view` (in overrides of `IListItemAccessor::GetSize` and `IFilesystemHandler::GetLastModificationDate`, and anywhere the headers brought them) | `std::optional`, `std::nullopt`, `std::string_view`: the public headers no longer include the -lite libraries | `--rewrite` (also `<nonstd/optional.hpp>`, `<nonstd/string_view.hpp>`) |
@@ -251,7 +251,7 @@ Python's answers. `|last`, `|length`, `|count`, `|random` and a slice of such a 
 (`'generator' object is not reversible`, `object of type 'generator' has no len()`, `'generator' object is not
 subscriptable`, and `'list_reverseiterator' object is not reversible` for `|last` or a slice of `reverse`'s result). An
 index such as `(x|select)[0]` is undefined, and `is sequence` is false. Iterating (`{% for %}`, `|join`, `|sum`,
-`|list`) is unchanged. Put `|list` after the filter; it works in Python Jinja2 and in every Jinja2C++ version:
+`|list`) is unchanged. Put `|list` after the filter; it works in Python Jinja2 and in every Jinja2Cpp version:
 
 ```jinja
 {{ x | select('even') | last }}                 {# 1.x: last item; 2.0: error #}
@@ -328,7 +328,7 @@ The include paths are unchanged, and every component is installed whatever the b
 *Task [0303](docs/tasks/0303-retire-rapidjson-backend.md), decision D20 in
 [docs/release-2.0.md](docs/release-2.0.md).*
 
-Jinja2C++ 2.0 no longer ships `jinja2cpp/binding/rapid_json.h`, no longer fetches a patched
+Jinja2Cpp 2.0 no longer ships `jinja2cpp/binding/rapid_json.h`, no longer fetches a patched
 RapidJSON, and rejects `-DJINJA2CPP_WITH_JSON_BINDINGS=rapid` (and `rapidjson` in
 `JINJA2CPP_TEST_BINDINGS`) at configure time. `{% meta %}`
 blocks are read by the library's own JSON reader, so nothing in the library needs RapidJSON.

@@ -1,6 +1,6 @@
-# Jinja2C++ feature parity map
+# Jinja2Cpp feature parity map
 
-How far Jinja2C++ is from Python [Jinja2](https://jinja.palletsprojects.com/) 3.1, area by
+How far Jinja2Cpp is from Python [Jinja2](https://jinja.palletsprojects.com/) 3.1, area by
 area, and which task in `docs/tasks/` closes each gap.
 
 Every statement marked with a case id is backed by the differential corpus in
@@ -339,7 +339,7 @@ Jinja2 (0233).
 
 ## Autoescape (`autoescape`)
 
-Off by default in both engines. Since 0025 Jinja2C++ has `Settings::autoescape`, the
+Off by default in both engines. Since 0025 Jinja2Cpp has `Settings::autoescape`, the
 `{% autoescape %}` block and Markup: a string value carries a markup flag that `safe`,
 `escape`, `forceescape`, `tojson`, macros and block `set` set, that the `escaped` test reads,
 and that `+`, `%`, `format`, `join`, `replace` and the case and padding filters follow as
@@ -357,7 +357,7 @@ Markup, `truncate` and the `Markup('...')` repr follow Python too (`autoescape.m
 
 ## Errors (`errors`)
 
-Jinja2C++ rejects what Jinja2 rejects across the 129 cases of the `errors` area (unclosed
+Jinja2Cpp rejects what Jinja2 rejects across the 129 cases of the `errors` area (unclosed
 blocks, expressions and comments, `else` after `else`, `set` without a value, double
 `extends`, unpacking count mismatches, invalid filter arguments, unknown tests and filters).
 Only the fact of an error is compared, not the message or the line.
@@ -379,7 +379,7 @@ Only the fact of an error is compared, not the message or the line.
 
 ## API level (not corpus-checked)
 
-| Jinja2 feature | Jinja2C++ | Status | Task |
+| Jinja2 feature | Jinja2Cpp | Status | Task |
 |---|---|---|---|
 | `DictLoader`, `FileSystemLoader`, `PrefixLoader` | `MemoryFileSystem`, `RealFileSystem`, `AddFilesystemHandler(prefix, ...)` | ✅ | |
 | `ChoiceLoader` | several handlers on one prefix: tried in registration order, the first that opens the name wins; a cached template stays with the handler that loaded it, as in Jinja2 (`FilesystemHandlerTest.SeveralHandlers*`) | ✅ | |
@@ -399,7 +399,7 @@ Only the fact of an error is compared, not the message or the line.
 
 ## Oracle pin
 
-Python Jinja2 at one pinned pair is the oracle; Jinja2C++ 2.0 follows exactly that pair
+Python Jinja2 at one pinned pair is the oracle; Jinja2Cpp 2.0 follows exactly that pair
 (decision D7 in [release-2.0.md](release-2.0.md), task 0186). The pair is stated once per
 file and every consumer reads it from there:
 
@@ -416,7 +416,7 @@ Policy: one pair per release, moved deliberately and never by a dependency bot. 
 generated Unicode headers in `src/` and the checked-in `expected/` files are tied to the
 pair and checked in CI (`gen_*.py --check`, `generate.py --check`), so a half-done bump
 fails. A pair may be newer than the one a user has installed; a user who wants to know how
-Jinja2C++ compares with another Jinja2 uses the oracle selection of task 0186 (phase 1),
+Jinja2Cpp compares with another Jinja2 uses the oracle selection of task 0186 (phase 1),
 not a different build of the library.
 
 Bump checklist (one PR):

@@ -13,7 +13,7 @@ Drafts, not submitted. Deadlines read on 2026-12-28.
 **Title:** Same output as Python: differential testing of a C++ reimplementation
 
 A C++ library that promises to behave like a Python one cannot be specified by hand. This talk shows
-how Jinja2C++ uses Python Jinja2 as an executable specification: a corpus both engines render, an
+how Jinja2Cpp uses Python Jinja2 as an executable specification: a corpus both engines render, an
 allow-list of known differences that only shrinks, fuzzing that compares the two, and the places
 where C++ should not copy Python (shared mutable objects, unbounded integers). The audience leaves
 with a method for any port or rewrite.
@@ -26,7 +26,7 @@ differences; what it still misses.
 **Title:** Views that outlive their owners: lifetime bugs in a C++17 template engine
 
 Borrowing instead of copying is where an interpreter gets its speed and most of its memory bugs.
-Cases from Jinja2C++: lazy generators, closures kept past a loop, reflected host values. What found
+Cases from Jinja2Cpp: lazy generators, closures kept past a loop, reflected host values. What found
 them (sanitizers, fuzzing, a TLA+ model of the cycle collector), what each cost in performance, and
 what we would design differently.
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate docs/comparison.md: Jinja2C++ against Python Jinja2 and the other template engines.
+"""Generate docs/comparison.md: Jinja2Cpp against Python Jinja2 and the other template engines.
 
 The page is built from the outputs of four commands, so every number in it can be rerun:
 
@@ -47,7 +47,7 @@ ROOT = HERE.parent
 
 # Display names, in column order; the keys are the names run.py and the drivers use
 SPEED_ENGINES = [("inja", "inja"), ("minja", "minja"), ("minijinja", "MiniJinja"), ("tera", "Tera")]
-ROBUSTNESS_ENGINES = [("jinja2cpp", "Jinja2C++"), ("inja", "inja"), ("minja", "minja"),
+ROBUSTNESS_ENGINES = [("jinja2cpp", "Jinja2Cpp"), ("inja", "inja"), ("minja", "minja"),
                       ("llama", "llama.cpp engine"), ("jinjacpp", "jinja.cpp")]
 PARITY_ENGINES = ROBUSTNESS_ENGINES
 OUTCOMES = ["accepted", "rejected", "crash", "hang", "memory"]
@@ -110,12 +110,12 @@ def speed_sections(results, out):
     cases = sorted({split_name(n)[1] for n in cpp})
 
     out.append("## Speed\n")
-    out.append("Each cell is how many times faster Jinja2C++ is than the engine on that case "
-               "(engine time divided by Jinja2C++ time): above 1.00 Jinja2C++ is faster, below 1.00 the "
+    out.append("Each cell is how many times faster Jinja2Cpp is than the engine on that case "
+               "(engine time divided by Jinja2Cpp time): above 1.00 Jinja2Cpp is faster, below 1.00 the "
                "engine is. **Load** is parsing and compiling the template; **Render** is rendering it "
                "once the template is loaded. A blank cell is a case that engine cannot render as Python "
                "Jinja2 does (a different dialect, a missing feature, or different output), so it is not timed. "
-               "The first column is Jinja2C++'s own median CPU time and its coefficient of variation over the "
+               "The first column is Jinja2Cpp's own median CPU time and its coefficient of variation over the "
                "repetitions, the noise to read the ratios against. These are wall-clock CPU times of one run on "
                "one machine; runs of the same build differ by 5-15% on shared hardware, so a ratio within about "
                "10% of 1.00 is a tie. The project's own performance gate counts instructions instead "
@@ -123,7 +123,7 @@ def speed_sections(results, out):
     summary = []
     for kind in ("Render", "Load"):
         out.append(f"### {kind}\n")
-        head = "| Case | Jinja2C++ | CV | Python Jinja2 |" + "".join(f" {label} |" for _, label in columns)
+        head = "| Case | Jinja2Cpp | CV | Python Jinja2 |" + "".join(f" {label} |" for _, label in columns)
         if module:
             head += " jinja2cpp (Python module) |"
         out.append(head)
@@ -182,12 +182,12 @@ def rival_wins(results, columns, out):
             rows.append(("Python Jinja2", kind, case, cpp[name] / t, cv.get(name, 0)))
     out.append("## Where another engine is faster\n")
     if not rows:
-        out.append("On this run no engine is faster than Jinja2C++ on any case it renders correctly.\n")
+        out.append("On this run no engine is faster than Jinja2Cpp on any case it renders correctly.\n")
         return rows
-    out.append("Every case and engine in this run where the engine's median time is below Jinja2C++'s. "
+    out.append("Every case and engine in this run where the engine's median time is below Jinja2Cpp's. "
                "*Advantage* is how many times faster the engine is. A difference smaller than the CV of "
-               "Jinja2C++'s own repetitions is within the noise.\n")
-    out.append("| Engine | Phase | Case | Advantage | Jinja2C++ CV |")
+               "Jinja2Cpp's own repetitions is within the noise.\n")
+    out.append("| Engine | Phase | Case | Advantage | Jinja2Cpp CV |")
     out.append("|---|---|---|---:|---:|")
     for label, kind, case, adv, noise in sorted(rows, key=lambda r: (-r[3], r[0], r[2])):
         out.append(f"| {label} | {kind} | {case} | {adv:.2f}x | {noise * 100:.0f}% |")
@@ -208,7 +208,7 @@ def parity_section(parity, out):
                "crash, a hang or a memory blow-up never counts. The corpus is written against Python Jinja2, so "
                "it measures how closely an engine follows Jinja2, not how good its own dialect is: inja has its own "
                "syntax and is not trying to be Jinja2. The cases that need an environment option or loader files "
-               "(about a third of the corpus) are in `docs/parity.md` for Jinja2C++ only. The cases Jinja2C++ does not "
+               "(about a third of the corpus) are in `docs/parity.md` for Jinja2Cpp only. The cases Jinja2Cpp does not "
                "match are its recorded divergences (`test/parity/divergences/`), each with a reason and an owning "
                "task.\n")
     out.append("| Area | Cases |" + "".join(f" {label} |" for _, label in engines))
@@ -238,7 +238,7 @@ def robustness_section(robustness, injection, out):
                    "*Rejected* and *accepted* are not grades: an engine that accepts almost everything is not "
                    "more correct. A crash is a signal, a sanitizer report or an abort (a stack overflow counts); "
                    "a hang ran past the time cap; a memory blow-up hit the cap or `bad_alloc`. Only counts are "
-                   "published, never an input that takes an engine down. The inputs are Jinja2C++'s own corpus, "
+                   "published, never an input that takes an engine down. The inputs are Jinja2Cpp's own corpus, "
                    "so a rival's counts are a floor on what a template author or an attacker can do, not a "
                    "ranking. MiniJinja and Tera are Rust and are not in this table.\n")
         out.append("| Engine | Accepted | Rejected | Crashes | Hangs | Memory blow-ups |")
@@ -258,11 +258,11 @@ def robustness_section(robustness, injection, out):
     out.append("A chat server renders text from users into a prompt, and that text may hold a model's special "
                "token (`<|im_start|>`). `injection_probe` renders each chat template with each conversation, "
                "then again with 15 special tokens appended to every message, and counts the tokens the "
-               "injection added to the output. Jinja2C++ breaks the tokens that come from a value "
+               "injection added to the output. Jinja2Cpp breaks the tokens that come from a value "
                "(prompt autoescape); llama.cpp marks them and relies on the server to tokenize the marked text "
                "as plain text, so a token that lands in marked text is not a leak but one outside it is.\n")
     out.append("```text")
-    out.append(injection.strip())
+    out.append(injection.strip().replace("Jinja2C++", "Jinja2Cpp"))
     out.append("```\n")
 
 
@@ -285,7 +285,7 @@ def threads_section(threads, out):
         return
     out.append("A server renders one loaded template from many threads. Each cell is renders per second of one "
                "shared template (`jinja2cpp_bench --threads`, real time), and the last column is how many "
-               "times the one-thread rate the highest thread count reaches. Jinja2C++ shares nothing "
+               "times the one-thread rate the highest thread count reaches. Jinja2Cpp shares nothing "
                "mutable between renders (docs/api-2.0.md), so the rate should grow with the cores; a runner's "
                "virtual CPUs share cores, so read the scaling against the physical core count. The rival "
                "engines are not measured here: none of them documents rendering one template from several "
@@ -346,7 +346,7 @@ def hub_section(hub, out):
     out.append("The point of an engine for LLM runtimes is the chat templates real models ship. "
                "`scripts/hub_sweep.py` reads the templates of the most-downloaded text-generation models on the "
                "Hugging Face Hub, keeps each distinct template once, and renders each with a fixed set of "
-               "conversations through Jinja2C++ (the `ConfigureForChatTemplates` preset) and through the pinned "
+               "conversations through Jinja2Cpp (the `ConfigureForChatTemplates` preset) and through the pinned "
                "`transformers`, whose output is the reference. Identical means byte for byte, including the "
                "cases where both reject the input.\n")
     out.append(f"**{c['identical']} of {s['unique_templates']} unique templates render byte-identically** "
@@ -367,10 +367,10 @@ def footprint_section(footprint, minsize, out):
         return
     small = {r["name"]: r["added_kib"] for r in (minsize or {}).get("rows", [])}
     out.append("Runtimes pick an engine for what it adds to a program and for what it takes to build, so this is "
-               "the table where Jinja2C++ is behind. Each row is a hello-world program (load one template, "
+               "the table where Jinja2Cpp is behind. Each row is a hello-world program (load one template, "
                "render it) built with `-ffunction-sections` and `--gc-sections`; *added* is the stripped size "
                "minus the stripped empty program, and the clean build includes every library the program needs "
-               "(ccache off). Jinja2C++ is a compiled library with every filter, the sandbox, autoescape, "
+               "(ccache off). Jinja2Cpp is a compiled library with every filter, the sandbox, autoescape, "
                "narrow and wide strings and the Unicode tables; the rivals are header-only and implement a "
                "subset, which the parity and robustness sections count. Task 0699 is about the size.\n")
     out.append("| Engine | Added, Release (KiB) | Added, -Os (KiB) | Clean build (s) | Headers (count, KiB) | "
@@ -383,11 +383,11 @@ def footprint_section(footprint, minsize, out):
     env = footprint.get("environment", {})
     out.append("")
     out.append(f"{env.get('compiler', 'compiler unknown')} on {env.get('system', 'unknown system')} "
-               f"({env.get('machine', '?')}), Jinja2C++ commit `{env.get('commit', '?')}`. A consumer of the "
+               f"({env.get('machine', '?')}), Jinja2Cpp commit `{env.get('commit', '?')}`. A consumer of the "
                "library includes a few headers where a header-only engine compiles its whole implementation into "
                "the consumer's translation unit; the build-time column carries that cost. The three cross-builds "
                "(Android arm64, the iOS simulator, Emscripten) are in `.github/workflows/cross-build.yml`.\n")
-    out.append("**License.** Jinja2C++ is MPL-2.0 (`docs/licensing.md`): file-level copyleft. If you change one "
+    out.append("**License.** Jinja2Cpp is MPL-2.0 (`docs/licensing.md`): file-level copyleft. If you change one "
                "of its files and ship the result, you publish that change to the file; your own code that calls "
                "or links the library stays yours and can be closed source, in a product you sell. You ship the "
                "license notice and `THIRD-PARTY-NOTICES.txt` with it. inja, minja and llama.cpp's engine are MIT "
@@ -430,7 +430,7 @@ def headline(results, summary, columns, parity, robustness, module, hub, footpri
     for kind, py_ratios, ratios in summary:
         if py_ratios:
             faster = sum(1 for r in py_ratios if r > 1)
-            bullets.append(f"**{kind} vs Python Jinja2:** Jinja2C++ is faster on {faster} of {len(py_ratios)} cases, "
+            bullets.append(f"**{kind} vs Python Jinja2:** Jinja2Cpp is faster on {faster} of {len(py_ratios)} cases, "
                            f"{geomean(py_ratios):.2f}x on the geometric mean.")
         for key, label in columns:
             values = [r for _, r in ratios[key]]
@@ -443,13 +443,13 @@ def headline(results, summary, columns, parity, robustness, module, hub, footpri
         if mine is not None:
             others = ", ".join(f"{label} {parity['engines'][k]['total']}" for k, label in PARITY_ENGINES
                                if k != "jinja2cpp" and k in parity["engines"])
-            bullets.append(f"**Parity with Python Jinja2:** Jinja2C++ renders {mine} of {parity['cases']} corpus "
+            bullets.append(f"**Parity with Python Jinja2:** Jinja2Cpp renders {mine} of {parity['cases']} corpus "
                            f"cases identically ({others}).")
     if robustness:
         mine = robustness["engines"].get("jinja2cpp")
         if mine:
             bad = sum(s[o] for s in mine.values() for o in ("crash", "hang", "memory"))
-            bullets.append(f"**Robustness:** {bad} crashes, hangs or memory blow-ups for Jinja2C++ on "
+            bullets.append(f"**Robustness:** {bad} crashes, hangs or memory blow-ups for Jinja2Cpp on "
                            f"{sum(robustness['inputs'].values())} inputs.")
     if module:
         bullets.append(f"**Python module:** {module[0]} of {module[1]} parity corpus cases render as Python Jinja2 renders them through the `jinja2cpp` module.")
@@ -458,10 +458,10 @@ def headline(results, summary, columns, parity, robustness, module, hub, footpri
                        f"models render byte-identically to `transformers` ({hub[2]} of {hub[3]} models).")
     if footprint:
         rows = {r["name"]: r for r in footprint["rows"]}
-        mine = rows.get("Jinja2C++ static")
-        rivals = [r["added_kib"] for n, r in rows.items() if not n.startswith("Jinja2C++")]
+        mine = rows.get("Jinja2Cpp static")
+        rivals = [r["added_kib"] for n, r in rows.items() if not n.startswith("Jinja2Cpp")]
         if mine and rivals:
-            bullets.append(f"**Where Jinja2C++ is behind, footprint:** a static program adds {mine['added_kib'] / 1024:.1f} MiB "
+            bullets.append(f"**Where Jinja2Cpp is behind, footprint:** a static program adds {mine['added_kib'] / 1024:.1f} MiB "
                            f"where the header-only rivals add {min(rivals) / 1024:.2f}-{max(rivals) / 1024:.2f} MiB, "
                            f"and takes {mine['build_seconds']:.0f} s to build clean (MPL-2.0 against their MIT and Apache-2.0).")
     out.extend(f"- {b}" for b in bullets)
@@ -493,6 +493,10 @@ def main():
 
     threads, hub = load(args.threads), load(args.hub)
     footprint, minsize = load(args.footprint), load(args.footprint_minsize)
+    # Footprint artifacts written before the rows were renamed say "Jinja2C++ static" and so on.
+    for table in (footprint, minsize):
+        for row in table["rows"] if table else ():
+            row["name"] = row["name"].replace("Jinja2C++", "Jinja2Cpp")
     module_tests = args.module_tests.read_text(encoding="utf-8") if args.module_tests else ""
     commit = args.commit or git("rev-parse", "--short=9", "HEAD") or "unknown"
     date = args.date or datetime.date.today().isoformat()
@@ -500,12 +504,12 @@ def main():
 
     out = ["<!-- Generated by bench/report.py from bench/run.py, bench/parity_matrix.py and "
            "bench/robustness/run.py output (and the thread, module, Hub and footprint reports). Do not edit by hand: regenerate it (see Reproduce). -->",
-           "# Jinja2C++ compared with other template engines\n",
+           "# Jinja2Cpp compared with other template engines\n",
            f"Measured {date} on commit `{commit}`. "
            f"{ctx.get('num_cpus', '?')} CPUs at {ctx.get('mhz_per_cpu', '?')} MHz, "
-           f"{ctx.get('library_build_type', 'release')} build of Jinja2C++.\n",
+           f"{ctx.get('library_build_type', 'release')} build of Jinja2Cpp.\n",
            "This page is generated, not written: the tables are the output of the commands under "
-           "[Reproduce](#reproduce), and a release regenerates it. It lists where Jinja2C++ is behind "
+           "[Reproduce](#reproduce), and a release regenerates it. It lists where Jinja2Cpp is behind "
            "as well as where it is ahead, and it compares only what can be compared: a case an engine "
            "cannot render as Python Jinja2 does is left out of its column instead of being timed.\n"]
     speed = []
@@ -529,7 +533,7 @@ def main():
     out.append("## Engines and versions\n")
     out.append("| Engine | Version |")
     out.append("|---|---|")
-    out.append(f"| Jinja2C++ | commit `{commit}` |")
+    out.append(f"| Jinja2Cpp | commit `{commit}` |")
     for label, version in pinned_versions().items():
         out.append(f"| {label} | {version} |")
     out.append("")

@@ -4,8 +4,8 @@
   1. Checks that jinja2cpp_bench and Python Jinja2 render every case to the same text
      (a benchmark that does different work on the two sides compares nothing).
   2. Runs jinja2cpp_bench (median of --repetitions) and bench/python_bench.py.
-  3. Prints a Markdown table: Jinja2C++ time, Python Jinja2 time, and the speedup
-     (Python / C++; above 1 means Jinja2C++ is faster). With --baseline, adds the
+  3. Prints a Markdown table: Jinja2Cpp time, Python Jinja2 time, and the speedup
+     (Python / C++; above 1 means Jinja2Cpp is faster). With --baseline, adds the
      change against an earlier results file and exits with 2 when a benchmark got
      slower than --threshold.
   4. With --python-module, also times every case through the Python module jinja2cpp
@@ -15,7 +15,7 @@
      shows next to both engines (docs/tasks/0355, 0246).
   5. With --engines build-rel/bench/engines_bench (-DJINJA2CPP_BENCH_WITH_OTHER_ENGINES=ON),
      also runs inja and minja on every case where their output matches Python Jinja2's,
-     and adds a column per engine: its time and how many times faster Jinja2C++ is.
+     and adds a column per engine: its time and how many times faster Jinja2Cpp is.
      --engines repeats: build-rel/bench/rust_engines_bench (-DJINJA2CPP_BENCH_WITH_RUST_ENGINES=ON)
      adds MiniJinja and Tera the same way.
 
@@ -161,7 +161,7 @@ def main():
                 if not args.filter or re.search(args.filter, bench):
                     others.setdefault(engine, {})[bench] = t
 
-    header = "| Benchmark | Jinja2C++ | CV | Python Jinja2 | Speedup |"
+    header = "| Benchmark | Jinja2Cpp | CV | Python Jinja2 | Speedup |"
     rule = "|---|---:|---:|---:|---:|"
     if base:
         header += " vs baseline |"
