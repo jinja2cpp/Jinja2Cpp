@@ -679,8 +679,8 @@ TEST_F(LimitsEnvTest, RenderTimeHeavySteps)
 }
 
 // One long step stops at the deadline inside the step (docs/tasks/0282): each of these is a handful of steps. Those over
-// many items would run for minutes, or hours; the ones over one string, linear since docs/tasks/0731, for longer than
-// the deadline
+// many items would run for minutes, or hours; the ones over one string, linear since docs/tasks/0731, for at
+// least ten times the deadline in an optimized build, as a CI machine can be five times faster than another
 struct LongStepCase
 {
     std::string name;
@@ -695,18 +695,18 @@ std::vector<LongStepCase> LongStepCases()
     const std::string items = "{% set a = 'a' * 4000000 ~ 'b' %}{% set same = [a] * 100000 %}"
                               "{% set other = ['a' * 4000000 ~ 'c'] * 100000 %}";
     return {
-        { "ReplaceFilter", search + "{{ hay|replace(needle, 'c') }}" },
-        { "ReplaceMethod", search + "{{ hay.replace(needle, 'c') }}" },
+        { "ReplaceFilter", search + "{% for _ in range(10) %}{{ hay|replace(needle, 'c')|length }}{% endfor %}" },
+        { "ReplaceMethod", search + "{% for _ in range(10) %}{{ hay.replace(needle, 'c')|length }}{% endfor %}" },
         { "FindMethod", search + "{{ hay.find(needle) }}" },
         { "RfindMethod", search + "{{ hay.rfind(needle) }}" },
         { "CountMethod", search + "{{ hay.count(needle) }}" },
-        { "SplitMethod", search + "{{ hay.split(needle) }}" },
-        { "PartitionMethod", search + "{{ hay.partition(needle) }}" },
-        { "InString", search + "{{ needle in hay }}" },
-        { "StripSet", "{{ ('ab' * 2000000).strip('c' * 1000000 ~ 'ab') }}" },
-        { "UrlizeBrackets", "{{ ('(' * 4000000)|urlize }}" },
-        { "UrlizeTail", "{{ ('www.a.com' ~ ')' * 4000000)|urlize }}" },
-        { "Striptags", "{{ ('<b>x' * 4000000)|striptags }}" },
+        { "SplitMethod", search + "{% for _ in range(10) %}{{ hay.split(needle)|length }}{% endfor %}" },
+        { "PartitionMethod", search + "{% for _ in range(10) %}{{ hay.partition(needle)|length }}{% endfor %}" },
+        { "InString", search + "{% for _ in range(10) %}{{ needle in hay }}{% endfor %}" },
+        { "StripSet", "{{ ('ab' * 20000000).strip('c' * 1000000 ~ 'ab') }}" },
+        { "UrlizeBrackets", "{{ ('(' * 16000000)|urlize }}" },
+        { "UrlizeTail", "{{ ('www.a.com' ~ ')' * 16000000)|urlize }}" },
+        { "Striptags", "{{ ('<b>x' * 10000000)|striptags }}" },
         { "ListEquality", items + "{{ same == [a ~ ''] * 100000 }}" },
         { "InList", items + "{{ a in other }}" },
         { "ListIndex", items + "{{ same.index(other[0]) }}" },
