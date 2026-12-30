@@ -3971,3 +3971,102 @@ TEST(PublicHostObjectTest, AHostBuiltTupleStaysATuple)
     ExpectBoth("(1, 2)|[1, 2]", "{{ tup }}|{{ lst }}", params);
     ExpectBoth("tuple|list", "{{ tup.__class__.__name__ }}|{{ lst.__class__.__name__ }}", params);
 }
+
+namespace
+{
+// A sequence of rows, each the values it holds, that takes a row of two apart itself (IHostObject::PairAtTo)
+class RowSequence final : public IHostObject
+{
+public:
+    struct Reads
+    {
+        int items = 0;
+        int pairs = 0;
+    };
+
+    RowSequence(std::vector<ValuesList> rows, Reads& reads, bool writesSecond = true)
+        : m_rows(std::move(rows))
+        , m_reads(&reads)
+        , m_writesSecond(writesSecond)
+    {
+    }
+
+    [[nodiscard]] const char* TypeName() const override { return "Rows"; }
+    [[nodiscard]] std::string Str() const override { return "rows"; }
+    [[nodiscard]] std::string Repr() const override { return "<Rows>"; }
+    [[nodiscard]] std::optional<Value> GetAttr(std::string_view name) const override
+    {
+        if (name != "pop")
+        {
+            return std::nullopt;
+        }
+        return Value(MakeCallable([this]() {
+            m_rows.pop_back();
+            return std::string();
+        }));
+    }
+    [[nodiscard]] bool IsIterable() const override { return true; }
+    [[nodiscard]] bool IsSequence() const override { return true; }
+    [[nodiscard]] std::optional<size_t> Len() const override { return m_rows.size(); }
+    [[nodiscard]] bool ItemAtTo(size_t index, HostResult& out) const override
+    {
+        ++m_reads->items;
+        if (index >= m_rows.size())
+        {
+            return false;
+        }
+        out.Set(Value(m_rows[index]));
+        return true;
+    }
+    [[nodiscard]] bool PairAtTo(size_t index, HostResult& first, HostResult& second) const override
+    {
+        if (index >= m_rows.size() || m_rows[index].size() != 2)
+        {
+            return false;
+        }
+        ++m_reads->pairs;
+        first.Set(m_rows[index][0]);
+        if (m_writesSecond)
+        {
+            second.Set(m_rows[index][1]);
+        }
+        return true;
+    }
+
+private:
+    mutable std::vector<ValuesList> m_rows;
+    Reads* m_reads;
+    bool m_writesSecond;
+};
+} // namespace
+
+TEST(PublicHostObjectTest, ALoopOverTwoNamesReadsAPairInPlace)
+{
+    const std::vector<ValuesList> rows{ { Value("a"), Value(1) }, { Value("b"), Value(ValuesList{ Value(2) }) } };
+    RowSequence::Reads reads;
+    const ValuesMap params{ { "rows", MakeHostValue<RowSequence>(rows, reads) } };
+    EXPECT_EQ("a=1;b=[2];", Render("{% for k, v in rows %}{{ k }}={{ v }};{% endfor %}", params));
+    EXPECT_EQ(2, reads.pairs);
+    EXPECT_EQ(0, reads.items);
+    EXPECT_EQ(L"a=1;b=[2];", RenderW(L"{% for k, v in rows %}{{ k }}={{ v }};{% endfor %}", params));
+    // A pair the template can see, or that a filter unpacks, is read as an item
+    reads = {};
+    ExpectBoth("a1True;b[2]True;|a;|['a', 1]['b', [2]]",
+               "{% for k, v in rows %}{{ k }}{{ v }}{{ loop.length == 2 }};{% endfor %}|{% for k, v in rows if v == 1 %}{{ k }};{% endfor %}|{% for p in rows %}{{ p }}{% endfor %}", params);
+    EXPECT_EQ(0, reads.pairs);
+    // The loop is entered again, over another list, and over the same one inside itself
+    ExpectBoth("ab;ab;|aabbab", "{% for i in 'xy' %}{% for k, v in rows %}{{ k }}{% endfor %};{% endfor %}|{% for k, v in rows %}{{ k }}{% for k, v in rows %}{{ k }}{% endfor %}{{ k if false }}{% endfor %}", params);
+}
+
+TEST(PublicHostObjectTest, ALoopOverTwoNamesUnpacksAnItemThatIsNoPairInPlace)
+{
+    RowSequence::Reads reads;
+    // What PairAtTo does not write is None
+    EXPECT_EQ("aNone", Render("{% for k, v in rows %}{{ k }}{{ v }}{% endfor %}", { { "rows", MakeHostValue<RowSequence>(std::vector<ValuesList>{ { Value("a"), Value(1) } }, reads, false) } }));
+    // A row of three fails where Jinja2 fails, after the pairs before it
+    const ValuesMap uneven{ { "rows", MakeHostValue<RowSequence>(std::vector<ValuesList>{ { Value("a"), Value(1) }, { Value("b"), Value(2), Value(3) } }, reads) } };
+    EXPECT_NE(std::string::npos, Render("{% for k, v in rows %}{{ k }}{% endfor %}", uneven).find("too many values to unpack"));
+    // A list the body shortens ends where Python's iterator does
+    const ValuesMap shrinking{ { "rows", MakeHostValue<RowSequence>(std::vector<ValuesList>{ { Value("a"), Value(1) }, { Value("b"), Value(2) }, { Value("c"), Value(3) } }, reads) } };
+    EXPECT_EQ("ab", Render("{% for k, v in rows %}{{ k }}{% if v == 1 %}{{ rows.pop() }}{% endif %}{% endfor %}", shrinking));
+}

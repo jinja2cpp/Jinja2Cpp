@@ -74,6 +74,18 @@ CASES = [
     ("int_base", "{{ '0x1A'|int(0, 16) }}|{{ '101'|int(base=2) }}"),
     ("int_float_string", "{{ '3.9'|int }}"),
     ("items", "{% for k, v in {'a': 1}|items %}{{ k }}{{ v }}{% endfor %}"),
+    # A NaN key equals nothing, itself included: a group of its own, found once (docs/tasks/0722)
+    ('groupby_nan', "{% for k, l in [{'a': s|float}, {'a': 1}]|groupby('a') %}{{ k }}={{ l|length }};{% endfor %}|{{ [[s|float]]|groupby(0)|length }}", {"ctx": {"s": "nan"}}),
+    # A loop over two names takes the pairs apart, any other reader sees tuples (docs/tasks/0722)
+    ('items_pairs_and_tuples', "{% for k, v in d|items %}{{ k }}{{ v }};{% endfor %}|{% for p in d|items %}{{ p }}{% endfor %}|{% for k, v in d|items %}{{ loop.index }}{{ k }}{{ loop.last }};{% endfor %}|{% for k, v in d|items if v > 1 %}{{ k }}{% endfor %}"),
+    ('items_of_containers', "{% for k, v in {'l': [1], 'd': {'x': 1}}|items %}{% if k == 'l' %}{% do v.append(k) %}{% endif %}{{ k }}{{ v }}{% endfor %}", {"env": {"extensions": ["do"]}}),
+    ('items_through_filters', "{{ d|items|map('last')|sum }}|{{ d|items|map('first')|join(',') }}|{{ d|items|sort }}|{{ d|items|list|length }}|{{ dict(d|items) == d }}|{% for b in d|items|batch(2) %}{{ b }}{% endfor %}"),
+    ('items_stored_no_list_methods', "{% set x = d|items %}{% do x.pop() %}{{ x|list }}", {"env": {"extensions": ["do"]}}),
+    ('items_stored_pprint', "{% set x = d|items %}{{ x|pprint|string|length > 20 }}{{ [x]|pprint|length > 20 }}{% for k, v in x %}{{ k }}{% endfor %}"),
+    ('items_read_inside_its_loop', "{% set x = d|items %}{% for k, v in x %}{{ k }}{{ v }}{% if x is iterable %}{{ x is sameas x }}{% endif %}{% endfor %}"),
+    ('items_generator_no_length', "{{ (d|items)|length }}"),
+    ('items_generator_no_subscript', "[{{ (d|items)[0] }}]"),
+    ('items_changed_dict_after', "{% set c = {'a': 1, 'b': 2} %}{% for k, v in c|items|list %}{% set _ = c.pop(k) %}{{ k }}{{ v }}{% endfor %}{{ c }}"),
     ('items_tuple_repr', "{{ {'a': 1}|items|list }}|{{ {'a': 1}|items|first }}"),
     ('items_undefined', '[{% for k, v in nope|items %}x{% endfor %}]'),
     ('items_not_mapping', '{{ l|items|list }}'),

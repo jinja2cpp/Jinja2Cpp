@@ -95,6 +95,11 @@ cd build-py/python && PYTHONPATH=$PWD python3 ../../python/tests/upstream/run.py
 `python/bench/bench_module.py` times Load and Render of every `bench/cases` case with both
 engines on a Release build of the module.
 
+Where the module stays behind Jinja2 (0713, 0722): a loop whose body does next to nothing for each item, over pairs of
+strings. `{% for k, v in x %}{{ k }}{% endfor %}` takes 43 ns an item over a list of pairs (Jinja2 34), 84 over `d|items`
+(44) and 82 over `d.items()` (38). The engine holds its own copy of each key and value, two conversions a step, where Python binds
+a reference, so the walk costs more than the body saves. A body that prints both names makes up for it.
+
 ## What works
 
 - `Environment(...)` with the delimiters, `trim_blocks`, `lstrip_blocks`,

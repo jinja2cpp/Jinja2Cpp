@@ -860,7 +860,8 @@ InternalValue GroupBy::Filter(const InternalValue& baseVal, RenderContext& conte
             return ConvertToBool(Apply2<visitors::BinaryMathOperation>(p->key, item.key, BinaryExpression::LogicalEq, compType));
         };
         auto groupEnd = p;
-        for (; groupEnd != items.end() && isSameGroup(*groupEnd); ++groupEnd)
+        // The first item is its own group's, whatever `==` says: a NaN key does not equal itself
+        for (; groupEnd != items.end() && (groupEnd == p || isSameGroup(*groupEnd)); ++groupEnd)
         {
             CountWork();
             group.push_back(groupEnd->value);
@@ -2838,20 +2839,15 @@ InternalValue ValueConverter::Items(const InternalValue& baseVal, RenderContext&
     // An undefined value yields no items, anything but a mapping is a TypeError
     if (baseVal.IsUndefined())
     {
-        return ListAdapter::CreateIterator(InternalValueList(), IteratorKind::ItemsGenerator);
+        return ListAdapter::CreateItems({});
     }
     auto map = AsMap(baseVal);
     if (!map || map->GetObjectClass())
     {
         context.GetRendererCallback()->ThrowRuntimeError(ErrorCode::InvalidValueType, ValuesList{});
     }
-    InternalValueList items;
-    for (auto& [key, value] : map->GetItemEntries())
-    {
-        items.emplace_back(ListAdapter::CreateAdapter(InternalValueList{ std::move(key), std::move(value) }).MarkAsTuple());
-    }
     // A generator, as Jinja2's do_items is (docs/tasks/0383)
-    InternalValue result = ListAdapter::CreateIterator(std::move(items), IteratorKind::ItemsGenerator);
+    InternalValue result = ListAdapter::CreateItems(map->GetItemEntries());
     if (baseVal.ShouldExtendLifetime())
     {
         result.SetParentData(baseVal);

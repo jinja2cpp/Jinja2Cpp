@@ -1071,7 +1071,9 @@ Recommend A now, C only if someone asks.
      `IHostObject` (`GetAttrTo`, `GetItemTo`, `ItemAtTo`, defaulting to `GetAttr`, `GetItem`
      and `Iterate`), plus one more sink, `HostResult::SetHostObject`: a nested host object
      (`shared_ptr` or `SetHostObject<T>(args...)` built in place) goes into the result
-     without a `Value` and a `GenericMap` made and converted back.
+     without a `Value` and a `GenericMap` made and converted back. A fourth read, `PairAtTo`
+     (0722, defaulting to "read the item instead"), gives the two items of a pair to a loop over
+     two names, so that no host object is made for a pair the loop only takes apart.
    - **D7 relaxed for host-data cases.** "Beats Python Jinja2 on every case" stays the hard
      gate. The 5% margin rule no longer binds cases dominated by host data; their remaining
      gap against the private seam is accepted. Callgrind instructions per render, Python

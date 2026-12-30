@@ -1506,6 +1506,119 @@ def test_a_pair_kept_past_its_step_stays_itself(source):
     assert results[0] == results[1]
 
 
+class Text(str):
+    """A str subclass, which the engine asks Python about"""
+
+
+@pytest.mark.parametrize("autoescape", [False, True])
+@pytest.mark.parametrize(
+    "pairs",
+    [
+        [("a", 1), ("<b>", [2]), (None, {"x": 1})],
+        (["a", 1], ("b", "\u017c\u00f3\u0142w"), [1.5, True]),
+        [("a", markupsafe.Markup("<i>")), (Text("<t>"), 2**70), ("ab", "cd")],
+        ["ab", ("c", "d"), {"e": 1, "f": 2}, "gh"],
+        [((1, 2), (3, 4)), ((5, 6), (7, 8))],
+        [],
+    ],
+)
+@pytest.mark.parametrize(
+    "source",
+    [
+        "{% for k, v in x %}{{ k }}={{ v }};{% else %}none{% endfor %}",
+        "{% for k, v in x %}{{ loop.index }}{{ k }}={{ v }}{{ loop.last }};{% endfor %}",
+        "{% for k, v in x if k %}{{ k }}={{ v }};{% endfor %}",
+        "{% for i in 'ab' %}{% for k, v in x %}{{ i }}{{ k }}{% if loop is defined %}{{ v }}{% endif %}{% endfor %}{% endfor %}",
+        "{% for k, v in x %}{% if k == 'a' %}{% continue %}{% endif %}{{ k }}{% break %}{% endfor %}",
+    ],
+)
+def test_pairs_of_a_list_unpack_as_in_jinja2(pairs, autoescape, source):
+    """A pair of a list or tuple is read where it is (0722)"""
+    results = []
+    for module in (jinja2cpp, jinja2):
+        env = module.Environment(autoescape=autoescape, extensions=["jinja2.ext.loopcontrols"])
+        results.append(env.from_string(source).render(x=pairs))
+    assert results[0] == results[1]
+
+
+@pytest.mark.parametrize("item", [("a",), ("a", 1, 2), [], 5, None, "abc"])
+def test_an_item_of_a_list_that_is_no_pair_fails_after_the_pairs_before_it(item):
+    outcomes = []
+    for module in (jinja2cpp, jinja2):
+        steps = []
+        template = module.Environment().from_string("{% for k, v in x %}{{ step(k) }}{% endfor %}")
+        with pytest.raises((module.TemplateRuntimeError, TypeError, ValueError)):
+            template.render(x=[("x", 0), ["y", 1], item], step=steps.append)
+        outcomes.append(steps)
+    assert outcomes[0] == outcomes[1] == ["x", "y"]
+
+
+@pytest.mark.parametrize(
+    "body",
+    ["{% if k < 3 %}{% do x.append((k + 10, v)) %}{% endif %}", "{% do x.pop() %}", "{% do x.clear() %}", "{% do x[0].clear() %}", "{% do x.insert(0, (0, 0)) if x|length < 9 %}"],
+)
+def test_a_list_of_pairs_changed_by_the_loop_body_is_walked_live(body):
+    results = []
+    for module in (jinja2cpp, jinja2):
+        env = module.Environment(extensions=["jinja2.ext.do"])
+        x = [[n, str(n)] for n in range(5)]
+        source = "{% for k, v in x %}" + body + "{{ k }}{{ v }};{% endfor %}"
+        try:
+            results.append((env.from_string(source).render(x=x), x))
+        except ValueError as error:
+            results.append((str(error), x))
+    assert results[0] == results[1]
+
+
+@pytest.mark.parametrize("name", ["items", "items|list", "dictsort"])
+@pytest.mark.parametrize(
+    "d",
+    [
+        {"b": 1, "a": "<x>", "C": None},
+        {2: [1], 1: {"y": 2}, 3: (4,)},
+        {"m": markupsafe.Markup("<i>"), Text("t"): Text("<u>"), "o": 2**70, "f": 1.5},
+        {},
+    ],
+)
+def test_the_pairs_of_a_dict_through_a_filter_are_jinja2s(name, d):
+    """An exact dict is read in one pass (0722)"""
+    source = (
+        "{% for k, v in d|NAME %}{{ k }}={{ v }};{% endfor %}|{% for k, v in d|NAME %}{{ loop.length }}{{ k }}{% endfor %}"
+        "|{{ d|NAME|list }}|{% set g = d|NAME %}{% for k, v in g %}{{ k }}{{ v }}{% if loop is undefined %}{{ g|first }}{% endif %}{% endfor %}|{% for p in d|NAME %}{{ p[0] }}{{ keep(p) }}{% endfor %}"
+    ).replace("NAME", name)
+    results = []
+    for module in (jinja2cpp, jinja2):
+        kept = []
+        text = module.Environment(autoescape=True).from_string(source).render(d=d, keep=lambda p: kept.append(p) or "")
+        results.append((text, kept))
+    assert results[0] == results[1]
+
+
+@pytest.mark.parametrize("body", ["{% for k, v in g %}{{ k }}{{ v }}{% endfor %}", "{{ g|list }}", "{% for p in g %}{{ p }}{% endfor %}"])
+@pytest.mark.parametrize("stored", ["{% set g = {'a': 1, 'b': [2]}|items %}", "{% set g = d|items %}"])
+def test_the_items_a_module_macro_reads_outlive_the_export(stored, body):
+    source = stored + "{% macro m() %}" + body + "{% endmacro %}"
+    results = [module.Environment().from_string(source).make_module({"d": {"x": 1, "y": (2,)}}).m() for module in (jinja2cpp, jinja2)]
+    assert results[0] == results[1]
+
+
+def test_a_dict_changed_while_its_pairs_are_converted_keeps_them():
+    """What converts a value may run Python that changes the dict: the pairs are those of the start (0722)"""
+    d = {}
+
+    class Sneaky(str):
+        # isinstance(x, Markup), which the engine asks of a str subclass, reads it
+        @property
+        def __class__(self):
+            d.clear()
+            return Sneaky
+
+    d.update({f"k{n}": Sneaky(n) if n % 3 == 0 else [n] for n in range(50)})
+    text = jinja2cpp.Environment().from_string("{% for k, v in d|items %}{{ k }},{% endfor %}").render(d=d)
+    assert text == "".join(f"k{n}," for n in range(50))
+    assert not d
+
+
 def test_a_python_tuple_an_iterator_gives_reaches_python_as_itself():
     pairs = [("a", 1), ("b", 2), ("c", 3)]
     kept = []

@@ -1033,6 +1033,8 @@ public:
     // A list of these items that is a Python iterator of this kind, not a sequence: a lazy
     // filter's generator, reversed() of a sequence (docs/tasks/0383)
     static ListAdapter CreateIterator(InternalValueList&& values, IteratorKind kind);
+    // What the `items` filter gives of `pairs`, each a tuple where it is read as an item (docs/tasks/0722)
+    static ListAdapter CreateItems(std::vector<KeyValuePair>&& pairs);
     // A view of `mapping` (dict.keys(), values(), items()) of `kind`, which reads the dict live
     // (docs/tasks/0523) and keeps it for its `mapping` (0496)
     static ListAdapter CreateDictView(InternalValue mapping, IteratorKind kind);

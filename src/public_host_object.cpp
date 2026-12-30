@@ -12,6 +12,7 @@
 #include <jinja2cpp/generic_list_iterator.h>
 #include <jinja2cpp/host_object.h>
 #include <jinja2cpp/value.h>
+#include <jinja2cpp/value_ptr.h>
 
 #include <atomic>
 #include <cstddef>
@@ -25,6 +26,7 @@
 #include <string_view>
 #include <typeinfo>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace jinja2
@@ -270,6 +272,11 @@ std::optional<std::vector<std::pair<Value, Value>>> IHostObject::Items() const
     return std::nullopt;
 }
 
+bool IHostObject::PairAtTo(size_t /*index*/, HostResult& /*first*/, HostResult& /*second*/) const
+{
+    return false;
+}
+
 std::optional<std::string> IHostObject::PrettyPrint(size_t /*indent*/, size_t /*allowance*/, size_t /*width*/, size_t /*level*/) const
 {
     return std::nullopt;
@@ -461,6 +468,40 @@ bool ReadPair(const IHostObject& object, const EngineBridge* bridge, const Gener
 class HostSequenceList final : public IndexedListAccessorImpl<HostSequenceList>
 {
 public:
+    // A walk that a loop over two names steps by pairs, which the object takes apart itself (IHostObject::PairAtTo)
+    class PairEnumerator final : public Enumerator
+    {
+    public:
+        explicit PairEnumerator(const HostSequenceList* list)
+            : Enumerator(list)
+        {
+        }
+
+        [[nodiscard]] bool YieldsPairs() const override { return true; }
+        PairStep MoveNextPair(InternalValue& first, InternalValue& second) override
+        {
+            if (!MoveNext())
+            {
+                return PairStep::End;
+            }
+            // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast): the enumerator is made for a HostSequenceList
+            const auto& list = *static_cast<const HostSequenceList*>(m_list);
+            // A read that writes nothing gives None
+            first = InternalValue(NoneValue{});
+            second = InternalValue(NoneValue{});
+            HostResultTarget firstTarget{ first, list.m_bridge, nullptr };
+            HostResultTarget secondTarget{ second, list.m_bridge, nullptr };
+            auto firstOut = detail::HostResultAccess::Make(firstTarget);
+            auto secondOut = detail::HostResultAccess::Make(secondTarget);
+            if (list.m_object->PairAtTo(m_curItem, firstOut, secondOut))
+            {
+                return PairStep::Pair;
+            }
+            first = list.GetCurrentItem(static_cast<int64_t>(m_curItem));
+            return PairStep::Item;
+        }
+    };
+
     HostSequenceList(const IHostObject* object, const EngineBridge& bridge, IntrusivePtr<const HostObjectAccessor> holder)
         : m_object(object)
         , m_bridge(&bridge)
@@ -489,6 +530,10 @@ public:
             return {};
         }
         return item;
+    }
+    [[nodiscard]] std::optional<ListAccessorEnumeratorPtr> CreateListAccessorEnumerator() const override
+    {
+        return std::make_optional<ListAccessorEnumeratorPtr>(types::in_place_type_t<PairEnumerator>{}, this);
     }
     // The items own what they hold: strings are copied, host values own their objects, lists and maps keep this one
     [[nodiscard]] bool ShouldExtendLifetime() const override { return false; }
@@ -618,9 +663,17 @@ public:
         }
         std::vector<KeyValuePair> entries;
         entries.reserve(pairs->size());
+        // Text, the most common, holds nothing of the object's: no question of what it lends
+        const auto read = [this](Value& part) {
+            if (const auto* text = std::get_if<std::string>(&part.GetData()))
+            {
+                return InternalValue::FromText(*text);
+            }
+            return ResultToEngine(std::move(part));
+        };
         for (auto& [key, value] : *pairs)
         {
-            entries.push_back(KeyValuePair{ ResultToEngine(std::move(key)), ResultToEngine(std::move(value)) });
+            entries.push_back(KeyValuePair{ read(key), read(value) });
         }
         return entries;
     }
