@@ -33,4 +33,7 @@ flat on the block and macro rows.
     resolved as the body started, and hands to an include. An include in a kept macro of it passed over it and read what
     the context held later (`SlotName::StoresMarker`).
   - So is one that a macro in a block stores in a branch: a macro defined in it and kept read the context live.
+- A macro of a child, called by the parent before and after the parent stores a name it had bound at entry, kept the
+  cached lookup of the first call: a stale value in Release, a failed contract check in Debug (older than this task). The
+  store forgets it (`RenderContext::ForgetEntryBinding`).
 - What that comparison still reports is deliberate (0716): a name that a macro of a child reads is a local of the call.

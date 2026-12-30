@@ -10108,6 +10108,18 @@
    "output": "[7]7[]"
   },
   {
+   "id": "statements.extends_child_macro_called_before_and_after_parent_stores_entry_name",
+   "template": "{% set ns = namespace() %}{% extends 'p' %}{% macro m() %}{{ v }}{% endmacro %}{% set ns.c = m %}",
+   "context": {
+    "v": "P"
+   },
+   "env": {},
+   "templates": {
+    "p": "{{ ns.c() }}{% set v %}{{ v }}{% endset %}{{ ns.c() }}"
+   },
+   "output": "P"
+  },
+  {
    "id": "statements.block_kept_macro_calls_macro_that_reads_before_store",
    "template": "{% set ns = namespace() %}{% block y %}{% macro m() %}{{ v }}{{ ns.k() }}{% endmacro %}{% set ns.a = m %}{% endblock %}{% macro k() %}<{{ v }}>{% endmacro %}{% set ns.k = k %}{{ ns.a() }}{% set v = 1 %}{{ ns.a() }}",
    "context": {

@@ -873,6 +873,15 @@ public:
     // Forgets the cached lookups of the name with hash `hash`: it may now resolve to another
     // slot, while the other names may not (docs/tasks/0158)
     void ForgetName(size_t hash) { ForgetBucket(LookupCache::BucketOf(hash)); }
+    // `value`, held by a scope of this context under the name with hash `hash`, is about to be replaced. When it is an
+    // entry binding, a closure of a template that extends this one passed over it and cached what it found (docs/tasks/0729)
+    void ForgetEntryBinding(const InternalValue& value, size_t hash)
+    {
+        if (m_hasEntryBindings && IsEntryBinding(value, hash))
+        {
+            ForgetName(hash);
+        }
+    }
     // Forgets the cached lookups of the names of `bucket` (LookupCache::BucketOf)
     void ForgetBucket(uint32_t bucket)
     {
@@ -2812,6 +2821,10 @@ inline InternalValue& ScopeRef::ForName(const HashedName& name)
         const auto bucket = LookupCache::BucketOf(name.hash);
         *m_buckets |= uint32_t{ 1 } << bucket;
         m_context->ForgetBucket(bucket);
+    }
+    else
+    {
+        m_context->ForgetEntryBinding(p->second, name.hash);
     }
     return p->second;
 }
