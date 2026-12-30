@@ -495,7 +495,7 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0425](0425-sandbox-parity-leftovers.md) | Sandbox parity leftovers of 0354 | parity | low | done |
 | [0426](0426-sandbox-refused-attribute-cost.md) | Cost of a refused attribute in the sandbox | perf | low | in-progress |
 | [0427](0427-sandbox-policy-and-template-cache.md) | Sandbox policy and the template cache (for 0357) | api | low | done |
-| [0428](0428-python-fallback-leftovers.md) | Python fallback leftovers (from the review of 0354 PR3) | api | low | open |
+| [0428](0428-python-fallback-leftovers.md) | Python fallback leftovers (from the review of 0354 PR3) | api | low | in-progress |
 | [0429](0429-preflight-python-sources.md) | `scripts/preflight.sh` skips clang-tidy for `python/src/*.cpp` and needs `build/` | tooling | low | open |
 | [0430](0430-python-fallback-static-include-routing.md) | Route static include, import and extends names at load time (Python fallback) | api | low | open |
 | [0431](0431-upstream-suite-syntax-gaps.md) | Syntax gaps the upstream Jinja2 suite found | parity | medium | done |
@@ -771,17 +771,21 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0711](0711-load-and-module-call-creep-2026-12.md) | Load of `{{ }}` and a kept module call crept +0.7-2% in the week to 2026-12-27 | perf | low | open |
 | [0712](0712-pypi-publish-job.md) | Publish the Python wheels to PyPI on a tag | release | high | open |
 | [0713](0713-module-map-items-slower-than-jinja2.md) | The Python module is slower than Jinja2 on `minijinja_map_items` | perf | medium | in-progress |
-| [0714](0714-json-integers-beyond-64-bits.md) | A JSON integer beyond 64 bits reaches a template as a float | api | low | open |
+| [0714](0714-json-integers-beyond-64-bits.md) | A JSON integer beyond 64 bits reaches a template as a float | api | low | done |
 | [0715](0715-mingw-shared-library-exports.md) | The MinGW shared library does not export `Template` | build | medium | in-progress |
-| [0716](0716-kept-closure-self-leftovers.md) | Kept closures and `self`: what the random comparison of 0703 and 0704 still finds | parity | low | open |
+| [0716](0716-kept-closure-self-leftovers.md) | Kept closures and `self`: what the random comparison of 0703 and 0704 still finds | parity | low | done |
 | [0717](0717-kept-block-reference-markup.md) | A kept block reference is Markup under the caller's autoescape, not its own template's | parity | high | in-progress |
 | [0718](0718-macos-jobs-lose-their-runner.md) | Half of the macOS runs lose a job because no runner comes | ci | high | open |
 | [0719](0719-dependabot-requirements-constraint-cycle.md) | Dependabot's uv update fails: two requirements.in files constrain each other | ci | medium | open |
 | [0720](0720-type-names-in-operator-errors.md) | Operator errors name Markup 'str' and a groupby group 'tuple' | parity | low | open |
 | [0721](0721-host-tuple-in-module-macro-prints-as-list.md) | A Python tuple given to a macro of a module object prints as a list | parity | low | open |
 | [0722](0722-python-module-other-pair-walks.md) | The Python module's other walks over pairs are slower than Jinja2's | perf | low | open |
-| [0723](0723-values-borrowed-from-a-temporary-host-object.md) | A value borrowed from a temporary host object outlives it | robustness | high | open |
-| [0724](0724-autoescape-tag-leftovers.md) | `{% autoescape %}`: a name of an ended body, and a body left by `break` | parity | medium | open |
+| [0723](0723-values-borrowed-from-a-temporary-host-object.md) | A value borrowed from a temporary host object outlives it | robustness | high | in-progress |
+| [0724](0724-autoescape-tag-leftovers.md) | `{% autoescape %}`: a name of an ended body, and a body left by `break` | parity | medium | done |
 | [0725](0725-filtered-loop-unpacks-item-twice.md) | A filtered loop unpacks a one-shot item twice | parity | low | open |
-| [0726](0726-ordered-map-erase-swap-msvc-debug.md) | OrderedMap erase and swap may still walk MSVC's iterator chain in Debug builds | performance | low | open |
-| [0727](0727-reflect-ordered-json-items-quadratic.md) | `d.items()` over an `ordered_json` object is quadratic | perf | medium | open |
+| [0726](0726-ordered-map-erase-swap-msvc-debug.md) | OrderedMap erase and swap may still walk MSVC's iterator chain in Debug builds | performance | low | done |
+| [0727](0727-reflect-ordered-json-items-quadratic.md) | `d.items()` over an `ordered_json` object is quadratic | perf | medium | done |
+| [0728](0728-ordered-map-erase-libstdcxx-debug.md) | OrderedMap erase is quadratic under libstdc++'s debug containers | performance | low | open |
+| [0729](0729-kept-block-closures-entry-names.md) | Kept closures of a block: a name the parent reads before it stores it, and the memory of unset names | parity | low | open |
+| [0730](0730-json-integers-past-the-double-range.md) | A JSON integer of more than about 309 digits is rejected by the tool and the playground | api | low | open |
+| [0732](0732-bound-json-lookups-scan.md) | Lookups by key in a bound `ordered_json` object scan its members | perf | low | open |

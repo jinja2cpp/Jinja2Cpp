@@ -1685,7 +1685,10 @@ TEST_F(LimitsEnvTest, KeptClosureCopiesCountAgainstTheBudget)
 
 // Set methods and dict teardown are linear in the size of the iterable even where the standard library checks its
 // iterators (MSVC Debug): an index of list iterators released one by one took O(n^2) there (docs/tasks/0565). Time of 4n
-// items over that of n: about 4 when linear, about 16 when not; the ceiling leaves room for a loaded runner
+// items over that of n: about 4 when linear, about 16 when not; the ceiling leaves room for a loaded runner.
+// A render of n items takes under a millisecond, so one pause of the runner can cover all runs of the larger size and
+// none of the smaller (x14.5 on a macOS runner, #1216): a ratio past the ceiling is measured again, which a quadratic
+// method fails each time
 namespace
 {
 template<typename Work>
@@ -1701,6 +1704,20 @@ double BestMs(const Work& work)
     return best;
 }
 
+constexpr double ScalingCeiling = 10.0;
+
+// The least ratio of up to five measurements, stopping at the first under the ceiling
+template<typename Measure>
+double ScalingRatio(const Measure& measure)
+{
+    double best = 1e18;
+    for (int i = 0; i < 5 && best >= ScalingCeiling; ++i)
+    {
+        best = std::min(best, measure());
+    }
+    return best;
+}
+
 double RenderMs(const std::string& source, int n)
 {
     jinja2::Template tpl;
@@ -1712,15 +1729,16 @@ double RenderMs(const std::string& source, int n)
 
 TEST(LimitsScalingTest, SetMethodsOverARangeAreLinear)
 {
-    constexpr int small = 5000;
-    constexpr int large = 20000;
+    // static: MSVC wants an automatic constant captured in the lambda below, which Clang warns about
+    static constexpr int small = 5000;
+    static constexpr int large = 20000;
     for (const char* source : { "{% set s = {1: 0, 2: 0}.keys() - [] %}{{ s.issubset(range(n)) }}",
                                 "{% set s = {1: 0}.keys() - [] %}{{ s.union(range(n))|length }}",
                                 "{% set s = {1: 0}.keys() - [] %}{{ s.intersection(range(n))|length }}" })
     {
-        const double ratio = RenderMs(source, large) / std::max(RenderMs(source, small), 0.05);
+        const double ratio = ScalingRatio([source] { return RenderMs(source, large) / std::max(RenderMs(source, small), 0.05); });
         std::printf("0565 scaling %s: x%.1f\n", source, ratio);
-        EXPECT_LT(ratio, 10.0) << source;
+        EXPECT_LT(ratio, ScalingCeiling) << source;
     }
 }
 
@@ -1735,9 +1753,9 @@ TEST(LimitsScalingTest, DictTeardownIsLinear)
             }
         });
     };
-    const double ratio = build(40000) / std::max(build(10000), 0.05);
+    const double ratio = ScalingRatio([&build] { return build(40000) / std::max(build(10000), 0.05); });
     std::printf("0565 dict teardown: x%.1f\n", ratio);
-    EXPECT_LT(ratio, 10.0);
+    EXPECT_LT(ratio, ScalingCeiling);
 }
 
 // erase() and moves of a big map (docs/tasks/0726). libstdc++'s debug mode has the same quadratic erase (0728)
@@ -1767,9 +1785,9 @@ TEST(LimitsScalingTest, DictEraseAndMoveAreLinear)
         }
         return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count();
     };
-    const double ratio = run(40000) / std::max(run(10000), 0.05);
+    const double ratio = ScalingRatio([&run] { return run(40000) / std::max(run(10000), 0.05); });
     std::printf("0726 dict erase and move: x%.1f\n", ratio);
-    EXPECT_LT(ratio, 10.0);
+    EXPECT_LT(ratio, ScalingCeiling);
 }
 #endif
 

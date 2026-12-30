@@ -111,6 +111,16 @@ InternalValue MakeUndefined(const RenderContext& context, std::string name)
     return MakeUndefinedValue(std::move(info));
 }
 
+InternalValue MakeResetUndefined(const RenderContext& context, std::string name, bool isContextName)
+{
+    UndefinedInfo info;
+    info.policy = PolicyOf(&context);
+    info.name = std::move(name);
+    info.isReset = true;
+    info.isContextName = isContextName;
+    return MakeUndefinedValue(std::move(info));
+}
+
 InternalValue MakeUndefinedWithHint(const RenderContext& context, std::string hint)
 {
     UndefinedInfo info;

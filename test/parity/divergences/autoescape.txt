@@ -1,6 +1,8 @@
 # Known divergences of Jinja2C++ from Python Jinja2 in the autoescape area (cases/autoescape.py).
 # Format and kinds: test/parity/README.md.
 
-autoescape.setting_after_break_in_autoescape_block output 0724 the setting an `{% autoescape %}` body left by `break` had ends with the body; Jinja2 never restores it
-autoescape.kept_macro_autoescape_name_of_ended_body output 0724 the name in the tag reads as undefined once the body around the macro has ended, so the macro does not escape; Jinja2 reads what the next body bound
-autoescape.filter_read_ahead_under_macro_autoescape output 0724 a loop's filter a macro runs by reading ahead under its own `{% autoescape %}` keeps the setting of the loop's block, another context of the same template
+autoescape.setting_after_break_in_autoescape_block output 0724 deliberate: the setting of an `{% autoescape %}` body left by `break` ends with the body, as of one that ends; Jinja2 restores it in code that the `break` jumps over, so the rest of the template runs under it
+autoescape.filter_read_ahead_under_macro_autoescape output 0724 deliberate: a loop's filter runs under the setting of the loop; Jinja2 runs it under that of whoever reads the loop ahead, here a macro under an `{% autoescape %}` of its own
+autoescape.kept_macro_autoescape_not_target_of_ended_with output 0724 deliberate: the name in the tag was reset with the body that bound it: the kept macro escapes, whatever the tag does with the name; Jinja2 reads its `missing` sentinel, whose `not` is false, and lets the text through
+autoescape.kept_macro_autoescape_set_name_of_ended_body output 0724 deliberate: the name in the tag was reset with the body that bound it: the kept macro escapes, whatever the tag does with the name; Jinja2 reads undefined, and lets the text through
+autoescape.kept_macro_autoescape_not_unset_name_ended_body_read output 0724 deliberate: the tag computes with a name the ended body read from the context: the kept macro escapes whatever that gives; Jinja2 reads what the next body read

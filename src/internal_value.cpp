@@ -2441,12 +2441,17 @@ bool AccessorIsLent(const Container& container) noexcept
 template<typename Container>
 bool AccessorHasOtherOwners(const Container& container) noexcept
 {
-    const auto& accessor = detail::GenericAccessorAccess::Get(container);
-    if (const auto* holder = std::get_deleter<LentItemHolder<Container>>(accessor))
+    // A loop: a host that hands back what it was handed adds a holder each time (docs/tasks/0723)
+    const auto* current = &container;
+    while (const auto* holder = std::get_deleter<LentItemHolder<Container>>(detail::GenericAccessorAccess::Get(*current)))
     {
-        return !IsSoleOwner(accessor) || AccessorHasOtherOwners(holder->nested);
+        if (!IsSoleOwner(detail::GenericAccessorAccess::Get(*current)))
+        {
+            return true;
+        }
+        current = &holder->nested;
     }
-    return AccessorIsLent(container) || !IsSoleOwner(accessor);
+    return AccessorIsLent(*current) || !IsSoleOwner(detail::GenericAccessorAccess::Get(*current));
 }
 } // namespace
 
@@ -2700,8 +2705,8 @@ public:
         // The index of the next item, and whether the enumeration reads the cell from it on
         size_t m_next = 0;
         bool m_onCell = false;
-        // The pair MoveNextPair took apart last, held until the next step: its items may borrow from it (a list the host's
-        // object reflects of its own member)
+        // The pair MoveNextPair took apart last, held until the next step as a loop holds its item: a list the pair lent
+        // keeps it (docs/tasks/0723), but a host object or a callable that shows a member of the pair does not
         std::optional<Value> m_pair;
 
         Enumerator(std::optional<ListEnumeratorPtr> e, std::shared_ptr<const void> owner, const GenericListAdapter* list)
@@ -5455,7 +5460,7 @@ public:
         {
             return cell->Map().GetEntries();
         }
-        return IMapAccessor::GetEntries();
+        return m_node ? JsonEntries() : IMapAccessor::GetEntries();
     }
     [[nodiscard]] InternalValueList GetKeyValues() const override
     {
@@ -5563,6 +5568,24 @@ private:
         }
 
         return LendGenericItem(GenericOwner(m_values), std::move(*val));
+    }
+    // A JSON object's members in one walk of the document, not a lookup per key (docs/tasks/0727). Another host's map keeps
+    // to GetKeys and Find: its GetItems may have keys that are not strings, which no lookup of the template would find
+    JINJA2CPP_NOINLINE std::vector<KeyValuePair> JsonEntries() const
+    {
+        auto items = m_values.Get().GetItems();
+        const auto owner = GenericOwner(m_values);
+        const bool emptyIsNone = m_values.Get().GetAccessor()->EmptyIsNone();
+        // Sized up front, not appended, as DictView::Entries: a second caller of the append outlined it from ValuesMapAdapter's
+        std::vector<KeyValuePair> result(items.size());
+        auto entry = result.begin();
+        for (auto& [key, item] : items)
+        {
+            auto value = !item.IsNone() ? LendGenericItem(owner, std::move(item)) : emptyIsNone ? InternalValue(NoneValue{})
+                                                                                                : InternalValue();
+            *entry++ = KeyValuePair{ LendGenericItem(owner, std::move(key)), std::move(value) };
+        }
+        return result;
     }
     // The call operator of a joiner the host passes on is its `__call__`, the same method, which the host's view gives
     // where it hides the engine's call slot: `j()` calls it in its module (docs/tasks/0594)
@@ -7474,10 +7497,10 @@ InputValueConvertor::result_t InputValueConvertor::ConvertUserCallable(const Use
 
 } // namespace visitors
 
-InternalValue MakeHostObjectCallable(std::shared_ptr<const IHostObject> object)
+InternalValue MakeHostObjectCallable(std::function<Value(const UserCallableParams&)> call)
 {
     // With the call site, which a host's callable that reads the context needs (Python's pass_context)
-    UserCallable callable([object = std::move(object)](const UserCallableParams& params) { return object->Call(params); }, { ArgInfo(ArgInfo::VarArgs), ArgInfo(ArgInfo::VarKwArgs), ArgInfo(ArgInfo::Context) });
+    UserCallable callable(std::move(call), { ArgInfo(ArgInfo::VarArgs), ArgInfo(ArgInfo::VarKwArgs), ArgInfo(ArgInfo::Context) });
     callable.keepUndefined = true;
     return visitors::InputValueConvertor::ConvertUserCallable(callable);
 }
