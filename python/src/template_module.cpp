@@ -35,10 +35,10 @@ using namespace nb::literals;
 namespace
 {
 // A Python value as a value of the host API, which a module takes by value, as Python's own data
-// would be copied: str, int, float, bool, None, Markup, list, tuple and dict item by item (a
+// would be copied: str, int, float, bool, None, Markup, list and dict item by item (a
 // container that contains itself is cut where it repeats, an empty Value, as in the engine's
-// exports). A callable or any other object goes in as itself (a host object, ToEngine), so a
-// method is called with Python's own call and an attribute is Python's
+// exports). A tuple, a callable or any other object goes in as itself (a host object, ToEngine),
+// so a tuple stays a tuple, a method is called with Python's own call and an attribute is Python's
 class ModuleParams
 {
 public:
@@ -85,16 +85,15 @@ public:
         {
             return jinja2::Value(std::string(Utf8View(object)));
         }
-        else if (PyList_CheckExact(raw) || PyTuple_CheckExact(raw))
+        else if (PyList_CheckExact(raw))
         {
             if (!Enter(raw))
             {
                 return jinja2::Value();
             }
             jinja2::ValuesList items;
-            // A tuple becomes a list: the host API has no tuple. The items are read from a
-            // snapshot that owns them: converting a dict key runs its __str__, which may change
-            // this list
+            // The items are read from a snapshot that owns them: converting a dict key runs its
+            // __str__, which may change this list
             const auto snapshot = nb::steal(PySequence_Tuple(raw));
             if (!snapshot)
             {

@@ -124,7 +124,10 @@ InternalValue CallRange(const CallParams& params, RenderContext&)
     {
         throw TemplateRuntimeError("range() takes no keyword arguments");
     }
-    // Unlike Python, a call without stop renders empty instead of failing (forloop_test)
+    if (params.posParams.empty())
+    {
+        throw TemplateRuntimeError("range expected at least 1 argument, got 0");
+    }
     bool isSucceeded = true;
     auto args = helpers::ParseCallParams({ { "start" }, { "stop", true }, { "step" } }, params, isSucceeded);
     if (!isSucceeded)

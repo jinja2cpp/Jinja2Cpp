@@ -1,5 +1,6 @@
 ---
-status: open
+status: in-progress
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1218
 priority: low
 area: parity
 depends: []
@@ -21,3 +22,7 @@ got 0)`. Found by the tests of 0713; older than it.
 **Proposal.** Keep what the filter unpacked for the body when the target is a tuple, instead of the item alone.
 
 **Done when.** The skip in `test_pairs_of_an_iterator_unpack_as_in_jinja2` (python/tests/test_values.py) is gone.
+
+**Result (2026-12-29).** A filtered loop over a tuple of names now yields what Jinja2's does, a tuple of the unpacked
+names, unless the item is such a tuple already (`TupleForTarget`). `loop.previtem` and `loop.nextitem` of such a loop
+print tuples too, as in Jinja2; before, they printed a list or a dict item as it was.

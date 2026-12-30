@@ -24,6 +24,17 @@ CASES = [
     ("for_items_pair_break_continue", "{% for k, v in {'a': 1, 'b': 2, 'c': 3}.items() %}{% if v == 1 %}{% continue %}{% endif %}{% if v == 3 %}{% break %}{% endif %}{{ k }}{{ v }}{% endfor %}", LC),
     ("for_items_pair_value_changed", "{% set d = {'a': 1, 'b': 2} %}{% for k, v in d.items() %}{% do d.update({'b': 7}) %}{{ k }}={{ v }};{% endfor %}", DO),
     ("for_items_pair_else", "{% for k, v in {}.items() %}{{ k }}{% else %}E{% endfor %}"),
+    # A filtered loop over a tuple of names yields what its filter unpacked (docs/tasks/0725)
+    ("for_filter_tuple_previtem", "{% for a, b in [[1, 2], [3, 4], [5, 6]] if a %}[{{ loop.previtem }}|{{ loop.nextitem }}]{% endfor %}"),
+    ("for_filter_tuple_dict_items", "{% for a, b in [{'x': 1, 'y': 2}, 'pq'] if a %}{{ a }}{{ b }}{{ loop.nextitem }};{% endfor %}"),
+    ("for_filter_tuple_nested", "{% for a, (b, c) in [[1, [2, 3]], [4, 'de']] if c %}{{ a }}{{ b }}{{ c }}{{ loop.previtem }};{% endfor %}"),
+    ("for_filter_tuple_lists_without_loop", "{% for a, b in [[1, 2], [3, 4], (5, 6)] if a %}{{ a }}{{ b }};{% endfor %}"),
+    ("for_filter_tuple_nested_nextitem", "{% for (a, b), c in [[[1, 2], 3], [[4, 5], 6]] if a %}{{ loop.nextitem }};{% endfor %}"),
+    ("for_filter_tuple_too_many", "{% for a, b in [[1, 2, 3]] if a %}x{% endfor %}"),
+    ("for_filter_tuple_too_few", "{% for a, b in [[1]] if a %}x{% endfor %}"),
+    ("for_filter_tuple_not_iterable", "{% for a, b in [1] if a %}x{% endfor %}"),
+    ("for_filter_tuple_kept_by_loop", "{% set ns = namespace() %}{% for a, b in [['k', [1]]] if a %}{% set ns.x = loop %}{{ b }}{% endfor %}{{ ns.x.index }}"),
+    ("for_filter_tuple_recursive", "{% for a, b in [['k', [['l', []]]]] if a recursive %}{{ a }}{{ loop(b) }}{{ loop.nextitem }}{% endfor %}"),
     # for
     ("for", "{% for i in l %}{{ i }}{% endfor %}"),
     ("for_else", "{% for i in e %}x{% else %}empty{% endfor %}"),

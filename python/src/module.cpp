@@ -104,15 +104,22 @@ const PyNames& Names()
         names->ioStringType = nb::module_::import_("io").attr("StringIO");
         names->prettyPrinterType = nb::module_::import_("pprint").attr("PrettyPrinter");
         names->dictItems = names->dictType.attr("items");
+        names->dictGetItem = names->dictType.attr("__getitem__");
+        names->dictIter = names->dictType.attr("__iter__");
         names->mappingItems = names->mappingType.attr("items");
         {
             const auto collections = nb::module_::import_("collections");
             nb::list layout;
             for (const char* name : { "UserDict", "UserList", "UserString", "OrderedDict", "defaultdict", "Counter", "ChainMap", "deque" })
             {
-                layout.append(collections.attr(name));
+                layout.append(collections.attr(name).attr("__repr__"));
             }
-            names->layoutTypes = nb::steal(PyFrozenSet_New(layout.ptr()));
+            for (const char* name : { "set", "frozenset", "bytes", "bytearray" })
+            {
+                layout.append(builtins.attr(name).attr("__repr__"));
+            }
+            layout.append(nb::module_::import_("types").attr("SimpleNamespace").attr("__repr__"));
+            names->layoutReprs = nb::steal(PyFrozenSet_New(layout.ptr()));
         }
         names->liveModuleObjects = nb::module_::import_("weakref").attr("WeakValueDictionary")();
         g_names = names.release();

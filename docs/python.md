@@ -524,6 +524,9 @@ orders values: `sort`, `min`, `max`, `groupby`, `dictsort` and `sum`, and the te
   names the class: `%` formatting (also of `format` and newstyle `gettext`) raises `ValueError`,
   `TypeError` or `OverflowError` as Python does (0510; a missing key is not a `KeyError` yet, 0511).
 - `tojson` writes any mapping and any list or tuple; Python's `json.dumps` takes only `dict`.
+- An `items()` of a mapping's own that gives something other than pairs (`[("q",)]`, `[5]`) is rejected wherever the pairs
+  are read (`items`, `dictsort`, `tojson`, `pprint`), where Jinja2's `items` and `dictsort` pass such an entry on, and a
+  two-character string counts as a pair (0707). The engine holds a mapping's entries as pairs.
 - A dict literal of the template keyed by a Python object that defines its own `__hash__`
   (a tuple from Python, a frozen dataclass) keys it by identity (0248 plan, section 7).
 - Methods of the engine's own values are the engine's. It has every public method of Python's
@@ -566,8 +569,8 @@ orders values: `sort`, `min`, `max`, `groupby`, `dictsort` and `sum`, and the te
   it. Deliberate, by the design principle that host data stays copied and renders independent (0575): Python cannot set an
   attribute of `module.ns` (`AttributeError`), and an exported list or dict is a copy, not shared with the macros (a macro's
   `{% do l.append(1) %}` does not show in `module.l`, nor Python's `module.l.append(2)` in the macros); a module's own
-  namespaces are live because the module is one context whose macros already share them. The params of a module are
-  copied (Jinja2's module shares the dicts) and nested at most 1000 deep (`RecursionError`, 0418), with at most 1048576 values per call once shared references are copied out (`MemoryError`).
+  namespaces are live because the module is one context whose macros already share them. The lists and dicts among a
+  module's params are copied (Jinja2's module shares them; a tuple and any other object go in as themselves, 0721), and nested at most 1000 deep (`RecursionError`, 0418), with at most 1048576 values per call once shared references are copied out (`MemoryError`).
   Calls and reads of one module from several threads take turns, waiting with the GIL released; a Python callable in
   a macro that joins a thread using the same module, or two modules whose macros call each other from two threads, deadlock (0411).
 - A dict view (`keys()`, `values()`, `items()`) or a set (`d.keys() - []`) of the engine reaches a Python callable as a real
