@@ -2035,6 +2035,16 @@ private:
             }
             return *made;
         }
+        [[nodiscard]] InternalValue UnsetName(const RenderContext& context, const HashedName& name) override
+        {
+            // As many as the templates have names; an undefined is never changed
+            auto& names = Loaded().unsetNames;
+            if (const auto made = names.find(name); made != names.end())
+            {
+                return made->second;
+            }
+            return names.emplace(std::string(name.name), IRendererCallback::UnsetName(context, name)).first->second;
+        }
         void ShareModule(const LoadTemplateResult& tpl, ImportedModule& module) override { Loaded().sharedModules.emplace_back(&tpl, &module); }
         [[nodiscard]] ImportedModule* FindModule(const LoadTemplateResult& tpl) const override
         {
@@ -2373,6 +2383,8 @@ private:
             std::shared_ptr<SharedTemplateTable> sharedTable;
             // IncludingLoopUndefined
             std::optional<InternalValue> loopUndefined;
+            // UnsetName
+            InternalValueMap unsetNames;
             std::unordered_map<std::string, LoadedTemplate> byName;
             // Results that are not the first for their name: templates reloaded during the render
             std::list<LoadTemplateResult> replaced;

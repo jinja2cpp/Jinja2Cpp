@@ -508,6 +508,9 @@ private:
         std::string_view name;
         bool isUndefined = false;
         bool isAlias = false;
+        // An alias of a name stored in a branch, which Jinja2 resolves as the frame starts whether a frame around holds
+        // it or not: what a block or a child's macro finds in the context may change after (docs/tasks/0729)
+        bool isInBranch = false;
         // ResolveOuterNames: IsBoundOutside
         bool isBoundOutside = false;
     };

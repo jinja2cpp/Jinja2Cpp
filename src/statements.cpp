@@ -3536,11 +3536,12 @@ RenderContext::ChildSelf RenderContext::FindChildSelf(const std::string& name) c
     const HashedName hashed{ name, HashedName::Hash(name) };
     size_t count = m_scopes.size();
     size_t limit = m_parentDepth;
+    size_t entryPassDepth = m_entryPassDepth;
     // The walk of FindValueWithViews, up to the link of a closure body the code is in
     for (const auto* ctx = this; ctx;)
     {
         size_t link = ScopeView::NoLink;
-        if (ctx->FindInScopesWithViews(count, hashed, link, m_entryPassDepth))
+        if (ctx->FindInScopesWithViews(count, hashed, link, entryPassDepth))
         {
             // A name of the macro's own, or of a frame in it
             return { m_templateFrame, {} };
@@ -3738,6 +3739,7 @@ ClosureHome ClosureSite::ResolveKept(RenderContext& caller) const
             result.lock = std::move(home);
         }
         result.link = inBlock ? result.context->ChainTopOf(frame->depth) : frame->depth;
+        result.isContextBelow = inBlock;
         result.epoch = ClosureHome::Epoch::Fresh;
         result.kept = ClosureHome::Kept::Frames;
         return result;
@@ -4363,7 +4365,9 @@ void RenderContext::CollectNamesDownTo(InternalValueMap& collected, size_t lowes
 InternalValue RenderContext::AliasValue(const HashedName& name) const
 {
     const auto found = FindValue(name);
-    InternalValue value = found ? InternalValue(*found) : MakeUndefined(*this, std::string(name.name));
+    InternalValue value = found                ? InternalValue(*found)
+                          : m_rendererCallback ? m_rendererCallback->UnsetName(*this, name)
+                                               : MakeUndefined(*this, std::string(name.name));
     // In the copy a macro kept past an include reads, an include or a scoped block passes over it (BindFromBelow)
     if (auto* undefined = GetIf<UndefinedValue>(&value))
     {
@@ -4373,13 +4377,28 @@ InternalValue RenderContext::AliasValue(const HashedName& name) const
     return value;
 }
 
+namespace
+{
+// Whether `name` is SlotName::StoresMarker
+bool IsStoresMarker(const HashedName& name)
+{
+    return name.hash == SlotName::StoresMarker && name.name == SlotName::StoresMarkerName;
+}
+} // namespace
+
 std::shared_ptr<const std::vector<std::size_t>> RenderContext::AddBlockAliases(InternalValueMap& copy, Span<const SlotName> names, Span<const std::shared_ptr<ClosureCapture>> captures, const ClosureCapture* keeps) const
 {
     auto hashes = std::make_shared<std::vector<std::size_t>>();
     MacroStatement::SelfCopies copies;
+    bool isStored = false;
     for (const auto& slotName : names)
     {
         const HashedName name{ Nodes().Text(slotName.name), slotName.hash };
+        if (IsStoresMarker(name))
+        {
+            isStored = true;
+            continue;
+        }
         if (copy.find(name) != copy.end())
         {
             continue;
@@ -4389,7 +4408,10 @@ std::shared_ptr<const std::vector<std::size_t>> RenderContext::AddBlockAliases(I
             continue;
         }
         AddCollected(copy, std::string(name.name), AliasValue(name), captures, copies);
-        hashes->push_back(name.hash);
+        if (!isStored)
+        {
+            hashes->push_back(name.hash);
+        }
     }
     std::sort(hashes->begin(), hashes->end());
     return hashes->empty() ? nullptr : hashes;
@@ -4400,7 +4422,7 @@ void RenderContext::BindChainSelf(const InternalValue& self)
     auto& first = MakeExtras().chainAliases;
     if (!first || first->depth != GetScopesCount())
     {
-        first = std::make_unique<ChainAliases>(ChainAliases{ GetScopesCount(), {}, std::move(first) });
+        first = std::make_unique<ChainAliases>(ChainAliases{ GetScopesCount(), {}, {}, std::move(first) });
     }
     first->names.insert_or_assign("self", self);
 }
@@ -4408,19 +4430,30 @@ void RenderContext::BindChainSelf(const InternalValue& self)
 void RenderContext::BindChainAliases(Span<const SlotName> names)
 {
     InternalValueMap aliases;
+    std::vector<std::size_t> stored;
+    bool isStored = false;
     for (const auto& slotName : names)
     {
         const HashedName name{ Nodes().Text(slotName.name), slotName.hash };
+        if (IsStoresMarker(name))
+        {
+            isStored = true;
+        }
         // One the top level did store is its own
-        if (m_currentScope->find(name) == m_currentScope->end())
+        else if (m_currentScope->find(name) == m_currentScope->end())
         {
             aliases.emplace(std::string(name.name), AliasValue(name));
+            if (isStored)
+            {
+                stored.push_back(name.hash);
+            }
         }
     }
+    std::sort(stored.begin(), stored.end());
     if (!aliases.empty())
     {
         auto& first = MakeExtras().chainAliases;
-        first = std::make_unique<ChainAliases>(ChainAliases{ GetScopesCount(), std::move(aliases), std::move(first) });
+        first = std::make_unique<ChainAliases>(ChainAliases{ GetScopesCount(), std::move(aliases), std::move(stored), std::move(first) });
         // A closure's lookup of a name may be cached from before (IsSame with the scopes' value)
         NewEpoch();
         // An include or a block in a macro passes over them
@@ -4435,7 +4468,7 @@ std::shared_ptr<InternalValueMap> RenderContext::NamesOfChainTemplate(size_t dep
     if (const auto* aliases = FindChainAliases(depth))
     {
         MacroStatement::SelfCopies copies;
-        for (const auto& [name, value] : *aliases)
+        for (const auto& [name, value] : aliases->names)
         {
             AddCollected(*names, name, value, captures, copies);
         }
@@ -4451,13 +4484,14 @@ std::shared_ptr<const std::vector<std::size_t>> RenderContext::AliasHashes(size_
         return nullptr;
     }
     auto hashes = std::make_shared<std::vector<std::size_t>>();
-    hashes->reserve(aliases->size());
-    for (const auto& entry : *aliases)
+    hashes->reserve(aliases->names.size());
+    for (const auto& entry : aliases->names)
     {
-        // The `self` the top level set is in the context too
-        if (entry.first != "self")
+        // The `self` the top level set is in the context too, and an include gets a name the template stores
+        const auto hash = HashedName::Hash(entry.first);
+        if (entry.first != "self" && !std::binary_search(aliases->stored.begin(), aliases->stored.end(), hash))
         {
-            hashes->push_back(HashedName::Hash(entry.first));
+            hashes->push_back(hash);
         }
     }
     std::sort(hashes->begin(), hashes->end());
@@ -4848,8 +4882,18 @@ RenderContext::KeptDerived RenderContext::FindKeptDerivedImpl() const
     return result;
 }
 
-void RenderContext::EnterCapturedScope(const ClosureKept& kept, size_t link, const std::shared_ptr<ClosureCapture>& capture)
+void RenderContext::EnterCapturedScope(const ClosureKept& kept, const ClosureHome& home, const std::shared_ptr<ClosureCapture>& capture)
 {
+    const size_t link = home.link;
+    // A closure of a block that has ended passes over the names the template bound at its entry, as the block did
+    // (docs/tasks/0729)
+    const bool passesOver = home.isContextBelow && m_hasEntryBindings;
+    const auto linkBelow = [this, link, passesOver] {
+        if (passesOver || link < GetScopesCount() - 1)
+        {
+            PushFrameView({}, link, passesOver);
+        }
+    };
     // The names a loop or `with` body around the closure reset read as undefined there, but an include or import with
     // context passes over them, as over Jinja2's `missing`, to the context: not to frame locals around (docs/tasks/0663).
     // A scope below the closure's holds what the include finds for them there: the copy of the template's top level the
@@ -4864,10 +4908,7 @@ void RenderContext::EnterCapturedScope(const ClosureKept& kept, size_t link, con
     {
         // Linked before the lookups, which see what the closure does, not what a link of the caller's scopes hides
         auto lower = EnterScope();
-        if (link < GetScopesCount() - 1)
-        {
-            PushFrameView({}, link);
-        }
+        linkBelow();
         SmallVector<InternalValue, 4> values;
         for (const auto* name : resets)
         {
@@ -4892,9 +4933,9 @@ void RenderContext::EnterCapturedScope(const ClosureKept& kept, size_t link, con
     {
         NoteKeptScope(capture, std::move(hashes));
     }
-    if (resets.empty() && link < GetScopesCount() - 1)
+    if (resets.empty())
     {
-        PushFrameView({}, link);
+        linkBelow();
     }
 }
 
@@ -5537,6 +5578,11 @@ std::optional<InternalValue> LoopSeenWithContextOf(const RenderContext& values)
 InternalValue IRendererCallback::IncludingLoopUndefined(const RenderContext& context)
 {
     return MakeUndefined(context, "loop");
+}
+
+InternalValue IRendererCallback::UnsetName(const RenderContext& context, const HashedName& name)
+{
+    return MakeUndefined(context, std::string(name.name));
 }
 
 // `loop` as the included template of `values` sees it. With a `loop` of the same name outside the

@@ -205,6 +205,8 @@ std::vector<LimitCase> Cases()
         { "MemoryKeptLoops", "{% set l = [] %}{% for i in range(10000) %}{% for j in [i] %}{% set _ = l.append(loop) %}{% endfor %}{% endfor %}", [](auto& l) { l.maxRenderMemory = 1 << 20; }, "maxRenderMemory" },
         { "MemoryDroppedLoops", "{% for i in range(10000) %}{% for j in [i] %}{% set x = loop %}{% endfor %}{% endfor %}{{ 1 }}", [](auto& l) { l.maxRenderMemory = 1 << 20; }, "" },
         { "MemoryKeptMacros", "{% set l = [] %}{% for i in range(10000) %}{% macro m() %}{% endmacro %}{% set _ = l.append(m) %}{% endfor %}", [](auto& l) { l.maxRenderMemory = 1 << 20; }, "maxRenderMemory" },
+        // docs/tasks/0729: the unset names a block's kept macro reads are made once, not in each call's copy
+        { "MemoryKeptBlockMacroUnsetNames", "{% set l = [] %}{% block b %}{{ n1 }}{{ n2 }}{{ n3 }}{{ n4 }}{{ n5 }}{{ n6 }}{{ n7 }}{{ n8 }}{% macro m() %}{{ n1 }}{{ n2 }}{{ n3 }}{{ n4 }}{{ n5 }}{{ n6 }}{{ n7 }}{{ n8 }}{% endmacro %}{% set _ = l.append(m) %}{% endblock %}{% for i in range(300) %}{{ self.b() }}{% endfor %}{{ 1 }}", [](auto& l) { l.maxRenderMemory = 700000; }, "" },
         { "MemoryKeptUndefined", "{% set l = [] %}{% for i in range(10000) %}{% set _ = l.append(missing) %}{% endfor %}", [](auto& l) { l.maxRenderMemory = 1 << 20; }, "maxRenderMemory" },
         { "MemoryKeptBigInts", "{% set l = [] %}{% for i in range(5000) %}{% set _ = l.append(('1' * 300)|int) %}{% endfor %}", [](auto& l) { l.maxRenderMemory = 1 << 20; }, "maxRenderMemory" },
         { "MemoryKeptInts", "{% set l = [] %}{% for i in range(10000) %}{% set _ = l.append(i) %}{% endfor %}{{ 1 }}", [](auto& l) { l.maxRenderMemory = 1 << 20; }, "" },
