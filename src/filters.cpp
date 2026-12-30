@@ -2128,7 +2128,7 @@ struct ValueConverterImpl : visitors::BaseVisitor<>
         // list() is always a new list: of a tuple, a range or a dict view it prints as [a, b], and of a
         // list the template owns or the host's an append() to it must not change the original
         const auto* accessor = val.GetAccessor();
-        if (val.IsTuple() || val.GetRangeInfo() || val.GetMutableItems() || val.GetViewMapping() || (accessor && accessor->IsBorrowed()))
+        if (val.IsTuple() || val.GetRangeInfo() || val.GetMutableItems() || val.GetViewMapping() || val.GetIteratorKind() == IteratorKind::ItemsGenerator || (accessor && accessor->IsBorrowed()))
         {
             return ListAdapter::CreateAdapter(val.ToValueList());
         }
@@ -2822,20 +2822,15 @@ InternalValue ValueConverter::Items(const InternalValue& baseVal, RenderContext&
     // An undefined value yields no items, anything but a mapping is a TypeError
     if (baseVal.IsUndefined())
     {
-        return ListAdapter::CreateIterator(InternalValueList(), IteratorKind::ItemsGenerator);
+        return ListAdapter::CreateItems({});
     }
     auto map = AsMap(baseVal);
     if (!map || map->GetObjectClass())
     {
         context.GetRendererCallback()->ThrowRuntimeError(ErrorCode::InvalidValueType, ValuesList{});
     }
-    InternalValueList items;
-    for (auto& [key, value] : map->GetItemEntries())
-    {
-        items.emplace_back(ListAdapter::CreateAdapter(InternalValueList{ std::move(key), std::move(value) }).MarkAsTuple());
-    }
     // A generator, as Jinja2's do_items is (docs/tasks/0383)
-    InternalValue result = ListAdapter::CreateIterator(std::move(items), IteratorKind::ItemsGenerator);
+    InternalValue result = ListAdapter::CreateItems(map->GetItemEntries());
     if (baseVal.ShouldExtendLifetime())
     {
         result.SetParentData(baseVal);

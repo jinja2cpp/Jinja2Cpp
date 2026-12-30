@@ -269,6 +269,16 @@ public:
      */
     [[nodiscard]] virtual bool ItemAtTo(size_t index, HostResult& out) const;
     /*!
+     * \brief The two items of item `index`, when that item is a list or tuple of two
+     *
+     * `{% for a, b in x %}` over an object the engine iterates by index (\ref ItemAtTo) asks this at each step, after \ref
+     * Len, so that no value is made of a pair the loop only takes apart. Any other item answers false, and the engine
+     * reads it with \ref ItemAtTo and unpacks it. An answer of true must give what that would give.
+     *
+     * @return false, the default, to have the item read with \ref ItemAtTo; `first` and `second` are then not read
+     */
+    [[nodiscard]] virtual bool PairAtTo(size_t index, HostResult& first, HostResult& second) const;
+    /*!
      * \brief `x[slice(start, stop, step)]`
      *
      * An omitted bound is `None`. Empty for an object without items, which the engine reports as Python's

@@ -423,10 +423,58 @@ int ReadsOwnItems(PyObject* object)
 }
 } // namespace
 
+namespace
+{
+// Whether the engine makes its value of `object` without running Python code of the object's
+bool ConvertsInPlace(PyObject* object)
+{
+    return PyUnicode_CheckExact(object) || PyLong_CheckExact(object) || object == Py_None || PyFloat_CheckExact(object) || PyBool_Check(object) || KindOf(object) != PyHost::Kind::Other;
+}
+
+// The pairs of an exact dict, read in one pass rather than its keys and then each key's value (docs/tasks/0722). A key or
+// value whose conversion can run Python, which could change the dict, is held and converted after the pass
+std::vector<std::pair<jinja2::Value, jinja2::Value>> DictPairs(PyObject* dict)
+{
+    const auto size = static_cast<size_t>(PyDict_Size(dict));
+    CheckSequenceSize(size);
+    std::vector<std::pair<jinja2::Value, jinja2::Value>> pairs;
+    pairs.reserve(size);
+    std::vector<std::pair<jinja2::Value*, PyRef>> held;
+    PyObject* key = nullptr;
+    PyObject* value = nullptr;
+    Py_ssize_t pos = 0;
+    while (pairs.size() < size && PyDict_Next(dict, &pos, &key, &value))
+    {
+        auto& pair = pairs.emplace_back();
+        const auto read = [&held](PyObject* object, jinja2::Value& target) {
+            if (ConvertsInPlace(object))
+            {
+                target = ToEngine(object);
+            }
+            else
+            {
+                held.emplace_back(&target, PyRef::Borrow(object));
+            }
+        };
+        read(key, pair.first);
+        read(value, pair.second);
+    }
+    for (const auto& [target, object] : held)
+    {
+        *target = ToEngine(object.Handle());
+    }
+    return pairs;
+}
+} // namespace
+
 // `x.items()` of a mapping (docs/tasks/0685, 0707): what Jinja2's dictsort, xmlattr, items, tojson, pprint and urlencode
 // read, where the engine would take the keys of iter(x) and x[key]
 std::optional<std::vector<std::pair<jinja2::Value, jinja2::Value>>> PyHost::Items() const
 {
+    if (m_kind == Kind::Dict)
+    {
+        return DictPairs(m_object);
+    }
     if (m_kind != Kind::Other || !IsMapping())
     {
         return std::nullopt;
@@ -614,6 +662,63 @@ bool PyHost::ItemAtTo(size_t index, jinja2::HostResult& out) const
     return true;
 }
 
+namespace
+{
+// An item the caller holds a reference to: the most common, a str, runs no Python and needs none
+void WriteItem(PyObject* item, jinja2::HostResult& out)
+{
+    if (PyUnicode_CheckExact(item))
+    {
+        out.SetString(Utf8View(item));
+        return;
+    }
+    WriteToEngine(item, out);
+}
+} // namespace
+
+// The pair of a list of pairs, read where it is (docs/tasks/0722). A subclass, whose iteration is its own, and an item that
+// is no list or tuple of two are the engine's to unpack
+bool PyHost::PairAtTo(size_t index, jinja2::HostResult& first, jinja2::HostResult& second) const
+{
+    const auto at = static_cast<Py_ssize_t>(index);
+    PyObject* const pair = m_kind == Kind::List ? PyList_GetItem(m_object, at) : m_kind == Kind::Tuple ? PyTuple_GetItem(m_object, at)
+                                                                                                       : nullptr;
+    if (!pair)
+    {
+        // An index past the end is ItemAtTo's to answer
+        PyErr_Clear();
+        return false;
+    }
+    PyObject* left = nullptr;
+    PyObject* right = nullptr;
+    if (PyTuple_CheckExact(pair) && PyTuple_Size(pair) == 2)
+    {
+        left = PyTuple_GetItem(pair, 0);
+        right = PyTuple_GetItem(pair, 1);
+    }
+    else if (PyList_CheckExact(pair) && PyList_Size(pair) == 2)
+    {
+        left = PyList_GetItem(pair, 0);
+        right = PyList_GetItem(pair, 1);
+    }
+    else
+    {
+        return false;
+    }
+    if (PyUnicode_CheckExact(left) && PyUnicode_CheckExact(right))
+    {
+        // Their conversion runs no Python, which could drop them from the pair
+        first.SetString(Utf8View(left));
+        second.SetString(Utf8View(right));
+        return true;
+    }
+    const auto heldLeft = nb::borrow(left);
+    const auto heldRight = nb::borrow(right);
+    WriteItem(left, first);
+    WriteItem(right, second);
+    return true;
+}
+
 std::optional<jinja2::Value> PyHost::GetSlice(const jinja2::Value& start, const jinja2::Value& stop, const jinja2::Value& step) const
 {
     if (m_kind == Kind::Other && !PySequence_Check(m_object) && !PyMapping_Check(m_object))
@@ -721,6 +826,10 @@ std::optional<size_t> PyHost::Len() const
     if (m_kind == Kind::List)
     {
         return static_cast<size_t>(PyList_Size(m_object));
+    }
+    if (m_kind == Kind::Tuple)
+    {
+        return static_cast<size_t>(PyTuple_Size(m_object));
     }
     const Py_ssize_t size = PyObject_Size(m_object);
     if (size < 0)

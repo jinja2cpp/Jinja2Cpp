@@ -1,9 +1,9 @@
 ---
-status: open
+status: in-progress
 priority: low
 area: perf
 depends: [0713]
-touches: [python/src/adapters.cpp, src/public_host_object.cpp, src/filters.cpp]
+touches: [python/src/adapters.cpp, src/public_host_object.cpp, src/internal_value.cpp, src/filters.cpp, include/jinja2cpp/host_object.h, bench/cases/]
 ---
 # The Python module's other walks over pairs are slower than Jinja2's
 
@@ -24,3 +24,20 @@ slower (25 against 82 ns): each key and value is copied into the engine, where P
 `|items` and `|dictsort`. Add a bench case for a list of pairs first, so that the gain is held.
 
 **Done when.** The three rows are above 1.00 of Jinja2, or the reason one cannot be is recorded in `docs/python.md`.
+
+**Outcome (2026-12-30).** Per item over 10,000 string pairs, on another machine and Python 3.13, before and after:
+
+| Walk | Body | Jinja2 | Before | After |
+|---|---|---:|---:|---:|
+| a list of tuples or lists | `{{ k }}` | 34 ns | 138 ns | 43 ns |
+| `d\|items` | `{{ k }}` | 44 ns | 247 ns | 84 ns |
+| `d\|dictsort` | `{{ k }}` | 185 ns | 225 ns | 190 ns |
+
+- **A list of pairs.** `IHostObject::PairAtTo`, a new optional read next to `ItemAtTo`, writes the two items of a pair into the
+  engine; no host object is made for a pair that a loop over two names only takes apart.
+- **`|items`, `|dictsort`.** The module reads an exact dict in one pass (`PyHost::Items`), and `|items` gives a generator that
+  hands the loop each key and value, a tuple only to a reader that wants one. It is read once now, as Jinja2's is: a stored
+  `d|items` gave its items again to every reader.
+- **Bench.** `pair_list` and `pair_filters` print both names; the module renders both faster than Jinja2.
+- **Not above 1.00.** With a body that prints one short name, the list of pairs and `|items` stay behind Jinja2, and `|dictsort`
+  is level with it. `docs/python.md` gives the reason: both strings of a pair are copied into the engine, where Python binds a reference.

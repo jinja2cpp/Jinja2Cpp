@@ -51,6 +51,7 @@ public:
     [[nodiscard]] bool GetAttrTo(std::string_view name, jinja2::HostResult& out) const override;
     [[nodiscard]] bool GetItemTo(std::string_view key, jinja2::HostResult& out) const override;
     [[nodiscard]] bool ItemAtTo(size_t index, jinja2::HostResult& out) const override;
+    [[nodiscard]] bool PairAtTo(size_t index, jinja2::HostResult& first, jinja2::HostResult& second) const override;
     [[nodiscard]] std::optional<jinja2::Value> GetSlice(const jinja2::Value& start, const jinja2::Value& stop, const jinja2::Value& step) const override;
     [[nodiscard]] bool IsCallable() const override;
     [[nodiscard]] jinja2::Value Call(const jinja2::UserCallableParams& params) const override;
