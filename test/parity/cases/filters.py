@@ -75,7 +75,7 @@ CASES = [
     ("int_float_string", "{{ '3.9'|int }}"),
     ("items", "{% for k, v in {'a': 1}|items %}{{ k }}{{ v }}{% endfor %}"),
     # A NaN key equals nothing, itself included: a group of its own, found once (docs/tasks/0722)
-    ('groupby_nan', "{% for k, l in [{'a': 'nan'|float}, {'a': 1}]|groupby('a') %}{{ k }}={{ l|length }};{% endfor %}|{{ [['nan'|float]]|groupby(0)|length }}"),
+    ('groupby_nan', "{% for k, l in [{'a': s|float}, {'a': 1}]|groupby('a') %}{{ k }}={{ l|length }};{% endfor %}|{{ [[s|float]]|groupby(0)|length }}", {"ctx": {"s": "nan"}}),
     # A loop over two names takes the pairs apart, any other reader sees tuples (docs/tasks/0722)
     ('items_pairs_and_tuples', "{% for k, v in d|items %}{{ k }}{{ v }};{% endfor %}|{% for p in d|items %}{{ p }}{% endfor %}|{% for k, v in d|items %}{{ loop.index }}{{ k }}{{ loop.last }};{% endfor %}|{% for k, v in d|items if v > 1 %}{{ k }}{% endfor %}"),
     ('items_of_containers', "{% for k, v in {'l': [1], 'd': {'x': 1}}|items %}{% if k == 'l' %}{% do v.append(k) %}{% endif %}{{ k }}{{ v }}{% endfor %}", {"env": {"extensions": ["do"]}}),
