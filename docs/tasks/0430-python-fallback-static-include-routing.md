@@ -1,5 +1,6 @@
 ---
 status: dropped
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1225
 priority: low
 area: api
 depends: [0354]
