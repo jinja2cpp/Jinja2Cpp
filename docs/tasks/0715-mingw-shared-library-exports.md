@@ -1,5 +1,6 @@
 ---
-status: in-progress
+status: done
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1202
 priority: medium
 area: build
 touches: [include/jinja2cpp/template.h, include/jinja2cpp/config.h, src/template.cpp, packaging/msys2/]
