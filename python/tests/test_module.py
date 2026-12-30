@@ -344,6 +344,37 @@ def test_a_tuple_of_module_variables_outlives_the_call():
     assert mod.y == (1, ["b"], (2,))
 
 
+@pytest.mark.parametrize(
+    "source",
+    [
+        "{{ m.echo(d) }}",
+        "{{ m.echo([d]) }}",
+        "{{ m.echo({'k': d}) }}",
+        "{{ m.echo(x=d) }}",
+        "{{ m.first(d) }}",
+    ],
+)
+def test_a_dict_given_to_a_module_macro_keeps_its_key_types(source):
+    """Keys that are not str stay what they are, as in Jinja2 (docs/tasks/0735)"""
+    d = {(1, 2): 3, 4: 5, None: 6, True: 7, 1.5: 8, markupsafe.Markup("<b>"): 9}
+    results = []
+    for module in (jinja2cpp, jinja2):
+        env = module.Environment()
+        m = env.from_string(
+            "{% macro echo(x) %}{{ x }}{% endmacro %}{% macro first(x) %}{{ x[4] }},{{ x[(1, 2)] }},{{ x['4'] is defined }}{% endmacro %}"
+        ).module
+        results.append(env.from_string(source).render(m=m, d=d))
+    assert results[0] == results[1]
+
+
+def test_a_dict_of_module_variables_keeps_its_key_types():
+    source = "{% set y = d %}{% macro show() %}{{ y }}{% endmacro %}"
+    ours, theirs = both(source, {"d": {4: [5], (1,): {2: "a"}}})
+    gc.collect()
+    assert ours.show() == theirs.show()
+    assert ours.y == theirs.y
+
+
 def test_module_macro_called_from_another_render():
     env = jinja2cpp.Environment()
     mod = env.from_string("{% macro greet(n) %}hi {{ n }}{% endmacro %}{% macro bad(n) %}{{ 1 // n }}{% endmacro %}").make_module()
@@ -398,7 +429,7 @@ def test_shared_references_in_module_arguments_are_bounded():
     assert tpl.module.m(y) == "1"
 
 
-def test_module_argument_changed_by_a_key_str_during_the_copy():
+def test_module_argument_with_keys_that_are_not_str_is_not_converted():
     tpl = jinja2cpp.Template("{% macro m(x) %}{{ x|length }}{% endmacro %}")
     arg = []
     holder = {}
@@ -409,10 +440,12 @@ def test_module_argument_changed_by_a_key_str_during_the_copy():
             holder.clear()
             return "k"
 
+    # Such a dict goes in as itself (docs/tasks/0735): no key's __str__ runs while the arguments are converted
+
     arg.extend([{Key(): 0}, 0, [1, 2]])
     assert tpl.module.m(arg) == "3"
     holder.update({Key(): 1, "b": 2})
-    assert tpl.module.m(holder) in ("1", "2")
+    assert tpl.module.m(holder) == "2"
     assert tpl.make_module({"x": [{Key(): 0}, 1]}) is not None
 
 def test_moderately_nested_module_arguments_work_and_cycles_are_cut():

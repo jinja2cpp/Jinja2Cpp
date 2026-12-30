@@ -37,8 +37,9 @@ namespace
 // A Python value as a value of the host API, which a module takes by value, as Python's own data
 // would be copied: str, int, float, bool, None, Markup, list and dict item by item (a
 // container that contains itself is cut where it repeats, an empty Value, as in the engine's
-// exports). A tuple, a callable or any other object goes in as itself (a host object, ToEngine),
-// so a tuple stays a tuple, a method is called with Python's own call and an attribute is Python's
+// exports). A tuple, a dict with a key that is not exactly a str (ValuesMap has only str keys), a
+// callable or any other object goes in as itself (a host object, ToEngine), so a tuple stays a
+// tuple, keys keep their types, a method is called with Python's own call and an attribute is Python's
 class ModuleParams
 {
 public:
@@ -92,8 +93,8 @@ public:
                 return jinja2::Value();
             }
             jinja2::ValuesList items;
-            // The items are read from a snapshot that owns them: converting a dict key runs its
-            // __str__, which may change this list
+            // The items are read from a snapshot that owns them: converting an item may run Python
+            // code (a __class__ property), which may change this list
             const auto snapshot = nb::steal(PySequence_Tuple(raw));
             if (!snapshot)
             {
@@ -108,15 +109,14 @@ public:
             Leave(raw);
             return jinja2::Value(std::move(items));
         }
-        else if (PyDict_CheckExact(raw))
+        else if (PyDict_CheckExact(raw) && HasOnlyStrKeys(raw))
         {
             if (!Enter(raw))
             {
                 return jinja2::Value();
             }
             jinja2::ValuesMap items;
-            // A snapshot of the entries that owns them, for the same reason (a key's __str__ may
-            // change the dict)
+            // A snapshot of the entries that owns them, for the same reason
             const auto entries = nb::steal(PyDict_Items(raw));
             if (!entries)
             {
@@ -126,7 +126,7 @@ public:
             for (Py_ssize_t i = 0; i < size; ++i)
             {
                 PyObject* entry = PyList_GetItem(entries.ptr(), i);
-                items[Utf8(PyTuple_GetItem(entry, 0))] = Convert(PyTuple_GetItem(entry, 1));
+                items[std::string(Utf8View(PyTuple_GetItem(entry, 0)))] = Convert(PyTuple_GetItem(entry, 1));
             }
             Leave(raw);
             return jinja2::Value(std::move(items));
@@ -153,6 +153,19 @@ private:
             PyErr_SetString(PyExc_MemoryError, "a module argument expands to more than 1048576 values");
             throw nb::python_error();
         }
+    }
+    static bool HasOnlyStrKeys(PyObject* dict)
+    {
+        Py_ssize_t pos = 0;
+        PyObject* key = nullptr;
+        while (PyDict_Next(dict, &pos, &key, nullptr) != 0)
+        {
+            if (!PyUnicode_CheckExact(key))
+            {
+                return false;
+            }
+        }
+        return true;
     }
     bool Enter(PyObject* container)
     {
