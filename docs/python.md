@@ -314,7 +314,8 @@ A native template that includes, imports or extends a template the engine cannot
 retried with Jinja2: the render raises the engine's `TemplateSyntaxError` (or `RecursionError`), as `fallback="never"` does
 (a render cannot be proven free of Python side effects after it started, so there is no safe point to
 switch). Use an option that makes Jinja2 the environment (Tier B), or avoid the syntax the engine lacks in
-included templates; task 0430 would route static include names at load time.
+included templates. Routing those names at load time was considered and dropped
+([0430](tasks/0430-python-fallback-static-include-routing.md)): every template with includes would pay for a rare case.
 
 A divergence that is deliberate never triggers the fallback: a runtime error of the engine is
 never handed to Jinja2, only a failure to parse.

@@ -364,7 +364,7 @@ def make_includer(main, inc=UNPARSABLE, **options):
 
 def test_include_of_an_unparsable_template_raises_the_engines_error():
     # The engine renders the includer and cannot parse the included template: its own error is raised.
-    # (Routing the static names at load time is task 0430.)
+    # (Routing the static names at load time was dropped, docs/tasks/0430.)
     for main in ("{% include 'inc' %}", "{% import 'inc' as m %}", "{% from 'inc' import x %}", "{% extends 'inc' %}"):
         template = make_includer(main).get_template("main")
         with pytest.raises(RecursionError):  # the engine's own error, as fallback="never" gives
@@ -1173,7 +1173,7 @@ def test_include_of_an_unparsable_template_explains_itself():
         with pytest.raises(jinja2cpp.TemplateSyntaxError) as info:
             make_includer(main, inc="{% if %}").get_template("main").render()
         notes = "\n".join(getattr(info.value, "__notes__", []))
-        assert "includes, imports or extends" in notes and "0430" in notes and "enable_async=True" in notes
+        assert "includes, imports or extends" in notes and "only when loaded directly" in notes and "enable_async=True" in notes
     # a syntax error of the template itself (load time) has no such note
     with pytest.raises(jinja2cpp.TemplateSyntaxError) as info:
         jinja2cpp.Environment(fallback="never").from_string("{% if %}")
@@ -1367,7 +1367,7 @@ def test_make_module_and_module_of_an_includer_carry_the_note():
     for call in (lambda: template.make_module(), lambda: template.module):
         with pytest.raises(jinja2cpp.TemplateSyntaxError) as info:
             call()
-        assert "0430" in "\n".join(getattr(info.value, "__notes__", []))
+        assert "only when loaded directly" in "\n".join(getattr(info.value, "__notes__", []))
 
 
 def _with_deadline(function, seconds=15):
