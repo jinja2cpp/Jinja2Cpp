@@ -4,25 +4,16 @@ name: CI-python-wheels
 # (settings in pyproject.toml, [tool.cibuildwheel]): one cp312-abi3 wheel, which runs on CPython 3.12
 # and later, for manylinux_2_28 (x86_64, aarch64), musllinux_1_2 (x86_64), macOS (arm64, x86_64)
 # and Windows (x64). Each wheel is installed in a clean environment and runs the parity corpus.
-# The wheels are artifacts of the run; publishing them to PyPI follows the 2.0 tag (docs/release-2.0.md).
-# Runs on tags, weekly, on changes to python/ and the wheel settings, and on demand. A pull request
-# runs only CI-python's Linux job (python.yml), except one that edits the wheel settings.
+# The wheels are artifacts of the run. A tag publishes them to PyPI after Ruslan approves the `pypi`
+# environment; a manual run with `testpypi` ticked is the dry run against TestPyPI (docs/tasks/0712).
+# Runs on tags, weekly, on demand, and on a pull request that edits the wheel settings. It no longer
+# runs on every push to master: its two macOS jobs competed with macos-build for the 5 macOS runners
+# and were lost (docs/tasks/0718); the weekly run covers changes to python/ and src/ within seven days,
+# and CI-python's Linux job (python.yml) covers each pull request.
 on:
   push:
-    branches:
-      - master
-      - main
     tags:
       - 'v*'
-    paths:
-      - 'python/**'
-      - 'src/**'
-      - 'include/**'
-      - 'pyproject.toml'
-      - 'CMakeLists.txt'
-      - 'thirdparty/**'
-      - 'cmake/**'
-      - '.github/workflows/python-wheels.yml'
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     branches:
@@ -34,6 +25,11 @@ on:
   schedule:
     - cron: '17 3 * * 1'
   workflow_dispatch:
+    inputs:
+      testpypi:
+        description: 'Dry run: upload the wheels and the sdist to TestPyPI (needs the pending publisher, docs/release-2.0.md)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -86,3 +82,93 @@ jobs:
         path: wheelhouse/*.whl
         if-no-files-found: error
         retention-days: 30
+
+  # The source distribution, built and checked in the same run as the wheels (docs/tasks/0712)
+  sdist:
+    name: Source distribution
+    runs-on: ubuntu-24.04
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    timeout-minutes: 20
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+    # Every pip install is by hash (docs/dependencies.md, docs/tasks/0621)
+    - name: Build and check the sdist
+      run: |
+        python3 -m venv "$RUNNER_TEMP/venv"
+        "$RUNNER_TEMP/venv/bin/pip" install --require-hashes -r .github/requirements/sdist.txt -r .github/requirements/build.txt -r test/parity/requirements.txt
+        "$RUNNER_TEMP/venv/bin/python" -m build --sdist --no-isolation --outdir dist .
+        "$RUNNER_TEMP/venv/bin/twine" check --strict dist/*
+        ls -l dist
+        test "$(ls dist/*.tar.gz | wc -l | tr -d ' ')" = 1
+
+    # The sdist must build a module that renders, as a consumer without a wheel would meet it
+    - name: Install the sdist and render
+      run: |
+        "$RUNNER_TEMP/venv/bin/pip" install --no-build-isolation --no-deps dist/*.tar.gz
+        "$RUNNER_TEMP/venv/bin/python" -c "import jinja2cpp; print(jinja2cpp.Template('Hello {{ x }}').render(x='PyPI'))"
+
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      with:
+        name: sdist
+        path: dist/*.tar.gz
+        if-no-files-found: error
+        retention-days: 30
+
+  # Upload to TestPyPI by hand. Trusted publishing: no token is stored; the pending publisher on
+  # test.pypi.org names this repository, workflow `python-wheels.yml` and environment `testpypi`.
+  publish-testpypi:
+    name: Publish to TestPyPI (dry run)
+    needs: [wheels, sdist]
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.testpypi }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment:
+      name: testpypi
+      url: https://test.pypi.org/p/jinja2cpp
+    permissions:
+      id-token: write
+    steps:
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      with:
+        path: dist
+        merge-multiple: true
+
+    - name: List the files
+      run: ls -l dist
+
+    - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+      with:
+        repository-url: https://test.pypi.org/legacy/
+        packages-dir: dist
+        skip-existing: true
+
+  # The real upload, on a tag only, after a maintainer approves the `pypi` environment (set it to
+  # require Ruslan's review). The pending publisher on pypi.org names workflow `python-wheels.yml`
+  # and environment `pypi`. Nothing publishes from a branch or a manual run.
+  publish-pypi:
+    name: Publish to PyPI
+    needs: [wheels, sdist]
+    if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment:
+      name: pypi
+      url: https://pypi.org/p/jinja2cpp
+    permissions:
+      id-token: write
+    steps:
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      with:
+        path: dist
+        merge-multiple: true
+
+    - name: Check the files
+      run: |
+        ls -l dist
+        test "$(ls dist/*.whl | wc -l | tr -d ' ')" = 6
+        test "$(ls dist/*.tar.gz | wc -l | tr -d ' ')" = 1
+
+    - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+      with:
+        packages-dir: dist

@@ -1,0 +1,49 @@
+name: rerun-lost-runner
+
+# docs/tasks/0718: a macOS job sometimes ends without ever getting a runner (it is cancelled after a
+# long wait, the runner name is empty and no step ran). This re-runs those jobs once, and only those:
+# a job that ran and failed, or that a person cancelled, is left alone, so a red job still says red.
+on:
+  workflow_run:
+    workflows: ['CI-macos-build', 'CI-python-wheels', 'CI-bazel', 'CI-bindings', 'cross-build']
+    types: [completed]
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  rerun:
+    name: Re-run jobs that had no runner
+    runs-on: ubuntu-24.04
+    # One automatic attempt per run; a pull request from a fork has no write token
+    if: ${{ github.event.workflow_run.run_attempt == 1 && github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.conclusion != 'skipped' }}
+    timeout-minutes: 5
+    steps:
+    - name: Re-run the jobs that never started
+      env:
+        GH_TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        RUN_ID: ${{ github.event.workflow_run.id }}
+        WORKFLOW_ID: ${{ github.event.workflow_run.workflow_id }}
+        BRANCH: ${{ github.event.workflow_run.head_branch }}
+      run: |
+        # A run that a newer run of the same workflow and branch cancelled (the concurrency group of
+        # macos-build) is not a runner outage, and a re-run would cancel the newer run in turn
+        newer=$(gh api "repos/$REPO/actions/workflows/$WORKFLOW_ID/runs?branch=$BRANCH&per_page=20" --jq "[.workflow_runs[] | select(.id > $RUN_ID)] | length")
+        if [ "$newer" -gt 0 ]; then
+          echo "superseded by $newer newer run(s): not re-running"
+          exit 0
+        fi
+        # A job that never got a runner: concluded cancelled, no runner, and no step started
+        lost=$(gh api "repos/$REPO/actions/runs/$RUN_ID/jobs?per_page=100" --jq '
+          [.jobs[] | select(.conclusion == "cancelled" and ((.runner_name // "") == "")
+                            and ([.steps[]? | select(.status != "queued" and .conclusion != null and .conclusion != "skipped")] | length == 0))] | length')
+        failed_other=$(gh api "repos/$REPO/actions/runs/$RUN_ID/jobs?per_page=100" --jq '
+          [.jobs[] | select(.conclusion == "failure" or .conclusion == "timed_out")] | length')
+        echo "lost: $lost, failed after running: $failed_other"
+        # Re-running the failed jobs would repeat a job that ran and failed too, so only when none did
+        if [ "$lost" -gt 0 ] && [ "$failed_other" -eq 0 ]; then
+          # Re-runs the cancelled jobs of the run; the passed ones stay
+          gh api -X POST "repos/$REPO/actions/runs/$RUN_ID/rerun-failed-jobs"
+        fi

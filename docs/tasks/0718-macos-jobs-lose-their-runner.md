@@ -1,5 +1,5 @@
 ---
-status: open
+status: in-progress
 priority: high
 area: ci
 depends: [0162]

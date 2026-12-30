@@ -1,0 +1,3 @@
+# The sdist job of python-wheels.yml: builds the source distribution and checks it before upload (docs/tasks/0712)
+build==1.6.1
+twine==7.0.0
