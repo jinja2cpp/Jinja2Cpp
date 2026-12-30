@@ -789,6 +789,7 @@ if (JINJA2CPP_BUILD_TESTS)
         test/test_data
         test/test_tools.h
         test/testers_test.cpp
+        test/text_search_test.cpp
         test/tojson_filter_test.cpp
         test/undeclared_variables_test.cpp
         test/undefined_test.cpp

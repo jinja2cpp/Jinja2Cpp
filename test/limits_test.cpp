@@ -770,8 +770,8 @@ INSTANTIATE_TEST_SUITE_P(Limits, LongStepTest, ::testing::ValuesIn(LongStepCases
 
 TEST_F(LimitsEnvTest, ADeadlineChangesNoResult)
 {
-    // A search under a deadline runs in slices (src/text_search.h) of 2^20 / len(sub) start positions: matches before,
-    // across and after a slice's end, overlapping ones, near misses and none
+    // Searches (src/text_search.h) and the other steps that count their work: matches early and late, overlapping ones,
+    // near misses and none
     const std::string source = "{% for n in [0, 1, 7, 1022, 1023, 1024, 1025, 2047, 2048, 3000] %}"
                                "{% set needle = 'ab' * 511 ~ 'cd' %}"
                                "{% set hay = 'ab' * n ~ needle ~ 'ab' * 700 ~ 'c' ~ needle ~ needle ~ 'x' %}"
@@ -1927,6 +1927,59 @@ TEST(LimitsScalingTest, ParsingOpenTagsIsLinear)
         const double ratio = loadMs(source(large)) / std::max(loadMs(source(small)), 0.05);
         std::printf("0282 scaling %s: x%.1f\n", source(1).c_str(), ratio);
         EXPECT_LT(ratio, 30.0) << source(1);
+    }
+}
+
+// Each wrong or unknown tag names the statements open around it, and the parse goes on to the next: with a long chain
+// of `elif` before them, 80,000 took 53 s to report (docs/tasks/0731)
+TEST(LimitsScalingTest, ReportingWrongTagsIsLinear)
+{
+    const auto loadMs = [](int n) {
+        std::string source = "{% if x %}";
+        for (int i = 0; i < n; ++i)
+        {
+            source += "{% elif y %}";
+        }
+        for (int i = 0; i < n; ++i)
+        {
+            source += "{% endfor %}";
+        }
+        return BestMs([&source] {
+            jinja2::Template tpl;
+            EXPECT_FALSE(tpl.Load(source).has_value());
+        });
+    };
+    const double ratio = ScalingRatio([&loadMs] { return loadMs(8000) / std::max(loadMs(2000), 0.05); });
+    std::printf("0731 wrong end tags: x%.1f\n", ratio);
+    EXPECT_LT(ratio, ScalingCeiling);
+}
+
+// One step each, on the text that is worst for it: these took quadratic time, seconds to hours at the maxSequenceSize
+// of UntrustedLimits(), 2^20 (docs/tasks/0731)
+TEST(LimitsScalingTest, StringStepsAreLinear)
+{
+    static constexpr int small = 1 << 18;
+    static constexpr int large = 1 << 20;
+    for (const char* source : { "{{ ('a' * (n // 2) ~ 'b') in 'a' * n }}",
+                                "{{ ('a' * n).find('a' * (n // 2) ~ 'b') }}",
+                                "{{ ('a' * n).rfind('b' ~ 'a' * (n // 2)) }}",
+                                "{{ ('a' * n).count('a' * (n // 2) ~ 'b') }}",
+                                "{{ ('a' * n).split('a' * (n // 2) ~ 'b')|length }}",
+                                "{{ ('a' * n).partition('a' * (n // 2) ~ 'b')|length }}",
+                                "{{ ('a' * n).replace('a' * (n // 2) ~ 'b', '')|length }}",
+                                "{{ ('a' * n)|replace('a' * (n // 2) ~ 'b', '')|length }}",
+                                // Many matches, each found after a near miss
+                                "{{ (('a' * 99 ~ 'b') * (n // 100)).count('a' * 40 ~ 'b') }}",
+                                "{{ ('<b>x' * (n // 4))|striptags|length }}",
+                                "{{ ('<!-->x' * (n // 6))|striptags|length }}",
+                                "{{ ('(' * (n // 4) ~ 'x' ~ ')' * (n // 4))|urlize|length }}",
+                                "{{ ('x' ~ '(' * (n // 4) ~ ')' * (n // 4))|urlize|length }}",
+                                "{{ ('a' * n).strip('b' * (n - 1) ~ 'a')|length }}",
+                                "{{ ('a' * n)|trim('b' * (n - 1) ~ 'a')|length }}" })
+    {
+        const double ratio = ScalingRatio([source] { return RenderMs(source, large) / std::max(RenderMs(source, small), 0.05); });
+        std::printf("0731 scaling %s: x%.1f\n", source, ratio);
+        EXPECT_LT(ratio, ScalingCeiling) << source;
     }
 }
 

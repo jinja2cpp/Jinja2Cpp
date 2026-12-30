@@ -50,8 +50,9 @@ apply to both tiers.
 - Counted render work is bounded by `maxRenderSteps`; wall-clock time by `maxRenderTime`, when
   the host sets it. Both are cooperative, and Load runs under neither. The step count is checked
   between engine steps, and a step is not a bounded amount of CPU (a filter over a long string is
-  one step, and a substring search can take quadratic time). The time is also checked inside a
-  step, each few thousand characters or items, so `maxRenderTime` stops such a filter; host code,
+  one step, whose time grows with the string, and `sum` of lists or a comparison of long equal
+  lists takes more). The time is also checked inside a step, each few thousand characters or
+  items, so `maxRenderTime` stops such a filter; host code,
   one bulk copy or encoding conversion of a value and the freeing of the values run to their end.
   Load does evaluate the constant expressions Jinja2 folds when it compiles, also in code that
   never renders: under the template's limits, or, when it sets none, under a small built-in budget

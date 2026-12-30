@@ -582,15 +582,24 @@ public:
         WorkMeter meter;
         for (size_t pos = 0; pos < chars.size();)
         {
-            bool isSpace = unicode::IsSpace(CodePointValue(chars[pos]));
-            String word;
+            const bool isSpace = unicode::IsSpace(CodePointValue(chars[pos]));
+            const auto start = static_cast<std::size_t>(chars[pos].data() - escaped.data());
+            std::size_t size = 0;
             for (; pos < chars.size() && unicode::IsSpace(CodePointValue(chars[pos])) == isSpace; ++pos)
             {
-                word.append(chars[pos].begin(), chars[pos].end());
+                size += chars[pos].size();
             }
-            meter.Count(1 + word.size());
+            meter.Count(1 + size);
+            const auto word = View(escaped).substr(start, size);
             // Whitespace runs come out unchanged
-            result += isSpace ? word : ProcessWord(std::move(word));
+            if (isSpace)
+            {
+                result += word;
+            }
+            else
+            {
+                AppendWord(result, word);
+            }
         }
         return result;
     }
@@ -635,15 +644,10 @@ private:
         auto p = Ascii(prefix);
         return str.compare(0, p.size(), p) == 0;
     }
-    static bool EndsWith(const String& str, const char* suffix)
-    {
-        auto s = Ascii(suffix);
-        return str.size() >= s.size() && str.compare(str.size() - s.size(), s.size(), s) == 0;
-    }
-    static size_t Count(const String& str, const String& sub)
+    static size_t Count(View str, View sub)
     {
         size_t result = 0;
-        for (auto pos = str.find(sub); pos != String::npos; pos = str.find(sub, pos + sub.size()))
+        for (auto pos = str.find(sub); pos != View::npos; pos = str.find(sub, pos + sub.size()))
         {
             ++result;
         }
@@ -885,78 +889,45 @@ private:
         return result + Ascii("...");
     }
 
-    // Moves the leading punctuation of middle to the end of head
-    static void StripLeadChars(String& middle, String& head)
+    // One of `marks` at the start of the word, or an empty view
+    template<std::size_t N>
+    static View MarkAtStart(View word, const std::array<String, N>& marks)
     {
-        for (;;)
-        {
-            const char* lead = nullptr;
-            for (const auto* l : { "(", "<", "&lt;" })
-            {
-                if (StartsWith(middle, l))
-                {
-                    lead = l;
-                }
-            }
-            if (!lead)
-            {
-                break;
-            }
-            // The erase moves what is left of the word
-            CountWork(middle.size());
-            auto len = std::strlen(lead);
-            head += middle.substr(0, len);
-            middle.erase(0, len);
-        }
+        const auto mark = std::find_if(marks.begin(), marks.end(), [word](const String& m) { return word.substr(0, m.size()) == View(m); });
+        return mark == marks.end() ? View() : word.substr(0, mark->size());
+    }
+    // The same at its end
+    template<std::size_t N>
+    static View MarkAtEnd(View word, const std::array<String, N>& marks)
+    {
+        const auto mark = std::find_if(marks.begin(), marks.end(), [word](const String& m) { return word.size() >= m.size() && word.substr(word.size() - m.size()) == View(m); });
+        return mark == marks.end() ? View() : word.substr(word.size() - mark->size());
     }
 
-    // Moves the trailing punctuation of middle to the start of tail
-    static void StripTrailChars(String& middle, String& tail)
+    // The end of the link in `word`, which starts at `begin` and ends at `end` but for the closing brackets it takes
+    // back: Jinja2 prefers balancing parentheses in URLs instead of ignoring a trailing character
+    [[nodiscard]] std::size_t BalanceBrackets(View word, std::size_t begin, std::size_t end) const
     {
-        for (;;)
+        for (const auto& [open, close] : m_brackets)
         {
-            const char* trail = nullptr;
-            for (const auto* t : { ")", ">", ".", ",", "\n", "&gt;" })
-            {
-                if (EndsWith(middle, t))
-                {
-                    trail = t;
-                }
-            }
-            if (!trail)
-            {
-                break;
-            }
-            // The insert moves the whole tail
-            CountWork(tail.size());
-            auto len = std::strlen(trail);
-            tail.insert(0, middle.substr(middle.size() - len));
-            middle.erase(middle.size() - len);
-        }
-    }
-
-    // Prefer balancing parentheses in URLs instead of ignoring a trailing character
-    static void BalanceBrackets(String& middle, String& tail)
-    {
-        static const char* const pairs[][2] = { { "(", ")" }, { "<", ">" }, { "&lt;", "&gt;" } };
-        for (const auto& pair : pairs)
-        {
-            auto startChar = Ascii(pair[0]);
-            auto endChar = Ascii(pair[1]);
-            auto startCount = Count(middle, startChar);
-            if (startCount <= Count(middle, endChar))
+            const auto middle = word.substr(begin, end - begin);
+            const auto openCount = Count(middle, open);
+            if (openCount <= Count(middle, close))
             {
                 continue;
             }
-            for (auto n = std::min(startCount, Count(tail, endChar)); n != 0; --n)
+            // Up to as many closing brackets after the link as it opens
+            for (auto n = openCount; n != 0; --n)
             {
-                // The erase moves what is left of the tail
-                CountWork(tail.size());
-                auto endIndex = tail.find(endChar) + endChar.size();
-                middle += tail.substr(0, endIndex);
-                tail.erase(0, endIndex);
+                const auto found = word.find(View(close), end);
+                if (found == View::npos)
+                {
+                    break;
+                }
+                end = found + close.size();
             }
         }
+        return end;
     }
 
     // The word without its surrounding punctuation as a link, or unchanged
@@ -988,16 +959,28 @@ private:
         return middle;
     }
 
-    [[nodiscard]] String ProcessWord(String middle) const
+    // Places in the word, not strings that each bracket is moved between, which took quadratic time (docs/tasks/0731)
+    void AppendWord(String& result, View word) const
     {
-        String head;
-        String tail;
-        StripLeadChars(middle, head);
-        StripTrailChars(middle, tail);
-        BalanceBrackets(middle, tail);
-        return head + MakeLink(std::move(middle)) + tail;
+        std::size_t begin = 0;
+        for (auto mark = MarkAtStart(word, m_leading); !mark.empty(); mark = MarkAtStart(word.substr(begin), m_leading))
+        {
+            begin += mark.size();
+        }
+        auto end = word.size();
+        for (auto mark = MarkAtEnd(word.substr(begin), m_trailing); !mark.empty(); mark = MarkAtEnd(word.substr(begin, end - begin), m_trailing))
+        {
+            end -= mark.size();
+        }
+        end = BalanceBrackets(word, begin, end);
+        result += word.substr(0, begin);
+        result += MakeLink(String(word.substr(begin, end - begin)));
+        result += word.substr(end);
     }
 
+    std::array<String, 3> m_leading{ Ascii("("), Ascii("<"), Ascii("&lt;") };
+    std::array<String, 6> m_trailing{ Ascii(")"), Ascii(">"), Ascii("."), Ascii(","), Ascii("\n"), Ascii("&gt;") };
+    std::array<std::pair<String, String>, 3> m_brackets{ { { Ascii("("), Ascii(")") }, { Ascii("<"), Ascii(">") }, { Ascii("&lt;"), Ascii("&gt;") } } };
     std::optional<int64_t> m_trimUrlLimit;
     InternalValue m_undefinedLimit;
     std::vector<String> m_extraSchemes;
@@ -1041,18 +1024,14 @@ InternalValue ConvertText(const InternalValue& val, Fn&& fn)
 template<typename CharT>
 std::basic_string_view<CharT> PythonStrip(std::basic_string_view<CharT> str, const std::optional<std::basic_string<CharT>>& chars)
 {
-    std::vector<std::basic_string_view<CharT>> stripSet;
-    if (chars)
-    {
-        stripSet = SplitCodePoints(std::basic_string_view<CharT>(*chars));
-    }
+    const auto stripSet = chars ? CharSet<CharT>(*chars) : CharSet<CharT>();
     auto isStripped = [&](std::basic_string_view<CharT> ch) {
         if (!chars)
         {
             return unicode::IsSpace(CodePointValue(ch));
         }
-        CountWork(stripSet.size());
-        return std::find(stripSet.begin(), stripSet.end(), ch) != stripSet.end();
+        CountWork();
+        return stripSet.Contains(ch);
     };
     size_t first = 0;
     while (first != str.size())
@@ -1510,27 +1489,44 @@ std::basic_string<CharT> HtmlUnescape(const std::basic_string<CharT>& str)
     return result;
 }
 
+// Takes each block from `open` to the next `close` out of `value`, as markupsafe does one by one, and stops at one that
+// is not closed. What a block leaves behind can open the next with the text after it ("<" ~ "!--")
+template<typename CharT>
+void RemoveBlocks(std::basic_string<CharT>& value, const std::basic_string<CharT>& open, const std::basic_string<CharT>& close)
+{
+    using Traits = std::char_traits<CharT>;
+    // The text is value[0, kept) and value[rest, end): one pass that moves each part once (docs/tasks/0731)
+    std::size_t kept = 0;
+    std::size_t rest = 0;
+    for (;;)
+    {
+        const auto start = value.find(open, rest);
+        const auto end = start == std::basic_string<CharT>::npos ? start : value.find(close, start);
+        if (end == std::basic_string<CharT>::npos)
+        {
+            break;
+        }
+        const auto next = end + close.size();
+        CountWork(next - rest);
+        Traits::move(&value[kept], &value[rest], start - rest);
+        kept += start - rest;
+        // The characters that may start an `open` go back in front of the rest, into the room the block leaves
+        const auto back = std::min(kept, open.size() - 1);
+        kept -= back;
+        rest = next - back;
+        Traits::move(&value[rest], &value[kept], back);
+    }
+    value.erase(kept, rest - kept);
+}
+
 // Port of markupsafe's Markup.striptags: drop comments, then tags, collapse whitespace, unescape
 template<typename CharT>
 std::basic_string<CharT> StripTags(std::basic_string_view<CharT> text)
 {
     using String = std::basic_string<CharT>;
     String value(text.begin(), text.end());
-    auto removeBlocks = [&value](const String& open, const String& close) {
-        for (auto start = value.find(open); start != String::npos; start = value.find(open))
-        {
-            auto end = value.find(close, start);
-            if (end == String::npos)
-            {
-                break;
-            }
-            // The search from the start and the erase, which moves the rest
-            CountWork(value.size());
-            value.erase(start, end + close.size() - start);
-        }
-    };
-    removeBlocks(AsciiString<CharT>("<!--"), AsciiString<CharT>("-->"));
-    removeBlocks(AsciiString<CharT>("<"), AsciiString<CharT>(">"));
+    RemoveBlocks(value, AsciiString<CharT>("<!--"), AsciiString<CharT>("-->"));
+    RemoveBlocks(value, AsciiString<CharT>("<"), AsciiString<CharT>(">"));
 
     // " ".join(value.split())
     String collapsed;

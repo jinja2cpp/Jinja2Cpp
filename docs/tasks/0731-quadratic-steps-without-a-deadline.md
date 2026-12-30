@@ -1,5 +1,5 @@
 ---
-status: open
+status: in-progress
 priority: medium
 area: perf
 depends: [0282]
@@ -28,6 +28,15 @@ builds its message from all the open statements (`UnknownTagMessage`) and the pa
 
 **Proposal.** Items 1 to 3 as linear algorithms, checked against Python on random inputs. Decide whether
 `UntrustedLimits()` should set a time limit by default: it has none because Python's sandbox has none to copy.
+
+**Built.** Items 1 to 3 in one pass each. `FindText` and `RfindText` look for the first 32 characters of a needle and
+change to the two-way search once the comparisons of the rest cost more than the characters passed; `striptags` moves
+each part of the text once; `urlize` keeps places in the word. One more came up in a sweep of some 80 filters and
+methods with 2^16 and 2^18 characters: `strip`, `lstrip`, `rstrip` and `trim` with a long set of characters looked
+through the set for each character (hours at 2^20). A wrong tag's message goes from open statement to open statement,
+past a chain of `elif` in one step. Kept as they are: item 4; `NameResolver`'s walk, which the default
+`maxBlockNesting` bounds and `template_env.h` names; `sum(start=[])`, filed as
+[0740](0740-sum-of-lists-is-quadratic.md).
 
 **Acceptance.** The time of each of items 1 to 3 grows linearly from 2^18 to 2^20 characters (a
 `LimitsScalingTest` row each), the parity corpus is unchanged, and `bench/count.py` shows no loss on the short strings
