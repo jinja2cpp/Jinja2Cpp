@@ -199,6 +199,15 @@ std::vector<LimitCase> Cases()
         // A keyword's name is copied at each level too
         { "MemoryNestedMapKeywordNames", "{% set d = {} %}{% for i in range(20) %}{% set _ = d.update({('k' * 2000) ~ i: i}) %}{% endfor %}{{ 'a'|map(*(['map'] * 50 + ['upper']), **d)|list|length }}", [](auto& l) { l.maxRenderMemory = 1 << 20; }, "maxRenderMemory" },
         { "MemoryNestedMapArgumentsGivenBack", "{% for i in range(200) %}{% set n = 'a'|map(*(['map'] * 100 + ['upper']))|list|length %}{% endfor %}{{ 1 }}", [](auto& l) { l.maxRenderMemory = 1 << 20; }, "" },
+        // The keys of a sort by several attributes are one table, counted while it sorts (docs/tasks/0733)
+        { "MemorySortKeys", "{{ ([{'a': 1}] * 1000)|sort(attribute='a,' * 50)|length }}", [](auto& l) { l.maxRenderMemory = 1 << 20; }, "maxRenderMemory" },
+        { "MemoryPackKeys", "{{ (['x'] * 1000)|pack(10, by='a,' * 50)|length }}", [](auto& l) { l.maxRenderMemory = 1 << 20; }, "maxRenderMemory" },
+        // The objects its missing attributes make stop it inside the step, and its attribute paths before they are made
+        { "MemorySortMissingKeys", "{{ ([{}] * 1000)|sort(attribute='zz,' * 20)|length }}", [](auto& l) { l.maxRenderMemory = 1 << 20; }, "maxRenderMemory" },
+        { "MemorySortPaths", "{{ []|sort(attribute='a,' * 50000)|length }}", [](auto& l) { l.maxRenderMemory = 1 << 20; }, "maxRenderMemory" },
+        { "MemorySortPathParts", "{{ []|sort(attribute='a.' * 50000)|length }}", [](auto& l) { l.maxRenderMemory = 1 << 20; }, "maxRenderMemory" },
+        { "MemorySortKeysGivenBack", "{% set l = [{'a': 1, 'b': 2}] * 1000 %}{% for i in range(50) %}{% set n = l|sort(attribute='a,b')|length %}{% endfor %}{{ 1 }}", [](auto& l) { l.maxRenderMemory = 1 << 20; }, "" },
+        { "SortKeysPastSequenceSize", "{{ ([{'a': 1, 'b': 2}] * 1000)|sort(attribute='a,b')|length }}", [](auto& l) { l.maxSequenceSize = 1000; }, "" },
         { "MemorySortKeepsCount", "{% set ns = namespace(l=[]) %}{% for i in range(100) %}{% set x = range(1000)|list %}{% set _ = x.sort() %}{% set _ = ns.l.append(x) %}{% endfor %}", [](auto& l) { l.maxRenderMemory = 1 << 20; }, "maxRenderMemory" },
         // Every object counts, not only the slot that holds it (docs/tasks/0478): the lists below alone take at most
         // 16384 slots of 32 bytes, half the budget
@@ -897,6 +906,35 @@ TEST_F(LimitsEnvTest, UnpackedMappingKeysAreHeldToTheSequenceCap)
         big.erase("k" + std::to_string(idx));
     }
     EXPECT_EQ("1000", tpl.RenderAsString({ { "big", big } }).value());
+}
+
+// A sort takes a key per item and attribute, and the template chooses how many of both (docs/tasks/0733): past the
+// built-in cap it fails before the keys are allocated, which ended in std::bad_alloc out of the render
+TEST_F(LimitsEnvTest, SortKeysAreHeldToTheBuiltInCap)
+{
+    for (const bool untrusted : { false, true })
+    {
+        TemplateEnv env;
+        if (untrusted)
+        {
+            env.SetSettings(UntrustedSettings());
+        }
+        Template narrow(&env);
+        ASSERT_TRUE(narrow.Load("{{ ([{'a': 1}] * 100000)|sort(attribute='a,' * 100000)|length }}").has_value());
+        const auto result = narrow.RenderAsString({});
+        ASSERT_FALSE(result.has_value());
+        EXPECT_EQ(ErrorCode::ResourceLimitExceeded, result.error().GetCode());
+        TemplateW wide(&env);
+        ASSERT_TRUE(wide.Load(L"{{ ([{'a': 1}] * 100000)|sort(attribute='a,' * 100000)|length }}").has_value());
+        const auto wideResult = wide.RenderAsString({});
+        ASSERT_FALSE(wideResult.has_value());
+        EXPECT_EQ(ErrorCode::ResourceLimitExceeded, wideResult.error().GetCode());
+        Template pack(&env);
+        ASSERT_TRUE(pack.Load("{{ (['x'] * 100000)|pack(10, by='a,' * 100000)|length }}").has_value());
+        const auto packResult = pack.RenderAsString({});
+        ASSERT_FALSE(packResult.has_value());
+        EXPECT_EQ(ErrorCode::ResourceLimitExceeded, packResult.error().GetCode());
+    }
 }
 
 TEST_F(LimitsEnvTest, FailedRenderLeavesNoLimits)

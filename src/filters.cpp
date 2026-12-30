@@ -288,6 +288,11 @@ std::vector<InternalValueList> SortKeyPaths(const InternalValue& attrName, bool 
         paths.push_back(AttributePath(attrName));
         return paths;
     }
+    // One character of the attribute can make a list and its value, so what they take is known before they are made
+    const auto pathCount = static_cast<size_t>(std::count(str->begin(), str->end(), ',')) + 1;
+    const auto partCount = pathCount + static_cast<size_t>(std::count(str->begin(), str->end(), '.'));
+    CheckRenderMemoryFits((std::uint64_t{ pathCount } * sizeof(InternalValueList)) + (std::uint64_t{ partCount } * sizeof(InternalValue)));
+    paths.reserve(pathCount);
     size_t start = 0;
     for (;;)
     {
@@ -342,14 +347,25 @@ bool IsLessKey(const InternalValue& key1, const InternalValue& key2, BinaryExpre
 std::vector<size_t> SortedOrderByPaths(const InternalValueList& values, const std::vector<InternalValueList>& paths, BinaryExpression::Operation oper, BinaryExpression::CompareType compType, RenderContext& context)
 {
     const size_t width = paths.size();
+    // The template chooses both factors, so their product is held to the built-in cap and counted against the memory
+    // budget before it is allocated. A lower maxSequenceSize bounds each factor and not the product: a list within it
+    // sorts by several attributes (docs/tasks/0733)
+    const auto keyCount = static_cast<std::uint64_t>(values.size()) * width;
+    if (keyCount > MaxSequenceSize)
+    {
+        throw ResourceLimitError("a sort of " + std::to_string(values.size()) + " items by " + std::to_string(width) + " attributes takes too many keys");
+    }
+    const ScopedRenderMemory keyMemory((keyCount * sizeof(InternalValue)) + (std::uint64_t{ width } * (sizeof(InternalValueList) + sizeof(InternalValue))));
     InternalValueList keys;
-    keys.reserve(values.size() * width);
+    keys.reserve(static_cast<size_t>(keyCount));
     for (const auto& val : values)
     {
         for (const auto& path : paths)
         {
             CountWork();
             keys.push_back(GetAttributeByPath(val, path, InternalValue(), context));
+            // An attribute that is missing or a method makes an object, which may only note that it is past the budget
+            CheckRenderMemoryFits(1);
         }
     }
     const bool checkStrict = HasStrictUndefined(keys);

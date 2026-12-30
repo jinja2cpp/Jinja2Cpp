@@ -1,5 +1,5 @@
 ---
-status: open
+status: in-progress
 priority: medium
 area: api
 depends: [0282]
@@ -20,3 +20,11 @@ attributes, so the cap cannot be compared with items times attributes as it is. 
 `UntrustedLimits()`; a sort of `maxSequenceSize` items by two attributes still renders.
 
 **Found by.** The verifier of 0282.
+
+**Outcome.** `SortedOrderByPaths` multiplies in 64 bits, refuses more than 2^26 keys (no field is named: it is the
+built-in cap) and counts the table against `maxRenderMemory` while it sorts. It does not use `ReserveHint`, which
+would compare the product with a lower `maxSequenceSize`. `pack(by=...)` takes the same path.
+The verifier found two more ways past `maxRenderMemory` in the same step, closed too: the objects a missing attribute
+makes for each key, which only noted the overdraft until the next step, and the list of attribute paths, which was not
+counted. Without `maxRenderMemory` (the default) the keys' own objects are not bounded, as for any list a template
+builds.
