@@ -143,6 +143,45 @@ jobs:
         packages-dir: dist
         skip-existing: true
 
+  # What a user of the dry run gets: the wheel installed from TestPyPI renders a template (docs/tasks/0712).
+  # TestPyPI never replaces a file, so a repeated dry run of one version installs the first upload;
+  # the job warns when that is not the wheel this run built.
+  verify-testpypi:
+    name: Install from TestPyPI and render
+    needs: publish-testpypi
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      with:
+        name: wheel-cp312-manylinux_x86_64
+        path: built
+
+    - name: Install from TestPyPI and render
+      run: |
+        python3 -m venv "$RUNNER_TEMP/venv"
+        # markupsafe, the one dependency, from PyPI by hash; TestPyPI is asked for jinja2cpp alone
+        "$RUNNER_TEMP/venv/bin/pip" install --require-hashes -r test/parity/requirements.txt
+        wheel=$(basename built/*.whl)
+        version=$(echo "$wheel" | cut -d- -f2)
+        # The index can lag behind the upload
+        for attempt in 1 2 3 4 5 6; do
+          hash=$(curl -fsS "https://test.pypi.org/pypi/jinja2cpp/$version/json" |
+            python3 -c 'import json, sys; print(next(u["digests"]["sha256"] for u in json.load(sys.stdin)["urls"] if u["filename"] == sys.argv[1]))' "$wheel") && break
+          test "$attempt" = 6 && exit 1
+          sleep 20
+        done
+        if [ "$hash" != "$(sha256sum "built/$wheel" | cut -d' ' -f1)" ]; then
+          echo "::warning::TestPyPI holds an earlier upload of $wheel; this checks that one, not this run's build"
+        fi
+        echo "jinja2cpp==$version --hash=sha256:$hash" > "$RUNNER_TEMP/testpypi.txt"
+        "$RUNNER_TEMP/venv/bin/pip" install --no-cache-dir --no-deps --only-binary=:all: --require-hashes \
+          --index-url https://test.pypi.org/simple/ -r "$RUNNER_TEMP/testpypi.txt"
+        cd "$RUNNER_TEMP"
+        venv/bin/python -c "import jinja2cpp; out = jinja2cpp.Template('Hello {{ x }}').render(x='TestPyPI'); print(out); assert out == 'Hello TestPyPI'"
+
   # The real upload, on a tag only, after a maintainer approves the `pypi` environment (set it to
   # require Ruslan's review). The pending publisher on pypi.org names workflow `python-wheels.yml`
   # and environment `pypi`. Nothing publishes from a branch or a manual run.
