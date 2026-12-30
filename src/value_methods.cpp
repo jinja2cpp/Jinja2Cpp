@@ -390,14 +390,14 @@ struct StrOps
         std::function<bool(View)> isStripped = [](View ch) { return unicode::IsSpace(CodePointValue(ch)); };
         WorkMeter meter;
         Str stripChars;
-        CharSet<CharT> stripSet;
+        std::optional<CharSet<CharT>> stripSet;
         if (const auto* arg = ArgOrNone(params, 0))
         {
             stripChars = StrArg(self, *arg, name);
-            stripSet = CharSet<CharT>(View(stripChars));
+            stripSet.emplace(View(stripChars));
             isStripped = [&stripSet, &meter](View ch) {
                 meter.Count();
-                return stripSet.Contains(ch);
+                return stripSet->Contains(ch);
             };
         }
         size_t b = 0;

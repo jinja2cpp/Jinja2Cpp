@@ -66,7 +66,8 @@ private:
 };
 
 using CharTypes = ::testing::Types<char, wchar_t>;
-TYPED_TEST_SUITE(TextSearchTest, CharTypes);
+// The empty argument: Clang's -Wpedantic refuses a macro without its variadic one
+TYPED_TEST_SUITE(TextSearchTest, CharTypes, );
 } // namespace
 
 // Random needles, most of them taken from the text and some changed in one place, around the length where the search
@@ -160,7 +161,7 @@ TEST(CharSetTest, HoldsTheCharactersOfItsText)
     EXPECT_FALSE(set.Contains("\xC3"));
     EXPECT_FALSE(set.Contains("\xA9"));
     EXPECT_FALSE(set.Contains("\xC3\xA8"));
-    EXPECT_FALSE(CharSet<char>().Contains("a"));
+    EXPECT_FALSE(CharSet<char>(std::string_view()).Contains("a"));
     const CharSet<wchar_t> wide{ std::wstring_view(L"a\u00E9") };
     EXPECT_TRUE(wide.Contains(L"\u00E9"));
     EXPECT_FALSE(wide.Contains(L"\u00E8"));

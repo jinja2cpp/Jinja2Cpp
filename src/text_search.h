@@ -9,7 +9,7 @@
 #include <cstddef>
 #include <string_view>
 #include <type_traits>
-#include <vector>
+#include <unordered_set>
 
 namespace jinja2
 {
@@ -19,6 +19,31 @@ namespace detail
 {
 // Up to this many characters of a needle the standard search runs: a comparison at each position is a small constant
 inline constexpr std::size_t ShortNeedle = 32;
+
+// text.find(sub, pos) for a needle of 1 to ShortNeedle characters. In slices where a deadline runs, which it can stop
+// between them (CountWork, docs/tasks/0282)
+template<typename CharT>
+std::size_t FindShortText(std::basic_string_view<CharT> text, std::basic_string_view<CharT> sub, std::size_t pos)
+{
+    constexpr auto npos = std::basic_string_view<CharT>::npos;
+    if (!CountsWork())
+    {
+        return text.find(sub, pos);
+    }
+    // The positions a slice tries
+    constexpr std::size_t slice = std::size_t{ 1 } << 16;
+    for (; pos < text.size(); pos += slice)
+    {
+        const auto found = text.substr(pos, slice + sub.size() - 1).find(sub);
+        if (found != npos)
+        {
+            CountWork(found + sub.size());
+            return pos + found;
+        }
+        CountWork(std::min(slice, text.size() - pos));
+    }
+    return npos;
+}
 
 // The text read from its end, for a search of the last match
 template<typename CharT>
@@ -101,6 +126,7 @@ std::size_t FindTwoWay(const Text& text, const Text& sub, std::size_t pos)
     }
     // The characters at the start of `sub` that match at `pos` already
     std::size_t known = 0;
+    WorkMeter meter;
     while (pos + size <= text.size())
     {
         auto idx = std::max(cut, known);
@@ -108,6 +134,7 @@ std::size_t FindTwoWay(const Text& text, const Text& sub, std::size_t pos)
         {
             ++idx;
         }
+        meter.Count(idx - cut + 1);
         if (idx < size)
         {
             pos += idx - cut + 1;
@@ -148,7 +175,7 @@ JINJA2CPP_NOINLINE std::size_t FindLongText(std::basic_string_view<CharT> text, 
     std::size_t lost = 0;
     for (;;)
     {
-        pos = text.find(prefix, pos);
+        pos = FindShortText(text, prefix, pos);
         if (pos == View::npos || text.size() - pos < sub.size())
         {
             return View::npos;
@@ -159,6 +186,7 @@ JINJA2CPP_NOINLINE std::size_t FindLongText(std::basic_string_view<CharT> text, 
         }
         ++pos;
         lost += rest.size();
+        CountWork(rest.size());
         if (lost > LostComparisons(pos - start, sub.size()))
         {
             return FindTwoWay(text, sub, pos);
@@ -172,9 +200,11 @@ JINJA2CPP_NOINLINE std::size_t FindLongText(std::basic_string_view<CharT> text, 
 template<typename CharT>
 std::size_t FindText(std::basic_string_view<CharT> text, std::basic_string_view<CharT> sub, std::size_t pos = 0)
 {
-    const auto found = sub.size() <= detail::ShortNeedle ? text.find(sub, pos) : detail::FindLongText(text, sub, pos);
-    CountWork(found == std::basic_string_view<CharT>::npos ? text.size() : found - pos + sub.size());
-    return found;
+    if (sub.size() > detail::ShortNeedle)
+    {
+        return detail::FindLongText(text, sub, pos);
+    }
+    return sub.empty() ? text.find(sub, pos) : detail::FindShortText(text, sub, pos);
 }
 
 // text.rfind(sub) in linear time, as FindText. Position by position from the end, as libstdc++ does; libc++ looks for
@@ -190,9 +220,11 @@ std::size_t RfindText(std::basic_string_view<CharT> text, std::basic_string_view
     const auto prefix = sub.substr(0, detail::ShortNeedle);
     const auto rest = sub.substr(prefix.size());
     std::size_t lost = 0;
+    WorkMeter meter;
     // One past the position tried next
     for (auto end = text.size() - sub.size() + 1; end != 0; --end)
     {
+        meter.Count();
         const auto pos = end - 1;
         if (text[pos] != prefix.front() || text.substr(pos, prefix.size()) != prefix)
         {
@@ -201,18 +233,16 @@ std::size_t RfindText(std::basic_string_view<CharT> text, std::basic_string_view
         const auto passed = text.size() - pos;
         if (text.substr(pos + prefix.size(), rest.size()) == rest)
         {
-            CountWork(passed);
             return pos;
         }
         lost += rest.size();
+        meter.Count(rest.size());
         if (lost > detail::LostComparisons(passed, sub.size()))
         {
             const auto found = detail::FindTwoWay(detail::ReversedText<CharT>(text), detail::ReversedText<CharT>(sub), passed - sub.size() + 1);
-            CountWork(text.size());
             return found == npos ? npos : text.size() - found - sub.size();
         }
     }
-    CountWork(text.size());
     return npos;
 }
 
@@ -224,26 +254,25 @@ class CharSet
 public:
     using View = std::basic_string_view<CharT>;
 
-    CharSet() = default;
     explicit CharSet(View chars)
     {
-        for (auto ch : SplitCodePoints(chars))
-        {
+        WorkMeter meter;
+        ForEachCodePoint(chars, [this, &meter](View ch) {
+            meter.Count();
             if (IsAsciiChar(ch))
             {
                 m_ascii.set(static_cast<std::size_t>(ch.front()));
             }
             else
             {
-                m_others.push_back(ch);
+                m_others.insert(ch);
             }
-        }
-        std::sort(m_others.begin(), m_others.end());
+        });
     }
 
     [[nodiscard]] bool Contains(View ch) const
     {
-        return IsAsciiChar(ch) ? m_ascii.test(static_cast<std::size_t>(ch.front())) : std::binary_search(m_others.begin(), m_others.end(), ch);
+        return IsAsciiChar(ch) ? m_ascii.test(static_cast<std::size_t>(ch.front())) : m_others.count(ch) != 0;
     }
 
 private:
@@ -252,7 +281,7 @@ private:
     static bool IsAsciiChar(View ch) { return ch.size() == 1 && static_cast<std::make_unsigned_t<CharT>>(ch.front()) < AsciiSize; }
 
     std::bitset<AsciiSize> m_ascii;
-    std::vector<View> m_others;
+    std::unordered_set<View> m_others;
 };
 } // namespace v2
 } // namespace jinja2

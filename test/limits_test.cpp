@@ -678,8 +678,9 @@ TEST_F(LimitsEnvTest, RenderTimeHeavySteps)
     EXPECT_EQ("maxRenderTime", ToString(result.error().GetExtraParams()[1]));
 }
 
-// One step that would run for minutes, or hours, stops at the deadline inside the step (docs/tasks/0282): each of
-// these is a handful of steps
+// One long step stops at the deadline inside the step (docs/tasks/0282): each of these is a handful of steps. Those over
+// many items would run for minutes, or hours; the ones over one string, linear since docs/tasks/0731, for longer than
+// the deadline
 struct LongStepCase
 {
     std::string name;
@@ -688,9 +689,9 @@ struct LongStepCase
 
 std::vector<LongStepCase> LongStepCases()
 {
-    // A search for `needle` in `hay` compares two million characters at each of two million positions, and items of
-    // `same` and `other` compare equal up to their last character
-    const std::string search = "{% set hay = 'a' * 4000000 %}{% set needle = 'a' * 2000000 ~ 'b' %}";
+    // `needle` matches at most positions of `hay` up to its last character, as the items of `same` do with those of
+    // `other`
+    const std::string search = "{% set hay = 'a' * 30000000 %}{% set needle = 'a' * 15000000 ~ 'b' %}";
     const std::string items = "{% set a = 'a' * 4000000 ~ 'b' %}{% set same = [a] * 100000 %}"
                               "{% set other = ['a' * 4000000 ~ 'c'] * 100000 %}";
     return {
@@ -750,7 +751,7 @@ void ExpectStoppedInTheStep(const std::basic_string<CharT>& source)
     ASSERT_FALSE(result.has_value());
     EXPECT_EQ(ErrorCode::ResourceLimitExceeded, result.error().GetCode());
     EXPECT_EQ("maxRenderTime", ToString(result.error().GetExtraParams()[1]));
-    // Loose, for a loaded machine and a build without optimization: the work of any row takes minutes
+    // Loose, for a loaded machine and a build without optimization
     EXPECT_LT(elapsed, std::chrono::seconds(20));
 }
 
@@ -1958,8 +1959,9 @@ TEST(LimitsScalingTest, ReportingWrongTagsIsLinear)
 // of UntrustedLimits(), 2^20 (docs/tasks/0731)
 TEST(LimitsScalingTest, StringStepsAreLinear)
 {
-    static constexpr int small = 1 << 18;
-    static constexpr int large = 1 << 20;
+    // Up to 2^18 characters the caches hold most of the arrays: their misses are no part of the ratio
+    static constexpr int small = 1 << 16;
+    static constexpr int large = 1 << 18;
     for (const char* source : { "{{ ('a' * (n // 2) ~ 'b') in 'a' * n }}",
                                 "{{ ('a' * n).find('a' * (n // 2) ~ 'b') }}",
                                 "{{ ('a' * n).rfind('b' ~ 'a' * (n // 2)) }}",
@@ -1975,7 +1977,9 @@ TEST(LimitsScalingTest, StringStepsAreLinear)
                                 "{{ ('(' * (n // 4) ~ 'x' ~ ')' * (n // 4))|urlize|length }}",
                                 "{{ ('x' ~ '(' * (n // 4) ~ ')' * (n // 4))|urlize|length }}",
                                 "{{ ('a' * n).strip('b' * (n - 1) ~ 'a')|length }}",
-                                "{{ ('a' * n)|trim('b' * (n - 1) ~ 'a')|length }}" })
+                                "{{ ('a' * n)|trim('b' * (n - 1) ~ 'a')|length }}",
+                                // Characters of two bytes, many of them alike
+                                "{{ ('a' * n)|trim('\xC3\xA9' * (n // 2) ~ 'a')|length }}" })
     {
         const double ratio = ScalingRatio([source] { return RenderMs(source, large) / std::max(RenderMs(source, small), 0.05); });
         std::printf("0731 scaling %s: x%.1f\n", source, ratio);

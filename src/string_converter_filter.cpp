@@ -906,9 +906,10 @@ private:
 
     // The end of the link in `word`, which starts at `begin` and ends at `end` but for the closing brackets it takes
     // back: Jinja2 prefers balancing parentheses in URLs instead of ignoring a trailing character
-    [[nodiscard]] std::size_t BalanceBrackets(View word, std::size_t begin, std::size_t end) const
+    static std::size_t BalanceBrackets(View word, std::size_t begin, std::size_t end)
     {
-        for (const auto& [open, close] : m_brackets)
+        static const std::array<std::pair<String, String>, 3> brackets{ { { Ascii("("), Ascii(")") }, { Ascii("<"), Ascii(">") }, { Ascii("&lt;"), Ascii("&gt;") } } };
+        for (const auto& [open, close] : brackets)
         {
             const auto middle = word.substr(begin, end - begin);
             const auto openCount = Count(middle, open);
@@ -962,13 +963,15 @@ private:
     // Places in the word, not strings that each bracket is moved between, which took quadratic time (docs/tasks/0731)
     void AppendWord(String& result, View word) const
     {
+        static const std::array<String, 3> leading{ Ascii("("), Ascii("<"), Ascii("&lt;") };
+        static const std::array<String, 6> trailing{ Ascii(")"), Ascii(">"), Ascii("."), Ascii(","), Ascii("\n"), Ascii("&gt;") };
         std::size_t begin = 0;
-        for (auto mark = MarkAtStart(word, m_leading); !mark.empty(); mark = MarkAtStart(word.substr(begin), m_leading))
+        for (auto mark = MarkAtStart(word, leading); !mark.empty(); mark = MarkAtStart(word.substr(begin), leading))
         {
             begin += mark.size();
         }
         auto end = word.size();
-        for (auto mark = MarkAtEnd(word.substr(begin), m_trailing); !mark.empty(); mark = MarkAtEnd(word.substr(begin, end - begin), m_trailing))
+        for (auto mark = MarkAtEnd(word.substr(begin), trailing); !mark.empty(); mark = MarkAtEnd(word.substr(begin, end - begin), trailing))
         {
             end -= mark.size();
         }
@@ -978,9 +981,6 @@ private:
         result += word.substr(end);
     }
 
-    std::array<String, 3> m_leading{ Ascii("("), Ascii("<"), Ascii("&lt;") };
-    std::array<String, 6> m_trailing{ Ascii(")"), Ascii(">"), Ascii("."), Ascii(","), Ascii("\n"), Ascii("&gt;") };
-    std::array<std::pair<String, String>, 3> m_brackets{ { { Ascii("("), Ascii(")") }, { Ascii("<"), Ascii(">") }, { Ascii("&lt;"), Ascii("&gt;") } } };
     std::optional<int64_t> m_trimUrlLimit;
     InternalValue m_undefinedLimit;
     std::vector<String> m_extraSchemes;
@@ -1024,14 +1024,18 @@ InternalValue ConvertText(const InternalValue& val, Fn&& fn)
 template<typename CharT>
 std::basic_string_view<CharT> PythonStrip(std::basic_string_view<CharT> str, const std::optional<std::basic_string<CharT>>& chars)
 {
-    const auto stripSet = chars ? CharSet<CharT>(*chars) : CharSet<CharT>();
+    std::optional<CharSet<CharT>> stripSet;
+    if (chars)
+    {
+        stripSet.emplace(*chars);
+    }
     auto isStripped = [&](std::basic_string_view<CharT> ch) {
-        if (!chars)
+        if (!stripSet)
         {
             return unicode::IsSpace(CodePointValue(ch));
         }
         CountWork();
-        return stripSet.Contains(ch);
+        return stripSet->Contains(ch);
     };
     size_t first = 0;
     while (first != str.size())
