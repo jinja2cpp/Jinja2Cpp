@@ -10301,6 +10301,130 @@
    "output": "1"
   },
   {
+   "id": "statements.include_without_context_in_block_set",
+   "template": "{% set x %}a{% include 'leaf' without context %}{% endset %}[{{ x }}]",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "leaf": "b"
+   },
+   "output": "b[a]"
+  },
+  {
+   "id": "statements.include_without_context_in_filter",
+   "template": "{% filter upper %}a{% include 'leaf' without context %}{% endfilter %}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {
+    "leaf": "b"
+   },
+   "output": "bA"
+  },
+  {
+   "id": "statements.block_call_block_kept_macro_keeps_name_call_block_read",
+   "template": "{% set ns = namespace() %}{% block b %}{% macro w() %}{{ caller() }}{% endmacro %}{% call w() %}{{ v }}{% macro d() %}{{ v }}{% endmacro %}{% set ns.b = d %}{% endcall %}{% endblock %}{% set v = 93 %}{{ ns.b() }}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "e": [],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "x": 3,
+    "tree": [
+     {
+      "n": "a",
+      "c": [
+       {
+        "n": "b",
+        "c": []
+       },
+       {
+        "n": "c",
+        "c": [
+         {
+          "n": "d",
+          "c": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "env": {},
+   "templates": {},
+   "output": ""
+  },
+  {
    "id": "statements.super_kept_past_block_called_under_autoescape",
    "template": "{% autoescape true %}{% set v = '<x>' %}{% set ns = namespace() %}{% include 'c' %}{{ ns.s() }}{% endautoescape %}",
    "context": {
