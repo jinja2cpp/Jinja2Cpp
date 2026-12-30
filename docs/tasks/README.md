@@ -353,7 +353,7 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0279](0279-nlohmann-destructor-allocates.md) | nlohmann::json destruction allocates, so OOM there terminates | robustness | low | done |
 | [0280](0280-urlize-markup-input.md) | urlize escapes Markup input | filters | low | done |
 | [0281](0281-attr-bound-method.md) | attr() of a method renders empty | filters | low | done |
-| [0282](0282-settings-limits-followups.md) | `Settings::Limits` follow-ups (0262 leftovers) | api | low | in-progress |
+| [0282](0282-settings-limits-followups.md) | `Settings::Limits` follow-ups (0262 leftovers) | api | low | done |
 | [0283](0283-cycle-collector-oom-leaks.md) | Reference cycles leak when an allocation fails during a render | robustness | low | done |
 | [0284](0284-template-module.md) | `Template.module` / `make_module`: a template's exports as a map | api | low | done |
 | [0285](0285-abi-baselines-at-rc.md) | Commit the ABI baselines at the 2.0 RC and turn the abidiff gate on | release | high | open |
@@ -495,9 +495,9 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0425](0425-sandbox-parity-leftovers.md) | Sandbox parity leftovers of 0354 | parity | low | done |
 | [0426](0426-sandbox-refused-attribute-cost.md) | Cost of a refused attribute in the sandbox | perf | low | done |
 | [0427](0427-sandbox-policy-and-template-cache.md) | Sandbox policy and the template cache (for 0357) | api | low | done |
-| [0428](0428-python-fallback-leftovers.md) | Python fallback leftovers (from the review of 0354 PR3) | api | low | in-progress |
+| [0428](0428-python-fallback-leftovers.md) | Python fallback leftovers (from the review of 0354 PR3) | api | low | done |
 | [0429](0429-preflight-python-sources.md) | `scripts/preflight.sh` skips clang-tidy for `python/src/*.cpp` and needs `build/` | tooling | low | done |
-| [0430](0430-python-fallback-static-include-routing.md) | Route static include, import and extends names at load time (Python fallback) | api | low | open |
+| [0430](0430-python-fallback-static-include-routing.md) | Route static include, import and extends names at load time (Python fallback) | api | low | dropped |
 | [0431](0431-upstream-suite-syntax-gaps.md) | Syntax gaps the upstream Jinja2 suite found | parity | medium | done |
 | [0432](0432-upstream-suite-error-types-and-messages.md) | Error classes, messages and tracebacks the upstream Jinja2 suite checks | parity | medium | done |
 | [0433](0433-python-template-cache-identity.md) | `get_template` returns a new Template object each time, and template globals of includes | parity | medium | done |
@@ -769,27 +769,33 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0709](0709-gcc-inline-budget-hot-helpers.md) | Render speed rests on GCC's per-file inline budget | perf | medium | done |
 | [0710](0710-narrow-only-build-option.md) | A narrow-only build: JINJA2CPP_WITH_WIDE_STRINGS=OFF | api | low | open |
 | [0711](0711-load-and-module-call-creep-2026-12.md) | Load of `{{ }}` and a kept module call crept +0.7-2% in the week to 2026-12-27 | perf | low | done |
-| [0712](0712-pypi-publish-job.md) | Publish the Python wheels to PyPI on a tag | release | high | open |
+| [0712](0712-pypi-publish-job.md) | Publish the Python wheels to PyPI on a tag | release | high | in-progress |
 | [0713](0713-module-map-items-slower-than-jinja2.md) | The Python module is slower than Jinja2 on `minijinja_map_items` | perf | medium | done |
 | [0714](0714-json-integers-beyond-64-bits.md) | A JSON integer beyond 64 bits reaches a template as a float | api | low | done |
 | [0715](0715-mingw-shared-library-exports.md) | The MinGW shared library does not export `Template` | build | medium | done |
 | [0716](0716-kept-closure-self-leftovers.md) | Kept closures and `self`: what the random comparison of 0703 and 0704 still finds | parity | low | done |
 | [0717](0717-kept-block-reference-markup.md) | A kept block reference is Markup under the caller's autoescape, not its own template's | parity | high | done |
-| [0718](0718-macos-jobs-lose-their-runner.md) | Half of the macOS runs lose a job because no runner comes | ci | high | open |
+| [0718](0718-macos-jobs-lose-their-runner.md) | Half of the macOS runs lose a job because no runner comes | ci | high | in-progress |
 | [0719](0719-dependabot-requirements-constraint-cycle.md) | Dependabot's uv update fails: two requirements.in files constrain each other | ci | medium | open |
 | [0720](0720-type-names-in-operator-errors.md) | Operator errors name Markup 'str' and a groupby group 'tuple' | parity | low | open |
 | [0721](0721-host-tuple-in-module-macro-prints-as-list.md) | A Python tuple given to a macro of a module object prints as a list | parity | low | done |
-| [0722](0722-python-module-other-pair-walks.md) | The Python module's other walks over pairs are slower than Jinja2's | perf | low | open |
+| [0722](0722-python-module-other-pair-walks.md) | The Python module's other walks over pairs are slower than Jinja2's | perf | low | done |
 | [0723](0723-values-borrowed-from-a-temporary-host-object.md) | A value borrowed from a temporary host object outlives it | robustness | high | done |
 | [0724](0724-autoescape-tag-leftovers.md) | `{% autoescape %}`: a name of an ended body, and a body left by `break` | parity | medium | done |
 | [0725](0725-filtered-loop-unpacks-item-twice.md) | A filtered loop unpacks a one-shot item twice | parity | low | done |
 | [0726](0726-ordered-map-erase-swap-msvc-debug.md) | OrderedMap erase and swap may still walk MSVC's iterator chain in Debug builds | performance | low | done |
 | [0727](0727-reflect-ordered-json-items-quadratic.md) | `d.items()` over an `ordered_json` object is quadratic | perf | medium | done |
 | [0728](0728-ordered-map-erase-libstdcxx-debug.md) | OrderedMap erase is quadratic under libstdc++'s debug containers | performance | low | open |
-| [0729](0729-kept-block-closures-entry-names.md) | Kept closures of a block: a name the parent reads before it stores it, and the memory of unset names | parity | low | open |
+| [0729](0729-kept-block-closures-entry-names.md) | Kept closures of a block: a name the parent reads before it stores it, and the memory of unset names | parity | low | done |
 | [0730](0730-json-integers-past-the-double-range.md) | A JSON integer of more than about 309 digits is rejected by the tool and the playground | api | low | open |
 | [0731](0731-quadratic-steps-without-a-deadline.md) | Single steps that take quadratic time where the host sets no `maxRenderTime` | perf | medium | open |
 | [0732](0732-bound-json-lookups-scan.md) | Lookups by key in a bound `ordered_json` object scan its members | perf | low | open |
-| [0733](0733-sort-keys-scratch-bound.md) | The keys of a sort by many attributes are held to no limit | api | medium | open |
-| [0734](0734-ubsan-null-renderlimits-gcc.md) | UBSan reports a member access on a null `RenderLimits` in a GCC sanitizer build | robustness | low | open |
-| [0735](0735-module-argument-dict-keys-become-strings.md) | A dict given to a module macro gets its keys turned into strings | parity | low | open |
+| [0733](0733-sort-keys-scratch-bound.md) | The keys of a sort by many attributes are held to no limit | api | medium | done |
+| [0734](0734-ubsan-null-renderlimits-gcc.md) | UBSan reports a member access on a null `RenderLimits` in a GCC sanitizer build | robustness | low | done |
+| [0735](0735-module-argument-dict-keys-become-strings.md) | A dict given to a module macro gets its keys turned into strings | parity | low | done |
+| [0736](0736-include-without-context-buffers.md) | Decide two accidents of Jinja2's generated code: an include without context in a buffered body, and a name a call block reads | parity | low | open |
+| [0737](0737-one-nan-object-is-two-groups.md) | `groupby` puts two items with the same NaN object in two groups | parity | low | open |
+| [0738](0738-dict-filters-render-a-snapshot-when-a-value-changes-the-dict.md) | `xmlattr` and `urlencode` do not raise when a value changes the dict | python | low | open |
+| [0742](0742-package-managers-ready-for-the-tag.md) | Have every package manager ready before the 2.0 tag | release | high | open |
+| [0743](0743-site-install-pages-after-the-tag.md) | Website: how to install 2.0 from each package manager | docs | high | open |
+| [0749](0749-project-name-in-headers-and-messages.md) | Write Jinja2Cpp in the header comments and messages users see | style | low | open |
