@@ -1,5 +1,6 @@
 ---
-status: open
+status: dropped
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1225
 priority: low
 area: api
 depends: [0354]
@@ -28,3 +29,8 @@ include trees are bounded.
 **Done when.** `get_template('main').render()` with a static include of an unparsable template renders as Jinja2
 does, with the decision on loader call timing recorded in docs/python.md, and tests for include, import, extends,
 a missing include and a cycle.
+
+**Dropped (2026-12-30, Ruslan).** The engine now parses almost everything Jinja2 does. What is left (nesting past
+the engine's limits, multi-dimensional subscripts such as `x[1:2, 3]`) is rare, and every template with includes
+would pay the loader calls at load or first render. Such includes keep raising the engine's error, with a note that
+says how to run the whole environment on Jinja2.
