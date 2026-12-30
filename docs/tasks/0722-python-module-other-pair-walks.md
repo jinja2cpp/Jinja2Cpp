@@ -1,5 +1,6 @@
 ---
 status: in-progress
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1229
 priority: low
 area: perf
 depends: [0713]
@@ -41,4 +42,5 @@ slower (25 against 82 ns): each key and value is copied into the engine, where P
 - **Bench.** `pair_list` and `pair_filters` print both names; the module renders both faster than Jinja2.
 - **Not above 1.00.** With a body that prints one short name, the list of pairs and `|items` stay behind Jinja2, and `|dictsort`
   is level with it. `docs/python.md` gives the reason: both strings of a pair are copied into the engine, where Python binds a reference.
-- **Found on the way.** `groupby` with a NaN key never ended and took all memory; the first item of a group is now its own.
+- **Found on the way.** `groupby` with a NaN key never ended and took all memory; the first item of a group is now its own. Filed 0737 (one
+  NaN object is two groups) and 0738 (`xmlattr` and `urlencode` over a dict that a value changes).
