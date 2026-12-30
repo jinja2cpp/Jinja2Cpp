@@ -243,13 +243,17 @@ struct Settings
         //! `if` looks at, a level of \ref maxRenderDepth (the template itself, a macro call) or the evaluation of an
         //! operator, call or filter. An approximate unit, which may change between releases; 0 is no limit
         std::uint64_t maxRenderSteps = 0;
-        //! Time one Render may take, checked every 16 steps, after each host callable returns and when the render
-        //! ends. Nothing is interrupted, so one step (a filter over a long string, a host callable) may overrun it;
-        //! 0, a negative time or one past the clock's range is no limit
+        //! Time one Render may take, checked every 16 steps, after each host callable returns, when the render ends and,
+        //! inside a step, as its work goes on (each few thousand characters or items a filter, method or operator looks
+        //! at). It is no hard limit: nothing interrupts a host callable, one bulk copy or conversion (of a string, list
+        //! or dict) or the freeing of the values, so allow for a second more at the largest \ref maxSequenceSize. 0, a
+        //! negative time or one past the clock's range is no limit
         std::chrono::milliseconds maxRenderTime{ 0 };
         //! Nesting of the template, macro and caller() calls, super(), recursive loops, included, imported and parent
         //! templates (Python fails at about 250 macro calls). The depth limits stop at the thread's stack too; 0
-        //! leaves only that check
+        //! leaves only that check. A Render that a host callable starts inside another one counts its own levels from 0,
+        //! but both run on one stack: the inner one may fail with ErrorCode::RecursionLimitExceeded before it reaches
+        //! this many
         std::uint32_t maxRenderDepth = 256;
         //! Nesting of an expression: brackets, calls, subscripts, filter arguments. The default stops where Python
         //! Jinja2 does (70 brackets)

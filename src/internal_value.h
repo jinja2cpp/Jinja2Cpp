@@ -1241,6 +1241,8 @@ struct StringObject final : ValueObject
     // The caller writes them before it shares the object
     static IntrusivePtr<StringObject> Make(size_t size)
     {
+        // Who asked for the object writes `size` characters next
+        CountWork(size);
         const bool counted = RenderMemoryCounted();
         if (counted)
         {
@@ -2668,6 +2670,14 @@ template<typename CharT>
 std::vector<std::basic_string_view<CharT>> SplitCodePoints(std::basic_string_view<CharT> str)
 {
     std::vector<std::basic_string_view<CharT>> result;
+    if (CountsWork())
+    {
+        ForEachCodePoint(str, [&result](auto ch) {
+            CountWork();
+            result.push_back(ch);
+        });
+        return result;
+    }
     ForEachCodePoint(str, [&result](auto ch) { result.push_back(ch); });
     return result;
 }

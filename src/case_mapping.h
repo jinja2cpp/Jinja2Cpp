@@ -2,6 +2,7 @@
 #define JINJA2CPP_SRC_CASE_MAPPING_H
 
 #include "internal_value.h"
+#include "recursion_guard.h"
 #include "unicode_case.h"
 
 #include <cstddef>
@@ -54,7 +55,9 @@ bool IsCaseOnly(std::basic_string_view<CharT> str, bool upper)
 {
     bool hasCased = false;
     bool isOther = false;
+    WorkMeter meter;
     ForEachCodePoint(str, [&](std::basic_string_view<CharT> ch) {
+        meter.Count();
         const auto cp = CodePointValue(ch);
         isOther = isOther || (upper ? unicode::IsLowercase(cp) : unicode::IsUppercase(cp)) || unicode::IsTitlecase(cp);
         hasCased = hasCased || (upper ? unicode::IsUppercase(cp) : unicode::IsLowercase(cp));
@@ -125,8 +128,10 @@ struct CaseChars
         : views(SplitCodePoints(str))
     {
         cps.reserve(views.size());
+        WorkMeter meter;
         for (auto view : views)
         {
+            meter.Count();
             cps.push_back(CodePointValue(view));
         }
     }
@@ -215,8 +220,10 @@ void AppendLowerChar(std::basic_string<CharT>& out, const CaseChars<CharT>& char
 template<typename CharT>
 void AppendLower(std::basic_string<CharT>& out, const CaseChars<CharT>& chars, size_t begin, size_t from, size_t to)
 {
+    WorkMeter meter;
     for (auto idx = from; idx != to; ++idx)
     {
+        meter.Count();
         AppendLowerChar(out, chars, begin, to, idx);
     }
 }
@@ -226,8 +233,10 @@ std::basic_string<CharT> UpperUnicode(std::basic_string_view<CharT> str)
 {
     std::basic_string<CharT> result;
     CaseChars<CharT> chars(str);
+    WorkMeter meter;
     for (size_t idx = 0; idx != chars.cps.size(); ++idx)
     {
+        meter.Count();
         AppendMapped(result, chars, idx, unicode::ToUpper);
     }
     return result;
@@ -263,8 +272,10 @@ std::basic_string<CharT> SwapcaseUnicode(std::basic_string_view<CharT> str)
 {
     std::basic_string<CharT> result;
     CaseChars<CharT> chars(str);
+    WorkMeter meter;
     for (size_t idx = 0; idx != chars.cps.size(); ++idx)
     {
+        meter.Count();
         if (unicode::IsUppercase(chars.cps[idx]))
         {
             AppendLowerChar(result, chars, 0, chars.cps.size(), idx);

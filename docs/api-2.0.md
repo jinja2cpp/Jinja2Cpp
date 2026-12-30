@@ -278,8 +278,8 @@ the migration notes fix it), **fix** (a defect; behaviour changes, no rename),
 **`Settings::Limits` (task 0262).** One nested struct, every field enforced, 0 meaning no
 limit beyond the built-in caps: `maxRange`, `maxSequenceSize` (only lowers the 2^26 cap),
 `maxOutputSize`, `maxTemplateSize` (Load, loader-sourced templates included),
-`maxTemplateLoads`, `maxRenderSteps`, `maxRenderTime` (polled every 1024 steps and after each
-host callable returns), `maxRenderMemory` (bytes of strings, lists, dicts and other objects a render holds at
+`maxTemplateLoads`, `maxRenderSteps`, `maxRenderTime` (polled every 16 steps, after each
+host callable returns and, since 0282, inside a long step), `maxRenderMemory` (bytes of strings, lists, dicts and other objects a render holds at
 once, counted when built and given back when freed, 0459, 0478), and the depth limits `maxRenderDepth` (256), `maxExpressionDepth`
 (70), `maxExpressionOperators` (491), `maxBlockNesting` (248), which used to be constants (defaults where Python Jinja2 stops, 0098). A
 limit fails the call with `ErrorCode::ResourceLimitExceeded`, `extraParams[1]` naming the field;

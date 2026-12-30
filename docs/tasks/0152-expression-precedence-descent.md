@@ -35,7 +35,7 @@ reaches the name. MiniJinja's parser is recursive descent too, but its levels pa
    costs one call and one table probe. Comparison chains, `not`, unary minus and the
    string-concatenation `~` keep their own rules; the parity corpus and the
    expression-parser tests pin them, and the recursion limit
-   (`MaxExpressionOperators`, `RecursionLimitExceeded`) and fuzz depth limits (0003)
+   (`Settings::Limits::maxExpressionOperators`, `RecursionLimitExceeded`) and fuzz depth limits (0003)
    must still hold.
 2. A small error side for `ParseResult`: keep the error out of line (one pointer, or an
    index into the parser's error list) so success moves 8 bytes.

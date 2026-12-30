@@ -1,6 +1,8 @@
 #ifndef JINJA2CPP_SRC_STABLE_SORT_VALUES_H
 #define JINJA2CPP_SRC_STABLE_SORT_VALUES_H
 
+#include "recursion_guard.h"
+
 #include <algorithm>
 #include <cstddef>
 #include <iterator>
@@ -25,6 +27,7 @@ void StableSortInsertRun(Iterator first, std::ptrdiff_t begin, std::ptrdiff_t en
 {
     for (std::ptrdiff_t idx = begin + 1; idx < end; ++idx)
     {
+        CountWork();
         auto item = first + idx;
         // The first prefix item that *item sorts before; a hand-written std::upper_bound, whose
         // checking-library form verifies that the prefix is partitioned and so calls comp again.
@@ -75,6 +78,7 @@ void StableSortMergeRuns(Iterator first, std::ptrdiff_t lo, std::ptrdiff_t mid, 
     {
         while (left < leftSize && right < hi)
         {
+            CountWork();
             if (comp(first[right], buffer.begin()[left]))
             {
                 first[out++] = std::move(first[right++]);
@@ -98,7 +102,7 @@ void StableSortMergeRuns(Iterator first, std::ptrdiff_t lo, std::ptrdiff_t mid, 
 // Stable sort for comparators that can throw on template values (None, mixed types) or answer
 // inconsistently (host objects' own ordering, task 0381). The result is sorted when comp is a
 // strict weak order; for any other comp every access stays inside [first, last), and when comp
-// throws the range still holds a permutation of its items. O(n log n) comparisons, a buffer of
+// throws, or the render's deadline passes (CountWork), the range still holds a permutation of its items. O(n log n) comparisons, a buffer of
 // fewer than n items, none for ranges up to StableSortRunLength.
 // Python's sorted() never compares fewer than two items, so a lone item with an unorderable
 // key sorts; the checking standard library (JINJA2CPP_DEBUG_CONTAINERS, docs/tasks/0344)

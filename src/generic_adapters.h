@@ -2,6 +2,7 @@
 #define JINJA2CPP_SRC_GENERIC_ADAPTERS_H
 
 #include "internal_value.h"
+#include "recursion_guard.h"
 #include <jinja2cpp/value_ptr.h>
 
 #include <jinja2cpp/generic_list.h>
@@ -311,6 +312,7 @@ public:
         // The size is read at each step: a list the template owns can change while fn runs
         for (size_t idx = 0; idx < list->GetItemsCountImpl(); ++idx)
         {
+            CountWork();
             if constexpr (HasCurrentItem<T>::value)
             {
                 if (!fn(list->GetCurrentItem(static_cast<int64_t>(idx))))

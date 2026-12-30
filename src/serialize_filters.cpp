@@ -442,7 +442,13 @@ struct PrettyPrinter : visitors::BaseVisitor<std::string>
                 Write(out, Print(val));
                 return;
             }
-            std::vector<InternalValue> sorted(list.begin(), list.end());
+            // Item by item: a deadline can stop the iterator between two items, where libstdc++'s range constructor
+            // would lose the last one it made
+            std::vector<InternalValue> sorted;
+            for (const auto& item : list)
+            {
+                sorted.push_back(item);
+            }
             StableSortValues(sorted.begin(), sorted.end(), [](const InternalValue& left, const InternalValue& right) { return SafeKeyLess(left, right); });
             out += '{';
             FormatItems(out, sorted, indent, allowance + 1, level + 1);
@@ -696,6 +702,7 @@ struct PrettyPrinter : visitors::BaseVisitor<std::string>
         for (size_t partStart = from; partStart < to;)
         {
             const size_t partEnd = text.PartEnd(partStart, to);
+            CountWork(partEnd - partStart);
             if (partEnd == to)
             {
                 maxWidth -= lastAllowance;
@@ -739,6 +746,7 @@ struct PrettyPrinter : visitors::BaseVisitor<std::string>
         for (size_t from = 0; from < str.size();)
         {
             const size_t to = text.LineEnd(from);
+            CountWork(to - from);
             const bool lastLine = to == str.size();
             rep = text.Repr(from, to);
             if (PprintText::Width(rep) <= maxWidth - (lastLine ? allowance : 0))
@@ -1156,6 +1164,7 @@ private:
                 --pos;
             }
             m_out.append(str.data() + start, pos - start);
+            CountWork(pos - start + 1);
             if (pos == str.size())
             {
                 break;
@@ -1489,8 +1498,10 @@ private:
     static void ForEachChar(std::string_view str, const Fn& fn)
     {
         size_t pos = 0;
+        WorkMeter meter;
         while (pos != str.size())
         {
+            meter.Count();
             auto end = pos + 1;
             while (end != str.size() && IsCodePointTail(str[end]))
             {

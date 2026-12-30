@@ -454,8 +454,10 @@ void ValueRendererBase<CharT>::AppendString(std::basic_string_view<CharT> str) c
     CharT quote = hasSingle && !hasDouble ? CharT('"') : CharT('\'');
 
     m_os->push_back(quote);
+    WorkMeter meter;
     for (size_t pos = 0; pos < str.size();)
     {
+        meter.Count();
         uint32_t cp = 0;
         size_t len = detail::DecodeCodePoint(str, pos, cp);
         if (cp == static_cast<uint32_t>(quote) || cp == '\\')
@@ -2293,6 +2295,14 @@ struct BinaryMathOperation : BaseVisitor<>
             ThrowUnsupported(left, right);
         }
 
+        // A comparison may have read both to the end of the shorter one; what makes a string counts it (StringObject::Make).
+        // A short one is less than what a loop counts for the item it is made for. Counted last, where no operand is
+        // kept for later
+        constexpr std::size_t shortText = 64;
+        if (right.size() > shortText)
+        {
+            CountWork(std::min(left.size(), right.size()));
+        }
         return result;
     }
 
@@ -2817,10 +2827,12 @@ auto ApplyStringConverter(const InternalValue& str, const Fn& fn)
     using R = decltype(fn(std::string_view()));
     if (const auto narrow = AsStringView<char>(str))
     {
+        CountWork(narrow->size());
         return R(fn(*narrow));
     }
     if (const auto wide = AsStringView<wchar_t>(str))
     {
+        CountWork(wide->size());
         return R(fn(*wide));
     }
     return R();

@@ -10,9 +10,11 @@
 #include "markup.h"
 #include "internal_value.h"
 #include "python_format.h"
+#include "recursion_guard.h"
 #include "render_context.h"
 #include "set_index.h"
 #include "template_dict.h"
+#include "text_search.h"
 #include "undefined.h"
 #include "value_visitors.h"
 
@@ -92,7 +94,7 @@ bool StartsWith::Test(const InternalValue& baseVal, RenderContext& context)
     InternalValue val = GetArgumentValue("str", context);
     std::string baseStr = AsString(baseVal);
     std::string str = AsString(val);
-    return baseStr.find(str) == 0;
+    return baseStr.compare(0, str.size(), str) == 0;
 }
 
 ValueTester::ValueTester(const TesterParams& params, ValueTester::Mode mode)
@@ -497,8 +499,10 @@ bool IsValueInListValue(const InternalValue& baseVal, const InternalValue& seq)
     {
         return false;
     }
+    WorkMeter meter;
     while ((*enumerator)->MoveNext())
     {
+        meter.Count();
         if (IsInEqual((*enumerator)->GetCurrent(), baseVal))
         {
             return true;
@@ -511,6 +515,13 @@ bool IsValueInListValue(const InternalValue& baseVal, const InternalValue& seq)
 
 bool IsValueInList(const InternalValue& baseVal, const InternalValueList& items)
 {
+    if (CountsWork())
+    {
+        return std::any_of(items.begin(), items.end(), [&baseVal](const InternalValue& item) {
+            CountWork();
+            return IsInEqual(item, baseVal);
+        });
+    }
     return std::any_of(items.begin(), items.end(), [&baseVal](const InternalValue& item) { return IsInEqual(item, baseVal); });
 }
 
@@ -579,7 +590,7 @@ bool IsValueIn(const InternalValue& baseVal, const InternalValue& seq) // NOLINT
             auto substring = std::basic_string(srcStr);
             auto seqStr = GetAsSameString(srcStr, seq).value_or(emptyStr);
 
-            return seqStr.find(substring) != std::string::npos;
+            return FindText<CharT>(seqStr, substring) != std::string::npos;
         });
     }
     // None and the callables are not containers either: `x in none` is a TypeError (docs/tasks/0297)
