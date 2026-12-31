@@ -174,7 +174,7 @@ repr look the same.
 | `a.b`, `a['b']`, nested, variable keys | ✅ | `dot_attr`, `item_attr`, `nested_*` | |
 | Negative index on lists and strings | ✅ | `index_negative`, `index_string_negative` | |
 | String index counts code points, not bytes | ✅ | `sequences.utf8_index` | |
-| Slices `[a:b:c]` on lists, tuples and strings; step 0 and non-integer bounds raise (a literal one that Jinja2 folds gives undefined) | ✅ | `slice_*` | 0747 |
+| Slices `[a:b:c]` on lists, tuples and strings; step 0 and non-integer bounds raise (a literal one that is printed, itself or through filters and tests, gives undefined as in Jinja2; one inside an operator or a statement raises, 0764) | ✅ | `slice_*` | 0747 |
 | `l.0` | ✅ | `dot_index*` | |
 | Subscript after a literal or call (`'abc'[0]`, `range(5)[2]`) | ✅ | `string_literal_index`, `subscript_on_call` | |
 | Missing attribute of undefined raises | ✅ | `missing_nested_attr` | |

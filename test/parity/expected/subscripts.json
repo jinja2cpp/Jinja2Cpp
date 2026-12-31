@@ -5872,8 +5872,8 @@
    }
   },
   {
-   "id": "subscripts.slice_bound_no_index_consumed",
-   "template": "{{ [1, 2][2.0:]|default(9) }}{{ [1, 2][2.0:] is undefined }}{{ 'abc'[1.5:] ~ 'a' }}{{ [1, 2][2.0:] or 7 }}{{ [1, 2][2.0:] == 1 }}{% set y = [1, 2][2.0:]|default(9) %}{{ y }}{% if [1, 2][2.0:] is undefined %}u{% endif %}{% set z = [1, 2][2.0:] ~ 'b' %}{{ z }}",
+   "id": "subscripts.slice_bound_no_index_filtered",
+   "template": "{{ [1, 2][2.0:]|default(9) }}{{ [1, 2][2.0:] is undefined }}{{ [1, 2][2.0:]|default(9)|string }}{% print [1, 2][2.0:], 'abc'[1.5:]|default(8) %}",
    "context": {
     "l": [
      3,
@@ -5901,7 +5901,177 @@
    },
    "env": {},
    "templates": {},
-   "output": "9Truea7False9ub"
+   "output": "9True98"
+  },
+  {
+   "id": "subscripts.slice_bound_no_index_filtered_set",
+   "template": "{% set y = [1, 2][2.0:]|first %}[{{ y }}]",
+   "context": {
+    "l": [
+     3,
+     1,
+     2,
+     5
+    ],
+    "s": "Hello World",
+    "d": {
+     "a": 1,
+     "b": {
+      "c": 2
+     },
+     "key with space": 3,
+     "items": "own"
+    },
+    "users": [
+     {
+      "name": "bob"
+     },
+     {
+      "name": "alice"
+     }
+    ]
+   },
+   "env": {},
+   "templates": {},
+   "error": {
+    "phase": "render",
+    "type": "TypeError",
+    "message": "slice indices must be integers or None or have an __index__ method"
+   }
+  },
+  {
+   "id": "subscripts.slice_bound_no_index_zero_step",
+   "template": "{{ [1, 2][1.5::0] }}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2,
+     5
+    ],
+    "s": "Hello World",
+    "d": {
+     "a": 1,
+     "b": {
+      "c": 2
+     },
+     "key with space": 3,
+     "items": "own"
+    },
+    "users": [
+     {
+      "name": "bob"
+     },
+     {
+      "name": "alice"
+     }
+    ]
+   },
+   "env": {},
+   "templates": {},
+   "error": {
+    "phase": "render",
+    "type": "ValueError",
+    "message": "slice step cannot be zero"
+   }
+  },
+  {
+   "id": "subscripts.slice_bound_no_index_operator",
+   "template": "{{ [1, 2][2.0:] ~ 'a' }}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2,
+     5
+    ],
+    "s": "Hello World",
+    "d": {
+     "a": 1,
+     "b": {
+      "c": 2
+     },
+     "key with space": 3,
+     "items": "own"
+    },
+    "users": [
+     {
+      "name": "bob"
+     },
+     {
+      "name": "alice"
+     }
+    ]
+   },
+   "env": {},
+   "templates": {},
+   "output": "a"
+  },
+  {
+   "id": "subscripts.slice_bound_no_index_debug",
+   "template": "{{ [1, 2][2.0:] }}|{{ 'ab'[:'b'] }}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2,
+     5
+    ],
+    "s": "Hello World",
+    "d": {
+     "a": 1,
+     "b": {
+      "c": 2
+     },
+     "key with space": 3,
+     "items": "own"
+    },
+    "users": [
+     {
+      "name": "bob"
+     },
+     {
+      "name": "alice"
+     }
+    ]
+   },
+   "env": {
+    "undefined": "debug"
+   },
+   "templates": {},
+   "output": "{{ no such element: list object[slice(2.0, None, None)] }}|{{ no such element: str object[slice(None, 'b', None)] }}"
+  },
+  {
+   "id": "subscripts.slice_no_items_printed",
+   "template": "[{% print 5[1:] %}{% print none[1:], 'x' %}{% print {'a': 1}[1:] %}]",
+   "context": {
+    "l": [
+     3,
+     1,
+     2,
+     5
+    ],
+    "s": "Hello World",
+    "d": {
+     "a": 1,
+     "b": {
+      "c": 2
+     },
+     "key with space": 3,
+     "items": "own"
+    },
+    "users": [
+     {
+      "name": "bob"
+     },
+     {
+      "name": "alice"
+     }
+    ]
+   },
+   "env": {},
+   "templates": {},
+   "output": "[x]"
   },
   {
    "id": "subscripts.slice_bound_no_index_in_if",
