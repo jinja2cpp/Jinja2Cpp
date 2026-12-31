@@ -1521,6 +1521,8 @@ struct LoopFrame : LoopState
     InternalValueMap lastPassScope;
     InternalValue* loopSlot = nullptr;
     LoopTargetSlots targetSlots;
+    // The collector's note of a frame kept past its loop (NoteKeptFrame)
+    KeptLoopNote keptNote{ this };
 
     // Readies the frame for the loop `id`: the names another loop left would be visible
     // in this one
@@ -1621,79 +1623,21 @@ namespace
 {
 using detail::LoopFrame;
 
-// Whether `frame` reaches itself within a few steps of what it holds: the cycle a frame kept past its loop can close
-// with no container the template stored to between, as a loop over a list the body appends `loop` (or `[loop]`) to
-// holds its own object among its items once the list is gone, and the rest a kept loop collects may hold it too
-// (docs/tasks/0612). Bounded, as it runs at the end of every kept loop: a cycle that closes deeper goes through
-// containers whose stores are noted. Allocates nothing
-class FrameSelfReach
-{
-public:
-    explicit FrameSelfReach(const LoopFrame& frame) noexcept
-        : m_frame(frame)
-    {
-    }
-
-    bool Found()
-    {
-        m_frame.Traverse([this](const ValueObject* child) { Visit(child, 1); });
-        return m_found;
-    }
-
-private:
-    static constexpr int MaxDepth = 3;
-    static constexpr int MaxVisits = 64;
-
-    void Visit(const ValueObject* object, int depth)
-    {
-        if (m_found || m_visits >= MaxVisits || !object)
-        {
-            return;
-        }
-        if (object == &m_frame)
-        {
-            m_found = true;
-            return;
-        }
-        ++m_visits;
-        if (depth < MaxDepth && object->IsTraversable())
-        {
-            object->Traverse([this, depth](const ValueObject* child) { Visit(child, depth + 1); });
-        }
-    }
-
-    const LoopFrame& m_frame;
-    int m_visits = 0;
-    bool m_found = false;
-};
-
-bool FrameReachesItself(const LoopFrame& frame)
-{
-    return FrameSelfReach(frame).Found();
-}
-
-// Notes a kept frame that reaches itself, so that the collector walks from it at the render's end and its Clear
-// breaks the cycle. Any other kept frame, the usual kept loop and a recursive loop over lists, is in no such cycle and
-// stays unnoted, so that the notes keep no frame (and no tree it holds) past its owners. When the note cannot be
-// made, out of memory, the frame lets go of what it holds: the render fails (`rethrow`) or is failing already (an
-// error left the frame, LoopFramePool::Give), and a leak is not left behind
+// Notes a frame kept past its loop, so that the collector walks from it at the render's end and its Clear breaks a
+// cycle that no container the template stored to closes: a loop over a list the body appends `loop` to holds its own
+// object among its items, or among the rest it collects, once the list is gone (docs/tasks/0612), and several loops
+// can hold one another so (docs/tasks/0751). The note does not hold the frame, which goes with its owners as before.
+// When it cannot be made, out of memory, the frame lets go of what it holds: the render fails (`rethrow`) or is
+// failing already (an error left the frame, LoopFramePool::Give), and a leak is not left behind
 void NoteKeptFrame(LoopFrame& frame, bool rethrow)
 {
-    bool reaches = false;
     try
     {
-        reaches = FrameReachesItself(frame);
-        if (reaches)
-        {
-            CycleCollector::NoteStore(InternalValue(MapAdapter(&frame.accessor, ValueObjectPtr(&frame))));
-        }
+        CycleCollector::NoteKeptLoop(frame.keptNote);
     }
     catch (...)
     {
-        if (reaches)
-        {
-            frame.Clear();
-        }
+        frame.Clear();
         if (rethrow)
         {
             throw;
@@ -1762,6 +1706,8 @@ public:
         {
             return;
         }
+        // Kept for a while only: another loop's now
+        frame->keptNote.Forget();
         frame->Recycle();
         frames.push_back(std::move(frame));
     }
