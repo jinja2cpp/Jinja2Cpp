@@ -517,8 +517,8 @@ private:
         std::optional<jinja2::Result<void, CharT>> result;
         bool dropped = false;
         Fiber* running = nullptr;
-        PieceSink<CharT> sink([&running, &dropped, &sink] {
-            if (sink.pieces <= 3)
+        PieceSink<CharT> sink([&running, &dropped, pieces = 0]() mutable {
+            if (++pieces <= 3)
             {
                 running->Suspend();
             }
