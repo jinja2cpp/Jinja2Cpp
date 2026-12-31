@@ -4,7 +4,7 @@ pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1245
 priority: medium
 area: robustness
 depends: []
-touches: [src/template_module.cpp, include/jinja2cpp/template.h, src/internal_value.h, src/statements.cpp, test/template_module_test.cpp]
+touches: [fuzz/embed_target.cpp, src/template_module.cpp, include/jinja2cpp/template.h, src/internal_value.h, src/statements.cpp, test/template_module_test.cpp]
 ---
 # A cycler a module exports as a copy races with the module's calls
 
