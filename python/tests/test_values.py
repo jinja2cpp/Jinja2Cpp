@@ -1674,3 +1674,14 @@ def test_html_lookup_propagates_exceptions():
     for library in (jinja2, jinja2cpp):
         with pytest.raises(ValueError, match="__html__"):
             library.Template("{{ x|safe }}").render(x=Failing())
+
+    # The same for __html_format__, which Markup.format asks first
+    class FailingFormat:
+        def __getattr__(self, name):
+            if name == "__html_format__":
+                raise ValueError(name)
+            raise AttributeError(name)
+
+    for library in (jinja2, jinja2cpp):
+        with pytest.raises(ValueError, match="__html_format__"):
+            library.Template("{{ ('{}'|safe).format(x) }}").render(x=FailingFormat())

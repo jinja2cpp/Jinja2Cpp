@@ -7356,7 +7356,7 @@
   },
   {
    "id": "operators.int_filter_of_infinity",
-   "template": "{{ '1e999'|float|int }}",
+   "template": "{% set v = '1e999' %}{{ v|float|int }}",
    "context": {
     "x": 3,
     "y": 2.5,
@@ -7376,8 +7376,8 @@
    "templates": {},
    "error": {
     "phase": "render",
-    "type": "NameError",
-    "message": "name 'inf' is not defined"
+    "type": "OverflowError",
+    "message": "cannot convert float infinity to integer"
    }
   }
  ]

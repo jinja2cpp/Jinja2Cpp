@@ -428,7 +428,13 @@ jobs:
         export LD_PRELOAD="$("$CC" -print-file-name=libasan.so) $("$CXX" -print-file-name=libstdc++.so)"
         PYTHONPATH=build/python python fuzz/python/fuzz_module.py --seed "$FUZZ_SEED" --cases "$FUZZ_CASES" \
           --report artifacts/findings.jsonl | tee artifacts/fuzz.log
-        { echo "### fuzz python module"; echo '```'; tail -n 30 artifacts/fuzz.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Summary
+      if: always()
+      run: |
+        if [ -f artifacts/fuzz.log ]; then
+          { echo "### fuzz python module"; echo '```'; tail -n 30 artifacts/fuzz.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+        fi
 
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
       if: always()

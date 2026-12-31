@@ -604,6 +604,12 @@ def run(library, source, mode, context):
 def same(oracle, ours):
     if oracle == ours:
         return True
+    # A broken C API call, never an outcome to tolerate
+    if ours == ("error", "SystemError"):
+        return False
+    # An object's address split into characters, which scrub() cannot mask
+    if "'0', 'x', " in oracle[1]:
+        return True
     if oracle[0] != "error" or ours[0] != "error":
         return False
     # Both fail where an object raises, at whichever of its methods each engine asks first
@@ -619,23 +625,15 @@ def same(oracle, ours):
     return False
 
 
-def leftovers(graph_refs, exact, before):
-    """What the module still holds of a dropped graph"""
-    found = []
-    alive = [ref() for ref in graph_refs if ref() is not None]
-    if alive:
-        found.append(f"{len(alive)} object(s) not collected, e.g. {type(alive[0]).__name__}")
-    # By index, so that nothing here holds the object while it is counted
-    for i, count in enumerate(before):
-        now = sys.getrefcount(exact[i])
-        if now > count:
-            found.append(f"a {type(exact[i]).__name__} has {now - count} reference(s) more than before")
-            break
-    return found
+def collect():
+    """Until nothing more is collected: what one pass frees can leave more for the next"""
+    for _ in range(10):
+        if not gc.collect():
+            return
 
 
 def counts(exact):
-    gc.collect()
+    collect()
     # By index, so that nothing here holds the object while it is counted
     return [sys.getrefcount(exact[i]) for i in range(len(exact))]
 
@@ -662,7 +660,7 @@ def check_references(jinja2cpp, source, mode, make, hostile):
                 left.append(f"a {type(exact[i]).__name__} has {now - was} reference(s) more than an unrendered one")
                 break
     del exact, unread
-    gc.collect()
+    collect()
     alive = [ref() for ref in refs if ref() is not None]
     if alive:
         left.append(f"{len(alive)} object(s) not collected, e.g. {type(alive[0]).__name__}")
@@ -682,10 +680,11 @@ KNOWN = [
     ("0745: a fractional power of a negative number is complex in Python, nan here",
      lambda d: "**" in d["source"] and "j)" in d["jinja2"][1] and "nan" in d["jinja2cpp"][1]),
     ("0752: {}.pop of an unhashable key returns the default",
-     lambda d: ".pop(" in d["source"] and error(d["jinja2cpp"], "TemplateRuntimeError") and d["jinja2"][0] == "ok"),
+     lambda d: "{}.pop([" in d["source"] and error(d["jinja2cpp"], "TemplateRuntimeError") and d["jinja2"][0] == "ok"),
     ("docs/python.md: a module's argument that contains itself is cut where it repeats",
      lambda d: d["mode"] == "module" and re.search(r"\[\.\.\.\]|\{\.\.\.\}", d["jinja2"][1])),
-    ("docs/python.md: tojson writes any mapping", lambda d: "tojson" in d["source"] and error(d["jinja2"], "TypeError")),
+    ("docs/python.md: tojson writes any mapping",
+     lambda d: "tojson" in d["source"] and error(d["jinja2"], "TypeError") and d["jinja2cpp"][0] == "ok"),
     ("docs/python.md: pprint orders keys of mixed types by __name__; a str or int subclass is the plain scalar",
      lambda d: "pprint" in d["source"] and d["jinja2"][0] == d["jinja2cpp"][0] == "ok"
      and sorted(d["jinja2"][1]) == sorted(d["jinja2cpp"][1])),
@@ -696,10 +695,12 @@ KNOWN = [
      and (error(d["jinja2"], "TypeError") and error(d["jinja2cpp"], "KeyError")
           or raises(d, "__getitem__") and error(d["jinja2cpp"], "TypeError"))),
     ("0754: a callee that is undefined is reported before its arguments' errors",
-     lambda d: error(d["jinja2"], "TypeError") and error(d["jinja2cpp"], "UndefinedError")),
+     lambda d: (".append(" in d["source"] or "{% call " in d["source"]) and error(d["jinja2"], "TypeError", "KeyError") and error(d["jinja2cpp"], "UndefinedError")),
     ("0754: int of an infinite float gives the default",
      lambda d: "int" in d["source"] and error(d["jinja2"], "OverflowError") and d["jinja2cpp"][0] == "ok"),
-    ("0754: lower and upper are false for what is no string", lambda d: re.search(r"is (lower|upper)", d["source"])),
+    ("0754: lower and upper are false for what is no string",
+     lambda d: re.search(r"is (lower|upper)", d["source"]) and d["jinja2"][0] == d["jinja2cpp"][0] == "ok"
+     and re.sub("True|False|T|F", "", d["jinja2"][1]) == re.sub("True|False|T|F", "", d["jinja2cpp"][1])),
     ("docs/python.md: a float is copied into the engine, so a NaN is not the same object",
      lambda d: "sameas" in d["source"] and ":nan" in d["context"]),
     ("0755: urlize of an object with __html__ takes its str()",
@@ -708,10 +709,23 @@ KNOWN = [
      lambda d: " + " in d["source"] and error(d["jinja2cpp"], "TypeError") and "Markup" in d["context"]
      and ("Hostile" in d["context"] or "HtmlObject" in d["context"])),
     ("0755: dictsort and xmlattr take items() of a mapping only",
-     lambda d: re.search(r"\|(dictsort|xmlattr)", d["source"]) and error(d["jinja2cpp"], "TemplateRuntimeError", "AttributeError")),
+     lambda d: re.search(r"\|(dictsort|xmlattr)", d["source"]) and "Hostile" in d["context"] and error(d["jinja2cpp"], "TemplateRuntimeError", "AttributeError")),
     ("0755: Python asks __len__ and keys() on the way, which raises there",
      lambda d: raises(d, "__len__") and error(d["jinja2"], "Boom(__len__)")
      or "**o" in d["source"] and raises(d, "__getattr__") and error(d["jinja2cpp"], "TemplateRuntimeError")),
+    ("0755: `is sequence` and `%` let __len__ raise where Python does not",
+     lambda d: raises(d, "__len__") and ("is sequence" in d["source"] and error(d["jinja2cpp"], "Boom(__len__)")
+                                         or "%(" in d["source"] and error(d["jinja2cpp"], "TypeError"))),
+    ("0755: a call of an object asks __getitem__",
+     lambda d: raises(d, "__getitem__") and "o(" in d["source"] and error(d["jinja2cpp"], "Boom(__getitem__)")),
+    ("0755: tojson of what contains itself raises RecursionError",
+     lambda d: "tojson" in d["source"] and error(d["jinja2"], "ValueError") and error(d["jinja2cpp"], "RecursionError")),
+    ("0755: str.format under autoescape escapes the Markup of tojson again",
+     lambda d: ".format(" in d["source"] and "tojson" in d["source"] and d["jinja2"][0] == d["jinja2cpp"][0] == "ok"
+     and d["jinja2"][1].replace("&#34;", '"') == d["jinja2cpp"][1].replace("&#34;", '"')),
+    ("0755: `~` and join ask __html__ of an object where Jinja2 takes its str()",
+     lambda d: raises(d, "__getattr__") and ("~" in d["source"] or "join" in d["source"])
+     and error(d["jinja2cpp"], "Boom(__getattr__)")),
 ]
 
 
@@ -727,7 +741,7 @@ def run_case(jinja2, jinja2cpp, seed, case, verbose=False):
     hostile = hostile or graph.hostile
     del context, graph
     finding = None
-    if not hostile and not same(oracle, ours):
+    if ours == ("error", "SystemError") or not hostile and not same(oracle, ours):
         finding = "difference"
     left = check_references(jinja2cpp, source, mode, make, hostile)
     if left:
@@ -759,6 +773,9 @@ def worker(seed, first, last):
     import jinja2cpp
 
     sys.setrecursionlimit(400)  # a self-containing graph ends early, in both engines alike
+    # The modules' objects stay out of the collections each case makes, which are most of its time
+    gc.collect()
+    gc.freeze()
     for case in range(first, last):
         print(json.dumps({"start": case}), flush=True)
         finding, detail = run_case(jinja2, jinja2cpp, seed, case)
@@ -768,12 +785,15 @@ def worker(seed, first, last):
 
 def drive(seed, first, cases, timeout):
     """Runs the cases in workers; yields ("done", case, row) and ("crash", case, what)"""
+    # A UBSan report stops the worker, so that it is seen
+    environ = dict(os.environ, PYTHONHASHSEED="0")
+    environ.setdefault("UBSAN_OPTIONS", "print_stacktrace=1:halt_on_error=1")
     last = first + cases
     next_case = first
     while next_case < last:
         errors = open(f"/tmp/fuzz_module_{os.getpid()}.err", "w+b")
         process = subprocess.Popen([sys.executable, __file__, "--worker", str(next_case), str(last), "--seed", str(seed)],
-                                   stdout=subprocess.PIPE, stderr=errors, env=dict(os.environ, PYTHONHASHSEED="0"))
+                                   stdout=subprocess.PIPE, stderr=errors, env=environ)
         current, buffer, deadline, hung = None, b"", time.monotonic() + timeout, False
         while True:
             ready = select.select([process.stdout], [], [], max(0.0, deadline - time.monotonic()))[0]
@@ -802,6 +822,8 @@ def drive(seed, first, cases, timeout):
         errors.close()
         os.unlink(errors.name)
         if process.returncode == 0 and not hung:
+            if next_case < last:
+                raise SystemExit(f"the worker ended at case {next_case} of {last} with status 0:\n{stderr[-4000:]}")
             return
         if current is None:
             raise SystemExit(f"the worker failed outside a case (status {process.returncode}):\n{stderr[-4000:]}")

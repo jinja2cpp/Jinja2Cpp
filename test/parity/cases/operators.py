@@ -331,5 +331,5 @@ CASES = [
 ]
 
 CASES += [
-    ("int_filter_of_infinity", "{{ '1e999'|float|int }}"),
+    ("int_filter_of_infinity", "{% set v = '1e999' %}{{ v|float|int }}"),
 ]
