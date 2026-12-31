@@ -399,7 +399,10 @@ enum class ModuleExports
 {
     //! The default: values the host can copy, as \ref jinja2::v2::BasicTemplate::MakeModule "BasicTemplate::MakeModule" "MakeModule" gives without options. An
     //! undefined value is an empty value, a tuple a list, a dictsort pair a map of `key` and `value`, and a dict with
-    //! keys that are not strings a map with their str() spelling
+    //! keys that are not strings a map with their str() spelling. A cycler, a joiner and a `loop` the template kept are a
+    //! \ref GenericMap of the values their attributes had when copied (\ref IMapItemAccessor::GetObjectClass is "Cycler",
+    //! "Joiner" or "LoopContext"), with their methods empty: no later call of the module changes it, and threads may read
+    //! it while others call the module
     Copies,
     //! The values keep what the template made of them: an undefined value is a \ref MakeUndefined value (\ref UndefinedOf
     //! describes it), a tuple and a dictsort pair an owned \ref GenericList for which \ref GenericList::IsTuple holds, and a
@@ -411,9 +414,8 @@ enum class ModuleExports
     //! and gives a copy of the attribute. What a macro set is read, and a cycler's `next` and `reset` and a joiner's
     //! `__call__` are macro-like callables of the module that change the object the macros read. A view keeps the module
     //! alive; it is the object again when passed back as an argument to a macro of the same module. Nested in a list or dict
-    //! argument a namespace view becomes a copy, but a cycler or a joiner there is a lent map of the live object; to
-    //! another module's macro a view is a map to read. A read throws \ref BadResultAccess as a macro
-    //! call does. The rest is as in Copies
+    //! argument a view becomes a copy, as in Copies; to another module's macro a view is a map to read. A read throws \ref BadResultAccess as a macro
+    //! call does. The rest, a kept `loop` among it, is as in Copies
     Objects
 };
 

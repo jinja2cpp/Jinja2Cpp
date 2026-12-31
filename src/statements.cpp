@@ -588,6 +588,12 @@ struct LoopState : ValueObject
         cycleCell = nullptr;
     }
 
+    // Whether Peek runs no code of the template and does not fail: the next item is fetched, or comes from the rest the
+    // loop collected when its statement ended. Not so for a loop over a `loop` (lengthOf), whose step moves that one on
+    [[nodiscard]] bool KnowsNext() const { return isPeeked || !enumerator || (keepsEnumerator && !keptFailure && lengthOf.IsUndefined()); }
+    // Whether GetLength collects nothing
+    [[nodiscard]] bool KnowsLength() const { return (listSize && !sizeOfList) || (!enumerator && !sizeOfList && lengthOf.IsUndefined()); }
+
     // Fetches the item after the current one, if not done yet
     void Peek()
     {
@@ -1152,6 +1158,22 @@ public:
         for (const auto& [name, prop] : Properties())
         {
             if (IsPresent(prop))
+            {
+                result.emplace_back(name);
+            }
+        }
+        return result;
+    }
+    [[nodiscard]] std::vector<std::string> GetKnownKeys() const override
+    {
+        const bool knowsNext = m_state->KnowsNext();
+        const bool knowsLength = m_state->KnowsLength();
+        std::vector<std::string> result;
+        for (const auto& [name, prop] : Properties())
+        {
+            const bool needsNext = prop == Property::Last || prop == Property::NextItem;
+            const bool needsLength = prop == Property::Length || prop == Property::RevIndex || prop == Property::RevIndex0;
+            if ((!needsNext || knowsNext) && (!needsLength || knowsLength) && IsPresent(prop))
             {
                 result.emplace_back(name);
             }

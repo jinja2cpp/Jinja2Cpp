@@ -38,6 +38,7 @@
 #include <string>
 #include <string_view>
 #include <type_traits>
+#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <variant>
@@ -126,8 +127,9 @@ const IModuleObjectView* ModuleViewOf(const Value& value, const void* self)
 // Copies a value of the module into one the host owns, so that nothing the host keeps refers
 // to the module's context or is changed by a later macro call. Lists, dicts and namespaces are
 // copied item by item; a container that contains itself is cut where it repeats. Objects (a
-// host's reflected object, a cycler) keep their own state and are passed on as views, which own
-// what they view: the module converts its params and globals by value (TemplateModuleState)
+// host's reflected object) keep their own state and are passed on as views, which own what they view:
+// the module converts its params and globals by value (TemplateModuleState). A template's object
+// (a cycler, a kept `loop`) is copied as it is now (CopyObject), or a live view in Objects mode
 class ExportCopier
 {
 public:
@@ -138,13 +140,13 @@ public:
     // What a namespace, cycler or joiner becomes in Objects mode: a live view of it in the module `state` (ModuleObjectView)
     using WrapObject = Value (*)(void* state, const InternalValue& object, const std::string& name);
 
-    // `dropped`: the module's containers the host let go of. `objects`: ModuleExports::Objects, which keeps an undefined value, a tuple and a dict's own keys
-    ExportCopier(WrapCallable wrap, void* state, const std::string& name, std::weak_ptr<DroppedExports> dropped, bool objects = false, WrapObject wrapObject = nullptr)
+    // `context`: the module's, which computed attributes are read in. `objects`: ModuleExports::Objects, which keeps an undefined value, a tuple and a dict's own keys
+    ExportCopier(WrapCallable wrap, void* state, const std::string& name, RenderContext& context, bool objects = false, WrapObject wrapObject = nullptr)
         : m_wrap(wrap)
         , m_wrapObject(wrapObject)
         , m_state(state)
         , m_name(name)
-        , m_dropped(std::move(dropped))
+        , m_context(&context)
         , m_objects(objects)
     {
     }
@@ -175,6 +177,10 @@ public:
                 return MakeOwnedTuple(std::move(items));
             }
         }
+        else if (const auto* pair = GetIf<KeyValuePair>(&value))
+        {
+            return ValuesMap{ { "key", Copy(pair->key) }, { "value", Copy(pair->value) } };
+        }
         // A string may view the template's source, which a Load replaces, or the module's
         // params: the host gets its own copy, a Markup kept a Markup
         if (auto text = AsStringView<char>(value))
@@ -202,69 +208,86 @@ public:
             {
                 return CopyMap(*map);
             }
+            // Not a map of the host, such as a copy it passed back, which goes on as it is, nor a class (`''.__class__`),
+            // whose attributes never change
+            const char* objectClass = map->GetObjectClass();
+            const bool isHostMap = map->IsHost() || map->GetAccessor()->GetCellLink() != nullptr;
+            if (objectClass && !isHostMap && std::string_view(objectClass) != "type")
+            {
+                return CopyObject(value, *map);
+            }
         }
-        return KeepObject(value, IntValue2Value(value));
+        return IntValue2Value(value);
     }
 
 private:
-    // The host's copy of an object that is no dict (a cycler, a joiner, a kept `loop`), which holds what the object holds. The
-    // object may hold itself (`{% set ns.c = cycler(ns) %}`), and the copy may outlive the module: the walk that frees such a
-    // cycle starts from the object once the host let go of the copy, as for a ModuleObjectView (docs/tasks/0744)
-    [[nodiscard]] Value KeepObject(const InternalValue& value, Value copy) const
+    // The host's copy of an object that is no dict (a cycler, a joiner, a kept `loop`, an imported module): the values its
+    // attributes have now, copied as the items of a dict are, so that a host reads it while the module's calls change the
+    // object (docs/tasks/0748). Its methods are empty: one would change the module's object, never the copy
+    Value CopyObject(const InternalValue& value, const MapRef& map)
     {
-        const auto* object = detail::InternalValueAccess::Object(value);
-        const auto* view = copy.GetIf<GenericMap>();
-        // A map of the host (it has a cell link), such as a copy it passed back, goes on as it is: no walk follows what it holds, and
-        // another layer would keep every earlier one
-        const auto map = AsMap(value);
-        const bool isHostMap = map && map->GetAccessor() != nullptr && map->GetAccessor()->GetCellLink() != nullptr;
-        if (!object || !object->IsTraversable() || isHostMap || !view || !view->GetAccessor())
+        const auto* identity = map.GetIdentity();
+        // One copy however often the value holds the object: a cycler holds each item twice (`items` and `current`), so that
+        // cyclers in cyclers would double the work with each level
+        if (const auto found = m_objectCopies.find(identity); found != m_objectCopies.end())
         {
-            return copy;
+            return found->second.copy;
         }
-        const auto* accessor = view->GetAccessor();
-        return Value(GenericMap(std::shared_ptr<const IMapItemAccessor>(std::make_shared<const DroppedObject>(value, std::move(copy), m_dropped), accessor)));
+        if (!Enter(identity))
+        {
+            return Value();
+        }
+        ValuesMap items;
+        for (const auto& key : map.GetAccessor()->GetKnownKeys())
+        {
+            CheckSequenceSize(items.size() + 1, "an object");
+            // As the template's `obj.key` reads it: a cycler's `pos` and `current` are computed
+            const InternalValue item = Subscript(value, key, m_context);
+            const auto* callable = GetIf<Callable>(&item);
+            items[key] = callable && callable->GetKind() != Callable::UserCallable ? Value() : Copy(item);
+        }
+        Leave(identity);
+        Value copy(GenericMap(std::make_shared<const ObjectCopy>(std::move(items), map.GetObjectClass())));
+        m_objectCopies.emplace(identity, KnownCopy{ value, copy });
+        return copy;
     }
 
-    // What KeepObject's copy owns
-    class DroppedObject
+    // What CopyObject gives: the host owns all of it
+    class ObjectCopy final : public IMapItemAccessor
     {
     public:
-        DroppedObject(InternalValue object, Value copy, std::weak_ptr<DroppedExports> dropped)
-            : m_object(std::move(object))
-            , m_copy(std::move(copy))
-            , m_dropped(std::move(dropped))
+        ObjectCopy(ValuesMap items, const char* objectClass)
+            : m_items(std::move(items))
+            , m_class(objectClass)
         {
-        }
-        DroppedObject(const DroppedObject&) = delete;
-        DroppedObject(DroppedObject&&) = delete;
-        DroppedObject& operator=(const DroppedObject&) = delete;
-        DroppedObject& operator=(DroppedObject&&) = delete;
-        ~DroppedObject()
-        {
-            // The copy first: its references are then no longer held from outside
-            m_copy = Value();
-            const auto dropped = m_dropped.lock();
-            if (dropped && dropped->Hand(m_object))
-            {
-                return;
-            }
-            try
-            {
-                // Not an initializer list, whose element would hold the object during the walk
-                std::vector<InternalValue> objects;
-                objects.push_back(std::move(m_object));
-                CollectDroppedExports(std::move(objects));
-            }
-            catch (const std::bad_alloc&) // NOLINT(bugprone-empty-catch): best effort, a cycle through the object leaks
-            {
-            }
         }
 
+        [[nodiscard]] size_t GetSize() const override { return m_items.size(); }
+        [[nodiscard]] std::optional<Value> Find(std::string_view name) const override
+        {
+            const auto found = m_items.find(std::string(name));
+            return found != m_items.end() ? std::optional<Value>(found->second) : std::nullopt;
+        }
+        [[nodiscard]] bool Contains(std::string_view name) const override { return HasValue(std::string(name)); }
+        [[nodiscard]] bool HasValue(const std::string& name) const override { return m_items.count(name) != 0; }
+        [[nodiscard]] std::vector<std::string> GetKeys() const override
+        {
+            std::vector<std::string> keys;
+            keys.reserve(m_items.size());
+            for (const auto& [key, item] : m_items)
+            {
+                keys.push_back(key);
+            }
+            return keys;
+        }
+        [[nodiscard]] const char* GetObjectClass() const override { return m_class; }
+        // An object, equal to itself only
+        [[nodiscard]] bool IsEqual(const IComparable& other) const override { return dynamic_cast<const ObjectCopy*>(&other) == this; }
+
     private:
-        InternalValue m_object;
-        Value m_copy;
-        std::weak_ptr<DroppedExports> m_dropped;
+        ValuesMap m_items;
+        // A literal of the engine
+        const char* m_class;
     };
 
     // Whether the objects of the Python class `objectClass` (or null) are views in Objects mode. Not `loop` and a module, which
@@ -350,9 +373,15 @@ private:
     WrapObject m_wrapObject;
     void* m_state;
     const std::string& m_name;
-    // The module's, which a copy hands its object to while the module lives
-    std::weak_ptr<DroppedExports> m_dropped;
+    RenderContext* m_context;
     bool m_objects;
+    // The copies CopyObject made, by the object's identity, with the object, so that no other gets its address
+    struct KnownCopy
+    {
+        InternalValue object;
+        Value copy;
+    };
+    std::unordered_map<const void*, KnownCopy> m_objectCopies;
     // The containers being copied
     std::unordered_set<const void*> m_path;
 };
@@ -1099,7 +1128,7 @@ struct TemplateModuleState : std::enable_shared_from_this<TemplateModuleState<Ch
     }
 
     // The copier of a run's results, in the module's export mode
-    ExportCopier MakeCopier(const std::string& name) { return ExportCopier(&Wrap, this, name, dropped, exportObjects, &WrapObject); }
+    ExportCopier MakeCopier(const std::string& name) { return ExportCopier(&Wrap, this, name, module->Context(), exportObjects, &WrapObject); }
 
     // A call that failed frees the trees a source change replaced as one that returned does
     // (CallScope), once its error is made (docs/tasks/0503)
@@ -1307,7 +1336,7 @@ public:
     [[nodiscard]] const InternalValue& Object() const noexcept override { return m_object; }
     [[nodiscard]] Value Snapshot() const override
     {
-        return m_state->Run(m_name, nullptr, [this](auto&) { return ExportCopier(&State::Wrap, m_state.get(), m_name, m_state->dropped).Copy(m_object); });
+        return m_state->Run(m_name, nullptr, [this](auto&) { return ExportCopier(&State::Wrap, m_state.get(), m_name, m_state->module->Context()).Copy(m_object); });
     }
 
 private:
