@@ -4,12 +4,14 @@
 #include "engine_errors.h"
 #include "host_object.h"
 #include "internal_value.h"
+#include "recursion_guard.h"
 #include "render_context.h"
 #include "value_visitors.h"
 
 #include <jinja2cpp/template_env.h>
 
 #include <charconv>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
