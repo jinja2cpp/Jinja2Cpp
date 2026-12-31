@@ -308,26 +308,21 @@ namespace
 void ConsumePrintedSlice(NodeArena& nodes, NodeRef<Expression> printed)
 {
     NodeRef<Expression> node = printed;
-    for (;;)
+    // Most printed values are none of these, and every output asks
+    for (NodeKind kind = nodes[node].GetKind(); kind == NodeKind::FilteredExpr || kind == NodeKind::IsExpr || kind == NodeKind::SliceExpr; kind = nodes[node].GetKind())
     {
-        if (const auto filtered = nodes.As<FilteredExpression>(node))
+        if (kind == NodeKind::SliceExpr)
         {
-            node = nodes[filtered].GetOperand();
+            if (nodes[printed].PrepareFold(nodes) == FoldAlways)
+            {
+                nodes.Get<SliceExpression>(node).SetConsumed();
+            }
+            return;
         }
-        else if (const auto test = nodes.As<IsExpression>(node))
-        {
-            node = nodes[test].GetOperand();
-        }
-        else
-        {
-            break;
-        }
-    }
-    if (const auto slice = nodes.As<SliceExpression>(node); slice && nodes[printed].PrepareFold(nodes) == FoldAlways)
-    {
-        nodes[slice].SetConsumed();
+        node = kind == NodeKind::FilteredExpr ? nodes.Get<FilteredExpression>(node).GetOperand() : nodes.Get<IsExpression>(node).GetOperand();
     }
 }
+
 } // namespace
 
 // Forced inline, so that the parse of a template without the check pays nothing for `root` (docs/tasks/0711)
