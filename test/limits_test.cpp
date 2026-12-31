@@ -1564,6 +1564,8 @@ TEST_F(LimitsEnvTest, DroppedNestedClosuresGiveTheirTreesBack)
         // A recursive loop over lists and dicts holds template objects, and is in no cycle: its frame is not noted (0612)
         pop + "{% for x in [[1]] recursive %}{% set _ = g.append(loop) %}{% endfor %}" + std::string(2000, 'x'),
         pop + "{% for x in [{'a': 1}] recursive %}{% set _ = g.append(loop) %}{% endfor %}" + std::string(2000, 'x'),
+        // The same over deep data (0751)
+        pop + "{% for x in [[[[[[[[[[[1]]]]]]]]]]] recursive %}{% set _ = g.append(loop) %}{% endfor %}" + std::string(2000, 'x'),
         "{% if g %}{{ g.pop() is none }}{% endif %}{% for x in [1] recursive %}{% set _ = g.append(loop) %}{% endfor %}" + std::string(2000, 'x'),
     };
     for (const auto& body : bodies)
@@ -1585,6 +1587,22 @@ TEST_F(LimitsEnvTest, DroppedNestedClosuresGiveTheirTreesBack)
     }
 }
 #endif
+
+// 0751: a kept loop copies what is left of its list, and the copy goes with the loop: 500 of them, one kept at a time, fit
+// a budget that holds a few. The rows are the template's own objects
+TEST_F(LimitsEnvTest, KeptLoopsGiveTheirListsBack)
+{
+    m_env.GetSettings().extensions.doStatement = true;
+    m_env.GetSettings().extensions.loopControls = true;
+    m_env.GetSettings().limits.maxRenderMemory = std::uint64_t{ 4 } << 20;
+    Template tpl(&m_env);
+    ASSERT_TRUE(tpl.Load("{% set t = [] %}{% for i in range(5000) %}{% do t.append([i]) %}{% endfor %}{% set ns = namespace() %}"
+                         "{% for j in range(500) %}{% for x in t %}{% set ns.row = loop %}{% break %}{% endfor %}{% endfor %}{{ ns.row.length }}")
+                    .has_value());
+    const auto result = tpl.RenderAsString({});
+    ASSERT_TRUE(result.has_value()) << result.error().ToString();
+    EXPECT_EQ("5000", *result);
+}
 
 // 0521: 20000 nested renders of a new 2 KB template that stores nothing fit 1 MiB: each tree is given back once
 // nothing owns it (0492 failed this loop)

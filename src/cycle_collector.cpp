@@ -158,6 +158,14 @@ void CycleCollector::Finish() noexcept
         {
             m_outer->NoteRoot(root);
         }
+        if (m_notes->loops && m_notes->loops->Count() != 0)
+        {
+            m_outer->ReserveKeptLoops(m_notes->loops->Count());
+            for (auto kept = m_notes->loops->Take(); kept.first; kept = m_notes->loops->Take())
+            {
+                KeptLoops::Add(m_outer->m_notes->loops, *kept.second);
+            }
+        }
     }
     catch (...) // NOLINT(bugprone-empty-catch): out of memory; the outer collector misses what is not handed over
     {
@@ -574,6 +582,77 @@ void CycleCollector::NoteStore(const InternalValue& container)
     }
 }
 
+void KeptLoopNote::Unlink() noexcept
+{
+    // Out of the list first: the loops may go with this reference
+    const auto loops = std::move(m_loops);
+    const std::scoped_lock lock(loops->m_mutex);
+    loops->Remove(*this);
+}
+
+void KeptLoops::Add(const std::shared_ptr<KeptLoops>& loops, KeptLoopNote& note) noexcept
+{
+    note.m_loops = loops;
+    const std::scoped_lock lock(loops->m_mutex);
+    note.m_next = loops->m_first;
+    if (note.m_next)
+    {
+        note.m_next->m_previous = &note;
+    }
+    loops->m_first = &note;
+    loops->m_count.fetch_add(1, std::memory_order_relaxed);
+}
+
+void KeptLoops::Remove(KeptLoopNote& note) noexcept
+{
+    (note.m_previous ? note.m_previous->m_next : m_first) = note.m_next;
+    if (note.m_next)
+    {
+        note.m_next->m_previous = note.m_previous;
+    }
+    note.m_previous = nullptr;
+    note.m_next = nullptr;
+    m_count.fetch_sub(1, std::memory_order_relaxed);
+}
+
+std::pair<ValueObjectPtr, KeptLoopNote*> KeptLoops::Take() noexcept
+{
+    const std::scoped_lock lock(m_mutex);
+    for (auto* note = m_first; note; note = note->m_next)
+    {
+        // One another thread is freeing waits for the mutex in its destructor and removes itself
+        if (note->m_object->TryAddRef())
+        {
+            Remove(*note);
+            // Not the last reference: the caller holds one
+            note->m_loops.reset();
+            return { ValueObjectPtr(note->m_object, false), note };
+        }
+    }
+    return { ValueObjectPtr(), nullptr };
+}
+
+void CycleCollector::ReserveKeptLoops(size_t more)
+{
+    auto& notes = NotesForKeep();
+    if (!notes.loops)
+    {
+        notes.loops = std::make_shared<KeptLoops>();
+    }
+    notes.ReserveWalk(more);
+}
+
+void CycleCollector::NoteKeptLoop(KeptLoopNote& note)
+{
+    auto* collector = s_current;
+    if (!collector || note.IsNoted())
+    {
+        return;
+    }
+    collector->ReserveKeptLoops(1);
+    KeptLoops::Add(collector->m_notes->loops, note);
+}
+
 void CycleCollector::NoteDroppedInCall(const InternalValue& value)
 {
     // Strings, numbers and host adapters hold no template value
@@ -784,6 +863,14 @@ void WalkAndClear(WalkTables& tables, std::vector<ValueObjectPtr>& candidates, s
 
 void CycleCollector::Collect() noexcept
 {
+    if (m_notes->loops)
+    {
+        // Those still alive: there is room for them (ReserveWalk)
+        for (auto kept = m_notes->loops->Take(); kept.first; kept = m_notes->loops->Take())
+        {
+            m_notes->candidates.push_back(std::move(kept.first));
+        }
+    }
     // Most of what a render noted is garbage by now with no cycle in it (a list built and
     // printed): releasing it frees it, and what only it held, without a walk
     // Not when a dropped one may hold a cycle no note names (WalkFromEveryNote)
