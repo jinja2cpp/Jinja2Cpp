@@ -5870,6 +5870,214 @@
     "type": "TypeError",
     "message": "slice indices must be integers or None or have an __index__ method"
    }
+  },
+  {
+   "id": "subscripts.slice_bound_no_index_consumed",
+   "template": "{{ [1, 2][2.0:]|default(9) }}{{ [1, 2][2.0:] is undefined }}{{ 'abc'[1.5:] ~ 'a' }}{{ [1, 2][2.0:] or 7 }}{{ [1, 2][2.0:] == 1 }}{% set y = [1, 2][2.0:]|default(9) %}{{ y }}{% if [1, 2][2.0:] is undefined %}u{% endif %}{% set z = [1, 2][2.0:] ~ 'b' %}{{ z }}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2,
+     5
+    ],
+    "s": "Hello World",
+    "d": {
+     "a": 1,
+     "b": {
+      "c": 2
+     },
+     "key with space": 3,
+     "items": "own"
+    },
+    "users": [
+     {
+      "name": "bob"
+     },
+     {
+      "name": "alice"
+     }
+    ]
+   },
+   "env": {},
+   "templates": {},
+   "output": "9Truea7False9ub"
+  },
+  {
+   "id": "subscripts.slice_bound_no_index_in_if",
+   "template": "{% if [1, 2][2.0:] %}t{% endif %}f",
+   "context": {
+    "l": [
+     3,
+     1,
+     2,
+     5
+    ],
+    "s": "Hello World",
+    "d": {
+     "a": 1,
+     "b": {
+      "c": 2
+     },
+     "key with space": 3,
+     "items": "own"
+    },
+    "users": [
+     {
+      "name": "bob"
+     },
+     {
+      "name": "alice"
+     }
+    ]
+   },
+   "env": {},
+   "templates": {},
+   "error": {
+    "phase": "render",
+    "type": "TypeError",
+    "message": "slice indices must be integers or None or have an __index__ method"
+   }
+  },
+  {
+   "id": "subscripts.slice_bound_no_index_next_to_name",
+   "template": "{{ [1, 2][2.0:] ~ l }}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2,
+     5
+    ],
+    "s": "Hello World",
+    "d": {
+     "a": 1,
+     "b": {
+      "c": 2
+     },
+     "key with space": 3,
+     "items": "own"
+    },
+    "users": [
+     {
+      "name": "bob"
+     },
+     {
+      "name": "alice"
+     }
+    ]
+   },
+   "env": {},
+   "templates": {},
+   "error": {
+    "phase": "render",
+    "type": "TypeError",
+    "message": "slice indices must be integers or None or have an __index__ method"
+   }
+  },
+  {
+   "id": "subscripts.slice_no_items_in_set",
+   "template": "{% set y = 5[1:] %}[{{ y }}]",
+   "context": {
+    "l": [
+     3,
+     1,
+     2,
+     5
+    ],
+    "s": "Hello World",
+    "d": {
+     "a": 1,
+     "b": {
+      "c": 2
+     },
+     "key with space": 3,
+     "items": "own"
+    },
+    "users": [
+     {
+      "name": "bob"
+     },
+     {
+      "name": "alice"
+     }
+    ]
+   },
+   "env": {},
+   "templates": {},
+   "error": {
+    "phase": "render",
+    "type": "TypeError",
+    "message": "'int' object is not subscriptable"
+   }
+  },
+  {
+   "id": "subscripts.slice_no_items_in_for",
+   "template": "{% for i in 5[1:] %}{% endfor %}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2,
+     5
+    ],
+    "s": "Hello World",
+    "d": {
+     "a": 1,
+     "b": {
+      "c": 2
+     },
+     "key with space": 3,
+     "items": "own"
+    },
+    "users": [
+     {
+      "name": "bob"
+     },
+     {
+      "name": "alice"
+     }
+    ]
+   },
+   "env": {},
+   "templates": {},
+   "error": {
+    "phase": "render",
+    "type": "TypeError",
+    "message": "'int' object is not subscriptable"
+   }
+  },
+  {
+   "id": "subscripts.slice_no_items_consumed",
+   "template": "[{{ 5[1:] }}]{{ 5[1:]|default(9) }}{% set y = 5[1:]|default(9) %}{{ y }}{% if 5[1:] is undefined %}u{% endif %}",
+   "context": {
+    "l": [
+     3,
+     1,
+     2,
+     5
+    ],
+    "s": "Hello World",
+    "d": {
+     "a": 1,
+     "b": {
+      "c": 2
+     },
+     "key with space": 3,
+     "items": "own"
+    },
+    "users": [
+     {
+      "name": "bob"
+     },
+     {
+      "name": "alice"
+     }
+    ]
+   },
+   "env": {},
+   "templates": {},
+   "output": "[]99u"
   }
  ]
 }

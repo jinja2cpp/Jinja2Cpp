@@ -148,6 +148,7 @@ repr look the same.
 | `/` always returns float | ✅ | `div_exact` | |
 | `//`, `%` with negatives floor (ints and floats) | ✅ | `floordiv_negative`, `mod_negative` | |
 | `**` right-associative | ✅ | `pow_right_assoc` | |
+| `**` with a negative base | 🟡 deliberate: `(-2) ** x` is the power of -2 (Jinja2's compiled code drops the parentheses of a folded constant and gives `-(2 ** x)`); a fractional power raises (Python gives a complex number) | `pow_folded_negative_base`, `pow_negative_base_fraction` | 0745 |
 | Division by zero raises | ✅ | `div_by_zero`, `floordiv_by_zero`, `mod_by_zero` | |
 | Big integers | 🟡 build option: exact with a backend (`-DJINJA2CPP_WITH_BIGINT=boost`, or `TemplateEnv::SetBigIntBackend`); the default build raises IntegerOutOfRange when arithmetic leaves int64 | `int_overflow_mul`, `int_big_pow` | 0178 |
 | `str * int`, `int * str`, `bool` as an int (`1 + true`) | ✅ | `string_times`, `int_times_string`, `int_plus_bool` | |
@@ -173,7 +174,7 @@ repr look the same.
 | `a.b`, `a['b']`, nested, variable keys | ✅ | `dot_attr`, `item_attr`, `nested_*` | |
 | Negative index on lists and strings | ✅ | `index_negative`, `index_string_negative` | |
 | String index counts code points, not bytes | ✅ | `sequences.utf8_index` | |
-| Slices `[a:b:c]` on lists, tuples and strings; step 0 and non-integer bounds raise | ✅ | `slice_*` | |
+| Slices `[a:b:c]` on lists, tuples and strings; step 0 and non-integer bounds raise (a literal one that Jinja2 folds gives undefined) | ✅ | `slice_*` | 0747 |
 | `l.0` | ✅ | `dot_index*` | |
 | Subscript after a literal or call (`'abc'[0]`, `range(5)[2]`) | ✅ | `string_literal_index`, `subscript_on_call` | |
 | Missing attribute of undefined raises | ✅ | `missing_nested_attr` | |
@@ -241,7 +242,7 @@ itself prints `[...]`, all as in Python (`operators.dict_views_repr`, `methods.c
 | `safe`, `forceescape` | ✅ mark the result as Markup | `safe*`, `forceescape`, `autoescape.*` | |
 | `float`, `int` | ✅ within the int64 range, Unicode digits and spaces as in Python; beyond int64 `int` gives the default (deliberate) | `float*`, `int*` | 0015 |
 | `format` | ✅ printf-style only, as in Python (2.0 dropped the C++ `{}` syntax; use `'{}'.format(x)`) | `format_*` | |
-| `groupby` | ✅ | `groupby*` | |
+| `groupby` | ✅; 🟡 deliberate: one NaN object used twice makes two groups (floats here have no identity) | `groupby*` | 0737 |
 | `join` | ✅ numbers and other non-strings are converted with `str()` | `join_numbers` | |
 | `length` | ✅ on strings (code points) and dicts | `length`, `sequences.utf8_length` | |
 | `list` | ✅ on strings | `list_string` | |
@@ -289,6 +290,7 @@ Jinja2 (0233).
 | `macro.name`, `macro.arguments`, `catch_kwargs`, `catch_varargs`, `caller` | ✅ | `macro_name`, `macro_catch_flags`, `caller_attributes` | |
 | Names in a macro resolve where it is defined; defaults see later reassignments | ✅ | `macro_body_lexical_scope`, `macro_default_reassigned_global` | |
 | `filter` blocks, `raw`, comments | ✅ | `filter_block*`, `raw` | |
+| `include ... without context` in a block `set`, a `filter` block or a macro | 🟡 deliberate: the text goes where the tag is, as with context; Jinja2 writes it straight to the template's output, past the body around it | `include_without_context_in_*` | 0736 |
 | `do` | ✅ | `do` | |
 | `autoescape` block | ✅ | `autoescape_block*`, `autoescape.block_*` | |
 

@@ -1,5 +1,5 @@
 ---
-status: open
+status: done
 priority: low
 area: parity
 touches: [test/parity/divergences/statements.txt, docs/parity.md]

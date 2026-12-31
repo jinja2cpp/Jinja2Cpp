@@ -342,6 +342,11 @@ JINJA2CPP_HOT_INLINE ExpressionParser::ParseResult<NodeRef<IRendererBase>> Expre
     }
 
     root = *evaluator;
+    // A printed value is folded whole (docs/tasks/0747)
+    if (const auto slice = m_nodes.As<SliceExpression>(root))
+    {
+        m_nodes[slice].SetConsumed();
+    }
     // An expression that reads a name folds only by the side a conditional or `and`/`or` picks (m_foldChoice):
     // most `{{ }}` then skip the walk (PrepareFold), which costs a Load of expression-heavy templates about 3%
     return MakeExpressionRenderer(m_nodes, *evaluator, m_finalize, m_volatile, !m_readsName || m_foldChoice);
@@ -594,6 +599,15 @@ ExpressionParser::ParseResult<NodeRef<Expression>> ExpressionParser::ParseFullEx
         chained = true;
     }
 
+    // A statement's whole expression is not folded (docs/tasks/0747)
+    if (m_depth == 1 && !m_outputRoot && !m_inElseChain)
+    {
+        if (const auto slice = m_nodes.As<SliceExpression>(result))
+        {
+            m_nodes[slice].SetKept();
+        }
+    }
+
     if (m_tupleSliceSubscripts != foldFrom)
     {
         if (auto folded = NoteFullExpressionFold(result, foldFrom, *saver.m_state.m_cur); !folded)
@@ -726,6 +740,15 @@ ExpressionParser::Precedence Tighter(ExpressionParser::Precedence precedence)
 {
     return static_cast<ExpressionParser::Precedence>(static_cast<std::uint8_t>(precedence) + 1);
 }
+
+// Marks `operand`, where it is a slice, as read by the fold of `parent` (docs/tasks/0747)
+void ConsumeSlice(NodeArena& nodes, NodeRef<Expression> parent, NodeRef<Expression> operand)
+{
+    if (const auto slice = nodes.As<SliceExpression>(operand); slice && nodes[parent].PrepareFold(nodes) == FoldAlways)
+    {
+        nodes[slice].SetConsumed();
+    }
+}
 } // namespace
 
 namespace
@@ -737,7 +760,13 @@ JINJA2CPP_NOINLINE_INLINE NodeRef<Expression> MakeConcat(NodeArena& nodes, Small
     // The pure operands after the last one that is not are read in place
     const auto lastImpure = std::find_if(operands.rbegin(), operands.rend(), [&nodes](const NodeRef<Expression>& operand) { return !nodes[operand].IsPure(nodes); });
     const auto lendFrom = static_cast<uint32_t>(operands.rend() - lastImpure);
+    // (MakeSpan empties `operands`)
+    const SmallVector<NodeRef<Expression>, 4> parts(operands.begin(), operands.end());
     const auto node = nodes.Make<ConcatExpression>(nodes.MakeSpan(operands), lendFrom);
+    for (const auto& part : parts)
+    {
+        ConsumeSlice(nodes, node, part);
+    }
     // Jinja2 folds a chain of foldable operands into one str, also where an operand folds by
     // the side a foldable test picks (docs/tasks/0307)
     if (const auto fold = nodes[node].PrepareFold(nodes); fold == FoldAlways)
@@ -818,7 +847,10 @@ ExpressionParser::ParseResult<NodeRef<Expression>> ExpressionParser::ParseBinary
         }
         else
         {
-            *left = NodeRef<Expression>(BinaryExpression::Make(m_nodes, op.operation, *left, *right));
+            const NodeRef<Expression> operand = *left;
+            *left = NodeRef<Expression>(BinaryExpression::Make(m_nodes, op.operation, operand, *right));
+            ConsumeSlice(m_nodes, *left, operand);
+            ConsumeSlice(m_nodes, *left, *right);
             // A product or power of constants may pass MaxIntStrDigits digits (docs/tasks/0564)
             if ((op.operation == BinaryExpression::Mul || op.operation == BinaryExpression::Pow) && m_nameReads == nameReads && !RepeatsSequence(m_nodes, *left))
             {
@@ -853,6 +885,7 @@ ExpressionParser::ParseResult<NodeRef<Expression>> ExpressionParser::ParseLogica
     }
 
     const NodeRef<Expression> result = m_nodes.Make<UnaryExpression>(UnaryExpression::LogicalNot, *expr);
+    ConsumeSlice(m_nodes, result, *expr);
     NoteFoldCandidate(result, foldFrom);
     return result;
 }
@@ -900,6 +933,8 @@ ExpressionParser::ParseResult<NodeRef<Expression>> ExpressionParser::ParseCompar
     // A single comparison keeps the plain binary node
     auto& operand = operands.front();
     NodeRef<Expression> result = BinaryExpression::Make(m_nodes, operand.operation, left, operand.expr);
+    ConsumeSlice(m_nodes, result, left);
+    ConsumeSlice(m_nodes, result, operand.expr);
     if (operand.negated)
     {
         result = m_nodes.Make<UnaryExpression>(UnaryExpression::LogicalNot, result);
@@ -1173,7 +1208,9 @@ ExpressionParser::ParseResult<NodeRef<Expression>> ExpressionParser::ParseFilter
             {
                 return MakeUnexpected(filter.error());
             }
-            result = NodeRef<Expression>(m_nodes.Make<FilteredExpression>(m_nodes, *result, *filter));
+            const NodeRef<Expression> operand = *result;
+            result = NodeRef<Expression>(m_nodes.Make<FilteredExpression>(m_nodes, operand, *filter));
+            ConsumeSlice(m_nodes, *result, operand);
         }
         else if (lexer.EatIfEqual(Keyword::Is))
         {
@@ -1181,7 +1218,12 @@ ExpressionParser::ParseResult<NodeRef<Expression>> ExpressionParser::ParseFilter
             {
                 return MakeParseError(ErrorCode::RecursionLimitExceeded, opTok);
             }
-            result = ParseTest(lexer, *result);
+            const NodeRef<Expression> operand = *result;
+            result = ParseTest(lexer, operand);
+            if (result)
+            {
+                ConsumeSlice(m_nodes, *result, operand);
+            }
         }
         else if (lexer.EatIfEqual('('))
         {

@@ -1627,12 +1627,25 @@ InternalValue SliceExpression::Evaluate(RenderContext& context)
     {
         return SliceOther(value, std::move(start), std::move(stop), std::move(step), context);
     }
-    // An omitted bound is None; an undefined one has no __index__, under every policy
-    if ((m_start && start.IsUndefined()) || (m_stop && stop.IsUndefined()) || (m_step && step.IsUndefined()))
+    InternalValue result;
+    try
     {
-        throw TemplateRuntimeError(TemplateRuntimeError::PythonClass::TypeError, "slice indices must be integers or None or have an __index__ method");
+        // An omitted bound is None; an undefined one has no __index__, under every policy
+        if ((m_start && start.IsUndefined()) || (m_stop && stop.IsUndefined()) || (m_step && step.IsUndefined()))
+        {
+            throw TemplateRuntimeError(TemplateRuntimeError::PythonClass::TypeError, "slice indices must be integers or None or have an __index__ method");
+        }
+        result = Slice(value, start, stop, step);
     }
-    auto result = Slice(value, start, stop, step);
+    catch (const TemplateRuntimeError& e)
+    {
+        // Jinja2's fold reads a constant slice through Environment.getitem, which gives an undefined for a TypeError
+        if (!m_consumed || m_fold != FoldAlways || e.GetPythonClass() != TemplateRuntimeError::PythonClass::TypeError)
+        {
+            throw;
+        }
+        return MakeUndefinedItem(&context, value, "slice");
+    }
     // A slice of Markup is Markup
     if (value.IsMarkup() && IsStringValue(result))
     {
@@ -1671,7 +1684,7 @@ InternalValue SliceExpression::SliceOther(const InternalValue& value, InternalVa
         return IsStringValue(part) ? "'" + AsString(part) + "'" : "<" + std::string(Apply<visitors::PythonTypeNameGetter>(part)) + ">";
     };
     auto sliceRepr = "slice(" + bound(m_start, start) + ", " + bound(m_stop, stop) + ", " + bound(m_step, step) + ")";
-    if (m_fold == FoldAlways || (m_fold == FoldByChoice && IsFoldableAt(context)))
+    if ((m_fold == FoldAlways && !m_kept) || (m_fold == FoldByChoice && IsFoldableAt(context)))
     {
         // getitem's undefined, which the policy prints or refuses, and a slice of which fails
         return MakeUndefinedItem(&context, value, std::move(sliceRepr));

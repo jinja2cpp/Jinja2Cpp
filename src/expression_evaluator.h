@@ -1133,6 +1133,10 @@ public:
     // Folds when every operand does, by a choice when one of them does so (docs/tasks/0307)
     std::uint8_t PrepareFold(const NodeArena& nodes) override;
     [[nodiscard]] bool IsFoldableAt(RenderContext& values) const override;
+    // Where the slice stands decides whether Jinja2 folds it (docs/tasks/0747). SetConsumed: a printed value, or
+    // an operand of a constant filter, test or operator. SetKept: a statement's whole expression
+    void SetConsumed() { m_consumed = true; }
+    void SetKept() { m_kept = true; }
 
 private:
     // The slice of a value that is no string, list or pair (docs/tasks/0362)
@@ -1145,6 +1149,8 @@ private:
     // PrepareFold's result, which the parser asks for each slice
     std::uint8_t m_fold = 0;
     bool m_foldPrepared = false;
+    bool m_consumed = false;
+    bool m_kept = false;
 };
 
 // A subscript of a literal by a tuple holding a slice, `[1, 2][1:2, 3]` (docs/tasks/0445): Python's

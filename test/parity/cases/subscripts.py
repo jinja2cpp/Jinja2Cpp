@@ -224,4 +224,10 @@ CASES = [
     ("slice_bound_no_index_folds_strict", "{{ [1, 2][2.0:7:2] }}", {"env": {"undefined": "strict"}}),
     ("slice_bound_no_index_raises", "{{ [1, l][2.0:] }}"),
     ("slice_bound_no_index_in_set", "{% set y = [1, 2][1.5:] %}[{{ y }}]"),
+    ("slice_bound_no_index_consumed", "{{ [1, 2][2.0:]|default(9) }}{{ [1, 2][2.0:] is undefined }}{{ 'abc'[1.5:] ~ 'a' }}{{ [1, 2][2.0:] or 7 }}{{ [1, 2][2.0:] == 1 }}{% set y = [1, 2][2.0:]|default(9) %}{{ y }}{% if [1, 2][2.0:] is undefined %}u{% endif %}{% set z = [1, 2][2.0:] ~ 'b' %}{{ z }}"),
+    ("slice_bound_no_index_in_if", "{% if [1, 2][2.0:] %}t{% endif %}f"),
+    ("slice_bound_no_index_next_to_name", "{{ [1, 2][2.0:] ~ l }}"),
+    ("slice_no_items_in_set", "{% set y = 5[1:] %}[{{ y }}]"),
+    ("slice_no_items_in_for", "{% for i in 5[1:] %}{% endfor %}"),
+    ("slice_no_items_consumed", "[{{ 5[1:] }}]{{ 5[1:]|default(9) }}{% set y = 5[1:]|default(9) %}{{ y }}{% if 5[1:] is undefined %}u{% endif %}"),
 ]

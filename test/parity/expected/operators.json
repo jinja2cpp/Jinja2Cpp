@@ -7353,6 +7353,17 @@
    "env": {},
    "templates": {},
    "output": "(1.2246467991473532e-16+2j)"
+  },
+  {
+   "id": "operators.pow_negative_base_whole_float",
+   "template": "{{ x ** 2.0 }}|{{ x ** -1.0 }}|{{ x ** y }}",
+   "context": {
+    "x": -4,
+    "y": 3
+   },
+   "env": {},
+   "templates": {},
+   "output": "16.0|-0.25|-64"
   }
  ]
 }
