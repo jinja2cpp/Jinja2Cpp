@@ -1,0 +1,9 @@
+jinja2cpp provides CMake targets:
+
+    find_package(jinja2cpp CONFIG REQUIRED)
+    target_link_libraries(main PRIVATE jinja2cpp::jinja2cpp)
+
+The JSON bindings are components, built with the feature of the same name:
+
+    find_package(jinja2cpp CONFIG REQUIRED COMPONENTS nlohmann_json)
+    target_link_libraries(main PRIVATE jinja2cpp::nlohmann_json)

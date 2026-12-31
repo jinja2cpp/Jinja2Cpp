@@ -248,7 +248,8 @@ Its remaining divergence is filed as 0412 (0415, 0435, 0433, 0434, 0436, 0456, 0
 4. **Waivers.** A failing blocking gate is either fixed or waived by Ruslan in writing in
    this file (gate, reason, task that tracks it, expiry release). A waiver moves the item
    to section 5's postponed list; nothing is waived silently or by an agent.
-5. **Signoff.** Ruslan approves the candidate SHA; then: tag `v2.0.0` on that SHA, publish
+5. **Signoff.** Ruslan approves the candidate SHA; then: tag `v2.0.0` on that SHA (the recipes of
+   `packaging/` and `.bcr/` download that tag, and `packaging/prepare.py --release` fills in its hashes), publish
    the source archive whose hash 0225 recorded, the release notes (`MIGRATION.md` plus
    section 5), the versioned docs site; then submit the postponed registry publications
    (ConanCenter, BCR) for the tag. The tag commit

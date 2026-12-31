@@ -13,7 +13,7 @@ license=('spdx:MPL-2.0')
 depends=("${MINGW_PACKAGE_PREFIX}-cc-libs" "${MINGW_PACKAGE_PREFIX}-expected-lite" "${MINGW_PACKAGE_PREFIX}-fmt")
 makedepends=("${MINGW_PACKAGE_PREFIX}-cc" "${MINGW_PACKAGE_PREFIX}-cmake" "${MINGW_PACKAGE_PREFIX}-ninja"
              "${MINGW_PACKAGE_PREFIX}-fast_float")
-source=("${_realname}-${pkgver}.tar.gz::https://github.com/jinja2cpp/Jinja2Cpp/archive/refs/tags/${pkgver}.tar.gz")
+source=("${_realname}-${pkgver}.tar.gz::https://github.com/jinja2cpp/Jinja2Cpp/archive/refs/tags/v${pkgver}.tar.gz")
 sha256sums=('0000000000000000000000000000000000000000000000000000000000000000')
 
 build() {

@@ -5,7 +5,7 @@ bindings, the C API, the command-line tool and the tests.
 
 ## As a dependency
 
-Until the module is published to the Bazel Central Registry (docs/tasks/0698), take it from a checkout:
+Until the module is published to the Bazel Central Registry (docs/tasks/0698; templates in `.bcr/`), take it from a checkout:
 
 ```starlark
 # MODULE.bazel

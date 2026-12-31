@@ -705,6 +705,10 @@ set(JINJA2CPP_PC_LIBS_PRIVATE "")
 if (JINJA2CPP_CONFIG_DEPS_MODE STREQUAL "internal")
     set(JINJA2CPP_PC_REQUIRES_PRIVATE "fmt")
 else ()
+    # A static library's consumer links fmt itself, in these modes the packager's (docs/tasks/0742)
+    if (NOT JINJA2CPP_BUILD_SHARED)
+        set(JINJA2CPP_PC_REQUIRES_PRIVATE "fmt")
+    endif ()
     # nonstd/expected.hpp is included by the public headers and an external package does not carry it
     # (docs/tasks/0680). The pkg-config consumer gets the include directory expected-lite was found in,
     # unless that is a compiler default; a distribution whose expected-lite ships a .pc can name the
@@ -1038,7 +1042,9 @@ if(JINJA2CPP_INSTALL)
     # chosen through JINJA2CPP_MSVC_RUNTIME_TYPE); the package file refuses a consumer of the
     # other kind at configure time (docs/tasks/0667)
     set(JINJA2CPP_PACKAGE_MSVC_RUNTIME "")
-    if (JINJA2CPP_MSVC_RUNTIME_LIBRARY MATCHES "^MultiThreaded")
+    # A caller's value may be a generator expression that only the build resolves (vcpkg's ends in one
+    # for the DLL suffix): then the kind is left empty and nothing is refused (docs/tasks/0742)
+    if (JINJA2CPP_MSVC_RUNTIME_LIBRARY MATCHES "^MultiThreaded(Debug|\\$<\\$<CONFIG:Debug>:Debug>)?(DLL)?$")
         if (JINJA2CPP_MSVC_RUNTIME_LIBRARY MATCHES "DLL$")
             set(JINJA2CPP_PACKAGE_MSVC_RUNTIME "dll")
         else ()
