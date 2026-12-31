@@ -71,8 +71,8 @@ type Preset int
 const (
 	// Default is Jinja2's defaults, for templates the program trusts.
 	Default Preset = C.J2_PRESET_DEFAULT
-	// Untrusted is for templates the program's users write: autoescape on, and limits. It has no time limit: set
-	// limits.maxRenderTime with Configure.
+	// Untrusted is for templates the program's users write: autoescape on, and limits, 30 seconds of render
+	// time among them: limits.maxRenderTime with Configure changes it.
 	Untrusted Preset = C.J2_PRESET_UNTRUSTED
 )
 

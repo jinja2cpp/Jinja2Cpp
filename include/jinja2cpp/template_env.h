@@ -285,9 +285,12 @@ struct Settings
 
 //! Limits for templates a host's users write, anchored on Jinja2's `SandboxedEnvironment`: `range()` of at most
 //! 100000 items, sequences of at most 2^20 items, 16 MiB of output, 10^7 render steps, 256 MiB of strings, lists and
-//! dicts held at once, no time limit. The values may change between releases. The memory limit is an estimate of the
-//! engine's own storage (\ref Settings::Limits::maxRenderMemory): a host's process needs room for that and for the
-//! rest of the render
+//! dicts held at once, and 30 seconds, for which Python has no value to copy: a step on a long string costs far more
+//! than one on a short, so steps alone do not bound the time. Time in host callables, in writes to a slow sink and while
+//! a render is suspended counts too: a host whose renders wait longer sets its own
+//! \ref Settings::Limits::maxRenderTime (0 for none). The values may change between releases. The memory limit is an
+//! estimate of the engine's own storage (\ref Settings::Limits::maxRenderMemory): a host's process needs room for that
+//! and for the rest of the render
 inline Settings::Limits UntrustedLimits()
 {
     Settings::Limits limits;
@@ -295,6 +298,7 @@ inline Settings::Limits UntrustedLimits()
     limits.maxSequenceSize = std::uint64_t{ 1 } << 20;
     limits.maxOutputSize = std::uint64_t{ 16 } << 20;
     limits.maxRenderSteps = 10000000;
+    limits.maxRenderTime = std::chrono::seconds(30);
     limits.maxRenderMemory = std::uint64_t{ 256 } << 20;
     return limits;
 }

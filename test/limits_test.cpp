@@ -689,8 +689,9 @@ TEST_F(LimitsEnvTest, RenderTimeHeavySteps)
     EXPECT_EQ("maxRenderTime", ToString(result.error().GetExtraParams()[1]));
 }
 
-// One step that would run for minutes, or hours, stops at the deadline inside the step (docs/tasks/0282): each of
-// these is a handful of steps
+// One long step stops at the deadline inside the step (docs/tasks/0282): each of these is a handful of steps. Those over
+// many items would run for minutes, or hours; the ones over one string, linear since docs/tasks/0731, for at
+// least ten times the deadline in an optimized build, as a CI machine can be five times faster than another
 struct LongStepCase
 {
     std::string name;
@@ -699,24 +700,24 @@ struct LongStepCase
 
 std::vector<LongStepCase> LongStepCases()
 {
-    // A search for `needle` in `hay` compares two million characters at each of two million positions, and items of
-    // `same` and `other` compare equal up to their last character
-    const std::string search = "{% set hay = 'a' * 4000000 %}{% set needle = 'a' * 2000000 ~ 'b' %}";
+    // `needle` matches at most positions of `hay` up to its last character, as the items of `same` do with those of
+    // `other`
+    const std::string search = "{% set hay = 'a' * 30000000 %}{% set needle = 'a' * 15000000 ~ 'b' %}";
     const std::string items = "{% set a = 'a' * 4000000 ~ 'b' %}{% set same = [a] * 100000 %}"
                               "{% set other = ['a' * 4000000 ~ 'c'] * 100000 %}";
     return {
-        { "ReplaceFilter", search + "{{ hay|replace(needle, 'c') }}" },
-        { "ReplaceMethod", search + "{{ hay.replace(needle, 'c') }}" },
+        { "ReplaceFilter", search + "{% for _ in range(10) %}{{ hay|replace(needle, 'c')|length }}{% endfor %}" },
+        { "ReplaceMethod", search + "{% for _ in range(10) %}{{ hay.replace(needle, 'c')|length }}{% endfor %}" },
         { "FindMethod", search + "{{ hay.find(needle) }}" },
         { "RfindMethod", search + "{{ hay.rfind(needle) }}" },
         { "CountMethod", search + "{{ hay.count(needle) }}" },
-        { "SplitMethod", search + "{{ hay.split(needle) }}" },
-        { "PartitionMethod", search + "{{ hay.partition(needle) }}" },
-        { "InString", search + "{{ needle in hay }}" },
-        { "StripSet", "{{ ('ab' * 2000000).strip('c' * 1000000 ~ 'ab') }}" },
-        { "UrlizeBrackets", "{{ ('(' * 4000000)|urlize }}" },
-        { "UrlizeTail", "{{ ('www.a.com' ~ ')' * 4000000)|urlize }}" },
-        { "Striptags", "{{ ('<b>x' * 4000000)|striptags }}" },
+        { "SplitMethod", search + "{% for _ in range(10) %}{{ hay.split(needle)|length }}{% endfor %}" },
+        { "PartitionMethod", search + "{% for _ in range(10) %}{{ hay.partition(needle)|length }}{% endfor %}" },
+        { "InString", search + "{% for _ in range(10) %}{{ needle in hay }}{% endfor %}" },
+        { "StripSet", "{{ ('ab' * 20000000).strip('c' * 1000000 ~ 'ab') }}" },
+        { "UrlizeBrackets", "{{ ('(' * 16000000)|urlize }}" },
+        { "UrlizeTail", "{{ ('www.a.com' ~ ')' * 16000000)|urlize }}" },
+        { "Striptags", "{{ ('<b>x' * 10000000)|striptags }}" },
         { "ListEquality", items + "{{ same == [a ~ ''] * 100000 }}" },
         { "InList", items + "{{ a in other }}" },
         { "ListIndex", items + "{{ same.index(other[0]) }}" },
@@ -761,7 +762,7 @@ void ExpectStoppedInTheStep(const std::basic_string<CharT>& source)
     ASSERT_FALSE(result.has_value());
     EXPECT_EQ(ErrorCode::ResourceLimitExceeded, result.error().GetCode());
     EXPECT_EQ("maxRenderTime", ToString(result.error().GetExtraParams()[1]));
-    // Loose, for a loaded machine and a build without optimization: the work of any row takes minutes
+    // Loose, for a loaded machine and a build without optimization
     EXPECT_LT(elapsed, std::chrono::seconds(20));
 }
 
@@ -781,8 +782,8 @@ INSTANTIATE_TEST_SUITE_P(Limits, LongStepTest, ::testing::ValuesIn(LongStepCases
 
 TEST_F(LimitsEnvTest, ADeadlineChangesNoResult)
 {
-    // A search under a deadline runs in slices (src/text_search.h) of 2^20 / len(sub) start positions: matches before,
-    // across and after a slice's end, overlapping ones, near misses and none
+    // Searches (src/text_search.h) and the other steps that count their work: matches early and late, overlapping ones,
+    // near misses and none
     const std::string source = "{% for n in [0, 1, 7, 1022, 1023, 1024, 1025, 2047, 2048, 3000] %}"
                                "{% set needle = 'ab' * 511 ~ 'cd' %}"
                                "{% set hay = 'ab' * n ~ needle ~ 'ab' * 700 ~ 'c' ~ needle ~ needle ~ 'x' %}"
@@ -1747,7 +1748,7 @@ TEST_F(LimitsEnvTest, Presets)
     EXPECT_EQ(std::uint64_t{ 1 } << 20, limits.maxSequenceSize);
     EXPECT_EQ(std::uint64_t{ 16 } << 20, limits.maxOutputSize);
     EXPECT_EQ(10000000U, limits.maxRenderSteps);
-    EXPECT_EQ(0, limits.maxRenderTime.count());
+    EXPECT_EQ(std::chrono::seconds(30), limits.maxRenderTime);
     EXPECT_EQ(std::uint64_t{ 256 } << 20, limits.maxRenderMemory);
 
     const auto settings = UntrustedSettings();
@@ -1967,6 +1968,62 @@ TEST(LimitsScalingTest, ParsingOpenTagsIsLinear)
         const double ratio = loadMs(source(large)) / std::max(loadMs(source(small)), 0.05);
         std::printf("0282 scaling %s: x%.1f\n", source(1).c_str(), ratio);
         EXPECT_LT(ratio, 30.0) << source(1);
+    }
+}
+
+// Each wrong or unknown tag names the statements open around it, and the parse goes on to the next: with a long chain
+// of `elif` before them, 80,000 took 53 s to report (docs/tasks/0731)
+TEST(LimitsScalingTest, ReportingWrongTagsIsLinear)
+{
+    const auto loadMs = [](int n) {
+        std::string source = "{% if x %}";
+        for (int i = 0; i < n; ++i)
+        {
+            source += "{% elif y %}";
+        }
+        for (int i = 0; i < n; ++i)
+        {
+            source += "{% endfor %}";
+        }
+        return BestMs([&source] {
+            jinja2::Template tpl;
+            EXPECT_FALSE(tpl.Load(source).has_value());
+        });
+    };
+    const double ratio = ScalingRatio([&loadMs] { return loadMs(8000) / std::max(loadMs(2000), 0.05); });
+    std::printf("0731 wrong end tags: x%.1f\n", ratio);
+    EXPECT_LT(ratio, ScalingCeiling);
+}
+
+// One step each, on the text that is worst for it: these took quadratic time, seconds to hours at the maxSequenceSize
+// of UntrustedLimits(), 2^20 (docs/tasks/0731)
+TEST(LimitsScalingTest, StringStepsAreLinear)
+{
+    // Up to 2^18 characters the caches hold most of the arrays: their misses are no part of the ratio
+    static constexpr int small = 1 << 16;
+    static constexpr int large = 1 << 18;
+    for (const char* source : { "{{ ('a' * (n // 2) ~ 'b') in 'a' * n }}",
+                                "{{ ('a' * n).find('a' * (n // 2) ~ 'b') }}",
+                                "{{ ('a' * n).rfind('b' ~ 'a' * (n // 2)) }}",
+                                "{{ ('a' * n).count('a' * (n // 2) ~ 'b') }}",
+                                "{{ ('a' * n).split('a' * (n // 2) ~ 'b')|length }}",
+                                "{{ ('a' * n).partition('a' * (n // 2) ~ 'b')|length }}",
+                                "{{ ('a' * n).replace('a' * (n // 2) ~ 'b', '')|length }}",
+                                "{{ ('a' * n)|replace('a' * (n // 2) ~ 'b', '')|length }}",
+                                // Many matches, each found after a near miss
+                                "{{ (('a' * 99 ~ 'b') * (n // 100)).count('a' * 40 ~ 'b') }}",
+                                "{{ ('<b>x' * (n // 4))|striptags|length }}",
+                                "{{ ('<!-->x' * (n // 6))|striptags|length }}",
+                                "{{ ('(' * (n // 4) ~ 'x' ~ ')' * (n // 4))|urlize|length }}",
+                                "{{ ('x' ~ '(' * (n // 4) ~ ')' * (n // 4))|urlize|length }}",
+                                "{{ ('a' * n).strip('b' * (n - 1) ~ 'a')|length }}",
+                                "{{ ('a' * n)|trim('b' * (n - 1) ~ 'a')|length }}",
+                                // Characters of two bytes, many of them alike
+                                "{{ ('a' * n)|trim('\xC3\xA9' * (n // 2) ~ 'a')|length }}" })
+    {
+        const double ratio = ScalingRatio([source] { return RenderMs(source, large) / std::max(RenderMs(source, small), 0.05); });
+        std::printf("0731 scaling %s: x%.1f\n", source, ratio);
+        EXPECT_LT(ratio, ScalingCeiling) << source;
     }
 }
 

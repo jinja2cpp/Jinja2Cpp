@@ -59,8 +59,8 @@ jinja2cpp render TEMPLATE [--data FILE.json|-] [--data-format json|yaml] [--set 
 - `--strict` is Jinja2's `StrictUndefined`; `--autoescape` escapes HTML; `--extension` turns on
   `do`, `loopcontrols` or `i18n`.
 - `--untrusted` renders as for a template someone else writes: `UntrustedSettings()` (limits on
-  `range()`, sequences, output size, steps and memory, autoescape on) and read-only lists and
-  dicts.
+  `range()`, sequences, output size, steps, memory and time, autoescape on) and read-only lists
+  and dicts.
 - `--chat FILE` renders a Hugging Face chat template (docs/tasks/0360): `ConfigureForChatTemplates`
   is applied, and FILE is a JSON array (the `messages`) or a JSON object (all the params, such
   as `messages`, `tools`, `bos_token`). `--add-generation-prompt` passes

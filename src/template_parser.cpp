@@ -102,34 +102,27 @@ bool DescribeOpenTag(const NodeArena& nodes, const StatementInfo& head, const St
     }
 }
 
-// The open statements, outermost first. An `elif` or `else` entry belongs to the statement it continues
-std::vector<OpenTag> OpenTags(const NodeArena& nodes, const StatementInfoList& statementsInfo)
+bool LooksFor(const OpenTag& tag, std::string_view name)
 {
-    std::vector<OpenTag> tags;
-    for (std::size_t idx = 1; idx < statementsInfo.size(); ++idx)
-    {
-        if (statementsInfo[idx].type == StatementInfo::ElseIfStatement)
-        {
-            continue;
-        }
-        std::size_t last = idx;
-        while (last + 1 < statementsInfo.size() && statementsInfo[last + 1].type == StatementInfo::ElseIfStatement)
-        {
-            ++last;
-        }
-        OpenTag tag;
-        if (DescribeOpenTag(nodes, statementsInfo[idx], statementsInfo[last], tag))
-        {
-            tags.push_back(tag);
-        }
-    }
-    return tags;
+    return std::any_of(tag.ends.begin(), tag.ends.end(), [name](const char* end) { return end && name == end; });
 }
 
-} // namespace
-
-namespace
+// 'elif' or 'else' or 'endif'
+std::string QuotedEnds(const OpenTag& tag)
 {
+    std::string ends;
+    for (const char* end : tag.ends)
+    {
+        if (end)
+        {
+            ends += ends.empty() ? "'" : " or '";
+            ends += end;
+            ends += "'";
+        }
+    }
+    return ends;
+}
+
 // For the keywords of the tags that close a statement or continue an `if` or `for`: the statement
 // they usually close, which the innermost one being accepts the tag at once. TemplateRoot for others
 StatementInfo::Type ClosedStatement(Keyword keyword)
@@ -210,46 +203,41 @@ bool IsExpectedEndTag(const NodeArena& nodes, const StatementInfoList& statement
     {
         return false;
     }
-    return std::any_of(tag.ends.begin(), tag.ends.end(), [name](const char* end) { return end && name == end; });
+    return LooksFor(tag, name);
 }
 
 std::string UnknownTagMessage(const NodeArena& nodes, const StatementInfoList& statementsInfo, std::string_view name)
 {
-    const auto tags = OpenTags(nodes, statementsInfo);
-    // The tags some open statement looks for, and the ones the innermost does
-    std::vector<std::string_view> expected;
-    const OpenTag* looking = nullptr;
-    for (const auto& tag : tags)
+    // The innermost statement, the innermost that looks for a tag, and whether one around looks for `name`. From
+    // statement to statement: a chain of `elif` is one step, so an error costs the nesting, which maxBlockNesting
+    // bounds, and not the tags before it (docs/tasks/0731)
+    std::optional<OpenTag> innermost;
+    std::optional<OpenTag> looking;
+    bool isExpected = false;
+    for (auto last = statementsInfo.size() - 1; last != 0 && !isExpected;)
     {
-        bool any = false;
-        for (const char* end : tag.ends)
+        const std::size_t head = statementsInfo[last].head;
+        OpenTag tag;
+        if (DescribeOpenTag(nodes, statementsInfo[head], statementsInfo[last], tag))
         {
-            if (end)
+            if (!innermost)
             {
-                expected.emplace_back(end);
-                any = true;
+                innermost = tag;
             }
+            if (!looking && tag.ends.front())
+            {
+                looking = tag;
+            }
+            isExpected = LooksFor(tag, name);
         }
-        if (any)
-        {
-            looking = &tag;
-        }
+        last = head - 1;
     }
 
     std::string message = name.empty() ? "Unexpected end of template." : "Encountered unknown tag '" + std::string(name) + "'.";
     if (looking)
     {
-        std::string ends;
-        for (const char* end : looking->ends)
-        {
-            if (end)
-            {
-                ends += ends.empty() ? "'" : " or '";
-                ends += end;
-                ends += "'";
-            }
-        }
-        if (!name.empty() && std::find(expected.begin(), expected.end(), name) != expected.end())
+        const auto ends = QuotedEnds(*looking);
+        if (isExpected)
         {
             message += " You probably made a nesting mistake. Jinja is expecting this tag, but currently looking for " + ends + ".";
         }
@@ -258,9 +246,9 @@ std::string UnknownTagMessage(const NodeArena& nodes, const StatementInfoList& s
             message += " Jinja was looking for the following tags: " + ends + ".";
         }
     }
-    if (!tags.empty())
+    if (innermost)
     {
-        message += std::string(" The innermost block that needs to be closed is '") + tags.back().tag + "'.";
+        message += std::string(" The innermost block that needs to be closed is '") + innermost->tag + "'.";
     }
     return message;
 }

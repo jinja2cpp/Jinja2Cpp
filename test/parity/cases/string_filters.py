@@ -22,3 +22,15 @@ CASES += [
     ("unicode_16_0_int_float", r"{{ '\U00010d41\U00010d42'|int }}|{{ '\U00011bf7'|int(5) }}|{{ '\U000116d3.5'|float }}"),
     ("unicode_16_0_wordcount", r"{{ '\U00010d50 \U00010d41 \U0002ebf0'|wordcount }}"),
 ]
+
+# What the linear forms of these steps must keep (docs/tasks/0731): text that a removed comment or tag joins into the
+# next one, brackets moved between a link and the text around it, needles too long for the plain search
+CASES += [
+    ("striptags_joined_comment", "{{ ['<!<!---->--a-->b', '<<!-->!--x-->y', '<!-<!-- -->-z-->w', '<!-->a', '<!--->b', 'a<!--b']|map('striptags')|list }}"),
+    ("striptags_joined_tag", "{{ ['<<b>i>x', 'a<b<c>d>e', '<!--<b>-->c>d', '<b>x<i', '>a<b>', '<>']|map('striptags')|list }}"),
+    ("urlize_brackets", "{{ ['((http://a.com/b(c)d)).', '(http://a.com/((x)))', '<http://a.com/<b>>,', 'http://a.com/(b))).c)', '(((', ')))', '()()', 'x(.)', '&lt;www.a.com&gt;&gt;.']|map('urlize')|list }}"),
+    ("urlize_brackets_markup", "{{ ['&lt;(http://a.com/&lt;b&gt;)&gt;', '(www.a.com/&lt;b)&gt;.)']|map('safe')|map('urlize')|list }}"),
+    ("long_needles", "{% set a = 'ab' * 40 %}{% set t = a ~ 'c' ~ a ~ a ~ 'd' %}{% for k in [a, a ~ 'c', a ~ 'd', 'c' ~ a, 'b' ~ a, a ~ 'e', 'a' * 50, a[1:]] %}"
+     "{{ [t.find(k), t.rfind(k), t.count(k), t.split(k), t.rsplit(k, 1), t.partition(k), t.rpartition(k), k in t, t|replace(k, '-')] }}\n{% endfor %}"),
+    ("strip_many_chars", "{{ ['éa\u4e2dbé'.strip('é\u4e2d'), 'aéz'.lstrip('zyxa'), 'aéz'.rstrip('zé'), 'a.b.'|trim('.b'), 'é'|trim('è')] }}"),
+]

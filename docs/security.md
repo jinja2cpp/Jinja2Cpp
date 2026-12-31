@@ -50,13 +50,14 @@ apply to both tiers.
 - Counted render work is bounded by `maxRenderSteps`; wall-clock time by `maxRenderTime`, when
   the host sets it. Both are cooperative, and Load runs under neither. The step count is checked
   between engine steps, and a step is not a bounded amount of CPU (a filter over a long string is
-  one step, and a substring search can take quadratic time). The time is also checked inside a
-  step, each few thousand characters or items, so `maxRenderTime` stops such a filter; host code,
+  one step, whose time grows with the string, and `sum` of lists or a comparison of long equal
+  lists takes more). The time is also checked inside a step, each few thousand characters or
+  items, so `maxRenderTime` stops such a filter; host code,
   one bulk copy or encoding conversion of a value and the freeing of the values run to their end.
   Load does evaluate the constant expressions Jinja2 folds when it compiles, also in code that
   never renders: under the template's limits, or, when it sets none, under a small built-in budget
   past which an expression is left unfolded ([0569](tasks/0569-load-fold-cpu-budget.md)).
-  `UntrustedLimits()` sets a step budget but leaves `maxRenderTime` and `maxTemplateSize` unset;
+  `UntrustedLimits()` sets a step budget and a time limit of 30 seconds but leaves `maxTemplateSize` unset;
   set `maxTemplateSize` when template sources come from users, and enforce a host timeout over
   Load and Render wherever availability matters (see [Containment](#containment)).
 - The template author sees whatever the template renders, and the text of any error the host
@@ -171,9 +172,10 @@ defaults, or lower values, for tier 1.
 exact unit): `maxRange`, `maxSequenceSize`, `maxOutputSize`, `maxTemplateSize`,
 `maxTemplateLoads`, `maxRenderSteps`, `maxRenderTime`, `maxRenderMemory`. `UntrustedLimits()`
 sets values anchored on Python's `SandboxedEnvironment`: `range()` of at most 100000 items,
-sequences of at most 2^20 items, 16 MiB of output, 10^7 steps, no time limit, and 256 MiB of
-values held at once (Python's sandbox has no memory bound to copy). The values
-may change between releases. `maxRenderMemory` counts what a render holds, not what it
+sequences of at most 2^20 items, 16 MiB of output, 10^7 steps, 30 seconds, and 256 MiB of
+values held at once (Python's sandbox has no time or memory bound to copy). Host callables, writes to
+a slow sink and the pauses of a suspended render count towards the time, so a host whose renders
+wait longer sets its own. The values may change between releases. `maxRenderMemory` counts what a render holds, not what it
 allocates in total: each string, list and dict is counted when it is built or grows and given
 back when it is freed, if it was counted ([0459](tasks/0459-render-memory-budget.md); a string, list or dict made
 before the render, without a budget or by a cache gives nothing back, and what a render adds to

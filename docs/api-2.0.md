@@ -286,7 +286,7 @@ limit fails the call with `ErrorCode::ResourceLimitExceeded`, `extraParams[1]` n
 the depth limits keep `RecursionLimitExceeded`. A render started by a host callable inside
 another keeps its own template's limits. Presets: `UntrustedLimits()` (Jinja2
 `SandboxedEnvironment` anchors: `range()` 100000, sequences 2^20, 16 MiB of output, 10^7
-steps, and 256 MiB of render memory) and `UntrustedSettings()` (the same with `autoescape`). A step is a statement body,
+steps, 30 seconds since 0731, and 256 MiB of render memory) and `UntrustedSettings()` (the same with `autoescape`). A step is a statement body,
 an item a loop's `if` looks at, a render level, or the evaluation of an operator, call or
 filter: the chat-template benchmarks take 550-1000. With every limit at its default a render
 pays nothing per step: steps are counted in the stack check's slow path, which only a render

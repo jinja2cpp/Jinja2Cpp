@@ -5625,6 +5625,54 @@
    "env": {},
    "templates": {},
    "output": "0"
+  },
+  {
+   "id": "string_filters.striptags_joined_comment",
+   "template": "{{ ['<!<!---->--a-->b', '<<!-->!--x-->y', '<!-<!-- -->-z-->w', '<!-->a', '<!--->b', 'a<!--b']|map('striptags')|list }}",
+   "context": {},
+   "env": {},
+   "templates": {},
+   "output": "['b', 'y', 'w', 'a', 'b', 'a<!--b']"
+  },
+  {
+   "id": "string_filters.striptags_joined_tag",
+   "template": "{{ ['<<b>i>x', 'a<b<c>d>e', '<!--<b>-->c>d', '<b>x<i', '>a<b>', '<>']|map('striptags')|list }}",
+   "context": {},
+   "env": {},
+   "templates": {},
+   "output": "['i>x', 'ad>e', 'c>d', 'x<i', '>a', '']"
+  },
+  {
+   "id": "string_filters.urlize_brackets",
+   "template": "{{ ['((http://a.com/b(c)d)).', '(http://a.com/((x)))', '<http://a.com/<b>>,', 'http://a.com/(b))).c)', '(((', ')))', '()()', 'x(.)', '&lt;www.a.com&gt;&gt;.']|map('urlize')|list }}",
+   "context": {},
+   "env": {},
+   "templates": {},
+   "output": "['((<a href=\"http://a.com/b(c)d\" rel=\"noopener\">http://a.com/b(c)d</a>)).', '(<a href=\"http://a.com/((x))\" rel=\"noopener\">http://a.com/((x))</a>)', '&lt;<a href=\"http://a.com/&lt;b&gt;\" rel=\"noopener\">http://a.com/&lt;b&gt;</a>&gt;,', '<a href=\"http://a.com/(b))).c\" rel=\"noopener\">http://a.com/(b))).c</a>)', '(((', ')))', '()()', 'x(.)', '&amp;lt;www.a.com&amp;gt;&amp;gt;.']"
+  },
+  {
+   "id": "string_filters.urlize_brackets_markup",
+   "template": "{{ ['&lt;(http://a.com/&lt;b&gt;)&gt;', '(www.a.com/&lt;b)&gt;.)']|map('safe')|map('urlize')|list }}",
+   "context": {},
+   "env": {},
+   "templates": {},
+   "output": "['&lt;(<a href=\"http://a.com/&lt;b&gt;\" rel=\"noopener\">http://a.com/&lt;b&gt;</a>)&gt;', '(<a href=\"https://www.a.com/&lt;b)&gt;\" rel=\"noopener\">www.a.com/&lt;b)&gt;</a>.)']"
+  },
+  {
+   "id": "string_filters.long_needles",
+   "template": "{% set a = 'ab' * 40 %}{% set t = a ~ 'c' ~ a ~ a ~ 'd' %}{% for k in [a, a ~ 'c', a ~ 'd', 'c' ~ a, 'b' ~ a, a ~ 'e', 'a' * 50, a[1:]] %}{{ [t.find(k), t.rfind(k), t.count(k), t.split(k), t.rsplit(k, 1), t.partition(k), t.rpartition(k), k in t, t|replace(k, '-')] }}\n{% endfor %}",
+   "context": {},
+   "env": {},
+   "templates": {},
+   "output": "[0, 161, 3, ['', 'c', '', 'd'], ['ababababababababababababababababababababababababababababababababababababababababcabababababababababababababababababababababababababababababababababababababababab', 'd'], ('', 'abababababababababababababababababababababababababababababababababababababababab', 'cababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababd'), ('ababababababababababababababababababababababababababababababababababababababababcabababababababababababababababababababababababababababababababababababababababab', 'abababababababababababababababababababababababababababababababababababababababab', 'd'), True, '-c--d']\n[0, 0, 1, ['', 'ababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababd'], ['', 'ababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababd'], ('', 'ababababababababababababababababababababababababababababababababababababababababc', 'ababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababd'), ('', 'ababababababababababababababababababababababababababababababababababababababababc', 'ababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababd'), True, '-ababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababd']\n[161, 161, 1, ['ababababababababababababababababababababababababababababababababababababababababcabababababababababababababababababababababababababababababababababababababababab', ''], ['ababababababababababababababababababababababababababababababababababababababababcabababababababababababababababababababababababababababababababababababababababab', ''], ('ababababababababababababababababababababababababababababababababababababababababcabababababababababababababababababababababababababababababababababababababababab', 'ababababababababababababababababababababababababababababababababababababababababd', ''), ('ababababababababababababababababababababababababababababababababababababababababcabababababababababababababababababababababababababababababababababababababababab', 'ababababababababababababababababababababababababababababababababababababababababd', ''), True, 'ababababababababababababababababababababababababababababababababababababababababcabababababababababababababababababababababababababababababababababababababababab-']\n[80, 80, 1, ['abababababababababababababababababababababababababababababababababababababababab', 'ababababababababababababababababababababababababababababababababababababababababd'], ['abababababababababababababababababababababababababababababababababababababababab', 'ababababababababababababababababababababababababababababababababababababababababd'], ('abababababababababababababababababababababababababababababababababababababababab', 'cabababababababababababababababababababababababababababababababababababababababab', 'ababababababababababababababababababababababababababababababababababababababababd'), ('abababababababababababababababababababababababababababababababababababababababab', 'cabababababababababababababababababababababababababababababababababababababababab', 'ababababababababababababababababababababababababababababababababababababababababd'), True, 'abababababababababababababababababababababababababababababababababababababababab-ababababababababababababababababababababababababababababababababababababababababd']\n[82, 160, 1, ['ababababababababababababababababababababababababababababababababababababababababca', 'abababababababababababababababababababababababababababababababababababababababd'], ['ababababababababababababababababababababababababababababababababababababababababcabababababababababababababababababababababababababababababababababababababababa', 'd'], ('ababababababababababababababababababababababababababababababababababababababababca', 'babababababababababababababababababababababababababababababababababababababababab', 'abababababababababababababababababababababababababababababababababababababababd'), ('ababababababababababababababababababababababababababababababababababababababababcabababababababababababababababababababababababababababababababababababababababa', 'babababababababababababababababababababababababababababababababababababababababab', 'd'), True, 'ababababababababababababababababababababababababababababababababababababababababca-abababababababababababababababababababababababababababababababababababababababd']\n[-1, -1, 0, ['ababababababababababababababababababababababababababababababababababababababababcababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababd'], ['ababababababababababababababababababababababababababababababababababababababababcababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababd'], ('ababababababababababababababababababababababababababababababababababababababababcababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababd', '', ''), ('', '', 'ababababababababababababababababababababababababababababababababababababababababcababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababd'), False, 'ababababababababababababababababababababababababababababababababababababababababcababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababd']\n[-1, -1, 0, ['ababababababababababababababababababababababababababababababababababababababababcababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababd'], ['ababababababababababababababababababababababababababababababababababababababababcababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababd'], ('ababababababababababababababababababababababababababababababababababababababababcababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababd', '', ''), ('', '', 'ababababababababababababababababababababababababababababababababababababababababcababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababd'), False, 'ababababababababababababababababababababababababababababababababababababababababcababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababd']\n[1, 162, 3, ['a', 'ca', 'a', 'd'], ['ababababababababababababababababababababababababababababababababababababababababcababababababababababababababababababababababababababababababababababababababababa', 'd'], ('a', 'bababababababababababababababababababababababababababababababababababababababab', 'cababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababd'), ('ababababababababababababababababababababababababababababababababababababababababcababababababababababababababababababababababababababababababababababababababababa', 'bababababababababababababababababababababababababababababababababababababababab', 'd'), True, 'a-ca-a-d']\n"
+  },
+  {
+   "id": "string_filters.strip_many_chars",
+   "template": "{{ ['éa中bé'.strip('é中'), 'aéz'.lstrip('zyxa'), 'aéz'.rstrip('zé'), 'a.b.'|trim('.b'), 'é'|trim('è')] }}",
+   "context": {},
+   "env": {},
+   "templates": {},
+   "output": "['a中b', 'éz', 'a', 'a', 'é']"
   }
  ]
 }

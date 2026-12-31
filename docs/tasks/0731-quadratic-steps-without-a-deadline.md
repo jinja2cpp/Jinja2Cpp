@@ -1,7 +1,8 @@
 ---
-status: open
+status: in-progress
 priority: medium
 area: perf
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1237
 depends: [0282]
 touches: [src/text_search.h, src/string_converter_filter.cpp, src/name_resolver.cpp, include/jinja2cpp/template_env.h]
 ---
@@ -29,8 +30,22 @@ builds its message from all the open statements (`UnknownTagMessage`) and the pa
 **Proposal.** Items 1 to 3 as linear algorithms, checked against Python on random inputs. Decide whether
 `UntrustedLimits()` should set a time limit by default: it has none because Python's sandbox has none to copy.
 
+**Built.** Items 1 to 3 in one pass each. `FindText` and `RfindText` look for the first 32 characters of a needle and
+change to the two-way search once the comparisons of the rest cost more than the characters passed; `striptags` moves
+each part of the text once; `urlize` keeps places in the word. One more came up in a sweep of some 80 filters and
+methods with 2^16 and 2^18 characters: `strip`, `lstrip`, `rstrip` and `trim` with a long set of characters looked
+through the set for each character (hours at 2^20). A wrong tag's message goes from open statement to open statement,
+past a chain of `elif` in one step. Kept as they are: item 4; `NameResolver`'s walk, which the default
+`maxBlockNesting` bounds and `template_env.h` names; `sum(start=[])`, filed as
+[0740](0740-sum-of-lists-is-quadratic.md).
+
+**Time limit.** `UntrustedLimits()` sets `maxRenderTime` to 30 seconds (Ruslan, 2026-12-30). Linear steps do not bound
+a render: 100,000 rounds of `upper` on 2^20 characters took 16 s and a few percent of the 10^7 steps, and slower
+filters could take hours. The limit counts host callables and suspended renders, so it is a wide one. It costs 1.2% to
+4.0% more instructions in three small loops.
+
 **Acceptance.** The time of each of items 1 to 3 grows linearly from 2^18 to 2^20 characters (a
-`LimitsScalingTest` row each), the parity corpus is unchanged, and `bench/count.py` shows no loss on the short strings
+`LimitsScalingTest` row each; the rows measure 2^16 and 2^18, where the caches add less noise), the parity corpus is unchanged, and `bench/count.py` shows no loss on the short strings
 the benchmarks use.
 
 **Found by.** The measurements of 0282.
