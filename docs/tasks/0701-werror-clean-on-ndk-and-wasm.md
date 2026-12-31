@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 priority: medium
 area: build
 depends: [0615]
@@ -22,3 +22,6 @@ or `__has_attribute` in the header, then drop the `STRICT_WARNINGS=OFF` from `cr
 The header change is additive; check `abi/` and `scripts/preflight.sh --perf`.
 
 **Done when.** `cross-build.yml` builds the three targets with strict warnings on.
+
+**Result.** PR #1176 fixed the hits and removed the `STRICT_WARNINGS=OFF`. The first scheduled run after it (52748373605, 2026-12-30, 462c942)
+built Android, iOS and Emscripten; its one job that did not finish, "iOS simulator (run)", got no runner and belongs to 0700.
