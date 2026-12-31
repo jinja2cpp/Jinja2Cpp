@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:d4a9b820-337b-5d37-9456-7229a8d2c00c",
+  "serialNumber": "urn:uuid:48e3ed2a-c10c-5453-a0f8-da323eb5679a",
   "version": 1,
   "metadata": {
     "timestamp": "2026-10-18T00:00:00Z",
@@ -2243,7 +2243,7 @@
       "type": "library",
       "bom-ref": "python-markupsafe",
       "name": "MarkupSafe",
-      "version": "3.0.3",
+      "version": "3.0.4",
       "supplier": {
         "name": "Pallets"
       },
@@ -2255,7 +2255,7 @@
           }
         }
       ],
-      "purl": "pkg:pypi/markupsafe@3.0.3",
+      "purl": "pkg:pypi/markupsafe@3.0.4",
       "externalReferences": [
         {
           "type": "website",

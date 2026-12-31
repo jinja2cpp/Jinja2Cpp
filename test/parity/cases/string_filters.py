@@ -28,6 +28,7 @@ CASES += [
 CASES += [
     ("striptags_joined_comment", "{{ ['<!<!---->--a-->b', '<<!-->!--x-->y', '<!-<!-- -->-z-->w', '<!-->a', '<!--->b', 'a<!--b']|map('striptags')|list }}"),
     ("striptags_joined_tag", "{{ ['<<b>i>x', 'a<b<c>d>e', '<!--<b>-->c>d', '<b>x<i', '>a<b>', '<>']|map('striptags')|list }}"),
+    ("striptags_one_walk", "{{ ['<!--&<b><> é', '<!--&>-é><', 'a<x<!-- >b', '<!-- > -->c', '<a<!--b-->c', '<<!---->b>d', '<!-->a-->b', '<!--->a>b', '<b><!--x', 'a<b><i <!--y-->z']|map('striptags')|list }}"),
     ("urlize_brackets", "{{ ['((http://a.com/b(c)d)).', '(http://a.com/((x)))', '<http://a.com/<b>>,', 'http://a.com/(b))).c)', '(((', ')))', '()()', 'x(.)', '&lt;www.a.com&gt;&gt;.']|map('urlize')|list }}"),
     ("urlize_brackets_markup", "{{ ['&lt;(http://a.com/&lt;b&gt;)&gt;', '(www.a.com/&lt;b)&gt;.)']|map('safe')|map('urlize')|list }}"),
     ("long_needles", "{% set a = 'ab' * 40 %}{% set t = a ~ 'c' ~ a ~ a ~ 'd' %}{% for k in [a, a ~ 'c', a ~ 'd', 'c' ~ a, 'b' ~ a, a ~ 'e', 'a' * 50, a[1:]] %}"
