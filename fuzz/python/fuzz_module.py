@@ -160,7 +160,7 @@ class Graph:
         out = self.track(list(items))
         if self.chance(0.06):
             out.append(out)  # holds itself
-            if type(out) is list and out not in self.exact:
+            if type(out) is list and not any(out is kept for kept in self.exact):
                 self.exact.append(out)
         return out
 
@@ -182,7 +182,7 @@ class Graph:
         out = self.track(dict(pairs))
         if self.chance(0.06):
             out["me"] = out
-            if out not in self.exact:
+            if not any(out is kept for kept in self.exact):
                 self.exact.append(out)
         return out
 
