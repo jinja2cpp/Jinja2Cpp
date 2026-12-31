@@ -35,12 +35,12 @@ Snapshot of `python3 test/parity/generate.py --report` (Jinja2 3.1.6, Nov 2026):
 | policies | 43 | 43 | 0 | 0 | 0 | 0 | 0 | 0 |  |
 | sequences | 47 | 47 | 0 | 0 | 0 | 0 | 0 | 0 |  |
 | statements | 1068 | 1046 | 21 | 1 | 0 | 0 | 0 | 0 | 0165, 0214, 0366, 0390, 0399, 0446, 0545, 0675, 0716, 0736 |
-| string_filters | 550 | 550 | 0 | 0 | 0 | 0 | 0 | 0 |  |
+| string_filters | 551 | 551 | 0 | 0 | 0 | 0 | 0 | 0 |  |
 | subscripts | 174 | 172 | 0 | 2 | 0 | 0 | 0 | 0 | 0536, 0747 |
 | tests | 96 | 92 | 3 | 1 | 0 | 0 | 0 | 0 | 0101, 0653, 0755 |
 | undefined | 170 | 170 | 0 | 0 | 0 | 0 | 0 | 0 |  |
 | whitespace | 59 | 59 | 0 | 0 | 0 | 0 | 0 | 0 |  |
-| **total** | **4574** | **4516** | **39** | **13** | **6** | **0** | **0** | **0** | |
+| **total** | **4575** | **4517** | **39** | **13** | **6** | **0** | **0** | **0** | |
 
 *output*: both render, text differs. *rejects*: C++ errors on a valid template.
 *accepts*: C++ renders a template Jinja2 rejects. *unsupported*: needs an Environment
