@@ -924,6 +924,9 @@ struct IMapAccessor : ValueObject
     [[nodiscard]] virtual const IEngineHostObject* GetHostObject() const { return nullptr; }
     // The dict a read-only mappingproxy (a dict view's `mapping`, docs/tasks/0523) reads; null for the others
     [[nodiscard]] virtual const InternalValue* GetProxiedMapping() const { return nullptr; }
+    // The names whose values are known already. A `loop` leaves out those it would fetch items for, which runs code of the
+    // template (its filter, a generator) earlier than the loop itself does
+    [[nodiscard]] virtual std::vector<std::string> GetKnownKeys() const { return GetKeys(); }
 };
 
 // A non-owning view of a list: code outside internal_value.* reads list values through it,
