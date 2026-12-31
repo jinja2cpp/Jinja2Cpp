@@ -151,6 +151,11 @@ in C++. Divergences only report. A sanitizer build of the replay cannot start un
   it finds fails that run and uploads its reproducer; fix it or file it as a task, and add
   the input to `regressions/`, which every build replays. The differential job also renders
   5000 generated templates, with the run number as the grammar's seed.
+- **A long run**, by hand (docs/tasks/0752): `seconds` up to 16200 (a hosted job ends after 6 hours), `parallel` 4 so
+  that pull requests keep their runners, and `keep_going`, which uses four processes and fuzzes on after a
+  finding. Each target's job fails if it found anything; the reproducers are in its artifact and log. On a branch the new
+  inputs are an artifact too, as only runs on master feed the kept corpus.
+
 - A red scheduled run opens a `nightly-red` issue (`scheduled-health.yml`,
   `scripts/scheduled_health.py`, docs/tasks/0612), which the merge steward reads.
 
