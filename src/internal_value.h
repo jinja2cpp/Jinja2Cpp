@@ -878,6 +878,8 @@ struct IMapAccessor : ValueObject
     // Whether the names are attributes of an object (a user-provided map, such as a reflected
     // struct) rather than the keys of a dict, which Python's getattr does not see
     [[nodiscard]] virtual bool HasAttributes() const { return false; }
+    // A JSON document's object the template has not changed: its items are data, never callables
+    [[nodiscard]] virtual bool IsJsonObject() const { return false; }
     // See IListAccessor::GetIdentity
     [[nodiscard]] virtual const void* GetIdentity() const { return this; }
     // See IListAccessor::GetMutableItems
@@ -1135,6 +1137,7 @@ public:
     [[nodiscard]] InternalValue GetValueByName(const std::string& name) const;
     [[nodiscard]] const void* GetIdentity() const { return m_accessor ? m_accessor->GetIdentity() : nullptr; }
     [[nodiscard]] bool HasAttributes() const { return m_accessor != nullptr && m_accessor->HasAttributes(); }
+    [[nodiscard]] bool IsJsonObject() const { return m_accessor != nullptr && m_accessor->IsJsonObject(); }
     [[nodiscard]] std::vector<KeyValuePair> GetEntries() const;
     [[nodiscard]] std::vector<KeyValuePair> GetItemEntries() const;
     [[nodiscard]] InternalValueList GetKeyValues() const;
