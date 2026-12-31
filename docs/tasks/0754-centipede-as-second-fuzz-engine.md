@@ -4,7 +4,7 @@ pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1243
 priority: medium
 area: robustness
 depends: [0752]
-touches: [.github/workflows/fuzz.yml, fuzz/CMakeLists.txt, fuzz/README.md, fuzz/centipede.sh]
+touches: [.github/workflows/fuzz.yml, fuzz/CMakeLists.txt, fuzz/README.md, fuzz/centipede.sh, sbom/components.json]
 ---
 # Try Centipede, FuzzTest's engine, on the targets we have
 
