@@ -199,8 +199,9 @@ def stage_bcr(out, version):
     registry = out / "bcr-registry"
     module = registry / "modules" / "jinja2cpp" / version
     module.mkdir(parents=True)
-    # named and laid out as the release asset (scripts/check_release_artifact.py)
-    archive = git_archive(out, f"jinja2cpp-{version}")
+    # named and laid out as the release asset (scripts/check_release_artifact.py). In a directory of its own: macOS
+    # and Windows file names ignore case, so beside the recipes' Jinja2Cpp-<v>.tar.gz it would replace that one
+    archive = git_archive(registry, f"jinja2cpp-{version}")
     source = json.loads(fill("source.template.json"))
     source["url"] = archive.as_uri()
     source["integrity"] = "sha256-" + base64.b64encode(bytes.fromhex(digest(archive, "sha256"))).decode()
