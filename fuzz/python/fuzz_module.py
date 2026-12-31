@@ -695,7 +695,7 @@ KNOWN = [
      and (error(d["jinja2"], "TypeError") and error(d["jinja2cpp"], "KeyError")
           or raises(d, "__getitem__") and error(d["jinja2cpp"], "TypeError"))),
     ("0755: a callee that is undefined is reported before its arguments' errors",
-     lambda d: (".append(" in d["source"] or "{% call " in d["source"]) and error(d["jinja2"], "TypeError", "KeyError") and error(d["jinja2cpp"], "UndefinedError")),
+     lambda d: re.search(r"\.append\(|\{% (call|macro) ", d["source"]) and error(d["jinja2"], "TypeError", "KeyError") and error(d["jinja2cpp"], "UndefinedError")),
     ("0755: int of an infinite float gives the default",
      lambda d: "int" in d["source"] and error(d["jinja2"], "OverflowError") and d["jinja2cpp"][0] == "ok"),
     ("0755: lower and upper are false for what is no string",
@@ -718,6 +718,9 @@ KNOWN = [
                                          or "%(" in d["source"] and error(d["jinja2cpp"], "TypeError"))),
     ("0756: a call of an object asks __getitem__",
      lambda d: raises(d, "__getitem__") and "o(" in d["source"] and error(d["jinja2cpp"], "Boom(__getitem__)")),
+    ("0756: %x, %X and %o take an object that has __int__ and no __index__",
+     lambda d: re.search(r"%[-+# 0]*\d*[xXo]", d["source"]) and "Hostile" in d["context"]
+     and error(d["jinja2"], "TypeError") and d["jinja2cpp"][0] == "ok"),
     ("0756: tojson of what contains itself raises RecursionError",
      lambda d: "tojson" in d["source"] and error(d["jinja2"], "ValueError") and error(d["jinja2cpp"], "RecursionError")),
     ("0756: str.format under autoescape escapes the Markup of tojson again",

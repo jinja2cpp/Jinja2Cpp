@@ -19,7 +19,8 @@ touches: [src/testers.cpp, src/filters.cpp, src/value_methods.cpp, src/expressio
 4. `'{a[0]}'.format(a=obj)` of a host object that is not subscriptable raises `KeyError`, Python `TypeError`. `IHostObject` cannot
    say whether an object has items.
 5. `l.append(l[:1])` where `l` has no `append`: the engine reports the undefined callee before it evaluates the argument, Jinja2
-   the argument's `TypeError`. A `{% call %}` of a macro that is not defined there does the same.
+   the argument's `TypeError`. A call of a macro that is not defined there does the same
+   (`{% call %}`, or `{{ m(7|first) }}` after `m` was defined inside a `{% set %}` block).
 
 **Proposal.** Fix 1 and 2. Decide for 3 to 5 between a fix and a documented difference.
 

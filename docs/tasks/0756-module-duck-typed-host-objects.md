@@ -23,7 +23,9 @@ touches: [python/src/adapters.cpp, fuzz/python/fuzz_module.py]
 7. `tojson` of a dict that contains itself raises `RecursionError`, Python `ValueError`.
 8. `x ~ markup`, `markup ~ x` and `[x]|join(markup)` ask `x.__html__`, where Jinja2 takes `str(x)` first: an exception other
    than `AttributeError` from `__getattr__("__html__")` is raised here only.
+9. `'%x' % obj` (and `%X`, `%o`, also through the `format` filter) takes an object that has `__int__` and no `__index__`,
+   where Python raises `TypeError`.
 
-**Proposal.** Fix 3 and 4. Decide for 5 to 8 between a fix and a documented difference. Fix 1 in `PyHost::Items`, or document it. Document 2.
+**Proposal.** Fix 3 and 4. Decide for 5 to 9 between a fix and a documented difference. Fix 1 in `PyHost::Items`, or document it. Document 2.
 
 **Done when.** `KNOWN` in `fuzz_module.py` has no entry for this task.
