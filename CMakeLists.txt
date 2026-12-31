@@ -1032,7 +1032,9 @@ if(JINJA2CPP_INSTALL)
     # chosen through JINJA2CPP_MSVC_RUNTIME_TYPE); the package file refuses a consumer of the
     # other kind at configure time (docs/tasks/0667)
     set(JINJA2CPP_PACKAGE_MSVC_RUNTIME "")
-    if (JINJA2CPP_MSVC_RUNTIME_LIBRARY MATCHES "^MultiThreaded")
+    # A caller's value may be a generator expression that only the build resolves (vcpkg's ends in one
+    # for the DLL suffix): then the kind is left empty and nothing is refused (docs/tasks/0742)
+    if (JINJA2CPP_MSVC_RUNTIME_LIBRARY MATCHES "^MultiThreaded(Debug|\\$<\\$<CONFIG:Debug>:Debug>)?(DLL)?$")
         if (JINJA2CPP_MSVC_RUNTIME_LIBRARY MATCHES "DLL$")
             set(JINJA2CPP_PACKAGE_MSVC_RUNTIME "dll")
         else ()
