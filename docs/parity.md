@@ -29,7 +29,7 @@ Snapshot of `python3 test/parity/generate.py --report` (Jinja2 3.1.6, Nov 2026):
 | literals | 176 | 175 | 0 | 0 | 1 | 0 | 0 | 0 | 0569 |
 | loader | 258 | 256 | 1 | 0 | 1 | 0 | 0 | 0 | 0165, 0494 |
 | methods | 338 | 329 | 4 | 4 | 1 | 0 | 0 | 0 | 0178, 0403, 0587 |
-| operators | 307 | 300 | 2 | 3 | 2 | 0 | 0 | 0 | 0178, 0545, 0745 |
+| operators | 308 | 300 | 2 | 3 | 3 | 0 | 0 | 0 | 0178, 0545, 0745, 0755 |
 | options | 35 | 35 | 0 | 0 | 0 | 0 | 0 | 0 |  |
 | output | 38 | 38 | 0 | 0 | 0 | 0 | 0 | 0 |  |
 | policies | 43 | 43 | 0 | 0 | 0 | 0 | 0 | 0 |  |
@@ -37,10 +37,10 @@ Snapshot of `python3 test/parity/generate.py --report` (Jinja2 3.1.6, Nov 2026):
 | statements | 1068 | 1046 | 21 | 1 | 0 | 0 | 0 | 0 | 0165, 0214, 0366, 0390, 0399, 0446, 0545, 0675, 0716, 0736 |
 | string_filters | 550 | 550 | 0 | 0 | 0 | 0 | 0 | 0 |  |
 | subscripts | 174 | 172 | 0 | 2 | 0 | 0 | 0 | 0 | 0536, 0747 |
-| tests | 95 | 92 | 2 | 1 | 0 | 0 | 0 | 0 | 0101, 0653 |
+| tests | 96 | 92 | 3 | 1 | 0 | 0 | 0 | 0 | 0101, 0653, 0755 |
 | undefined | 170 | 170 | 0 | 0 | 0 | 0 | 0 | 0 |  |
 | whitespace | 59 | 59 | 0 | 0 | 0 | 0 | 0 | 0 |  |
-| **total** | **4572** | **4516** | **38** | **13** | **5** | **0** | **0** | **0** | |
+| **total** | **4574** | **4516** | **39** | **13** | **6** | **0** | **0** | **0** | |
 
 *output*: both render, text differs. *rejects*: C++ errors on a valid template.
 *accepts*: C++ renders a template Jinja2 rejects. *unsupported*: needs an Environment
