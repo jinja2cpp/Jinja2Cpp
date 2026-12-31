@@ -1,147 +1,147 @@
 # Benchmark trend
 
-Instruction and allocation counts per iteration on master, one record per commit (346 so far, latest [e014551](https://github.com/jinja2cpp/Jinja2Cpp/commit/e01455133efa60a15a2e9ed300284ff9699a720d) on 2026-12-31). Written by the `trend` job of `.github/workflows/benchmark.yml` with `bench/trend.py`; the data is `history.jsonl`.
+Instruction and allocation counts per iteration on master, one record per commit (347 so far, latest [680454f](https://github.com/jinja2cpp/Jinja2Cpp/commit/680454f7313648c3d335a770b76ae97beb118772) on 2026-12-31). Written by the `trend` job of `.github/workflows/benchmark.yml` with `bench/trend.py`; the data is `history.jsonl`.
 
 Memory is the bytes a loaded template keeps for `Load/*` and the peak heap use of one render for `Render/*`; vs first compares with the first record that has it.
 
 | Benchmark | Instructions | vs previous | vs first | Allocations | vs previous | vs first | Memory | vs previous | vs first |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | [Load/big_int_radix](#loadbig_int_radix) | 42,897 | 0% |  | 14 | 0% |  | 2,688 | 0% | 0% |
-| [Render/big_int_radix](#renderbig_int_radix) | 146,579,991 | 0% |  | 123 | 0% |  | 1,540,760 | 0% | -39.13% |
+| [Render/big_int_radix](#renderbig_int_radix) | 146,581,433 | 0% |  | 123 | 0% |  | 1,540,760 | 0% | -39.13% |
 | [Load/chat_llama](#loadchat_llama) | 333,100 | 0% |  | 54 | 0% |  | 18,536 | 0% | -52.57% |
-| [Render/chat_llama](#renderchat_llama) | 283,143 | 0% |  | 224 | 0% |  | 11,624 | 0% | -19.05% |
-| [Render/chat_llama@reflect](#renderchat_llamareflect) | 484,672 | 0% |  | 550 | 0% |  | 16,760 | 0% | +0.58% |
+| [Render/chat_llama](#renderchat_llama) | 283,480 | +0.12% |  | 224 | 0% |  | 11,640 | +0.14% | -18.94% |
+| [Render/chat_llama@reflect](#renderchat_llamareflect) | 484,549 | -0.03% |  | 550 | 0% |  | 16,760 | 0% | +0.58% |
 | [Load/chat_mistral](#loadchat_mistral) | 383,040 | 0% |  | 52 | 0% |  | 20,992 | 0% | -52.98% |
-| [Render/chat_mistral](#renderchat_mistral) | 454,130 | -0.03% |  | 335 | 0% |  | 9,944 | 0% | -24.71% |
-| [Render/chat_mistral@reflect](#renderchat_mistralreflect) | 726,721 | -0.02% |  | 773 | 0% |  | 15,592 | 0% | +0.93% |
+| [Render/chat_mistral](#renderchat_mistral) | 454,056 | -0.02% |  | 335 | 0% |  | 9,928 | -0.16% | -24.83% |
+| [Render/chat_mistral@reflect](#renderchat_mistralreflect) | 726,792 | +0.01% |  | 773 | 0% |  | 15,624 | +0.21% | +1.14% |
 | [Load/chat_qwen](#loadchat_qwen) | 259,148 | 0% |  | 43 | 0% |  | 14,472 | 0% | -47.04% |
-| [Render/chat_qwen](#renderchat_qwen) | 262,732 | 0% |  | 211 | 0% |  | 8,280 | 0% | -2.63% |
-| [Render/chat_qwen@reflect](#renderchat_qwenreflect) | 484,083 | 0% |  | 595 | 0% |  | 9,904 | 0% | +1.48% |
+| [Render/chat_qwen](#renderchat_qwen) | 263,064 | +0.13% |  | 211 | 0% |  | 8,280 | 0% | -2.63% |
+| [Render/chat_qwen@reflect](#renderchat_qwenreflect) | 484,095 | 0% |  | 595 | 0% |  | 9,904 | 0% | +1.48% |
 | [Load/config_file](#loadconfig_file) | 92,818 | 0% |  | 24 | 0% |  | 5,520 | 0% | -47.73% |
-| [Render/config_file](#renderconfig_file) | 1,222,304 | 0% |  | 882 | 0% |  | 26,200 | 0% | +10.05% |
-| [Render/config_file@reflect](#renderconfig_filereflect) | 1,828,524 | 0% |  | 2,025 | 0% |  | 26,440 | 0% | +0.61% |
+| [Render/config_file](#renderconfig_file) | 1,222,471 | +0.01% |  | 882 | 0% |  | 26,200 | 0% | +10.05% |
+| [Render/config_file@reflect](#renderconfig_filereflect) | 1,828,728 | +0.01% |  | 2,025 | 0% |  | 26,440 | 0% | +0.61% |
 | [Load/cycler_methods](#loadcycler_methods) | 42,677 | 0% |  | 12 | 0% |  | 2,664 | 0% | 0% |
-| [Render/cycler_methods](#rendercycler_methods) | 598,195 | 0% |  | 343 | 0% |  | 8,264 | 0% | +0.39% |
+| [Render/cycler_methods](#rendercycler_methods) | 598,197 | 0% |  | 343 | 0% |  | 8,264 | 0% | +0.39% |
 | [Load/dict_ops](#loaddict_ops) | 31,395 | 0% | -78.76% | 8 | 0% | -93.89% | 2,216 | 0% | -47.93% |
-| [Render/dict_ops](#renderdict_ops) | 284,927 | 0% | -58.76% | 112 | 0% | -75.11% | 24,440 | 0% | -29.56% |
-| [Render/dict_ops@reflect](#renderdict_opsreflect) | 419,118 | 0% |  | 113 | 0% |  | 24,472 | 0% | 0% |
+| [Render/dict_ops](#renderdict_ops) | 284,952 | +0.01% | -58.75% | 112 | 0% | -75.11% | 24,440 | 0% | -29.56% |
+| [Render/dict_ops@reflect](#renderdict_opsreflect) | 419,010 | -0.03% |  | 113 | 0% |  | 24,472 | 0% | 0% |
 | [Load/expressions](#loadexpressions) | 43,874 | 0% | -78.72% | 15 | 0% | -89.73% | 2,752 | 0% | -55.15% |
-| [Render/expressions](#renderexpressions) | 336,724 | 0% | -62.84% | 3 | 0% | -90.00% | 2,440 | 0% | -31.15% |
+| [Render/expressions](#renderexpressions) | 336,726 | 0% | -62.84% | 3 | 0% | -90.00% | 2,440 | 0% | -31.15% |
 | [Load/filters](#loadfilters) | 66,985 | 0% | -75.59% | 26 | 0% | -88.60% | 3,856 | 0% | -66.22% |
 | [Render/filters](#renderfilters) | 24,691 | 0% | -72.15% | 22 | 0% | -70.27% | 816 | 0% | -83.39% |
 | [Render/filters@reflect](#renderfiltersreflect) | 31,986 | 0% |  | 25 | 0% |  | 800 | 0% | 0% |
 | [Load/for_filter_if](#loadfor_filter_if) | 27,789 | 0% | -79.47% | 6 | 0% | -95.12% | 1,928 | 0% | -44.08% |
-| [Render/for_filter_if](#renderfor_filter_if) | 242,992 | 0% | -71.92% | 4 | 0% | -98.23% | 16,560 | 0% | +354.95% |
-| [Render/for_filter_if@reflect](#renderfor_filter_ifreflect) | 542,041 | 0% |  | 604 | 0% |  | 3,304 | 0% | +1.47% |
+| [Render/for_filter_if](#renderfor_filter_if) | 242,994 | 0% | -71.92% | 4 | 0% | -98.23% | 16,560 | 0% | +354.95% |
+| [Render/for_filter_if@reflect](#renderfor_filter_ifreflect) | 542,043 | 0% |  | 604 | 0% |  | 3,304 | 0% | +1.47% |
 | [Load/for_loop_vars](#loadfor_loop_vars) | 37,532 | 0% | -79.22% | 9 | 0% | -94.27% | 2,392 | 0% | -47.08% |
-| [Render/for_loop_vars](#renderfor_loop_vars) | 157,061 | +0.06% | -85.36% | 2 | 0% | -99.62% | 1,568 | 0% | -43.35% |
-| [Render/for_loop_vars@reflect](#renderfor_loop_varsreflect) | 186,760 | +0.05% |  | 4 | 0% |  | 1,776 | 0% | +2.78% |
+| [Render/for_loop_vars](#renderfor_loop_vars) | 157,063 | 0% | -85.36% | 2 | 0% | -99.62% | 1,568 | 0% | -43.35% |
+| [Render/for_loop_vars@reflect](#renderfor_loop_varsreflect) | 186,762 | 0% |  | 4 | 0% |  | 1,776 | 0% | +2.78% |
 | [Load/for_range](#loadfor_range) | 12,543 | 0% | -77.87% | 6 | 0% | -89.29% | 1,128 | 0% | -43.60% |
-| [Render/for_range](#renderfor_range) | 35,273 | 0% | -61.75% | 3 | 0% | -88.89% | 408 | 0% | -73.02% |
+| [Render/for_range](#renderfor_range) | 35,275 | +0.01% | -61.74% | 3 | 0% | -88.89% | 408 | 0% | -73.02% |
 | [Load/hf_deepseek_v31](#loadhf_deepseek_v31) | 382,520 | 0% |  | 54 | 0% |  | 21,936 | 0% | +0.55% |
-| [Render/hf_deepseek_v31](#renderhf_deepseek_v31) | 79,360 | 0% |  | 42 | 0% |  | 2,472 | 0% | -0.32% |
-| [Render/hf_deepseek_v31@reflect](#renderhf_deepseek_v31reflect) | 123,621 | 0% |  | 119 | 0% |  | 4,144 | 0% | +4.44% |
+| [Render/hf_deepseek_v31](#renderhf_deepseek_v31) | 79,366 | +0.01% |  | 42 | 0% |  | 2,472 | 0% | -0.32% |
+| [Render/hf_deepseek_v31@reflect](#renderhf_deepseek_v31reflect) | 123,627 | 0% |  | 119 | 0% |  | 4,144 | 0% | +4.44% |
 | [Load/hf_gpt_oss](#loadhf_gpt_oss) | 1,521,774 | 0% |  | 282 | 0% |  | 75,112 | 0% | +1.20% |
-| [Render/hf_gpt_oss](#renderhf_gpt_oss) | 155,631 | -0.02% |  | 146 | 0% |  | 6,088 | 0% | +23.34% |
-| [Render/hf_gpt_oss@reflect](#renderhf_gpt_ossreflect) | 237,783 | -0.01% |  | 287 | 0% |  | 9,856 | 0% | +1.15% |
+| [Render/hf_gpt_oss](#renderhf_gpt_oss) | 155,631 | 0% |  | 146 | 0% |  | 6,088 | 0% | +23.34% |
+| [Render/hf_gpt_oss@reflect](#renderhf_gpt_ossreflect) | 237,471 | -0.13% |  | 287 | 0% |  | 9,856 | 0% | +1.15% |
 | [Load/hf_hermes2pro](#loadhf_hermes2pro) | 544,126 | 0% |  | 74 | 0% |  | 30,144 | 0% | 0% |
-| [Render/hf_hermes2pro](#renderhf_hermes2pro) | 144,436 | -0.04% |  | 150 | 0% |  | 4,656 | 0% | +1.57% |
-| [Render/hf_hermes2pro@reflect](#renderhf_hermes2proreflect) | 225,368 | -0.03% |  | 292 | 0% |  | 6,496 | 0% | +1.50% |
+| [Render/hf_hermes2pro](#renderhf_hermes2pro) | 144,305 | -0.09% |  | 150 | 0% |  | 4,656 | 0% | +1.57% |
+| [Render/hf_hermes2pro@reflect](#renderhf_hermes2proreflect) | 225,376 | 0% |  | 292 | 0% |  | 6,496 | 0% | +1.50% |
 | [Load/hf_mistral_nemo](#loadhf_mistral_nemo) | 436,866 | 0% |  | 57 | 0% |  | 23,856 | 0% | 0% |
-| [Render/hf_mistral_nemo](#renderhf_mistral_nemo) | 132,310 | -0.03% |  | 105 | 0% |  | 4,144 | 0% | 0% |
-| [Render/hf_mistral_nemo@reflect](#renderhf_mistral_nemoreflect) | 198,203 | -0.02% |  | 209 | 0% |  | 6,792 | 0% | +0.95% |
+| [Render/hf_mistral_nemo](#renderhf_mistral_nemo) | 132,273 | -0.03% |  | 105 | 0% |  | 4,128 | -0.39% | -0.39% |
+| [Render/hf_mistral_nemo@reflect](#renderhf_mistral_nemoreflect) | 198,213 | +0.01% |  | 209 | 0% |  | 6,824 | +0.47% | +1.43% |
 | [Load/hf_mistral_small](#loadhf_mistral_small) | 585,786 | 0% |  | 87 | 0% |  | 33,152 | 0% | +0.66% |
-| [Render/hf_mistral_small](#renderhf_mistral_small) | 133,240 | 0% |  | 97 | 0% |  | 6,176 | 0% | +0.65% |
-| [Render/hf_mistral_small@reflect](#renderhf_mistral_smallreflect) | 206,078 | 0% |  | 196 | 0% |  | 8,688 | 0% | +1.12% |
+| [Render/hf_mistral_small](#renderhf_mistral_small) | 133,246 | 0% |  | 97 | 0% |  | 6,176 | 0% | +0.65% |
+| [Render/hf_mistral_small@reflect](#renderhf_mistral_smallreflect) | 206,075 | 0% |  | 196 | 0% |  | 8,688 | 0% | +1.12% |
 | [Load/hf_qwen25](#loadhf_qwen25) | 260,803 | 0% |  | 43 | 0% |  | 14,600 | 0% | 0% |
-| [Render/hf_qwen25](#renderhf_qwen25) | 71,834 | 0% |  | 60 | 0% |  | 3,224 | 0% | 0% |
-| [Render/hf_qwen25@reflect](#renderhf_qwen25reflect) | 131,654 | 0% |  | 156 | 0% |  | 5,032 | 0% | +1.94% |
+| [Render/hf_qwen25](#renderhf_qwen25) | 71,840 | +0.01% |  | 60 | 0% |  | 3,224 | 0% | 0% |
+| [Render/hf_qwen25@reflect](#renderhf_qwen25reflect) | 131,660 | 0% |  | 156 | 0% |  | 5,032 | 0% | +1.94% |
 | [Load/hf_qwen3](#loadhf_qwen3) | 478,042 | 0% |  | 81 | 0% |  | 25,680 | 0% | +0.78% |
-| [Render/hf_qwen3](#renderhf_qwen3) | 107,788 | 0% |  | 98 | 0% |  | 3,224 | 0% | -0.74% |
-| [Render/hf_qwen3@reflect](#renderhf_qwen3reflect) | 174,824 | 0% |  | 213 | 0% |  | 5,048 | 0% | +1.61% |
+| [Render/hf_qwen3](#renderhf_qwen3) | 107,826 | +0.04% |  | 98 | 0% |  | 3,224 | 0% | -0.74% |
+| [Render/hf_qwen3@reflect](#renderhf_qwen3reflect) | 174,832 | 0% |  | 213 | 0% |  | 5,048 | 0% | +1.61% |
 | [Load/hf_smollm3](#loadhf_smollm3) | 279,176 | 0% |  | 42 | 0% |  | 15,240 | 0% | 0% |
-| [Render/hf_smollm3](#renderhf_smollm3) | 59,200 | 0% |  | 53 | 0% |  | 1,952 | 0% | 0% |
-| [Render/hf_smollm3@reflect](#renderhf_smollm3reflect) | 82,288 | 0% |  | 93 | 0% |  | 2,360 | 0% | +2.08% |
+| [Render/hf_smollm3](#renderhf_smollm3) | 59,202 | 0% |  | 53 | 0% |  | 1,952 | 0% | 0% |
+| [Render/hf_smollm3@reflect](#renderhf_smollm3reflect) | 82,290 | 0% |  | 93 | 0% |  | 2,360 | 0% | +2.08% |
 | [Load/html_autoescape](#loadhtml_autoescape) | 186,173 | 0% |  | 42 | 0% |  | 12,728 | 0% | -48.43% |
-| [Render/html_autoescape](#renderhtml_autoescape) | 1,098,028 | +0.01% |  | 674 | 0% |  | 46,448 | 0% | +15.02% |
-| [Render/html_autoescape@reflect](#renderhtml_autoescapereflect) | 1,522,889 | +0.04% |  | 1,413 | 0% |  | 41,992 | 0% | +0.27% |
+| [Render/html_autoescape](#renderhtml_autoescape) | 1,098,034 | 0% |  | 674 | 0% |  | 46,448 | 0% | +15.02% |
+| [Render/html_autoescape@reflect](#renderhtml_autoescapereflect) | 1,522,895 | 0% |  | 1,413 | 0% |  | 41,992 | 0% | +0.27% |
 | [Load/inheritance](#loadinheritance) | 20,915 | 0% | -81.67% | 6 | 0% | -94.39% | 1,368 | 0% | -52.37% |
-| [Render/inheritance](#renderinheritance) | 122,037 | 0% | -83.68% | 12 | 0% | -98.07% | 7,096 | 0% | +17.95% |
-| [Render/inheritance@reflect](#renderinheritancereflect) | 210,009 | 0% |  | 162 | 0% |  | 4,440 | 0% | +2.59% |
+| [Render/inheritance](#renderinheritance) | 122,046 | +0.01% | -83.68% | 12 | 0% | -98.07% | 7,096 | 0% | +17.95% |
+| [Render/inheritance@reflect](#renderinheritancereflect) | 210,256 | +0.12% |  | 162 | 0% |  | 4,440 | 0% | +2.59% |
 | [Load/inja_medium_template](#loadinja_medium_template) | 42,137 | 0% |  | 9 | 0% |  | 3,520 | 0% | 0% |
-| [Render/inja_medium_template](#renderinja_medium_template) | 777,043 | 0% |  | 4 | 0% |  | 22,416 | 0% | 0% |
-| [Render/inja_medium_template@reflect](#renderinja_medium_templatereflect) | 1,242,166 | 0% |  | 226 | 0% |  | 23,040 | 0% | +0.63% |
+| [Render/inja_medium_template](#renderinja_medium_template) | 777,265 | +0.03% |  | 4 | 0% |  | 22,416 | 0% | 0% |
+| [Render/inja_medium_template@reflect](#renderinja_medium_templatereflect) | 1,242,388 | +0.02% |  | 226 | 0% |  | 23,040 | 0% | +0.63% |
 | [Load/int_arith](#loadint_arith) | 65,155 | 0% |  | 19 | 0% |  | 3,880 | 0% | +0.62% |
-| [Render/int_arith](#renderint_arith) | 637,409 | 0% |  | 12 | 0% |  | 3,320 | 0% | +0.97% |
-| [Module/keep](#modulekeep) | 7,435 | +0.47% |  | 6 | 0% |  |  |  |  |
-| [Module/keep_written](#modulekeep_written) | 29,501 | +0.12% |  | 10 | 0% |  |  |  |  |
+| [Render/int_arith](#renderint_arith) | 637,411 | 0% |  | 12 | 0% |  | 3,320 | 0% | +0.97% |
+| [Module/keep](#modulekeep) | 7,435 | 0% |  | 6 | 0% |  |  |  |  |
+| [Module/keep_written](#modulekeep_written) | 29,501 | 0% |  | 10 | 0% |  |  |  |  |
 | [Load/large_static](#loadlarge_static) | 145,978 | 0% | -83.52% | 13 | 0% | -97.05% | 43,128 | 0% | -19.21% |
 | [Render/large_static](#renderlarge_static) | 19,564 | 0% | -73.96% | 1 | 0% | -94.44% | 36,552 | 0% | -1.83% |
 | [RenderSink/large_static](#rendersinklarge_static) | 11,749 | 0% |  | 0 |  |  | 0 |  |  |
 | [RenderTo/large_static](#rendertolarge_static) | 19,079 | 0% |  | 0 |  |  | 0 |  |  |
 | [Load/macros](#loadmacros) | 53,381 | 0% | -76.58% | 25 | 0% | -86.56% | 4,504 | 0% | -27.54% |
-| [Render/macros](#rendermacros) | 623,030 | 0% | -75.69% | 308 | 0% | -88.71% | 20,608 | 0% | +40.00% |
-| [Render/macros@reflect](#rendermacrosreflect) | 831,887 | 0% |  | 608 | 0% |  | 14,224 | 0% | +0.34% |
+| [Render/macros](#rendermacros) | 623,032 | 0% | -75.69% | 308 | 0% | -88.71% | 20,608 | 0% | +40.00% |
+| [Render/macros@reflect](#rendermacrosreflect) | 831,889 | 0% |  | 608 | 0% |  | 14,224 | 0% | +0.34% |
 | [Load/many_tags](#loadmany_tags) | 8,712,945 | 0% | -80.27% | 950 | 0% | -97.23% | 438,184 | 0% | -58.47% |
 | [Render/many_tags](#rendermany_tags) | 673,107 | 0% | -67.69% | 2 | 0% | -90.48% | 5,648 | 0% | -10.52% |
 | [Render/many_tags@reflect](#rendermany_tagsreflect) | 993,239 | 0% |  | 2 | 0% |  | 5,680 | 0% | 0% |
 | [Load/minijinja_all_elements](#loadminijinja_all_elements) | 74,057 | 0% |  | 11 | 0% |  | 5,104 | 0% | 0% |
-| [Render/minijinja_all_elements](#renderminijinja_all_elements) | 318,240 | 0% |  | 14 | 0% |  | 9,304 | 0% | +2.56% |
-| [Render/minijinja_all_elements@reflect](#renderminijinja_all_elementsreflect) | 358,069 | 0% |  | 30 | 0% |  | 9,320 | 0% | +0.69% |
+| [Render/minijinja_all_elements](#renderminijinja_all_elements) | 318,248 | 0% |  | 14 | 0% |  | 9,304 | 0% | +2.56% |
+| [Render/minijinja_all_elements@reflect](#renderminijinja_all_elementsreflect) | 358,077 | 0% |  | 30 | 0% |  | 9,320 | 0% | +0.69% |
 | [Load/minijinja_comparison](#loadminijinja_comparison) | 46,014 | 0% |  | 9 | 0% |  | 3,584 | 0% | 0% |
-| [Render/minijinja_comparison](#renderminijinja_comparison) | 25,243 | 0% |  | 10 | 0% |  | 1,736 | 0% | +3.83% |
-| [Render/minijinja_comparison@reflect](#renderminijinja_comparisonreflect) | 39,343 | 0% |  | 30 | 0% |  | 2,400 | 0% | +2.04% |
+| [Render/minijinja_comparison](#renderminijinja_comparison) | 25,247 | +0.02% |  | 10 | 0% |  | 1,736 | 0% | +3.83% |
+| [Render/minijinja_comparison@reflect](#renderminijinja_comparisonreflect) | 39,378 | +0.09% |  | 30 | 0% |  | 2,400 | 0% | +2.04% |
 | [Load/minijinja_macro_heavy](#loadminijinja_macro_heavy) | 270,241 | 0% |  | 69 | 0% |  | 18,568 | 0% | 0% |
-| [Render/minijinja_macro_heavy](#renderminijinja_macro_heavy) | 149,003 | -0.11% |  | 107 | 0% |  | 6,744 | 0% | -1.52% |
-| [Render/minijinja_macro_heavy@reflect](#renderminijinja_macro_heavyreflect) | 239,078 | -0.07% |  | 274 | 0% |  | 7,712 | 0% | +1.26% |
+| [Render/minijinja_macro_heavy](#renderminijinja_macro_heavy) | 149,024 | +0.01% |  | 107 | 0% |  | 6,744 | 0% | -1.52% |
+| [Render/minijinja_macro_heavy@reflect](#renderminijinja_macro_heavyreflect) | 239,100 | +0.01% |  | 274 | 0% |  | 7,712 | 0% | +1.26% |
 | [Load/minijinja_map_items](#loadminijinja_map_items) | 16,717 | 0% |  | 7 | 0% |  | 1,552 | 0% | 0% |
-| [Render/minijinja_map_items](#renderminijinja_map_items) | 6,376,040 | 0% |  | 4 | 0% |  | 807,920 | 0% | -72.78% |
-| [Render/minijinja_map_items@reflect](#renderminijinja_map_itemsreflect) | 12,229,790 | 0% |  | 5 | 0% |  | 1,607,960 | 0% | +42.55% |
+| [Render/minijinja_map_items](#renderminijinja_map_items) | 6,376,042 | 0% |  | 4 | 0% |  | 807,920 | 0% | -72.78% |
+| [Render/minijinja_map_items@reflect](#renderminijinja_map_itemsreflect) | 12,229,792 | 0% |  | 5 | 0% |  | 1,607,960 | 0% | +42.55% |
 | [Load/minijinja_string_heavy](#loadminijinja_string_heavy) | 109,518 | 0% |  | 25 | 0% |  | 7,768 | 0% | 0% |
-| [Render/minijinja_string_heavy](#renderminijinja_string_heavy) | 81,341 | 0% |  | 27 | 0% |  | 5,288 | 0% | 0% |
-| [Render/minijinja_string_heavy@reflect](#renderminijinja_string_heavyreflect) | 135,755 | 0% |  | 136 | 0% |  | 6,352 | 0% | +0.76% |
+| [Render/minijinja_string_heavy](#renderminijinja_string_heavy) | 81,347 | +0.01% |  | 27 | 0% |  | 5,288 | 0% | 0% |
+| [Render/minijinja_string_heavy@reflect](#renderminijinja_string_heavyreflect) | 135,759 | 0% |  | 136 | 0% |  | 6,352 | 0% | +0.76% |
 | [Load/minijinja_tuple_ops](#loadminijinja_tuple_ops) | 22,191 | 0% |  | 10 | 0% |  | 1,568 | 0% | 0% |
-| [Render/minijinja_tuple_ops](#renderminijinja_tuple_ops) | 437,763 | 0% |  | 603 | 0% |  | 760 | 0% | 0% |
+| [Render/minijinja_tuple_ops](#renderminijinja_tuple_ops) | 437,765 | 0% |  | 603 | 0% |  | 760 | 0% | 0% |
 | [Load/mitsuhiko_table](#loadmitsuhiko_table) | 43,960 | 0% | -81.50% | 18 | 0% | -90.22% | 3,416 | 0% | -43.67% |
-| [Render/mitsuhiko_table](#rendermitsuhiko_table) | 4,932,234 | 0% | -60.08% | 24 | 0% | -99.41% | 381,536 | 0% | +9.95% |
-| [RenderSink/mitsuhiko_table](#rendersinkmitsuhiko_table) | 4,859,836 | 0% |  | 23 | 0% |  | 37,064 | 0% | +28.59% |
-| [RenderTo/mitsuhiko_table](#rendertomitsuhiko_table) | 4,931,763 | 0% |  | 23 | 0% |  | 37,064 | 0% | +28.59% |
-| [Render/mitsuhiko_table@reflect](#rendermitsuhiko_tablereflect) | 8,689,625 | 0% |  | 5,017 | 0% |  | 345,528 | 0% | +0.03% |
+| [Render/mitsuhiko_table](#rendermitsuhiko_table) | 4,934,238 | +0.04% | -60.07% | 24 | 0% | -99.41% | 381,536 | 0% | +9.95% |
+| [RenderSink/mitsuhiko_table](#rendersinkmitsuhiko_table) | 4,861,840 | +0.04% |  | 23 | 0% |  | 37,064 | 0% | +28.59% |
+| [RenderTo/mitsuhiko_table](#rendertomitsuhiko_table) | 4,933,767 | +0.04% |  | 23 | 0% |  | 37,064 | 0% | +28.59% |
+| [Render/mitsuhiko_table@reflect](#rendermitsuhiko_tablereflect) | 8,691,629 | +0.02% |  | 5,017 | 0% |  | 345,528 | 0% | +0.03% |
 | [Load/mitsuhiko_table_wide](#loadmitsuhiko_table_wide) | 51,484 | 0% |  | 34 | 0% |  | 5,744 | 0% | -30.49% |
-| [Render/mitsuhiko_table_wide](#rendermitsuhiko_table_wide) | 5,277,809 | 0% |  | 24 | 0% |  | 1,414,928 | 0% | +2.46% |
-| [RenderSink/mitsuhiko_table_wide](#rendersinkmitsuhiko_table_wide) | 5,101,616 | 0% |  | 23 | 0% |  | 37,064 | 0% | +28.59% |
-| [RenderTo/mitsuhiko_table_wide](#rendertomitsuhiko_table_wide) | 5,277,173 | 0% |  | 23 | 0% |  | 37,064 | 0% | +28.59% |
-| [Nested/new_template](#nestednew_template) | 450,686 | 0% |  | 323 | 0% |  |  |  |  |
+| [Render/mitsuhiko_table_wide](#rendermitsuhiko_table_wide) | 5,279,813 | +0.04% |  | 24 | 0% |  | 1,414,928 | 0% | +2.46% |
+| [RenderSink/mitsuhiko_table_wide](#rendersinkmitsuhiko_table_wide) | 5,103,614 | +0.04% |  | 23 | 0% |  | 37,064 | 0% | +28.59% |
+| [RenderTo/mitsuhiko_table_wide](#rendertomitsuhiko_table_wide) | 5,279,171 | +0.04% |  | 23 | 0% |  | 37,064 | 0% | +28.59% |
+| [Nested/new_template](#nestednew_template) | 450,835 | +0.03% |  | 323 | 0% |  |  |  |  |
 | [Load/pair_filters](#loadpair_filters) | 30,265 | 0% |  | 8 | 0% |  | 2,232 | 0% | 0% |
-| [Render/pair_filters](#renderpair_filters) | 4,850,778 | 0% |  | 2,012 | 0% |  | 519,784 | 0% | 0% |
-| [Render/pair_filters@reflect](#renderpair_filtersreflect) | 7,136,058 | 0% |  | 2,014 | 0% |  | 519,800 | 0% | 0% |
+| [Render/pair_filters](#renderpair_filters) | 4,854,482 | +0.08% |  | 2,012 | 0% |  | 519,784 | 0% | 0% |
+| [Render/pair_filters@reflect](#renderpair_filtersreflect) | 7,135,935 | 0% |  | 2,014 | 0% |  | 519,816 | 0% | 0% |
 | [Load/pair_list](#loadpair_list) | 13,685 | 0% |  | 6 | 0% |  | 1,288 | 0% | 0% |
-| [Render/pair_list](#renderpair_list) | 3,657,746 | 0% |  | 2,018 | 0% |  | 72,920 | 0% | 0% |
-| [Render/pair_list@reflect](#renderpair_listreflect) | 8,804,516 | 0% |  | 10,004 | 0% |  | 36,472 | 0% | 0% |
+| [Render/pair_list](#renderpair_list) | 3,657,750 | 0% |  | 2,018 | 0% |  | 72,920 | 0% | 0% |
+| [Render/pair_list@reflect](#renderpair_listreflect) | 8,804,518 | 0% |  | 10,004 | 0% |  | 36,472 | 0% | 0% |
 | [Load/plain_text](#loadplain_text) | 2,951 | 0% | -69.50% | 3 | 0% | -83.33% | 680 | 0% | -39.29% |
 | [Render/plain_text](#renderplain_text) | 944 | 0% | -86.10% | 1 | 0% | -91.67% | 40 | 0% | -94.44% |
 | [RenderSink/plain_text](#rendersinkplain_text) | 646 | 0% |  | 0 |  |  | 0 |  |  |
 | [RenderTo/plain_text](#rendertoplain_text) | 745 | 0% |  | 0 |  |  | 0 |  |  |
 | [Load/prompt_budget](#loadprompt_budget) | 34,038 | 0% |  | 17 | 0% |  | 2,248 | 0% | +1.08% |
-| [Render/prompt_budget](#renderprompt_budget) | 1,305,782 | 0% |  | 76 | 0% |  | 36,640 | 0% | +0.62% |
-| [Render/prompt_budget@reflect](#renderprompt_budgetreflect) | 1,853,341 | 0% |  | 1,124 | 0% |  | 62,208 | 0% | 0% |
-| [Nested/shared_globals](#nestedshared_globals) | 163,936 | 0% |  | 160 | 0% |  |  |  |  |
+| [Render/prompt_budget](#renderprompt_budget) | 1,305,400 | -0.03% |  | 76 | 0% |  | 36,640 | 0% | +0.62% |
+| [Render/prompt_budget@reflect](#renderprompt_budgetreflect) | 1,853,240 | -0.01% |  | 1,124 | 0% |  | 62,224 | +0.03% | +0.03% |
+| [Nested/shared_globals](#nestedshared_globals) | 164,075 | +0.08% |  | 160 | 0% |  |  |  |  |
 | [Load/strings](#loadstrings) | 68,338 | 0% | -76.58% | 28 | 0% | -87.50% | 4,384 | 0% | -51.50% |
-| [Render/strings](#renderstrings) | 532,424 | 0% | -74.62% | 344 | 0% | -83.73% | 9,168 | 0% | -48.86% |
-| [Render/strings@reflect](#renderstringsreflect) | 673,176 | 0% |  | 352 | 0% |  | 9,152 | 0% | 0% |
+| [Render/strings](#renderstrings) | 532,428 | 0% | -74.62% | 344 | 0% | -83.73% | 9,168 | 0% | -48.86% |
+| [Render/strings@reflect](#renderstringsreflect) | 673,180 | 0% |  | 352 | 0% |  | 9,152 | 0% | 0% |
 | [Load/substitute](#loadsubstitute) | 6,637 | 0% | -77.77% | 5 | 0% | -86.49% | 840 | 0% | -44.74% |
 | [Render/substitute](#rendersubstitute) | 1,590 | 0% | -81.96% | 1 | 0% | -91.67% | 40 | 0% | -94.44% |
 | [RenderSink/substitute](#rendersinksubstitute) | 1,296 | 0% |  | 0 |  |  | 0 |  |  |
 | [RenderTo/substitute](#rendertosubstitute) | 1,395 | 0% |  | 0 |  |  | 0 |  |  |
 | [Load/tera_big_table](#loadtera_big_table) | 17,236 | 0% |  | 6 | 0% |  | 1,560 | 0% | 0% |
-| [Render/tera_big_table](#rendertera_big_table) | 3,893,671 | 0% |  | 4 | 0% |  | 117,456 | 0% | 0% |
-| [Render/tera_big_table@reflect](#rendertera_big_tablereflect) | 5,638,050 | 0% |  | 504 | 0% |  | 111,176 | 0% | +0.08% |
+| [Render/tera_big_table](#rendertera_big_table) | 3,893,873 | +0.01% |  | 4 | 0% |  | 117,456 | 0% | 0% |
+| [Render/tera_big_table@reflect](#rendertera_big_tablereflect) | 5,638,252 | 0% |  | 504 | 0% |  | 111,176 | 0% | +0.08% |
 | [Load/tera_realistic](#loadtera_realistic) | 20,102 | 0% |  | 6 | 0% |  | 1,432 | 0% | 0% |
-| [Render/tera_realistic](#rendertera_realistic) | 43,159 | +0.15% |  | 22 | 0% |  | 7,720 | 0% | +4.66% |
-| [Render/tera_realistic@reflect](#rendertera_realisticreflect) | 49,909 | +0.05% |  | 24 | 0% |  | 7,928 | 0% | +1.43% |
+| [Render/tera_realistic](#rendertera_realistic) | 43,158 | 0% |  | 22 | 0% |  | 7,720 | 0% | +4.66% |
+| [Render/tera_realistic@reflect](#rendertera_realisticreflect) | 49,911 | 0% |  | 24 | 0% |  | 7,928 | 0% | +1.43% |
 | [Load/tera_teams](#loadtera_teams) | 27,811 | 0% |  | 6 | 0% |  | 2,360 | 0% | 0% |
-| [Render/tera_teams](#rendertera_teams) | 8,789 | 0% |  | 4 | 0% |  | 816 | 0% | 0% |
-| [Render/tera_teams@reflect](#rendertera_teamsreflect) | 15,680 | 0% |  | 16 | 0% |  | 1,472 | 0% | +3.37% |
+| [Render/tera_teams](#rendertera_teams) | 8,791 | +0.02% |  | 4 | 0% |  | 816 | 0% | 0% |
+| [Render/tera_teams@reflect](#rendertera_teamsreflect) | 15,682 | +0.01% |  | 16 | 0% |  | 1,472 | 0% | +3.37% |
 
 ## Cache misses
 
@@ -149,142 +149,142 @@ Misses per iteration in callgrind's cache model (`count.py --cache-sim`: 32 KB 8
 
 | Benchmark | D1 read misses | vs previous | D1 write misses | vs previous | LL data read misses | vs previous | I1 misses | vs previous |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| Load/big_int_radix | 75 | -7.41% | 52 | -3.70% | 0 |  | 2,062 | +2.08% |
-| Render/big_int_radix | 364,065 | -0.01% | 350,908 | 0% | 0 |  | 4,137 | -1.64% |
-| Load/chat_llama | 751 | -2.09% | 778 | -0.38% | 0 |  | 8,317 | +3.56% |
-| Render/chat_llama | 1,218 | +1.42% | 544 | +0.93% | 0 |  | 4,464 | +1.29% |
-| Render/chat_llama@reflect | 1,862 | +0.05% | 767 | -0.65% | 0 |  | 7,985 | +3.10% |
-| Load/chat_mistral | 1,190 | -0.25% | 1,123 | +0.18% | 0 |  | 9,569 | +2.55% |
-| Render/chat_mistral | 2,034 | -2.26% | 617 | +1.65% | 0 |  | 10,896 | +1.04% |
-| Render/chat_mistral@reflect | 3,062 | +0.16% | 891 | +1.95% | 0 |  | 16,135 | +3.60% |
-| Load/chat_qwen | 549 | +1.86% | 656 | -1.06% | 0 |  | 5,257 | +5.99% |
-| Render/chat_qwen | 1,115 | -0.18% | 439 | +6.04% | 0 |  | 4,028 | +7.10% |
-| Render/chat_qwen@reflect | 1,620 | -3.11% | 600 | -3.38% | 0 |  | 7,560 | +5.84% |
-| Load/config_file | 185 | -3.14% | 191 | -0.52% | 0 |  | 2,867 | +2.61% |
-| Render/config_file | 6,778 | +7.95% | 1,605 | -2.43% | 0 |  | 46,144 | -0.14% |
-| Render/config_file@reflect | 9,483 | -0.68% | 2,611 | -2.54% | 0 |  | 69,050 | +1.10% |
-| Load/cycler_methods | 33 | +3.12% | 38 | 0% | 0 |  | 1,510 | +4.57% |
-| Render/cycler_methods | 59 | +37.21% | 38 | +40.74% | 0 |  | 5,478 | +46.90% |
-| Load/dict_ops | 35 | -10.26% | 20 | -4.76% | 0 |  | 1,411 | +1.80% |
-| Render/dict_ops | 687 | -0.72% | 400 | +1.01% | 0 |  | 757 | -2.70% |
-| Render/dict_ops@reflect | 438 | -2.01% | 376 | +1.62% | 0 |  | 866 | -4.52% |
-| Load/expressions | 34 | -24.44% | 24 | -25.00% | 0 |  | 1,346 | -3.10% |
-| Render/expressions | 3 | -50.00% | 3 | +50.00% | 0 |  | 334 | +9.15% |
-| Load/filters | 87 | +2.35% | 58 | 0% | 0 |  | 1,980 | +10.49% |
-| Render/filters | 7 | -12.50% | 2 | 0% | 0 |  | 719 | +2.86% |
-| Render/filters@reflect | 23 | -39.47% | 7 | -36.36% | 0 |  | 868 | +2.84% |
-| Load/for_filter_if | 20 | -16.67% | 13 | +18.18% | 0 |  | 1,129 | +3.01% |
-| Render/for_filter_if | 1,704 | -0.06% | 83 | +3.75% | 0 |  | 152 | +32.17% |
-| Render/for_filter_if@reflect | 980 | -0.71% | 54 | 0% | 0 |  | 1,375 | +361.41% |
-| Load/for_loop_vars | 24 | -17.24% | 17 | -10.53% | 0 |  | 1,208 | +7.66% |
-| Render/for_loop_vars | 3 | 0% | 1 | 0% | 0 |  | 93 | -31.11% |
-| Render/for_loop_vars@reflect | 52 | -10.34% | 9 | -10.00% | 0 |  | 202 | -14.77% |
-| Load/for_range | 8 | -46.67% | 9 | -30.77% | 0 |  | 776 | -1.65% |
-| Render/for_range | 1 | 0% | 0 |  | 0 |  | 128 | -9.86% |
-| Load/hf_deepseek_v31 | 1,049 | +2.54% | 1,004 | +0.90% | 0 |  | 7,829 | +11.35% |
-| Render/hf_deepseek_v31 | 369 | -7.05% | 80 | +6.67% | 0 |  | 1,441 | +3.82% |
-| Render/hf_deepseek_v31@reflect | 489 | -3.93% | 99 | -2.94% | 0 |  | 2,384 | +7.58% |
-| Load/hf_gpt_oss | 4,706 | -0.17% | 3,421 | -0.12% | 0 |  | 26,790 | +8.04% |
-| Render/hf_gpt_oss | 1,302 | -1.81% | 390 | -2.01% | 1 | 0% | 4,913 | +0.90% |
-| Render/hf_gpt_oss@reflect | 1,650 | -2.94% | 526 | -0.75% | 1 | 0% | 6,884 | +2.21% |
-| Load/hf_hermes2pro | 1,753 | -0.96% | 1,496 | +0.07% | 0 |  | 12,713 | +7.03% |
-| Render/hf_hermes2pro | 811 | +4.78% | 204 | +0.99% | 0 |  | 4,607 | +3.67% |
-| Render/hf_hermes2pro@reflect | 1,004 | -0.79% | 293 | 0% | 0 |  | 6,210 | +4.05% |
-| Load/hf_mistral_nemo | 1,409 | -0.98% | 1,290 | -0.62% | 0 |  | 10,811 | +2.93% |
-| Render/hf_mistral_nemo | 843 | -0.47% | 218 | -5.63% | 0 |  | 3,855 | +2.66% |
-| Render/hf_mistral_nemo@reflect | 1,091 | 0% | 292 | -1.02% | 0 |  | 5,304 | +4.80% |
-| Load/hf_mistral_small | 1,887 | -0.79% | 1,667 | -0.12% | 0 |  | 12,395 | +2.52% |
-| Render/hf_mistral_small | 1,003 | -0.79% | 290 | -1.36% | 0 |  | 3,919 | +2.67% |
-| Render/hf_mistral_small@reflect | 1,227 | +0.25% | 356 | +0.56% | 0 |  | 5,261 | +2.59% |
-| Load/hf_qwen25 | 535 | -0.74% | 629 | -0.16% | 0 |  | 5,307 | +5.61% |
-| Render/hf_qwen25 | 376 | -0.53% | 123 | +7.89% | 0 |  | 1,453 | +4.76% |
-| Render/hf_qwen25@reflect | 505 | -6.83% | 174 | +1.16% | 0 |  | 2,492 | +5.59% |
-| Load/hf_qwen3 | 1,520 | +0.33% | 1,301 | -0.15% | 0 |  | 10,400 | +6.30% |
-| Render/hf_qwen3 | 690 | -1.43% | 198 | 0% | 0 |  | 2,905 | +3.90% |
-| Render/hf_qwen3@reflect | 872 | -3.86% | 250 | -1.96% | 0 |  | 4,131 | +3.74% |
-| Load/hf_smollm3 | 518 | -0.19% | 603 | -0.17% | 0 |  | 5,081 | +10.26% |
-| Render/hf_smollm3 | 185 | +11.45% | 27 | +3.85% | 0 |  | 1,238 | +0.73% |
-| Render/hf_smollm3@reflect | 228 | -8.06% | 42 | -6.67% | 0 |  | 1,780 | +2.71% |
-| Load/html_autoescape | 495 | +1.64% | 547 | +0.74% | 0 |  | 4,675 | +7.92% |
-| Render/html_autoescape | 3,218 | -13.26% | 1,176 | -16.48% | 0 |  | 35,373 | -0.08% |
-| Render/html_autoescape@reflect | 4,974 | -6.68% | 1,492 | +1.08% | 0 |  | 43,608 | +3.30% |
-| Load/inheritance | 6 | -25.00% | 4 | -20.00% | 0 |  | 689 | +1.17% |
-| Render/inheritance | 576 | -0.35% | 112 | -8.20% | 0 |  | 1,141 | +42.09% |
-| Render/inheritance@reflect | 405 | +1.00% | 89 | -2.20% | 0 |  | 2,308 | +74.45% |
-| Load/inja_medium_template | 27 | +3.85% | 17 | -26.09% | 0 |  | 882 | -2.76% |
-| Render/inja_medium_template | 112 | +0.90% | 318 | +2.25% | 0 |  | 146 | +14.06% |
-| Render/inja_medium_template@reflect | 128 | +10.34% | 335 | 0% | 0 |  | 855 | +31.13% |
-| Load/int_arith | 80 | -2.44% | 66 | -4.35% | 0 |  | 2,252 | +1.44% |
-| Render/int_arith | 19 | -32.14% | 7 | -41.67% | 0 |  | 802 | +1.26% |
-| Module/keep | 3 | 0% | 2 | 0% | 0 |  | 484 | -8.85% |
-| Module/keep_written | 1,154 | -0.17% | 568 | +0.71% | 0 |  | 797 | +0.50% |
-| Load/large_static | 1,916 | -0.10% | 906 | 0% | 0 |  | 228 | +1.33% |
-| Render/large_static | 699 | 0% | 569 | 0% | 0 |  | 5 | 0% |
-| RenderSink/large_static | 2 | 0% | 0 |  | 0 |  | 4 | 0% |
-| RenderTo/large_static | 679 | 0% | 576 | 0% | 0 |  | 5 | 0% |
-| Load/macros | 69 | -11.54% | 67 | -8.22% | 0 |  | 1,813 | +3.90% |
-| Render/macros | 755 | +0.53% | 215 | -0.92% | 0 |  | 600 | -69.79% |
-| Render/macros@reflect | 521 | -0.19% | 234 | +0.43% | 0 |  | 5,634 | -30.50% |
-| Load/many_tags | 28,147 | -0.05% | 22,949 | -0.01% | 0 |  | 258,760 | +3.91% |
-| Render/many_tags | 6,086 | -0.18% | 768 | -0.26% | 0 |  | 94 | +28.77% |
-| Render/many_tags@reflect | 6,146 | -0.10% | 784 | +0.64% | 0 |  | 157 | +33.05% |
-| Load/minijinja_all_elements | 110 | +0.92% | 98 | -1.01% | 0 |  | 2,313 | +5.18% |
-| Render/minijinja_all_elements | 401 | +0.50% | 213 | +1.43% | 0 |  | 1,009 | +0.30% |
-| Render/minijinja_all_elements@reflect | 385 | +0.79% | 221 | -1.34% | 0 |  | 1,375 | +2.08% |
-| Load/minijinja_comparison | 62 | -6.06% | 40 | -6.98% | 0 |  | 1,659 | +5.47% |
-| Render/minijinja_comparison | 63 | +6.78% | 11 | +10.00% | 0 |  | 592 | +0.51% |
-| Render/minijinja_comparison@reflect | 145 | +3.57% | 24 | -4.00% | 0 |  | 989 | +8.21% |
-| Load/minijinja_macro_heavy | 714 | +0.42% | 737 | +0.41% | 0 |  | 6,696 | +10.59% |
-| Render/minijinja_macro_heavy | 868 | 0% | 241 | -2.43% | 0 |  | 3,785 | +5.40% |
-| Render/minijinja_macro_heavy@reflect | 1,111 | -2.88% | 302 | +1.68% | 0 |  | 6,360 | +7.03% |
-| Load/minijinja_map_items | 4 | -42.86% | 4 | -20.00% | 0 |  | 818 | -0.73% |
-| Render/minijinja_map_items | 57,658 | 0% | 12,550 | 0% | 0 |  | 197 | -15.09% |
-| Render/minijinja_map_items@reflect | 70,288 | 0% | 25,063 | 0% | 0 |  | 329 | +0.92% |
-| Load/minijinja_string_heavy | 255 | +1.59% | 234 | -2.09% | 0 |  | 3,113 | +2.47% |
-| Render/minijinja_string_heavy | 258 | +3.20% | 99 | 0% | 0 |  | 857 | +7.39% |
-| Render/minijinja_string_heavy@reflect | 321 | -5.03% | 127 | -3.05% | 0 |  | 1,511 | +7.16% |
-| Load/minijinja_tuple_ops | 12 | -25.00% | 11 | 0% | 0 |  | 1,103 | -0.09% |
-| Render/minijinja_tuple_ops | 1 | 0% | 1 | 0% | 0 |  | 356 | +13.74% |
-| Load/mitsuhiko_table | 30 | -14.29% | 35 | -16.67% | 0 |  | 865 | +0.93% |
-| Render/mitsuhiko_table | 10,059 | -0.05% | 6,316 | +0.11% | 0 |  | 232 | -1.28% |
-| RenderSink/mitsuhiko_table | 9,971 | +0.13% | 1,186 | +0.42% | 0 |  | 193 | 0% |
-| RenderTo/mitsuhiko_table | 10,045 | -0.07% | 6,247 | +0.02% | 0 |  | 229 | +3.62% |
-| Render/mitsuhiko_table@reflect | 4,162 | -0.95% | 5,120 | 0% | 0 |  | 5,392 | -81.41% |
-| Load/mitsuhiko_table_wide | 68 | +1.49% | 75 | +7.14% | 0 |  | 1,090 | +7.07% |
-| Render/mitsuhiko_table_wide | 10,188 | +0.02% | 22,582 | -0.01% | 0 |  | 245 | +2.08% |
-| RenderSink/mitsuhiko_table_wide | 10,041 | +0.22% | 1,246 | +0.48% | 0 |  | 184 | -8.00% |
-| RenderTo/mitsuhiko_table_wide | 10,163 | +0.05% | 22,652 | +0.01% | 0 |  | 227 | -2.16% |
-| Nested/new_template | 2,374 | -5.12% | 2,011 | -2.09% | 0 |  | 24,894 | +0.10% |
-| Load/pair_filters | 17 | -19.05% | 12 | 0% | 0 |  | 1,179 | +1.73% |
-| Render/pair_filters | 48,930 | 0% | 11,939 | 0% | 0 |  | 570 | +1.60% |
-| Render/pair_filters@reflect | 52,489 | 0% | 17,166 | 0% | 0 |  | 693 | +4.21% |
-| Load/pair_list | 7 | 0% | 5 | 0% | 0 |  | 591 | +3.14% |
-| Render/pair_list | 9,372 | +0.03% | 2,907 | +0.38% | 0 |  | 180 | +46.34% |
-| Render/pair_list@reflect | 6,093 | +0.05% | 559 | 0% | 0 |  | 309 | -61.71% |
+| Load/big_int_radix | 71 | -5.33% | 48 | -7.69% | 0 |  | 2,001 | -2.96% |
+| Render/big_int_radix | 364,133 | +0.02% | 350,943 | +0.01% | 0 |  | 3,705 | -10.44% |
+| Load/chat_llama | 753 | +0.27% | 779 | +0.13% | 0 |  | 8,096 | -2.66% |
+| Render/chat_llama | 1,219 | +0.08% | 527 | -3.12% | 0 |  | 4,774 | +6.94% |
+| Render/chat_llama@reflect | 1,894 | +1.72% | 762 | -0.65% | 0 |  | 7,995 | +0.13% |
+| Load/chat_mistral | 1,180 | -0.84% | 1,119 | -0.36% | 0 |  | 9,416 | -1.60% |
+| Render/chat_mistral | 2,086 | +2.56% | 609 | -1.30% | 0 |  | 10,913 | +0.16% |
+| Render/chat_mistral@reflect | 3,099 | +1.21% | 872 | -2.13% | 0 |  | 15,705 | -2.67% |
+| Load/chat_qwen | 545 | -0.73% | 658 | +0.30% | 0 |  | 5,098 | -3.02% |
+| Render/chat_qwen | 1,108 | -0.63% | 410 | -6.61% | 0 |  | 3,980 | -1.19% |
+| Render/chat_qwen@reflect | 1,601 | -1.17% | 605 | +0.83% | 0 |  | 6,933 | -8.29% |
+| Load/config_file | 177 | -4.32% | 189 | -1.05% | 0 |  | 2,814 | -1.85% |
+| Render/config_file | 7,129 | +5.18% | 1,528 | -4.80% | 0 |  | 46,015 | -0.28% |
+| Render/config_file@reflect | 9,344 | -1.47% | 2,638 | +1.03% | 0 |  | 68,966 | -0.12% |
+| Load/cycler_methods | 33 | 0% | 37 | -2.63% | 0 |  | 1,426 | -5.56% |
+| Render/cycler_methods | 60 | +1.69% | 39 | +2.63% | 0 |  | 3,221 | -41.20% |
+| Load/dict_ops | 32 | -8.57% | 19 | -5.00% | 0 |  | 1,337 | -5.24% |
+| Render/dict_ops | 688 | +0.15% | 397 | -0.75% | 0 |  | 806 | +6.47% |
+| Render/dict_ops@reflect | 440 | +0.46% | 439 | +16.76% | 0 |  | 910 | +5.08% |
+| Load/expressions | 32 | -5.88% | 23 | -4.17% | 0 |  | 1,354 | +0.59% |
+| Render/expressions | 2 | -33.33% | 1 | -66.67% | 0 |  | 313 | -6.29% |
+| Load/filters | 89 | +2.30% | 60 | +3.45% | 0 |  | 1,716 | -13.33% |
+| Render/filters | 6 | -14.29% | 1 | -50.00% | 0 |  | 723 | +0.56% |
+| Render/filters@reflect | 36 | +56.52% | 9 | +28.57% | 0 |  | 879 | +1.27% |
+| Load/for_filter_if | 13 | -35.00% | 10 | -23.08% | 0 |  | 1,040 | -7.88% |
+| Render/for_filter_if | 1,703 | -0.06% | 80 | -3.61% | 0 |  | 142 | -6.58% |
+| Render/for_filter_if@reflect | 983 | +0.31% | 50 | -7.41% | 0 |  | 364 | -73.53% |
+| Load/for_loop_vars | 20 | -16.67% | 16 | -5.88% | 0 |  | 1,135 | -6.04% |
+| Render/for_loop_vars | 3 | 0% | 1 | 0% | 0 |  | 72 | -22.58% |
+| Render/for_loop_vars@reflect | 51 | -1.92% | 9 | 0% | 0 |  | 246 | +21.78% |
+| Load/for_range | 8 | 0% | 9 | 0% | 0 |  | 757 | -2.45% |
+| Render/for_range | 1 | 0% | 0 |  | 0 |  | 142 | +10.94% |
+| Load/hf_deepseek_v31 | 1,044 | -0.48% | 1,001 | -0.30% | 0 |  | 7,220 | -7.78% |
+| Render/hf_deepseek_v31 | 373 | +1.08% | 73 | -8.75% | 0 |  | 1,433 | -0.56% |
+| Render/hf_deepseek_v31@reflect | 506 | +3.48% | 97 | -2.02% | 0 |  | 2,319 | -2.73% |
+| Load/hf_gpt_oss | 4,711 | +0.11% | 3,418 | -0.09% | 0 |  | 25,367 | -5.31% |
+| Render/hf_gpt_oss | 1,317 | +1.15% | 397 | +1.79% | 1 | 0% | 4,886 | -0.55% |
+| Render/hf_gpt_oss@reflect | 1,676 | +1.58% | 532 | +1.14% | 1 | 0% | 6,822 | -0.90% |
+| Load/hf_hermes2pro | 1,754 | +0.06% | 1,493 | -0.20% | 0 |  | 12,275 | -3.45% |
+| Render/hf_hermes2pro | 792 | -2.34% | 214 | +4.90% | 0 |  | 4,530 | -1.67% |
+| Render/hf_hermes2pro@reflect | 989 | -1.49% | 277 | -5.46% | 0 |  | 6,144 | -1.06% |
+| Load/hf_mistral_nemo | 1,405 | -0.28% | 1,292 | +0.16% | 0 |  | 10,608 | -1.88% |
+| Render/hf_mistral_nemo | 849 | +0.71% | 223 | +2.29% | 0 |  | 3,807 | -1.25% |
+| Render/hf_mistral_nemo@reflect | 1,131 | +3.67% | 298 | +2.05% | 0 |  | 5,153 | -2.85% |
+| Load/hf_mistral_small | 1,891 | +0.21% | 1,666 | -0.06% | 0 |  | 12,067 | -2.65% |
+| Render/hf_mistral_small | 997 | -0.60% | 290 | 0% | 0 |  | 3,872 | -1.20% |
+| Render/hf_mistral_small@reflect | 1,214 | -1.06% | 352 | -1.12% | 0 |  | 5,098 | -3.10% |
+| Load/hf_qwen25 | 535 | 0% | 631 | +0.32% | 0 |  | 5,132 | -3.30% |
+| Render/hf_qwen25 | 372 | -1.06% | 121 | -1.63% | 0 |  | 1,414 | -2.68% |
+| Render/hf_qwen25@reflect | 513 | +1.58% | 181 | +4.02% | 0 |  | 2,365 | -5.10% |
+| Load/hf_qwen3 | 1,522 | +0.13% | 1,304 | +0.23% | 0 |  | 10,132 | -2.58% |
+| Render/hf_qwen3 | 697 | +1.01% | 198 | 0% | 0 |  | 2,872 | -1.14% |
+| Render/hf_qwen3@reflect | 894 | +2.52% | 242 | -3.20% | 0 |  | 4,033 | -2.37% |
+| Load/hf_smollm3 | 515 | -0.58% | 602 | -0.17% | 0 |  | 4,918 | -3.21% |
+| Render/hf_smollm3 | 179 | -3.24% | 26 | -3.70% | 0 |  | 1,235 | -0.24% |
+| Render/hf_smollm3@reflect | 239 | +4.82% | 44 | +4.76% | 0 |  | 1,763 | -0.96% |
+| Load/html_autoescape | 486 | -1.82% | 547 | 0% | 0 |  | 4,350 | -6.95% |
+| Render/html_autoescape | 3,250 | +0.99% | 1,270 | +7.99% | 0 |  | 35,393 | +0.06% |
+| Render/html_autoescape@reflect | 5,204 | +4.62% | 1,749 | +17.23% | 0 |  | 42,689 | -2.11% |
+| Load/inheritance | 6 | 0% | 4 | 0% | 0 |  | 706 | +2.47% |
+| Render/inheritance | 576 | 0% | 111 | -0.89% | 0 |  | 796 | -30.24% |
+| Render/inheritance@reflect | 419 | +3.46% | 91 | +2.25% | 0 |  | 1,760 | -23.74% |
+| Load/inja_medium_template | 25 | -7.41% | 18 | +5.88% | 0 |  | 883 | +0.11% |
+| Render/inja_medium_template | 109 | -2.68% | 326 | +2.52% | 0 |  | 170 | +16.44% |
+| Render/inja_medium_template@reflect | 129 | +0.78% | 309 | -7.76% | 0 |  | 295 | -65.50% |
+| Load/int_arith | 67 | -16.25% | 59 | -10.61% | 0 |  | 2,201 | -2.26% |
+| Render/int_arith | 29 | +52.63% | 12 | +71.43% | 0 |  | 768 | -4.24% |
+| Module/keep | 4 | +33.33% | 2 | 0% | 0 |  | 516 | +6.61% |
+| Module/keep_written | 1,157 | +0.26% | 568 | 0% | 0 |  | 821 | +3.01% |
+| Load/large_static | 1,917 | +0.05% | 906 | 0% | 0 |  | 232 | +1.75% |
+| Render/large_static | 699 | 0% | 569 | 0% | 0 |  | 4 | -20.00% |
+| RenderSink/large_static | 2 | 0% | 0 |  | 0 |  | 3 | -25.00% |
+| RenderTo/large_static | 679 | 0% | 576 | 0% | 0 |  | 4 | -20.00% |
+| Load/macros | 76 | +10.14% | 66 | -1.49% | 0 |  | 1,783 | -1.65% |
+| Render/macros | 753 | -0.26% | 238 | +10.70% | 0 |  | 1,130 | +88.33% |
+| Render/macros@reflect | 525 | +0.77% | 208 | -11.11% | 0 |  | 3,902 | -30.74% |
+| Load/many_tags | 28,146 | 0% | 22,950 | 0% | 0 |  | 241,281 | -6.75% |
+| Render/many_tags | 6,094 | +0.13% | 768 | 0% | 0 |  | 103 | +9.57% |
+| Render/many_tags@reflect | 6,154 | +0.13% | 781 | -0.38% | 0 |  | 167 | +6.37% |
+| Load/minijinja_all_elements | 105 | -4.55% | 95 | -3.06% | 0 |  | 2,179 | -5.79% |
+| Render/minijinja_all_elements | 397 | -1.00% | 208 | -2.35% | 0 |  | 1,010 | +0.10% |
+| Render/minijinja_all_elements@reflect | 385 | 0% | 221 | 0% | 0 |  | 1,377 | +0.15% |
+| Load/minijinja_comparison | 54 | -12.90% | 39 | -2.50% | 0 |  | 1,557 | -6.15% |
+| Render/minijinja_comparison | 67 | +6.35% | 11 | 0% | 0 |  | 560 | -5.41% |
+| Render/minijinja_comparison@reflect | 148 | +2.07% | 22 | -8.33% | 0 |  | 936 | -5.36% |
+| Load/minijinja_macro_heavy | 713 | -0.14% | 737 | 0% | 0 |  | 6,162 | -7.97% |
+| Render/minijinja_macro_heavy | 893 | +2.88% | 246 | +2.07% | 0 |  | 3,830 | +1.19% |
+| Render/minijinja_macro_heavy@reflect | 1,108 | -0.27% | 296 | -1.99% | 0 |  | 6,315 | -0.71% |
+| Load/minijinja_map_items | 4 | 0% | 4 | 0% | 0 |  | 810 | -0.98% |
+| Render/minijinja_map_items | 57,657 | 0% | 12,552 | +0.02% | 0 |  | 212 | +7.61% |
+| Render/minijinja_map_items@reflect | 70,290 | 0% | 25,063 | 0% | 0 |  | 332 | +0.91% |
+| Load/minijinja_string_heavy | 255 | 0% | 240 | +2.56% | 0 |  | 2,936 | -5.69% |
+| Render/minijinja_string_heavy | 263 | +1.94% | 97 | -2.02% | 0 |  | 846 | -1.28% |
+| Render/minijinja_string_heavy@reflect | 335 | +4.36% | 136 | +7.09% | 0 |  | 1,425 | -5.69% |
+| Load/minijinja_tuple_ops | 10 | -16.67% | 9 | -18.18% | 0 |  | 1,075 | -2.54% |
+| Render/minijinja_tuple_ops | 2 | +100.00% | 1 | 0% | 0 |  | 360 | +1.12% |
+| Load/mitsuhiko_table | 30 | 0% | 37 | +5.71% | 0 |  | 860 | -0.58% |
+| Render/mitsuhiko_table | 10,060 | +0.01% | 6,321 | +0.08% | 0 |  | 232 | 0% |
+| RenderSink/mitsuhiko_table | 9,959 | -0.12% | 1,185 | -0.08% | 0 |  | 198 | +2.59% |
+| RenderTo/mitsuhiko_table | 10,056 | +0.11% | 6,250 | +0.05% | 0 |  | 221 | -3.49% |
+| Render/mitsuhiko_table@reflect | 4,142 | -0.48% | 5,112 | -0.16% | 0 |  | 391 | -92.75% |
+| Load/mitsuhiko_table_wide | 66 | -2.94% | 75 | 0% | 0 |  | 998 | -8.44% |
+| Render/mitsuhiko_table_wide | 10,199 | +0.11% | 22,580 | -0.01% | 0 |  | 257 | +4.90% |
+| RenderSink/mitsuhiko_table_wide | 10,032 | -0.09% | 1,243 | -0.24% | 0 |  | 203 | +10.33% |
+| RenderTo/mitsuhiko_table_wide | 10,165 | +0.02% | 22,652 | 0% | 0 |  | 246 | +8.37% |
+| Nested/new_template | 2,380 | +0.25% | 1,946 | -3.23% | 0 |  | 25,134 | +0.96% |
+| Load/pair_filters | 15 | -11.76% | 11 | -8.33% | 0 |  | 1,117 | -5.26% |
+| Render/pair_filters | 48,961 | +0.06% | 11,899 | -0.34% | 0 |  | 593 | +4.04% |
+| Render/pair_filters@reflect | 52,489 | 0% | 17,163 | -0.02% | 0 |  | 698 | +0.72% |
+| Load/pair_list | 7 | 0% | 5 | 0% | 0 |  | 582 | -1.52% |
+| Render/pair_list | 9,361 | -0.12% | 2,886 | -0.72% | 0 |  | 174 | -3.33% |
+| Render/pair_list@reflect | 6,093 | 0% | 559 | 0% | 0 |  | 349 | +12.94% |
 | Load/plain_text | 0 |  | 2 | 0% | 0 |  | 2 | 0% |
-| Render/plain_text | 1 | 0% | 1 | 0% | 0 |  | 7 | +16.67% |
-| RenderSink/plain_text | 1 | 0% | 0 |  | 0 |  | 4 | -20.00% |
-| RenderTo/plain_text | 1 | 0% | 0 |  | 0 |  | 6 | 0% |
-| Load/prompt_budget | 54 | -3.57% | 34 | +17.24% | 0 |  | 1,437 | -0.07% |
-| Render/prompt_budget | 4,842 | +0.12% | 557 | 0% | 0 |  | 832 | +1.71% |
-| Render/prompt_budget@reflect | 6,914 | -0.23% | 1,533 | +0.59% | 0 |  | 1,272 | +3.84% |
-| Nested/shared_globals | 317 | +34.89% | 127 | +11.40% | 0 |  | 9,824 | +0.20% |
-| Load/strings | 141 | -2.08% | 69 | -12.66% | 0 |  | 2,978 | +3.12% |
-| Render/strings | 426 | -0.70% | 477 | -0.62% | 0 |  | 1,619 | +0.68% |
-| Render/strings@reflect | 630 | -2.33% | 496 | +1.02% | 0 |  | 1,915 | +4.30% |
-| Load/substitute | 2 | 0% | 4 | 0% | 0 |  | 90 | -17.43% |
+| Render/plain_text | 1 | 0% | 1 | 0% | 0 |  | 6 | -14.29% |
+| RenderSink/plain_text | 1 | 0% | 0 |  | 0 |  | 4 | 0% |
+| RenderTo/plain_text | 1 | 0% | 0 |  | 0 |  | 5 | -16.67% |
+| Load/prompt_budget | 54 | 0% | 33 | -2.94% | 0 |  | 1,401 | -2.51% |
+| Render/prompt_budget | 4,838 | -0.08% | 553 | -0.72% | 0 |  | 807 | -3.00% |
+| Render/prompt_budget@reflect | 6,970 | +0.81% | 1,520 | -0.85% | 0 |  | 1,326 | +4.25% |
+| Nested/shared_globals | 299 | -5.68% | 149 | +17.32% | 0 |  | 9,886 | +0.63% |
+| Load/strings | 143 | +1.42% | 75 | +8.70% | 0 |  | 2,914 | -2.15% |
+| Render/strings | 426 | 0% | 470 | -1.47% | 0 |  | 1,606 | -0.80% |
+| Render/strings@reflect | 635 | +0.79% | 491 | -1.01% | 0 |  | 1,825 | -4.70% |
+| Load/substitute | 2 | 0% | 4 | 0% | 0 |  | 133 | +47.78% |
 | Render/substitute | 1 | 0% | 0 |  | 0 |  | 5 | 0% |
-| RenderSink/substitute | 1 | 0% | 0 |  | 0 |  | 4 | -20.00% |
+| RenderSink/substitute | 1 | 0% | 0 |  | 0 |  | 4 | 0% |
 | RenderTo/substitute | 2 | 0% | 0 |  | 0 |  | 5 | 0% |
-| Load/tera_big_table | 6 | -25.00% | 5 | -16.67% | 0 |  | 557 | +1.83% |
-| Render/tera_big_table | 6,687 | +0.01% | 1,647 | -0.12% | 0 |  | 95 | +31.94% |
-| Render/tera_big_table@reflect | 2,760 | -0.58% | 1,644 | -0.24% | 0 |  | 663 | -72.74% |
-| Load/tera_realistic | 1 | -66.67% | 3 | -25.00% | 0 |  | 538 | 0% |
-| Render/tera_realistic | 228 | +4.59% | 76 | -11.63% | 0 |  | 1,222 | +0.83% |
-| Render/tera_realistic@reflect | 293 | +0.69% | 96 | 0% | 0 |  | 1,331 | -1.41% |
-| Load/tera_teams | 21 | -32.26% | 12 | -20.00% | 0 |  | 1,098 | +4.87% |
-| Render/tera_teams | 3 | 0% | 1 | 0% | 0 |  | 127 | +44.32% |
-| Render/tera_teams@reflect | 8 | -38.46% | 1 | -50.00% | 0 |  | 265 | +5.58% |
+| Load/tera_big_table | 6 | 0% | 5 | 0% | 0 |  | 552 | -0.90% |
+| Render/tera_big_table | 6,690 | +0.04% | 1,647 | 0% | 0 |  | 87 | -8.42% |
+| Render/tera_big_table@reflect | 2,778 | +0.65% | 1,641 | -0.18% | 0 |  | 188 | -71.64% |
+| Load/tera_realistic | 2 | +100.00% | 3 | 0% | 0 |  | 536 | -0.37% |
+| Render/tera_realistic | 234 | +2.63% | 79 | +3.95% | 0 |  | 1,196 | -2.13% |
+| Render/tera_realistic@reflect | 311 | +6.14% | 100 | +4.17% | 0 |  | 1,332 | +0.08% |
+| Load/tera_teams | 19 | -9.52% | 12 | 0% | 0 |  | 1,032 | -6.01% |
+| Render/tera_teams | 3 | 0% | 1 | 0% | 0 |  | 107 | -15.75% |
+| Render/tera_teams@reflect | 18 | +125.00% | 2 | +100.00% | 0 |  | 271 | +2.26% |
 
 ## Charts
 
