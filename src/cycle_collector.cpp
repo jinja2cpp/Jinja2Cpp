@@ -876,8 +876,8 @@ void CycleCollector::Collect() noexcept
     // Not when a dropped one may hold a cycle no note names (WalkFromEveryNote)
     // A few passes for lists in lists: each pass of a chain, a kept loop that holds the one before it and so on, frees one
     // link only, and the walk is linear (docs/tasks/0751)
-    constexpr int MaxDropPasses = 4;
-    for (int pass = 0; pass != MaxDropPasses && !m_notes->walkFromEvery && DropUnshared(); ++pass)
+    constexpr int maxDropPasses = 4;
+    for (int pass = 0; pass != maxDropPasses && !m_notes->walkFromEvery && DropUnshared(); ++pass)
     {
     }
     auto& candidates = m_notes->candidates;
