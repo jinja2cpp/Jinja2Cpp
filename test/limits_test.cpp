@@ -1617,6 +1617,9 @@ TEST_F(LimitsEnvTest, KeptTemplatesOfADeeperRenderCountAgainstTheOuterBudget)
     // ends after the call never takes (0492 verifier)
     auto settings = UntrustedSettings();
     settings.limits.maxRenderMemory = std::uint64_t{ 1 } << 20;
+    // The 20000 renders below take longer than the default 30 s of UntrustedSettings() on a sanitizer build; the
+    // test is about the memory budget, not the time
+    settings.limits.maxRenderTime = std::chrono::milliseconds(0);
     m_env.SetSettings(settings);
     m_env.AddGlobal("g", ValuesList{});
     // A macro of each template in a global owns it, so that the trees add up (0521)
