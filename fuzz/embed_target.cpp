@@ -466,7 +466,7 @@ private:
     void Compare(const std::optional<String>& expected, const Result& result, const String& text, const char* promise) const
     {
         // A time limit may end any one of the renders. How deep a value may nest depends on the stack left, which is
-        // less in a suspended render, and the copies of a module's exports walk values the render did not
+        // less in a suspended render, and the copies of a module's exports walk values the render did not (docs/tasks/0418, 0748)
         if (expected && OptionsKeepOutput() && (result || (result.error().GetCode() != jinja2::ErrorCode::ResourceLimitExceeded && result.error().GetCode() != jinja2::ErrorCode::RecursionLimitExceeded)))
         {
             Expect(static_cast<bool>(result) && text == *expected, promise);
@@ -588,11 +588,7 @@ private:
         moduleOptions.exports = Has(call_bits::ModuleObjects) ? jinja2::ModuleExports::Objects : jinja2::ModuleExports::Copies;
         auto module = m_tpl->MakeModule(MakeEmbedContext(), Options(), moduleOptions);
         const bool made = AbortOnContractViolation(module);
-        // An export may be nested too deep to copy where the output is not (docs/tasks/0418, 0748)
-        if (made || module.error().GetCode() != jinja2::ErrorCode::RecursionLimitExceeded)
-        {
-            Compare(expected, module, made ? module->body : String(), "the body of a module is the output of a render");
-        }
+        Compare(expected, module, made ? module->body : String(), "the body of a module is the output of a render");
         if (Has(call_bits::CallLate))
         {
             m_tpl.reset();

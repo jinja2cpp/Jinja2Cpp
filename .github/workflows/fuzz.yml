@@ -438,6 +438,8 @@ jobs:
   # run takes the run's number as its seed, which the log prints
   python:
     name: fuzz python module
+    # A manual run of chosen targets, such as a long one, takes no runner for it
+    if: ${{ !inputs.targets }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
 
