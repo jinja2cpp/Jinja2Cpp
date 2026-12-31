@@ -1400,7 +1400,10 @@ TEST(LimitsCachesTest, ModuleCallEndCreditsNoOuterBudget)
 // limit stopped it, and now stops on the memory budget
 TEST_F(LimitsEnvTest, UntrustedLimitsBoundMemory)
 {
-    m_env.SetSettings(UntrustedSettings());
+    auto settings = UntrustedSettings();
+    // Memory tests: a sanitizer build may take longer than the 30 s these settings give a render
+    settings.limits.maxRenderTime = std::chrono::milliseconds(0);
+    m_env.SetSettings(settings);
     auto result = Load("{% set ns = namespace(l=[]) %}{% for i in range(100000) %}{% set _ = ns.l.append(range(65536)|list) %}{% endfor %}").RenderAsString({});
     ASSERT_FALSE(result.has_value());
     EXPECT_EQ(ErrorCode::ResourceLimitExceeded, result.error().GetCode());
@@ -1427,6 +1430,8 @@ nonstd::expected<std::basic_string<CharT>, BasicErrorInfo<CharT>> RenderNestedLo
 {
     auto settings = UntrustedSettings();
     settings.limits.maxRenderMemory = budget;
+    // Memory tests: a sanitizer build may take longer than the 30 s these settings give a render
+    settings.limits.maxRenderTime = std::chrono::milliseconds(0);
     env.SetSettings(settings);
     env.AddGlobal("g", ValuesList{});
     const std::string body = !customBody.empty() ? customBody : std::string(store ? "{% macro m() %}x{% endmacro %}{% set _ = g.append(m) %}" : "{% set x = 1 %}") + std::string(2000, 'x');
@@ -1666,6 +1671,8 @@ TEST_F(LimitsEnvTest, KeptIncludesOfANestedRenderCountAgainstTheOuterBudget)
     // include before it is kept (RendererCallback::KeepLoaded, 0492 verifier round 2)
     auto settings = UntrustedSettings();
     settings.limits.maxRenderMemory = std::uint64_t{ 1 } << 20;
+    // Memory tests: a sanitizer build may take longer than the 30 s these settings give a render
+    settings.limits.maxRenderTime = std::chrono::milliseconds(0);
     m_env.SetSettings(settings);
     m_env.AddGlobal("g", ValuesList{});
     for (int i = 0; i != 2000; ++i)
@@ -1776,6 +1783,8 @@ nonstd::expected<std::basic_string<CharT>, BasicErrorInfo<CharT>> RenderWithModu
     TemplateEnv env;
     auto settings = UntrustedSettings();
     settings.limits.maxRenderMemory = budget;
+    // Memory tests: a sanitizer build may take longer than the 30 s these settings give a render
+    settings.limits.maxRenderTime = std::chrono::milliseconds(0);
     env.SetSettings(settings);
     auto fs = std::make_shared<MemoryFileSystem>();
     fs->AddFile("x", "{% macro f() %}{% endmacro %}{% set a = 1 %}");
@@ -1895,10 +1904,10 @@ constexpr double ScalingCeiling = 10.0;
 
 // The least ratio of up to five measurements, stopping at the first under the ceiling
 template<typename Measure>
-double ScalingRatio(const Measure& measure)
+double ScalingRatio(const Measure& measure, double ceiling = ScalingCeiling)
 {
     double best = 1e18;
-    for (int i = 0; i < 5 && best >= ScalingCeiling; ++i)
+    for (int i = 0; i < 5 && best >= ceiling; ++i)
     {
         best = std::min(best, measure());
     }
@@ -1999,9 +2008,11 @@ TEST(LimitsScalingTest, ReportingWrongTagsIsLinear)
 // of UntrustedLimits(), 2^20 (docs/tasks/0731)
 TEST(LimitsScalingTest, StringStepsAreLinear)
 {
-    // Up to 2^18 characters the caches hold most of the arrays: their misses are no part of the ratio
+    // Eight times the text: x8 where linear and x64 where quadratic, and room between for what the larger arrays cost in
+    // cache misses and fresh pages (at x4 one took x10.1 on an MSVC runner)
     static constexpr int small = 1 << 16;
-    static constexpr int large = 1 << 18;
+    static constexpr int large = 1 << 19;
+    static constexpr double ceiling = 30.0;
     for (const char* source : { "{{ ('a' * (n // 2) ~ 'b') in 'a' * n }}",
                                 "{{ ('a' * n).find('a' * (n // 2) ~ 'b') }}",
                                 "{{ ('a' * n).rfind('b' ~ 'a' * (n // 2)) }}",
@@ -2021,9 +2032,9 @@ TEST(LimitsScalingTest, StringStepsAreLinear)
                                 // Characters of two bytes, many of them alike
                                 "{{ ('a' * n)|trim('\xC3\xA9' * (n // 2) ~ 'a')|length }}" })
     {
-        const double ratio = ScalingRatio([source] { return RenderMs(source, large) / std::max(RenderMs(source, small), 0.05); });
+        const double ratio = ScalingRatio([source] { return RenderMs(source, large) / std::max(RenderMs(source, small), 0.05); }, ceiling);
         std::printf("0731 scaling %s: x%.1f\n", source, ratio);
-        EXPECT_LT(ratio, ScalingCeiling) << source;
+        EXPECT_LT(ratio, ceiling) << source;
     }
 }
 
