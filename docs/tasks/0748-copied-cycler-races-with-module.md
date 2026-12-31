@@ -22,4 +22,5 @@ owns them. The same holds for an imported module and for the value of a dictsort
 `loop` in `Objects` mode. A cycler's `pos` and `current` now have their values in the copy (they were empty objects before); `next` and `reset` stay empty, as
 they would change the module's cycler, not the copy. An item the host takes out of a copy no longer refers to the module, so the leak that 0744 left there is
 gone too. A copy of a loop that still runs, which only a host's callable in the loop's body can make, leaves out `last`, `nextitem` or the length while the
-loop has not fetched the items they need. The public header changes in its comments only.
+loop has not fetched the items they need, and so does a copy of a loop left by a `break` while it ran over another `loop`, whose next step would move that
+one on. A copy more than 1000 containers deep below an object fails with `RecursionLimitExceeded`. The public header changes in its comments only.

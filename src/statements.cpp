@@ -591,8 +591,8 @@ struct LoopState : ValueObject
     // Whether Peek runs no code of the template and does not fail: the next item is fetched, or comes from the rest the
     // loop collected when its statement ended. Not so for a loop over a `loop` (lengthOf), whose step moves that one on
     [[nodiscard]] bool KnowsNext() const { return isPeeked || !enumerator || (keepsEnumerator && !keptFailure && lengthOf.IsUndefined()); }
-    // Whether GetLength collects nothing
-    [[nodiscard]] bool KnowsLength() const { return (listSize && !sizeOfList) || (!enumerator && !sizeOfList && lengthOf.IsUndefined()); }
+    // Whether GetLength collects nothing: the length is known, or that of the `loop` this one runs over is
+    [[nodiscard]] bool KnowsLength() const;
 
     // Fetches the item after the current one, if not done yet
     void Peek()
@@ -1404,6 +1404,25 @@ private:
     LoopAccessor m_accessor;
     std::weak_ptr<const void> m_token;
 };
+
+bool LoopState::KnowsLength() const
+{
+    if (sizeOfList)
+    {
+        return false;
+    }
+    if (listSize)
+    {
+        return true;
+    }
+    if (lengthOf.IsUndefined())
+    {
+        return !enumerator;
+    }
+    const auto map = AsMap(lengthOf);
+    const auto* loop = map ? dynamic_cast<const LoopAccessor*>(map->GetAccessor()) : nullptr;
+    return loop && loop->State()->listSize && !loop->State()->sizeOfList;
+}
 
 GenericMap LoopAccessor::CreateGenericMap() const
 {

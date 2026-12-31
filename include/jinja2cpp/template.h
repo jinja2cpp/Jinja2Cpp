@@ -401,7 +401,7 @@ enum class ModuleExports
     //! undefined value is an empty value, a tuple a list, a dictsort pair a map of `key` and `value`, and a dict with
     //! keys that are not strings a map with their str() spelling. A cycler, a joiner and a `loop` the template kept are a
     //! \ref GenericMap of the values their attributes had when copied (\ref IMapItemAccessor::GetObjectClass is "Cycler",
-    //! "Joiner" or "LoopContext"), with their methods empty: no later call of the module changes it, and threads may read
+    //! "Joiner" or "LoopContext"), with their methods and the macros they hold empty: no later call of the module changes it, and threads may read
     //! it while others call the module
     Copies,
     //! The values keep what the template made of them: an undefined value is a \ref MakeUndefined value (\ref UndefinedOf
@@ -415,7 +415,7 @@ enum class ModuleExports
     //! `__call__` are macro-like callables of the module that change the object the macros read. A view keeps the module
     //! alive; it is the object again when passed back as an argument to a macro of the same module. Nested in a list or dict
     //! argument a view becomes a copy, as in Copies; to another module's macro a view is a map to read. A read throws \ref BadResultAccess as a macro
-    //! call does. The rest, a kept `loop` among it, is as in Copies
+    //! call does. A kept `loop` is a copy, as in Copies, whose values are copies too. The rest is as in Copies
     Objects
 };
 

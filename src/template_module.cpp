@@ -156,7 +156,7 @@ public:
         // A macro anywhere in a value, not only at the module's top level (docs/tasks/0300)
         if (const auto* callable = GetIf<Callable>(&value); callable && callable->GetKind() != Callable::UserCallable)
         {
-            return m_wrap(m_state, value, m_name);
+            return m_inObject ? Value() : m_wrap(m_state, value, m_name);
         }
         // Nesting comes from the template (a list built in a loop): stop where a render would
         CheckStack();
@@ -197,33 +197,40 @@ public:
         }
         if (auto map = AsMap(value))
         {
-            // A namespace, a cycler and a joiner stay the module's: the host reads and calls the object itself
-            if (m_objects && m_wrapObject && !map->IsHost() && IsLiveObjectClass(map->GetObjectClass()))
-            {
-                return m_wrapObject(m_state, value, m_name);
-            }
-            // A dict, the template's or the host's, or a namespace; not an object
-            const bool isDict = map->GetMutableItems() != nullptr || map->IsNamespace() || (!map->HasAttributes() && map->GetObjectClass() == nullptr);
-            if (isDict)
-            {
-                return CopyMap(*map);
-            }
-            // Not a map of the host, such as a copy it passed back, which goes on as it is, nor a class (`''.__class__`),
-            // whose attributes never change
-            const char* objectClass = map->GetObjectClass();
-            const bool isHostMap = map->IsHost() || map->GetAccessor()->GetCellLink() != nullptr;
-            if (objectClass && !isHostMap && std::string_view(objectClass) != "type")
-            {
-                return CopyObject(value, *map);
-            }
+            return CopyMapOrObject(value, *map);
         }
         return IntValue2Value(value);
     }
 
 private:
+    Value CopyMapOrObject(const InternalValue& value, const MapRef& map)
+    {
+        // A namespace, a cycler and a joiner stay the module's: the host reads and calls the object itself
+        if (m_objects && m_wrapObject && !m_inObject && !map.IsHost() && IsLiveObjectClass(map.GetObjectClass()))
+        {
+            return m_wrapObject(m_state, value, m_name);
+        }
+        // A dict, the template's or the host's, or a namespace; not an object
+        const bool isDict = map.GetMutableItems() != nullptr || map.IsNamespace() || (!map.HasAttributes() && map.GetObjectClass() == nullptr);
+        if (isDict)
+        {
+            return CopyMap(map);
+        }
+        // Not a map of the host, such as a copy it passed back, which goes on as it is, nor a class (`''.__class__`),
+        // whose attributes never change
+        const char* objectClass = map.GetObjectClass();
+        const bool isHostMap = map.IsHost() || map.GetAccessor()->GetCellLink() != nullptr;
+        if (objectClass && !isHostMap && std::string_view(objectClass) != "type")
+        {
+            return CopyObject(value, map);
+        }
+        return IntValue2Value(value);
+    }
+
     // The host's copy of an object that is no dict (a cycler, a joiner, a kept `loop`, an imported module): the values its
     // attributes have now, copied as the items of a dict are, so that a host reads it while the module's calls change the
-    // object (docs/tasks/0748). Its methods are empty: one would change the module's object, never the copy
+    // object (docs/tasks/0748). Its methods and the macros it holds are empty, and what would be a live view in Objects mode
+    // is a copy too: a call or a view keeps the module alive, so that a copy that a macro stores would never let it go
     Value CopyObject(const InternalValue& value, const MapRef& map)
     {
         const auto* identity = map.GetIdentity();
@@ -231,26 +238,38 @@ private:
         // cyclers in cyclers would double the work with each level
         if (const auto found = m_objectCopies.find(identity); found != m_objectCopies.end())
         {
+            Reach(m_level + found->second.height);
             return found->second.copy;
         }
         if (!Enter(identity))
         {
             return Value();
         }
+        const bool wasInObject = std::exchange(m_inObject, true);
+        const auto outerDeepest = std::exchange(m_deepest, m_level);
         ValuesMap items;
         for (const auto& key : map.GetAccessor()->GetKnownKeys())
         {
-            CheckSequenceSize(items.size() + 1, "an object");
             // As the template's `obj.key` reads it: a cycler's `pos` and `current` are computed
-            const InternalValue item = Subscript(value, key, m_context);
-            const auto* callable = GetIf<Callable>(&item);
-            items[key] = callable && callable->GetKind() != Callable::UserCallable ? Value() : Copy(item);
+            items[key] = Copy(Subscript(value, key, m_context));
         }
+        m_inObject = wasInObject;
         Leave(identity);
+        // A copy found again adds its levels without recursion (above), so the stack does not bound how deep they get, and the
+        // destructor of the copy recurses through them all
+        const auto height = m_deepest - m_level;
+        if (height > MaxObjectHeight)
+        {
+            throw RecursionLimitError();
+        }
+        Reach(outerDeepest);
         Value copy(GenericMap(std::make_shared<const ObjectCopy>(std::move(items), map.GetObjectClass())));
-        m_objectCopies.emplace(identity, KnownCopy{ value, copy });
+        m_objectCopies.emplace(identity, KnownCopy{ value, copy, height });
         return copy;
     }
+
+    // Notes that the copy being made is `level` containers deep
+    void Reach(std::size_t level) noexcept { m_deepest = std::max(m_deepest, level); }
 
     // What CopyObject gives: the host owns all of it
     class ObjectCopy final : public IMapItemAccessor
@@ -306,9 +325,18 @@ private:
     // reached it again
     bool Enter(const void* identity)
     {
-        return identity == nullptr || m_path.insert(identity).second;
+        if (identity != nullptr && !m_path.insert(identity).second)
+        {
+            return false;
+        }
+        Reach(++m_level);
+        return true;
     }
-    void Leave(const void* identity) { m_path.erase(identity); }
+    void Leave(const void* identity)
+    {
+        m_path.erase(identity);
+        --m_level;
+    }
 
     Value CopyList(const ListRef& list)
     {
@@ -380,10 +408,20 @@ private:
     {
         InternalValue object;
         Value copy;
+        // The levels of containers in it
+        std::size_t height;
     };
+    // How many levels of containers the copy of an object may have: Python's own recursion limit, and few enough for its
+    // destructor on a thread with a stack of 1 MB
+    static constexpr std::size_t MaxObjectHeight = 1000;
     std::unordered_map<const void*, KnownCopy> m_objectCopies;
     // The containers being copied
     std::unordered_set<const void*> m_path;
+    // How many they are, and the deepest level reached since the object being copied was entered
+    std::size_t m_level = 0;
+    std::size_t m_deepest = 0;
+    // Whether an object is being copied (CopyObject)
+    bool m_inObject = false;
 };
 
 // Whether `value`, set under the name with hash `hash`, is only the undefined a frame binds at
