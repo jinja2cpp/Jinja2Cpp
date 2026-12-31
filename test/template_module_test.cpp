@@ -796,26 +796,6 @@ TEST_F(TemplateModuleTest, CopiedObjectInACycleOutlivesTheModule)
     }
 }
 
-// A copy passed back and exported again is not wrapped once more, which would keep every earlier copy (docs/tasks/0744)
-TEST_F(TemplateModuleTest, CopiedObjectPassedBackKeepsNoEarlierCopy)
-{
-    auto first = Load("{% set y = cycler(1, 2) %}").MakeModule();
-    ASSERT_TRUE(first.has_value());
-    jinja2::Value value = first->exports["y"];
-    // One owner: a layer over the copy would have its own
-    const auto ownerOf = [](const jinja2::Value& copy) -> std::weak_ptr<const void> { return jinja2::detail::GenericAccessorAccess::Get(*copy.GetIf<jinja2::GenericMap>()); };
-    const auto owner = ownerOf(value);
-    auto pass = Load("{% set y = x %}");
-    for (int i = 0; i != 3; ++i)
-    {
-        auto next = pass.MakeModule({ { "x", value } });
-        ASSERT_TRUE(next.has_value());
-        value = next->exports["y"];
-        const auto now = ownerOf(value);
-        EXPECT_FALSE(owner.owner_before(now) || now.owner_before(owner));
-    }
-}
-
 namespace
 {
 // Reads all of `value`, at any depth, as a host does
@@ -925,6 +905,26 @@ TEST_F(TemplateModuleTest, NestedCyclersAreCopiedOnce)
         value = std::move(next);
     }
     EXPECT_EQ(61, depth);
+}
+
+// A copy passed back and exported again is not wrapped once more, which would keep every earlier copy (docs/tasks/0744)
+TEST_F(TemplateModuleTest, CopiedObjectPassedBackKeepsNoEarlierCopy)
+{
+    auto first = Load("{% set y = cycler(1, 2) %}").MakeModule();
+    ASSERT_TRUE(first.has_value());
+    jinja2::Value value = first->exports["y"];
+    // One owner: a layer over the copy would have its own
+    const auto ownerOf = [](const jinja2::Value& copy) -> std::weak_ptr<const void> { return jinja2::detail::GenericAccessorAccess::Get(*copy.GetIf<jinja2::GenericMap>()); };
+    const auto owner = ownerOf(value);
+    auto pass = Load("{% set y = x %}");
+    for (int i = 0; i != 3; ++i)
+    {
+        auto next = pass.MakeModule({ { "x", value } });
+        ASSERT_TRUE(next.has_value());
+        value = next->exports["y"];
+        const auto now = ownerOf(value);
+        EXPECT_FALSE(owner.owner_before(now) || now.owner_before(owner));
+    }
 }
 
 // A call that stores into a container the module holds does not walk all of it: calls stay
