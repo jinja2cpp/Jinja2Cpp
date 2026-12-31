@@ -2869,6 +2869,98 @@ TEST(PublicHostObjectTest, ArithmeticAndOrderingAskTheObjectThenTheOther)
     ExpectBothError("bad operand type for unary -: 'Toy'", "{{ -p }}", plain);
 }
 
+// The TypeError of an operator names the operands' own classes, as Python Jinja2 3.1.6 does (docs/tasks/0720)
+TEST(PublicHostObjectTest, OperatorErrorsNameMarkupAndGroup)
+{
+    ToySpec hostList;
+    hostList.typeName = "list";
+    hostList.listOrTuple = true;
+    hostList.iteration = std::vector<Value>{ Value(1) };
+    hostList.indexable = true;
+    const ValuesMap params{ { "m", Markup("x") }, { "wm", BasicMarkup<wchar_t>(L"x") }, { "p", MakeToy() }, { "hl", MakeToy(hostList) } };
+    const std::pair<const char*, const char*> errors[] = {
+        { "m - 1", "unsupported operand type(s) for -: 'Markup' and 'int'" },
+        { "1 - m", "unsupported operand type(s) for -: 'int' and 'Markup'" },
+        { "wm - 1", "unsupported operand type(s) for -: 'Markup' and 'int'" },
+        { "('a long text, past the short string'|safe) - 1", "unsupported operand type(s) for -: 'Markup' and 'int'" },
+        { "m + 1", "unsupported operand type(s) for +: 'Markup' and 'int'" },
+        { "m + 99999999999999999999", "unsupported operand type(s) for +: 'Markup' and 'int'" },
+        { "'s' + 1", "can only concatenate str (not \"int\") to str" },
+        { "[1] + m", "can only concatenate list (not \"Markup\") to list" },
+        { "m + [1]", "unsupported operand type(s) for +: 'Markup' and 'list'" },
+        { "m - 's'", "unsupported operand type(s) for -: 'Markup' and 'str'" },
+        { "m < 1", "'<' not supported between instances of 'Markup' and 'int'" },
+        { "1 < m", "'<' not supported between instances of 'int' and 'Markup'" },
+        { "m is ge 1", "'>=' not supported between instances of 'Markup' and 'int'" },
+        { "[m] < [1]", "'<' not supported between instances of 'Markup' and 'int'" },
+        { "['s'] < [1]", "'<' not supported between instances of 'str' and 'int'" },
+        { "[m, 1]|sort", "'<' not supported between instances of 'int' and 'Markup'" },
+        { "[1, m]|min", "'<' not supported between instances of 'Markup' and 'int'" },
+        { "[m]|sum", "unsupported operand type(s) for +: 'int' and 'Markup'" },
+        { "-m", "bad operand type for unary -: 'Markup'" },
+        { "-'s'", "bad operand type for unary -: 'str'" },
+        { "m()", "'Markup' object is not callable" },
+        { "'%d'|format(m)", "%d format: a real number is required, not Markup" },
+        { "m.zzz + 1", "'markupsafe.Markup object' has no attribute 'zzz'" },
+        { "g - 1", "unsupported operand type(s) for -: '_GroupTuple' and 'int'" },
+        { "g < [1]", "'<' not supported between instances of '_GroupTuple' and 'list'" },
+        { "g < m", "'<' not supported between instances of '_GroupTuple' and 'Markup'" },
+        { "g + 1", "can only concatenate tuple (not \"int\") to tuple" },
+        { "g + [1]", "can only concatenate tuple (not \"list\") to tuple" },
+        { "[1] + g", "can only concatenate list (not \"_GroupTuple\") to list" },
+        { "g + range(2)", "can only concatenate tuple (not \"range\") to tuple" },
+        { "g * m", "'_GroupTuple' object cannot be interpreted as an integer" },
+        { "-g", "bad operand type for unary -: '_GroupTuple'" },
+        { "g.zzz + 1", "'jinja2.filters._GroupTuple object' has no attribute 'zzz'" },
+        { "'{0[9]}'.format(g)", "tuple index out of range" },
+        { "'{0[9]}'.format('s')", "string index out of range" },
+        { "g|truncate(1, true, '', 0)", "can only concatenate tuple (not \"str\") to tuple" },
+        { "g.zzz()", "'jinja2.filters._GroupTuple object' has no attribute 'zzz'" },
+        { "m.zzz()", "'markupsafe.Markup object' has no attribute 'zzz'" },
+        { "hl + m", "can only concatenate list (not \"Markup\") to list" },
+        { "m - hl", "unsupported operand type(s) for -: 'Markup' and 'list'" },
+        { "range(m)", "'Markup' object cannot be interpreted as an integer" },
+        { "'{:d}'.format(m)", "Unknown format code 'd' for object of type 'Markup'" },
+        { "'{0.zz.yy}'.format(m)", "'Markup' object has no attribute 'zz'" },
+    };
+    for (const auto& [source, message] : errors)
+    {
+        ExpectBothError(message, std::string("{% set g = ([1]|groupby('real'))[0] %}{{ ") + source + " }}", params);
+    }
+}
+
+// An undefined item two lists are ordered by raises UndefinedError, as Undefined.__lt__ does, not a TypeError
+// (docs/tasks/0720); `unique`, which hashes in Python, takes such items
+TEST(PublicHostObjectTest, OrderingByAnUndefinedItemIsAnUndefinedError)
+{
+    const char* sources[] = {
+        "[u, 1]|sort",
+        "[1, u]|sort",
+        "['a', u]|sort(case_sensitive=true)",
+        "[u, 1]|sort(reverse=true)",
+        "[[1], [u]]|sort",
+        "[u, none]|sort",
+        "[u] < [1]",
+        "(1, 2) > (u, 1)",
+        "[[u], [1]]|max",
+        "{(u,): 1, (1,): 2}|pprint",
+        "{u: 1, 1: 2}|pprint",
+        "{none: 1, u: 2, 'a': 3}|pprint",
+    };
+    for (const char* source : sources)
+    {
+        const std::string tpl = std::string("{{ ") + source + " }}";
+        ExpectBothError("'u' is undefined", tpl, {});
+        Template loaded;
+        ASSERT_TRUE(loaded.Load(tpl).has_value()) << tpl;
+        const auto result = loaded.RenderAsString({});
+        ASSERT_FALSE(result.has_value()) << tpl;
+        EXPECT_EQ(ErrorCode::UndefinedError, result.error().GetCode()) << tpl;
+    }
+    ExpectBothError("'dict object' has no attribute 'a'", "{{ [{'a': 1}, {}]|sort(attribute='a') }}", {});
+    ExpectBoth("[Undefined, Undefined]|2|2", "{{ [u, u]|sort }}|{{ [(u, 1), (1, 1)]|unique|list|length }}|{{ [u, 1, u]|unique|list|length }}", {});
+}
+
 TEST(PublicHostObjectTest, ListConcatenationOfADecliningObjectNamesTheLeftType)
 {
     // Python Jinja2 3.1.6: `[1] + x` is `can only concatenate list (not "Toy") to list`, a tuple the same (task 0582)

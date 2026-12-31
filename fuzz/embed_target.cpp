@@ -588,7 +588,11 @@ private:
         moduleOptions.exports = Has(call_bits::ModuleObjects) ? jinja2::ModuleExports::Objects : jinja2::ModuleExports::Copies;
         auto module = m_tpl->MakeModule(MakeEmbedContext(), Options(), moduleOptions);
         const bool made = AbortOnContractViolation(module);
-        Compare(expected, module, made ? module->body : String(), "the body of a module is the output of a render");
+        // An export may be nested too deep to copy where the output is not (docs/tasks/0418, 0748)
+        if (made || module.error().GetCode() != jinja2::ErrorCode::RecursionLimitExceeded)
+        {
+            Compare(expected, module, made ? module->body : String(), "the body of a module is the output of a render");
+        }
         if (Has(call_bits::CallLate))
         {
             m_tpl.reset();

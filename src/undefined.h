@@ -136,6 +136,8 @@ std::string UndefinedMessage(const UndefinedInfo& info);
 // {{ undefined value printed: hint }}
 std::string DebugUndefinedText(const UndefinedInfo& info);
 [[noreturn]] void ThrowUndefined(const UndefinedInfo& info);
+// The object as an undefined attribute's message names it: "dict object", "None"
+std::string ObjectTypeRepr(const InternalValue& obj);
 // The undefined value of an attribute the sandbox refuses: its use fails with ErrorCode::SecurityError
 InternalValue MakeUnsafeUndefined(const RenderContext& context, std::string hint);
 // The Python class of the undefined value, as a TypeError names it: Undefined, StrictUndefined,

@@ -109,7 +109,9 @@ struct PrettyPrinter : visitors::BaseVisitor<std::string>
         // A host object is ordered by its own `<` (and the other operand's reflected one), as Python's `self.obj < other.obj`
         // does; one that declines falls back to the type names (task 0582)
         const bool host = GetHostObject(left) != nullptr || GetHostObject(right) != nullptr;
-        if ((isNumber(left) && isNumber(right)) || (IsStringValue(left) && IsStringValue(right)) || (isSequence(left) && isSequence(right)) || host)
+        // An undefined value refuses to be ordered: an UndefinedError, for which Python has no fallback
+        const bool undefined = left.IsUndefined() || right.IsUndefined();
+        if ((isNumber(left) && isNumber(right)) || (IsStringValue(left) && IsStringValue(right)) || (isSequence(left) && isSequence(right)) || host || undefined)
         {
             // Only Python's TypeError falls back, at any depth of a tuple key: the engine's own (items it cannot order)
             // and a host's marked one (a Fraction and a str); any other error of a host's `<` fails the render (0605)
@@ -1403,7 +1405,7 @@ private:
         }
         if (leftString || rightString || left.IsNone() || right.IsNone())
         {
-            throw TemplateRuntimeError("'<' not supported between instances of '"s + Apply<visitors::PythonTypeNameGetter>(left) + "' and '" + Apply<visitors::PythonTypeNameGetter>(right) + "'");
+            throw TemplateRuntimeError("'<' not supported between instances of '"s + visitors::PythonTypeName(left) + "' and '" + visitors::PythonTypeName(right) + "'");
         }
         return ConvertToBool(Apply2<visitors::BinaryMathOperation>(left, right, BinaryExpression::LogicalLt, BinaryExpression::CaseSensitive));
     }

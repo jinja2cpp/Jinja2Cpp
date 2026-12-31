@@ -48,6 +48,7 @@ jobs:
     - uses: ./.github/actions/setup-ccache
       with:
         key: linux-gcc-12-Debug-23-OFF-default-none-ON
+        max-size: 400M # as in linux-build.yml, which saves this cache
 
     - name: Configure
       run: |
@@ -60,7 +61,7 @@ jobs:
       run: cmake --build .build --parallel
 
     - name: Test
-      run: ctest --test-dir .build --output-on-failure --timeout 1200
+      run: ctest --test-dir .build --parallel 4 --output-on-failure --timeout 1200
 
   clang-asan:
     name: smoke clang-18 address+undefined
@@ -100,7 +101,7 @@ jobs:
       run: cmake --build .build --parallel
 
     - name: Test
-      run: ctest --test-dir .build --output-on-failure --timeout 1200
+      run: ctest --test-dir .build --parallel 4 --output-on-failure --timeout 1200
 
   msvc-debug:
     name: smoke MSVC C++23 Debug
@@ -135,4 +136,4 @@ jobs:
         GTEST_BRIEF: '0'
       run: |
         cd .build
-        ctest -C Debug --output-on-failure --timeout 600
+        ctest -C Debug --parallel 4 --output-on-failure --timeout 600

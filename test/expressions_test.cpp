@@ -14,9 +14,12 @@
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
+#include <memory>
 #include <optional>
 #include <string>
+#include <thread>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 using namespace jinja2;
@@ -406,6 +409,76 @@ TEST(ExpressionTest, CyclesThroughObjects)
     EXPECT_EQ("True", render("{% set ns = namespace(k=none) %}{% for x in [ns, ns] %}{% for a in loop %}{% set ns.k = a %}{% endfor %}{% endfor %}{{ ns.k[0] is sameas ns }}"));
     // A cycler keeps its position through the collector's view of it
     EXPECT_EQ("a,b,a|1|b", render("{% set c = cycler('a', 'b') %}{{ c.next() }},{{ c.next() }},{{ c.next() }}|{{ c.pos }}|{{ c.current }}"));
+}
+
+// Loops kept in lists that other loops walk hold one another through the items they collect, with no container the
+// template stored to in between once the lists are gone: the render frees them (docs/tasks/0751). A host object
+// among the items tells, in any build, whether they are freed
+TEST(ExpressionTest, KeptLoopsHoldingOneAnotherAreFreed)
+{
+    TemplateEnv env;
+    env.GetSettings().extensions.doStatement = true;
+    env.GetSettings().extensions.loopControls = true;
+    auto isFreed = [&env](const std::string& source, const std::string& expected) {
+        auto host = std::make_shared<int>(1);
+        const std::weak_ptr<int> alive = host;
+        ValuesMap params;
+        params["h"] = MakeCallable([host = std::move(host)] { return *host; });
+        Template tpl(&env);
+        EXPECT_TRUE(tpl.Load(source).has_value()) << source;
+        {
+            const auto result = tpl.RenderAsString(params);
+            EXPECT_TRUE(result.has_value()) << source;
+            EXPECT_EQ(expected, result ? result.value() : std::string()) << source;
+        }
+        params.clear();
+        return alive.expired();
+    };
+    // Each loop holds the other one only
+    EXPECT_TRUE(isFreed("{% set a = [1, 2, h] %}{% set b = [1, 2, h] %}{% for x in a %}{% do b.append(loop) %}"
+                        "{% for y in b %}{% do a.append(loop) %}{% break %}{% endfor %}{% break %}{% endfor %}{{ a|length }}{{ b|length }}",
+                        "44"));
+    // The same through nested containers
+    EXPECT_TRUE(isFreed("{% set a = [1, 2, h] %}{% set b = [1, 2, h] %}{% for x in a %}{% do b.append([[[[[[[[[loop]]]]]]]]]) %}"
+                        "{% for y in b %}{% do a.append([[[[[[[[[loop]]]]]]]]]) %}{% break %}{% endfor %}{% break %}{% endfor %}{{ a|length }}",
+                        "4"));
+    // A long ring of loops
+    EXPECT_TRUE(isFreed("{% set l = [1, 2, h] %}{% for x in l %}{% for y in l %}{% do l.append(loop) %}{% break %}{% endfor %}"
+                        "{% if loop.index == 100 %}{% break %}{% endif %}{% endfor %}{{ l|length }}",
+                        "103"));
+    // Many items before the loop
+    EXPECT_TRUE(isFreed("{% set l = [h] %}{% for i in range(5000) %}{% do l.append([i]) %}{% endfor %}"
+                        "{% for x in l %}{% do l.append(loop) %}{% break %}{% endfor %}{{ l|length }}",
+                        "5002"));
+    // A kept loop in no cycle is freed with what holds it
+    EXPECT_TRUE(isFreed("{% set k = [] %}{% for x in [1, [h], 2] %}{% do k.append(loop) %}{% break %}{% endfor %}{{ k[0].length }}", "3"));
+}
+
+// The host may free a loop object on a thread of its own while the render that made it keeps other loops and ends
+// (docs/tasks/0751)
+TEST(ExpressionTest, KeptLoopFreedOnAnotherThread)
+{
+    TemplateEnv env;
+    env.GetSettings().extensions.doStatement = true;
+    std::vector<std::thread> threads;
+    ValuesMap params;
+    params["give"] = MakeCallable(
+        [&threads](const GenericMap& loop) {
+            threads.emplace_back([held = std::make_unique<GenericMap>(loop)]() mutable { held.reset(); });
+            return std::string();
+        },
+        ArgInfo{ "loop" });
+    Template tpl(&env);
+    ASSERT_TRUE(tpl.Load("{% set l = [] %}{% for i in range(50) %}{% for x in [1, l] %}{% if loop.first %}{% do l.append(loop) %}{{ give(loop) }}{% endif %}"
+                         "{% endfor %}{% if i is odd %}{% do l.clear() %}{% endif %}{% endfor %}ok")
+                    .has_value());
+    const auto result = tpl.RenderAsString(params);
+    for (auto& thread : threads)
+    {
+        thread.join();
+    }
+    ASSERT_TRUE(result.has_value()) << result.error().ToString();
+    EXPECT_EQ("ok", *result);
 }
 
 // Freeing a cycle releases what it holds, and a list the caller still holds keeps its items

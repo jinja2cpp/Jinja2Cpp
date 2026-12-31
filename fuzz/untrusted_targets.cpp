@@ -299,7 +299,7 @@ std::string NewCanary()
     }
     return canary;
 }
-// The self-check of .github/workflows/fuzz.yml (docs/tasks/0267): with JINJA2CPP_FUZZ_INJECT_SLOW set, an input that
+// The self-check of .github/workflows/fuzz-replay.yml (docs/tasks/0267): with JINJA2CPP_FUZZ_INJECT_SLOW set, an input that
 // starts with SlowSeed hangs, so the job can show that a timeout of this target fails it
 constexpr std::string_view SlowSeed = "\xFFjinja2cpp-fuzz-slow-seed";
 

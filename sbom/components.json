@@ -637,11 +637,11 @@
     {
       "id": "python-markupsafe",
       "name": "MarkupSafe",
-      "version": "3.0.3",
+      "version": "3.0.4",
       "license": "BSD-3-Clause",
       "supplier": "Pallets",
       "url": "https://github.com/pallets/markupsafe",
-      "purl": "pkg:pypi/markupsafe@3.0.3",
+      "purl": "pkg:pypi/markupsafe@3.0.4",
       "delivery": "system",
       "role": "test",
       "also_roles": ["mandatory"],
@@ -651,7 +651,7 @@
       "used_for": "Jinja2's escaping dependency, pinned with it; the Python module's Markup, which is jinja2cpp.Markup (0248 plan D6)",
       "why": "Transitive dependency of the oracle; the module shares Jinja2's Markup type, so that Markup crosses between the two",
       "lighten": "Not part of the library's build; only the Python module needs it, at run time",
-      "evidence": [{"file": "test/parity/requirements.in", "contains": ["markupsafe==3.0.3"]}, {"file": "pyproject.toml", "contains": ["markupsafe>=2.0"]}]
+      "evidence": [{"file": "test/parity/requirements.in", "contains": ["markupsafe==3.0.4"]}, {"file": "pyproject.toml", "contains": ["markupsafe>=2.0"]}]
     },
     {
       "id": "python-pytest",

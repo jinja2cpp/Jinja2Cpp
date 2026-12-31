@@ -239,6 +239,20 @@ public:
     // IntrusivePtr's hooks
     // NOLINTNEXTLINE(readability-identifier-naming)
     friend void intrusive_ptr_add_ref(const ValueObject* obj) noexcept { obj->m_refCount.fetch_add(1, std::memory_order_relaxed); }
+    // A reference to an object that another thread may be letting go of, which the caller knows not to be freed yet
+    // (KeptLoops): false when the last reference has gone, and then none is taken
+    [[nodiscard]] bool TryAddRef() const noexcept
+    {
+        auto count = m_refCount.load(std::memory_order_relaxed);
+        while (count != 0)
+        {
+            if (m_refCount.compare_exchange_weak(count, count + 1, std::memory_order_acquire, std::memory_order_relaxed))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
     // NOLINTNEXTLINE(readability-identifier-naming)
     friend void intrusive_ptr_release(const ValueObject* obj) noexcept
     {
@@ -878,6 +892,8 @@ struct IMapAccessor : ValueObject
     // Whether the names are attributes of an object (a user-provided map, such as a reflected
     // struct) rather than the keys of a dict, which Python's getattr does not see
     [[nodiscard]] virtual bool HasAttributes() const { return false; }
+    // A JSON document's object the template has not changed: its items are data, never callables
+    [[nodiscard]] virtual bool IsJsonObject() const { return false; }
     // See IListAccessor::GetIdentity
     [[nodiscard]] virtual const void* GetIdentity() const { return this; }
     // See IListAccessor::GetMutableItems
@@ -922,6 +938,9 @@ struct IMapAccessor : ValueObject
     [[nodiscard]] virtual const IEngineHostObject* GetHostObject() const { return nullptr; }
     // The dict a read-only mappingproxy (a dict view's `mapping`, docs/tasks/0523) reads; null for the others
     [[nodiscard]] virtual const InternalValue* GetProxiedMapping() const { return nullptr; }
+    // The names whose values are known already. A `loop` leaves out those it would fetch items for, which runs code of the
+    // template (its filter, a generator) earlier than the loop itself does
+    [[nodiscard]] virtual std::vector<std::string> GetKnownKeys() const { return GetKeys(); }
 };
 
 // A non-owning view of a list: code outside internal_value.* reads list values through it,
@@ -1135,6 +1154,7 @@ public:
     [[nodiscard]] InternalValue GetValueByName(const std::string& name) const;
     [[nodiscard]] const void* GetIdentity() const { return m_accessor ? m_accessor->GetIdentity() : nullptr; }
     [[nodiscard]] bool HasAttributes() const { return m_accessor != nullptr && m_accessor->HasAttributes(); }
+    [[nodiscard]] bool IsJsonObject() const { return m_accessor != nullptr && m_accessor->IsJsonObject(); }
     [[nodiscard]] std::vector<KeyValuePair> GetEntries() const;
     [[nodiscard]] std::vector<KeyValuePair> GetItemEntries() const;
     [[nodiscard]] InternalValueList GetKeyValues() const;

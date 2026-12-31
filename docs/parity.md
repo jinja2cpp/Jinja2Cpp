@@ -18,7 +18,7 @@ Snapshot of `python3 test/parity/generate.py --report` (Jinja2 3.1.6, Nov 2026):
 
 | area | cases | match | output | rejects | accepts | unsupported | platform | crash | tasks |
 |---|---|---|---|---|---|---|---|---|---|
-| autoescape | 219 | 214 | 5 | 0 | 0 | 0 | 0 | 0 | 0724 |
+| autoescape | 220 | 214 | 6 | 0 | 0 | 0 | 0 | 0 | 0724, 0739 |
 | calls | 83 | 82 | 1 | 0 | 0 | 0 | 0 | 0 | 0214 |
 | custom | 28 | 28 | 0 | 0 | 0 | 0 | 0 | 0 |  |
 | errors | 129 | 129 | 0 | 0 | 0 | 0 | 0 | 0 |  |
@@ -28,19 +28,19 @@ Snapshot of `python3 test/parity/generate.py --report` (Jinja2 3.1.6, Nov 2026):
 | i18n | 73 | 73 | 0 | 0 | 0 | 0 | 0 | 0 |  |
 | literals | 176 | 175 | 0 | 0 | 1 | 0 | 0 | 0 | 0569 |
 | loader | 258 | 256 | 1 | 0 | 1 | 0 | 0 | 0 | 0165, 0494 |
-| methods | 335 | 326 | 4 | 4 | 1 | 0 | 0 | 0 | 0178, 0403, 0587 |
-| operators | 305 | 300 | 0 | 3 | 2 | 0 | 0 | 0 | 0178, 0545 |
+| methods | 338 | 329 | 4 | 4 | 1 | 0 | 0 | 0 | 0178, 0403, 0587 |
+| operators | 308 | 300 | 2 | 3 | 3 | 0 | 0 | 0 | 0178, 0545, 0745, 0755 |
 | options | 35 | 35 | 0 | 0 | 0 | 0 | 0 | 0 |  |
 | output | 38 | 38 | 0 | 0 | 0 | 0 | 0 | 0 |  |
 | policies | 43 | 43 | 0 | 0 | 0 | 0 | 0 | 0 |  |
 | sequences | 47 | 47 | 0 | 0 | 0 | 0 | 0 | 0 |  |
 | statements | 1068 | 1046 | 21 | 1 | 0 | 0 | 0 | 0 | 0165, 0214, 0366, 0390, 0399, 0446, 0545, 0675, 0716, 0736 |
-| string_filters | 544 | 544 | 0 | 0 | 0 | 0 | 0 | 0 |  |
-| subscripts | 168 | 167 | 0 | 1 | 0 | 0 | 0 | 0 | 0536 |
-| tests | 95 | 92 | 2 | 1 | 0 | 0 | 0 | 0 | 0101, 0653 |
-| undefined | 168 | 168 | 0 | 0 | 0 | 0 | 0 | 0 |  |
+| string_filters | 550 | 550 | 0 | 0 | 0 | 0 | 0 | 0 |  |
+| subscripts | 174 | 172 | 0 | 2 | 0 | 0 | 0 | 0 | 0536, 0747 |
+| tests | 96 | 92 | 3 | 1 | 0 | 0 | 0 | 0 | 0101, 0653, 0755 |
+| undefined | 170 | 170 | 0 | 0 | 0 | 0 | 0 | 0 |  |
 | whitespace | 59 | 59 | 0 | 0 | 0 | 0 | 0 | 0 |  |
-| **total** | **4552** | **4500** | **35** | **12** | **5** | **0** | **0** | **0** | |
+| **total** | **4574** | **4516** | **39** | **13** | **6** | **0** | **0** | **0** | |
 
 *output*: both render, text differs. *rejects*: C++ errors on a valid template.
 *accepts*: C++ renders a template Jinja2 rejects. *unsupported*: needs an Environment
@@ -406,7 +406,7 @@ file and every consumer reads it from there:
 | What | Pinned in | Read by |
 |---|---|---|
 | Python minor version (3.12, Unicode 15.0) | `.python-version` | the five workflows through `python-version-file`; `scripts/gen_unicode_printable.py` and `gen_unicode_names.py` (`ORACLE_PYTHON`); `JINJA2CPP_ORACLE_PYTHON` in `jinja2cpp/version.h`; `sbom/components.json` evidence |
-| Jinja2 (3.1.6) and MarkupSafe (3.0.3) | `test/parity/requirements.txt` | `test/parity/generate.py`; `JINJA2CPP_ORACLE_JINJA2` in `jinja2cpp/version.h`; the workflows' `pip install -r` |
+| Jinja2 (3.1.6) and MarkupSafe (3.0.4) | `test/parity/requirements.txt` | `test/parity/generate.py`; `JINJA2CPP_ORACLE_JINJA2` in `jinja2cpp/version.h`; the workflows' `pip install -r` |
 
 `jinja2cpp/version.h` exposes `JINJA2CPP_ORACLE_PYTHON` (`"3.12"`) and `JINJA2CPP_ORACLE_JINJA2`
 (`"3.1.6"`) as string macros, so a consumer can see which Python and Jinja2 the build

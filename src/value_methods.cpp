@@ -67,7 +67,7 @@ namespace
 
 std::string TypeName(const InternalValue& val)
 {
-    return Apply<visitors::PythonTypeNameGetter>(val);
+    return visitors::PythonTypeName(val);
 }
 
 // Python's == (1 == 1.0, 'a' == 'a' across string kinds)
@@ -2027,6 +2027,17 @@ struct StrOps
         return *idx >= -count && *idx < count;
     }
 
+    // The class whose __getitem__ raises: a named tuple (groupby's groups) is a tuple, a Markup a string
+    static std::string SequenceName(const InternalValue& value)
+    {
+        if (IsStringValue(value))
+        {
+            return "string";
+        }
+        const auto list = AsList(value);
+        return list && list->GetFieldNames() ? "tuple" : TypeName(value);
+    }
+
     // A str key of a str, list, tuple or range: Python's TypeError
     static void ThrowIfSequence(const InternalValue& value)
     {
@@ -2037,8 +2048,7 @@ struct StrOps
         const auto list = AsList(value);
         if ((list && list->GetIteratorKind() == IteratorKind::None) || value.Kind() == ValueKind::KeyValuePair)
         {
-            // A named tuple (groupby's groups) is a tuple
-            Raise((list && list->GetFieldNames() ? std::string("tuple") : TypeName(value)) + " indices must be integers or slices, not str");
+            Raise(SequenceName(value) + " indices must be integers or slices, not str");
         }
     }
 
@@ -2089,7 +2099,7 @@ struct StrOps
             }
             if (value.Kind() == ValueKind::List || value.Kind() == ValueKind::String)
             {
-                Raise(TypeName(value) + " index out of range");
+                Raise(SequenceName(value) + " index out of range");
             }
             Raise("'" + TypeName(value) + "' object is not subscriptable");
         }
@@ -4764,7 +4774,7 @@ void ThrowNoAttribute(const InternalValue& obj, const std::string& name)
             throw UndefinedError(NoParentBlock(AsString(block)));
         }
     }
-    throw UndefinedError("'" + TypeName(obj) + " object' has no attribute '" + name + "'");
+    throw UndefinedError("'" + ObjectTypeRepr(obj) + "' has no attribute '" + name + "'");
 }
 
 } // namespace methods

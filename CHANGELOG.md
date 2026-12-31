@@ -119,7 +119,12 @@ the deprecated names. In short, besides the entries below:
   `key_eq` and `get_allocator`, and no longer converts to `std::unordered_map<std::string, Value>&`.
   The library's SOVERSION is now 2.
 - `jinja2::Reflect` accepts `nlohmann::ordered_json` (nlohmann 3.9 and later), whose objects
-  keep document order; `nlohmann::json` objects iterate sorted, as before.
+  keep document order; `nlohmann::json` objects iterate sorted, as before. A view of an
+  object of 64 members or more indexes its keys after a few lookups, in memory `maxRenderMemory`
+  does not count (docs/tasks/0732); a library of your own whose lookups
+  scan the members gets the same by adding `MemberAt` to its `JsonTraits`.
+- Ordering by an undefined item (`[u, 1]|sort`, `[u] < [1]`) fails with `ErrorCode::UndefinedError`,
+  as in Python, no longer with `TemplateRuntimeError` (docs/tasks/0720).
 
 - Boost is no longer a dependency of the library (docs/tasks/0230). The installed package
   names no Boost in any dependencies mode: the internal mode no longer installs Boost's
