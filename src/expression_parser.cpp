@@ -753,6 +753,14 @@ void ConsumeSlice(NodeArena& nodes, NodeRef<Expression> parent, NodeRef<Expressi
 
 namespace
 {
+// `operand | filter`
+NodeRef<Expression> MakeFiltered(NodeArena& nodes, NodeRef<Expression> operand, NodeRef<ExpressionFilter> filter)
+{
+    const NodeRef<Expression> result = nodes.Make<FilteredExpression>(nodes, operand, filter);
+    ConsumeSlice(nodes, result, operand);
+    return result;
+}
+
 // One `~` run as one node, emptying `operands`. Kept out of ParseBinary: inlined there it grew
 // the function past what the compiler inlines into it, which every expression paid for at Load
 JINJA2CPP_NOINLINE_INLINE NodeRef<Expression> MakeConcat(NodeArena& nodes, SmallVectorBase<NodeRef<Expression>>& operands)
@@ -1208,9 +1216,7 @@ ExpressionParser::ParseResult<NodeRef<Expression>> ExpressionParser::ParseFilter
             {
                 return MakeUnexpected(filter.error());
             }
-            const NodeRef<Expression> operand = *result;
-            result = NodeRef<Expression>(m_nodes.Make<FilteredExpression>(m_nodes, operand, *filter));
-            ConsumeSlice(m_nodes, *result, operand);
+            result = MakeFiltered(m_nodes, *result, *filter);
         }
         else if (lexer.EatIfEqual(Keyword::Is))
         {
@@ -1218,12 +1224,7 @@ ExpressionParser::ParseResult<NodeRef<Expression>> ExpressionParser::ParseFilter
             {
                 return MakeParseError(ErrorCode::RecursionLimitExceeded, opTok);
             }
-            const NodeRef<Expression> operand = *result;
-            result = ParseTest(lexer, operand);
-            if (result)
-            {
-                ConsumeSlice(m_nodes, *result, operand);
-            }
+            result = ParseTest(lexer, *result);
         }
         else if (lexer.EatIfEqual('('))
         {
@@ -1351,6 +1352,7 @@ ExpressionParser::ParseResult<NodeRef<Expression>> ExpressionParser::ParseTest(L
     {
         result = m_nodes.Make<UnaryExpression>(UnaryExpression::LogicalNot, result);
     }
+    ConsumeSlice(m_nodes, result, valueRef);
 
     return result;
 }
