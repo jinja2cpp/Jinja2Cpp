@@ -1421,7 +1421,7 @@ bool LoopState::KnowsLength() const
     }
     const auto map = AsMap(lengthOf);
     const auto* loop = map ? dynamic_cast<const LoopAccessor*>(map->GetAccessor()) : nullptr;
-    return loop && loop->State()->listSize && !loop->State()->sizeOfList;
+    return loop != nullptr && loop->State()->listSize && !loop->State()->sizeOfList;
 }
 
 GenericMap LoopAccessor::CreateGenericMap() const

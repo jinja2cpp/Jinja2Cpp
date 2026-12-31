@@ -2447,6 +2447,8 @@ TEST_F(TemplateModuleTest, SharedCopiesAreNotNestedTooDeep)
         "{% set _ns.c = cycler([{'a': _ns.c}]) %}",
         "{% for x in [_ns.c, 1] %}{% set _ns.c = loop %}{% endfor %}",
     };
+    // The pairs of dictsort are levels too: 400 of each are over the limit only together
+    EXPECT_FALSE(!!Load("{% set _ns = namespace(c=0, l=[]) %}{% for i in range(400) %}{% set _ns.c = cycler(({'a': _ns.c}|dictsort)[0]) %}{% set _ = _ns.l.append(_ns.c) %}{% endfor %}{% set l = _ns.l %}").MakeModule());
     for (const auto* step : steps)
     {
         for (const auto exports : { jinja2::ModuleExports::Copies, jinja2::ModuleExports::Objects })

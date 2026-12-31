@@ -162,24 +162,15 @@ public:
         CheckStack();
         if (m_objects)
         {
-            // An undefined value the host's own (UndefinedToHost owns its strings), a dictsort pair as the
-            // 2-tuple it is in Python
+            // An undefined value the host's own (UndefinedToHost owns its strings)
             if (const auto* undefined = GetIf<UndefinedValue>(&value))
             {
                 return UndefinedToHost(*undefined);
             }
-            if (const auto* pair = GetIf<KeyValuePair>(&value))
-            {
-                ValuesList items;
-                items.reserve(2);
-                items.push_back(Copy(pair->key));
-                items.push_back(Copy(pair->value));
-                return MakeOwnedTuple(std::move(items));
-            }
         }
-        else if (const auto* pair = GetIf<KeyValuePair>(&value))
+        if (const auto* pair = GetIf<KeyValuePair>(&value))
         {
-            return ValuesMap{ { "key", Copy(pair->key) }, { "value", Copy(pair->value) } };
+            return CopyPair(*pair);
         }
         // A string may view the template's source, which a Load replaces, or the module's
         // params: the host gets its own copy, a Markup kept a Markup
@@ -203,6 +194,25 @@ public:
     }
 
 private:
+    // A dictsort pair: the 2-tuple it is in Python in Objects mode. A level like any container, so that a chain of objects
+    // through pairs is as deep as it counts (CopyObject)
+    Value CopyPair(const KeyValuePair& pair)
+    {
+        Enter(nullptr);
+        auto key = Copy(pair.key);
+        auto item = Copy(pair.value);
+        Leave(nullptr);
+        if (!m_objects)
+        {
+            return ValuesMap{ { "key", std::move(key) }, { "value", std::move(item) } };
+        }
+        ValuesList items;
+        items.reserve(2);
+        items.push_back(std::move(key));
+        items.push_back(std::move(item));
+        return MakeOwnedTuple(std::move(items));
+    }
+
     Value CopyMapOrObject(const InternalValue& value, const MapRef& map)
     {
         // A namespace, a cycler and a joiner stay the module's: the host reads and calls the object itself
