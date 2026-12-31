@@ -1,5 +1,5 @@
 ---
-status: open
+status: in-progress
 priority: high
 area: release
 depends: [0006, 0622]
@@ -43,3 +43,11 @@ hashes in one command, and the submission sheet has no empty cell, so that tag d
 
 **Next.** Registries review at their own pace, so for some weeks after the tag the ways to install 2.0 differ by manager.
 0743 keeps the website true during that time.
+
+**Progress (2026-12-31).** Items 1 to 6 and 8 are done: `packaging/vcpkg/`, `packaging/conan/`, `.bcr/`,
+`prepare.py --release`, [SUBMISSIONS.md](../../packaging/SUBMISSIONS.md) and the decisions in
+`docs/project-support.md`. The recipes name the tag `v2.0.0` of release-2.0.md section 7: before, they named
+`2.0.0`, on which the PyPI publish job does not run. Locally (Linux, GCC 13) the vcpkg port with its features,
+the Conan package (static and shared) and the Bazel registry entry built and passed their consumers; macOS,
+Windows and Boost big integers under Conan run in `packaging.yml`. Open: item 7 (Ruslan, 0712) and
+**Done when**, which needs the release candidate's archive.

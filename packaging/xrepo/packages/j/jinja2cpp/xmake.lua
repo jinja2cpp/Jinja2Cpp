@@ -3,7 +3,7 @@ package("jinja2cpp")
     set_description("C++ implementation of the Jinja2 template engine")
     set_license("MPL-2.0")
 
-    add_urls("https://github.com/jinja2cpp/Jinja2Cpp/archive/refs/tags/$(version).tar.gz")
+    add_urls("https://github.com/jinja2cpp/Jinja2Cpp/archive/refs/tags/v$(version).tar.gz")
     add_versions("2.0.0", "0000000000000000000000000000000000000000000000000000000000000000")
 
     add_deps("cmake", "ninja")

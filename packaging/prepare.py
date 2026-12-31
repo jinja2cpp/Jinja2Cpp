@@ -9,7 +9,7 @@
 copy of packaging/ into DIR whose jinja2cpp source is an archive of HEAD (DIR/Jinja2Cpp-<v>.tar.gz)
 instead of the release archive, which does not exist before the tag, and a Bazel registry
 (DIR/bcr-registry) made from .bcr/. --release is the tag-day step: it downloads the archive of TAG
-(default: the project version) and writes its hashes into every recipe, in place, or into a copy
+(default: v<project version>) and writes its hashes into every recipe, in place, or into a copy
 with --out.
 """
 import argparse
@@ -68,6 +68,11 @@ def find(path, pattern, what):
 
 def project_version():
     return find("CMakeLists.txt", r"project\(Jinja2Cpp VERSION ([0-9.]+)\)", "project version")
+
+
+def release_tag(version):
+    """The tag of docs/release-2.0.md section 7; the PyPI, WebAssembly and comparison workflows run on v* tags."""
+    return f"v{version}"
 
 
 def source_hashes(rel, kind):
@@ -141,6 +146,10 @@ def check():
             problems.append(f"packaging/{rel}: does not name version {version}")
         if not RELEASE_URL.search(text):
             problems.append(f"packaging/{rel}: no release archive URL")
+        elif any("/tags/v" not in url for url in RELEASE_URL.findall(text)):
+            problems.append(f"packaging/{rel}: the release URL does not name the tag {release_tag('<version>')}")
+    if 'REF "v${VERSION}"' not in read(PACKAGING / VCPKG_PORT):
+        problems.append(f"packaging/{VCPKG_PORT}: REF is not the release tag")
     if not RELEASE_URL.search(read(PACKAGING / CONAN_DATA)):
         problems.append(f"packaging/{CONAN_DATA}: no release archive URL")
     if json.loads(read(PACKAGING / "vcpkg/ports/jinja2cpp/vcpkg.json"))["version"] != version:
@@ -179,7 +188,7 @@ def digest(path, kind):
 def stage_bcr(out, version):
     """A registry holding the module as .bcr/ and the Publish to BCR app would add it, from HEAD."""
     owner, repo = REPOSITORY.split("/")
-    values = {"{OWNER}": owner, "{REPO}": repo, "{VERSION}": version, "{TAG}": version}
+    values = {"{OWNER}": owner, "{REPO}": repo, "{VERSION}": version, "{TAG}": release_tag(version)}
 
     def fill(name):
         text = read(BCR / name)
@@ -236,10 +245,10 @@ def stage(out):
 
 def release(tag, out, archive):
     version = project_version()
-    tag = tag or version
+    tag = tag or release_tag(version)
     # recipes name their version; another tag's hashes belong in a copy only (a rehearsal)
-    if tag != version and not out:
-        sys.exit(f"the recipes are for {version}, not {tag}: give --out to rehearse with another tag")
+    if tag != release_tag(version) and not out:
+        sys.exit(f"the recipes are for {release_tag(version)}, not {tag}: give --out to rehearse with another tag")
     if archive:
         data = archive.read_bytes()
     else:
