@@ -7803,6 +7803,27 @@
    "env": {},
    "templates": {},
    "output": "inf%|-inf%|inf%"
+  },
+  {
+   "id": "methods.dict_fromkeys",
+   "template": "{{ {}.fromkeys([1, 2]) }}|{{ {'a': 1}.fromkeys('ab', 0) }}",
+   "context": {
+    "s": "Hello World",
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "csv": "a,b,,c",
+    "pad": "  x  "
+   },
+   "env": {},
+   "templates": {},
+   "output": "{1: None, 2: None}|{'a': 0, 'b': 0}"
   }
  ]
 }

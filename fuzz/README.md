@@ -154,7 +154,8 @@ in C++. Divergences only report. A sanitizer build of the replay cannot start un
 - **A long run**, by hand (docs/tasks/0752): `seconds` up to 16200 (a hosted job ends after 6 hours), `parallel` 4 so
   that pull requests keep their runners, and `keep_going`, which uses four processes and fuzzes on after a
   finding. Each target's job fails if it found anything; the reproducers are in its artifact and log. On a branch the new
-  inputs are an artifact too, as only runs on master feed the kept corpus.
+  inputs are an artifact too, as only runs on master feed the kept corpus. A long run on master makes the
+  nightly run wait for it, as the two share a concurrency group.
 
 - A red scheduled run opens a `nightly-red` issue (`scheduled-health.yml`,
   `scripts/scheduled_health.py`, docs/tasks/0612), which the merge steward reads.
