@@ -798,7 +798,7 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0738](0738-dict-filters-render-a-snapshot-when-a-value-changes-the-dict.md) | `xmlattr` and `urlencode` do not raise when a value changes the dict | python | low | open |
 | [0739](0739-markup-dict-keys.md) | A Markup used as a dict key comes back as a plain string | parity | low | open |
 | [0740](0740-sum-of-lists-is-quadratic.md) | `sum(start=[])` copies the list it builds for each item | perf | low | open |
-| [0741](0741-markupsafe-3-0-4-striptags.md) | MarkupSafe 3.0.4 strips tags by other rules than the pinned 3.0.3 | parity | low | open |
+| [0741](0741-markupsafe-3-0-4-striptags.md) | MarkupSafe 3.0.4 strips tags by other rules than the pinned 3.0.3 | parity | low | done |
 | [0742](0742-package-managers-ready-for-the-tag.md) | Have every package manager ready before the 2.0 tag | release | high | open |
 | [0743](0743-site-install-pages-after-the-tag.md) | Website: how to install 2.0 from each package manager | docs | high | open |
 | [0744](0744-fuzz-uncovered-input-surface.md) | Fuzz the input surface that no target reached | robustness | medium | done |
