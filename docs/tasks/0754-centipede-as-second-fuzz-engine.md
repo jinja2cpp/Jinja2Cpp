@@ -1,9 +1,10 @@
 ---
-status: open
+status: in-progress
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1243
 priority: medium
 area: robustness
 depends: [0752]
-touches: [.github/workflows/fuzz.yml, fuzz/CMakeLists.txt, fuzz/README.md]
+touches: [.github/workflows/fuzz.yml, fuzz/CMakeLists.txt, fuzz/README.md, fuzz/centipede.sh]
 ---
 # Try Centipede, FuzzTest's engine, on the targets we have
 
@@ -28,3 +29,14 @@ runs of 0752, then replay all three corpora through one coverage build.
 
 **Acceptance.** The bugs and the lines each engine reached alone are written down here, and either a nightly or weekly job runs
 Centipede, or this task says why not.
+
+**State.** `fuzz/centipede.sh` builds the engine and runs it, alone or beside libFuzzer; the `engine` input of `fuzz.yml` selects it. The
+first runs, on one machine with two processes per engine and the same seeds, edges counted by the same libFuzzer build:
+
+| target | minutes | seeds | with Centipede's inputs | with libFuzzer's |
+|---|---|---|---|---|
+| embed | 4 | 54,650 | 63,046 | 61,004 |
+| untrusted | 4 | 72,425 | 74,481 | 73,456 |
+
+Centipede alone found one bug in them: the name of a missing attribute was copied into the undefined value of every item and
+counted against no limit, so a 65-byte template took 3 GB under a 64 MB `maxRenderMemory` (fixed in the same PR).

@@ -156,6 +156,10 @@ in C++. Divergences only report. A sanitizer build of the replay cannot start un
   finding. Each target's job fails if it found anything; the reproducers are in its artifact and log. On a branch the new
   inputs are an artifact too, as only runs on master feed the kept corpus. A long run on master makes the
   nightly run wait for it, as the two share a concurrency group.
+- **Another engine**, by hand (docs/tasks/0754): `engine: centipede` runs Centipede, the engine of
+  [FuzzTest](https://github.com/google/fuzztest), on the same targets, mutator and corpus. `compare` runs it beside libFuzzer
+  with half of the processes each and writes the code edges and findings of both to the summary. `fuzz/centipede.sh` does the
+  same locally; it builds the engine with Bazel, and the targets link it with `-DJINJA2CPP_FUZZ_ENGINE=<library>`.
 
 - A red scheduled run opens a `nightly-red` issue (`scheduled-health.yml`,
   `scripts/scheduled_health.py`, docs/tasks/0612), which the merge steward reads.
