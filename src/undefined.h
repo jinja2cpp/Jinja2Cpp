@@ -127,10 +127,10 @@ inline const UndefinedInfo* GetUndefinedInfo(const InternalValue& val)
     return undef ? undef->info : nullptr;
 }
 
-// Python's message for the missing name, as UndefinedError reports it
 // An undefined value of `info`, whose long texts count against the render's memory budget
 InternalValue MakeUndefinedValue(UndefinedInfo info);
 
+// Python's message for the missing name, as UndefinedError reports it
 std::string UndefinedMessage(const UndefinedInfo& info);
 // What DebugUndefined prints: {{ name }}, {{ no such element: dict object['key'] }} or
 // {{ undefined value printed: hint }}
