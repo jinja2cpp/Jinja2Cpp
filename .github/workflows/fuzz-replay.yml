@@ -1,0 +1,193 @@
+name: fuzz-replay
+
+# The pull-request half of the fuzzing (docs/tasks/0185, fuzz/README.md): every target of fuzz/ runs once over the
+# corpus the nightly run kept (fuzz.yml), plus the seeds, and generates nothing new, so the verdict depends only on the
+# change: a known input that now crashes fails the job and is uploaded.
+# One job per way the library is compiled, not one per target: 13 jobs spent 94 runner-minutes on building nearly the
+# same library and 15 on the replay, and held up to 13 of the 20 runners (docs/tasks/0162).
+# A new target needs a "Replay" step here and its seeds in .github/actions/replay-fuzz-target.
+
+on:
+  pull_request:
+    branches:
+      - master
+      - main
+    paths:
+      - 'src/**'
+      - 'include/**'
+      - 'fuzz/**'
+      - 'CMakeLists.txt'
+      - 'cmake/c_api.cmake'
+      - 'thirdparty/**'
+      - '.github/workflows/fuzz-replay.yml'
+      - '.github/actions/replay-fuzz-target/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  replay:
+    name: fuzz replay (${{ matrix.library }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+
+    strategy:
+      fail-fast: false
+      matrix:
+        # core: no big-integer backend, no C API; `cache` names the entry the nightly jobs of the same library save.
+        # render runs with the Boost big-integer backend, so that `**` and the size caps on big values are fuzzed too
+        # (docs/tasks/0272); c_api drives the C API's shared library (docs/tasks/0618)
+        include:
+          - library: core
+            targets: untrusted parse render_wide metadata prompt_escape host loader alloc_failure embed data tools
+            cache: shared-none
+          - library: bigint
+            targets: render
+            cache: render-bigint
+          - library: c-api
+            targets: c_api
+            cache: c_api-none
+
+    env:
+      # As in fuzz.yml: a process that runs many inputs keeps freed memory resident (docs/tasks/0647)
+      ASAN_OPTIONS: quarantine_size_mb=64
+
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+    - name: Install toolchain
+      uses: ./.github/actions/install-toolchain
+      with:
+        compiler: clang-18
+
+    - uses: ./.github/actions/setup-ccache
+      with:
+        key: fuzz-clang-18-${{ matrix.cache }}
+
+    - name: Configure
+      run: |
+        cmake -S . -B build -G Ninja \
+          -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+          -DJINJA2CPP_DEPS_MODE=internal \
+          -DJINJA2CPP_WITH_SANITIZERS=address+undefined \
+          -DJINJA2CPP_WITH_BIGINT=${{ matrix.library == 'bigint' && 'boost' || 'none' }} \
+          -DJINJA2CPP_BUILD_FUZZERS=ON \
+          -DJINJA2CPP_BUILD_C_API=${{ matrix.library == 'c-api' && 'ON' || 'OFF' }} \
+          -DJINJA2CPP_BUILD_CLI=${{ matrix.library == 'core' && 'ON' || 'OFF' }} \
+          -DJINJA2CPP_CHECK_SLOTS=ON \
+          -DJINJA2CPP_BUILD_TESTS=OFF \
+          -DJINJA2CPP_STRICT_WARNINGS=OFF
+
+    - name: Build
+      id: build
+      env:
+        TARGETS: ${{ matrix.targets }}
+      run: |
+        read -ra names <<< "$TARGETS"
+        cmake --build build --parallel --target "${names[@]/#/jinja2cpp_fuzz_}"
+
+    # The limits-on target must fail the job on a slow input: an input the target hangs on when
+    # JINJA2CPP_FUZZ_INJECT_SLOW is set (untrusted_targets.cpp) has to make the replay fail
+    - name: Check that a slow input fails the job
+      if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.library == 'core' }}
+      run: |
+        mkdir -p slow-seed
+        printf '\xffjinja2cpp-fuzz-slow-seed' > slow-seed/slow
+        if JINJA2CPP_FUZZ_INJECT_SLOW=1 python3 fuzz/replay_corpus.py build/fuzz/jinja2cpp_fuzz_untrusted slow-seed \
+            --strict --timeout 5 --artifacts slow-artifacts --log slow.log > slow-out.log 2>&1; then
+          cat slow-out.log
+          echo "::error::the injected slow seed did not fail the replay of the limits-on target"
+          exit 1
+        fi
+        grep -q 'timeouts: 1' slow-out.log || { cat slow-out.log; echo "::error::the injected slow seed failed for another reason"; exit 1; }
+        echo "injected slow seed: replay failed on its timeout, as it must" >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Replay untrusted
+      if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.library == 'core' }}
+      uses: ./.github/actions/replay-fuzz-target
+      with:
+        target: untrusted
+
+    - name: Replay parse
+      if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.library == 'core' }}
+      uses: ./.github/actions/replay-fuzz-target
+      with:
+        target: parse
+
+    - name: Replay render_wide
+      if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.library == 'core' }}
+      uses: ./.github/actions/replay-fuzz-target
+      with:
+        target: render_wide
+
+    - name: Replay metadata
+      if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.library == 'core' }}
+      uses: ./.github/actions/replay-fuzz-target
+      with:
+        target: metadata
+
+    - name: Replay prompt_escape
+      if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.library == 'core' }}
+      uses: ./.github/actions/replay-fuzz-target
+      with:
+        target: prompt_escape
+
+    - name: Replay host
+      if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.library == 'core' }}
+      uses: ./.github/actions/replay-fuzz-target
+      with:
+        target: host
+
+    - name: Replay loader
+      if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.library == 'core' }}
+      uses: ./.github/actions/replay-fuzz-target
+      with:
+        target: loader
+
+    - name: Replay alloc_failure
+      if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.library == 'core' }}
+      uses: ./.github/actions/replay-fuzz-target
+      with:
+        target: alloc_failure
+
+    - name: Replay embed
+      if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.library == 'core' }}
+      uses: ./.github/actions/replay-fuzz-target
+      with:
+        target: embed
+
+    - name: Replay data
+      if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.library == 'core' }}
+      uses: ./.github/actions/replay-fuzz-target
+      with:
+        target: data
+
+    - name: Replay tools
+      if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.library == 'core' }}
+      uses: ./.github/actions/replay-fuzz-target
+      with:
+        target: tools
+
+    - name: Replay render
+      if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.library == 'bigint' }}
+      uses: ./.github/actions/replay-fuzz-target
+      with:
+        target: render
+
+    - name: Replay c_api
+      if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.library == 'c-api' }}
+      uses: ./.github/actions/replay-fuzz-target
+      with:
+        target: c_api
+
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      if: always()
+      with:
+        name: fuzz-replay-${{ matrix.library }}
+        path: artifacts/
+        if-no-files-found: ignore

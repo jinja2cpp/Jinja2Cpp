@@ -1,14 +1,11 @@
 name: fuzz
 
 # libFuzzer with ASan and UBSan over the targets in fuzz/ (docs/tasks/0003, fuzz/README.md),
-# in two modes (docs/tasks/0185):
-# - Pull requests that touch the engine replay the corpus the nightly run kept, plus the
-#   seeds, once per input and generate nothing new, so the verdict depends only on the
-#   change: a known input that now crashes fails the job and is uploaded.
-# - Nightly on master (and on demand on any branch) the fuzzer generates new inputs from that
-#   corpus for an hour per target; the minimized corpus is saved to the Actions cache for the
-#   next runs, and the differential check against Python Jinja2 runs over the render corpus
-#   (report only). A crash it finds fails that run, not a pull request.
+# nightly on master and on demand on any branch: the fuzzer generates new inputs from the kept
+# corpus for an hour per target; the minimized corpus is saved to the Actions cache for the
+# next runs, and the differential check against Python Jinja2 runs over the render corpus
+# (report only). A crash it finds fails that run, not a pull request: those replay the kept
+# corpus and generate nothing new (fuzz-replay.yml, docs/tasks/0185).
 # The template targets (parse, render, render_wide and the limits-on ones) mutate with the
 # structure-aware mutator of fuzz/template_mutator.h (docs/tasks/0095); `mutator: bytes` on a manual
 # run turns it off, to compare the two in one time budget. The nightly differential check also
@@ -20,20 +17,10 @@ name: fuzz
 # A red scheduled run opens a `nightly-red` issue (scheduled-health.yml, docs/tasks/0612).
 
 on:
-  pull_request:
-    branches:
-      - master
-      - main
-    paths:
-      - 'src/**'
-      - 'include/**'
-      - 'fuzz/**'
-      - 'CMakeLists.txt'
-      - 'cmake/c_api.cmake'
-      - 'thirdparty/**'
-      - '.github/workflows/fuzz.yml'
   schedule:
-    - cron: '17 2 * * *'
+    # GitHub started it up to seven hours late (02:17 came at 09:20-09:55 UTC in 2026-12), when pull requests
+    # need the runners; from the evening before, a late start is still at night (docs/tasks/0162)
+    - cron: '17 19 * * *'
   workflow_dispatch:
     inputs:
       seconds:
@@ -80,7 +67,6 @@ jobs:
         target: [parse, render, render_wide, metadata, prompt_escape, untrusted, host, loader, alloc_failure, c_api, embed, data, tools]
 
     env:
-      FUZZ_MODE: ${{ github.event_name == 'pull_request' && 'replay' || 'generate' }}
       FUZZ_SECONDS: ${{ github.event_name == 'schedule' && '3600' || inputs.seconds || '600' }}
       # Keep the corpus only from runs on master, so pull requests never feed it
       SAVE_CORPUS: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/master' }}
@@ -152,31 +138,7 @@ jobs:
     - name: Add seeds
       run: python3 fuzz/make_corpus.py $SEEDS corpus
 
-    # The limits-on target must fail the job on a slow input: an input the target hangs on when
-    # JINJA2CPP_FUZZ_INJECT_SLOW is set (untrusted_targets.cpp) has to make the replay fail
-    - name: Check that a slow input fails the job
-      if: matrix.target == 'untrusted'
-      run: |
-        mkdir -p slow-seed
-        printf '\xffjinja2cpp-fuzz-slow-seed' > slow-seed/slow
-        if JINJA2CPP_FUZZ_INJECT_SLOW=1 python3 fuzz/replay_corpus.py build/fuzz/jinja2cpp_fuzz_untrusted slow-seed \
-            --strict --timeout 5 --artifacts slow-artifacts --log slow.log > slow-out.log 2>&1; then
-          cat slow-out.log
-          echo "::error::the injected slow seed did not fail the replay of the limits-on target"
-          exit 1
-        fi
-        grep -q 'timeouts: 1' slow-out.log || { cat slow-out.log; echo "::error::the injected slow seed failed for another reason"; exit 1; }
-        echo "injected slow seed: replay failed on its timeout, as it must" >> "$GITHUB_STEP_SUMMARY"
-
-    - name: Replay corpus
-      if: env.FUZZ_MODE == 'replay'
-      run: |
-        python3 fuzz/replay_corpus.py build/fuzz/jinja2cpp_fuzz_${{ matrix.target }} corpus \
-          --artifacts artifacts --log fuzz.log --summary "$GITHUB_STEP_SUMMARY" \
-          ${{ env.STRICT == 'true' && '--strict' || '' }}
-
     - name: Fuzz
-      if: env.FUZZ_MODE == 'generate'
       shell: bash
       run: |
         mkdir -p artifacts

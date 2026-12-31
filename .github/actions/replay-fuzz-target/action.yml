@@ -1,0 +1,44 @@
+name: Replay a fuzz target
+description: >
+  Runs one built libFuzzer target of fuzz/ once over the corpus the nightly run kept for it, plus the
+  seeds, and generates nothing new (fuzz/replay_corpus.py, docs/tasks/0185). A finding fails the step and
+  its input is in artifacts/<target>.
+
+inputs:
+  target:
+    description: Target name, e.g. render_wide
+    required: true
+
+runs:
+  using: composite
+  steps:
+    # The entry holds the directory `corpus` (fuzz.yml saves it), so it is restored there for every target
+    - name: Clear the corpus of the target before
+      shell: bash
+      run: rm -rf corpus
+
+    - name: Restore corpus
+      uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      with:
+        path: corpus
+        key: fuzz-corpus-${{ inputs.target }}-${{ github.run_id }}
+        restore-keys: fuzz-corpus-${{ inputs.target }}-
+
+    - name: Replay
+      shell: bash
+      env:
+        TARGET: ${{ inputs.target }}
+      run: |
+        # The seeds and limits of each target, as in fuzz.yml: the targets with default settings report
+        # timeouts and out-of-memory inputs without failing, --strict makes both findings (docs/tasks/0267)
+        case "$TARGET" in
+          data|tools) seeds=(--documents "$TARGET"); strict=(--strict) ;;
+          untrusted|host|loader|alloc_failure|c_api|embed) seeds=(--prefix "$TARGET" --generated 500); strict=(--strict) ;;
+          parse|render|render_wide|metadata|prompt_escape) seeds=(--generated 500); strict=() ;;
+          *) echo "::error::unknown fuzz target $TARGET"; exit 1 ;;
+        esac
+        python3 fuzz/make_corpus.py "${seeds[@]}" corpus
+        echo "### $TARGET" >> "$GITHUB_STEP_SUMMARY"
+        mkdir -p "artifacts/$TARGET"
+        python3 fuzz/replay_corpus.py "build/fuzz/jinja2cpp_fuzz_$TARGET" corpus \
+          --artifacts "artifacts/$TARGET" --log "artifacts/$TARGET/fuzz.log" --summary "$GITHUB_STEP_SUMMARY" "${strict[@]}"
