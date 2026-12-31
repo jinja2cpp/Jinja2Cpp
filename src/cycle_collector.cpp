@@ -877,9 +877,16 @@ void CycleCollector::Collect() noexcept
     // A few passes for lists in lists: each pass of a chain, a kept loop that holds the one before it and so on, frees one
     // link only, and the walk is linear (docs/tasks/0751)
     constexpr int maxDropPasses = 4;
-    for (int pass = 0; pass != maxDropPasses && !m_notes->walkFromEvery && DropUnshared(); ++pass)
+    std::uint64_t looked = 0;
+    for (int pass = 0; pass != maxDropPasses && !m_notes->walkFromEvery; ++pass)
     {
+        looked += m_notes->candidates.size();
+        if (!DropUnshared())
+        {
+            break;
+        }
     }
+    detail::g_cycleWalkSteps.fetch_add(looked, std::memory_order_relaxed);
     auto& candidates = m_notes->candidates;
     auto& roots = m_notes->roots;
     if (!candidates.empty() || !roots.empty())

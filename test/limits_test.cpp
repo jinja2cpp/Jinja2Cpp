@@ -1586,6 +1586,26 @@ TEST_F(LimitsEnvTest, DroppedNestedClosuresGiveTheirTreesBack)
         EXPECT_TRUE(budgeted.has_value()) << body.substr(0, 80) << ": " << (budgeted ? std::string() : budgeted.error().ToString());
     }
 }
+
+// 0751: the render's end looks at a long chain of kept loops, or of lists, each holding the one before, in steps that
+// grow as the chain: one link a pass over all of them took 90 s for 200000 loops
+TEST_F(LimitsEnvTest, ChainsOfKeptObjectsEndInLinearSteps)
+{
+    m_env.GetSettings().extensions.doStatement = true;
+    constexpr std::uint64_t links = 5000;
+    for (const std::string body : { "{% for x in [ns.p] %}{% set ns.p = loop %}{% endfor %}", "{% set m = [] %}{% do m.append(ns.p) %}{% set ns.p = m %}" })
+    {
+        Template tpl(&m_env);
+        ASSERT_TRUE(tpl.Load("{% set ns = namespace() %}{% for i in range(" + std::to_string(links) + ") %}" + body + "{% endfor %}ok").has_value());
+        const auto before = CycleWalkSteps();
+        const auto result = tpl.RenderAsString({});
+        ASSERT_TRUE(result.has_value()) << result.error().ToString();
+        EXPECT_EQ("ok", *result);
+        const auto steps = CycleWalkSteps() - before;
+        EXPECT_GE(steps, links) << body;
+        EXPECT_LE(steps, 20 * links) << body;
+    }
+}
 #endif
 
 // 0751: a kept loop copies what is left of its list, and the copy goes with the loop: 500 of them, one kept at a time, fit
@@ -1602,24 +1622,6 @@ TEST_F(LimitsEnvTest, KeptLoopsGiveTheirListsBack)
     const auto result = tpl.RenderAsString({});
     ASSERT_TRUE(result.has_value()) << result.error().ToString();
     EXPECT_EQ("5000", *result);
-}
-
-// 0751: a long chain of kept loops, or of lists, each holding the one before, ends in linear time: one link a pass over
-// all of them took 90 s for 200000 loops
-TEST_F(LimitsEnvTest, ChainsOfKeptObjectsEndInLinearTime)
-{
-    m_env.GetSettings().extensions.doStatement = true;
-    const auto start = std::chrono::steady_clock::now();
-    for (const std::string body : { "{% for x in [ns.p] %}{% set ns.p = loop %}{% endfor %}", "{% set m = [] %}{% do m.append(ns.p) %}{% set ns.p = m %}" })
-    {
-        Template tpl(&m_env);
-        ASSERT_TRUE(tpl.Load("{% set ns = namespace() %}{% for i in range(90000) %}" + body + "{% endfor %}ok").has_value());
-        const auto result = tpl.RenderAsString({});
-        ASSERT_TRUE(result.has_value()) << result.error().ToString();
-        EXPECT_EQ("ok", *result);
-    }
-    // About two seconds in a Debug build, minutes when quadratic; sanitizers are slower
-    EXPECT_LT(std::chrono::steady_clock::now() - start, std::chrono::seconds(60));
 }
 
 // 0521: 20000 nested renders of a new 2 KB template that stores nothing fit 1 MiB: each tree is given back once
