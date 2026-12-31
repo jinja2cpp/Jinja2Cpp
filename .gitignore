@@ -61,3 +61,6 @@ tla/apalache-*/
 bazel-*
 /user.bazelrc
 MODULE.bazel.lock
+
+# The Bazel Central Registry templates (docs/tasks/0742)
+!.bcr/
