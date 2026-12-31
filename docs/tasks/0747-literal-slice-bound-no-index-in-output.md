@@ -4,6 +4,7 @@ priority: low
 area: parity
 depends: []
 touches: [src/expression_evaluator.cpp, src/expression_parser.cpp, test/parity/divergences/subscripts.txt]
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1252
 ---
 # A printed literal slice with a bound that is no index raises
 

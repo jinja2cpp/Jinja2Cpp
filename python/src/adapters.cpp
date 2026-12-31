@@ -921,11 +921,31 @@ bool PyHost::IsTuple() const
     return m_kind == Kind::Tuple || PyTuple_Check(m_object);
 }
 
+namespace
+{
+// Python's hasattr(): only an AttributeError says no, any other exception of the lookup is the template's
+// (PyObject_HasAttrString would swallow it, a KeyboardInterrupt included)
+bool HasAttribute(PyObject* object, const char* name)
+{
+    PyObject* const attribute = PyObject_GetAttrString(object, name);
+    if (!attribute)
+    {
+        if (ClearAttributeError())
+        {
+            return false;
+        }
+        ThrowPending();
+    }
+    Py_DECREF(attribute);
+    return true;
+}
+} // namespace
+
 bool PyHost::IsMarkupLike() const
 {
     if (m_markupLike < 0)
     {
-        m_markupLike = m_kind == Kind::Other && PyObject_HasAttrString(m_object, "__html__") != 0 ? 1 : 0;
+        m_markupLike = m_kind == Kind::Other && HasAttribute(m_object, "__html__") ? 1 : 0;
     }
     return m_markupLike != 0;
 }
@@ -941,7 +961,7 @@ std::optional<std::string> PyHost::HtmlFormat(std::string_view spec) const
     {
         return std::nullopt;
     }
-    if (PyObject_HasAttrString(m_object, "__html_format__") == 0 && !IsMarkupLike())
+    if (!HasAttribute(m_object, "__html_format__") && !IsMarkupLike())
     {
         return std::nullopt;
     }

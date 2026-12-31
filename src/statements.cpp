@@ -588,6 +588,12 @@ struct LoopState : ValueObject
         cycleCell = nullptr;
     }
 
+    // Whether Peek runs no code of the template and does not fail: the next item is fetched, or comes from the rest the
+    // loop collected when its statement ended. Not so for a loop over a `loop` (lengthOf), whose step moves that one on
+    [[nodiscard]] bool KnowsNext() const { return isPeeked || !enumerator || (keepsEnumerator && !keptFailure && lengthOf.IsUndefined()); }
+    // Whether GetLength collects nothing: the length is known, or that of the `loop` this one runs over is
+    [[nodiscard]] bool KnowsLength() const;
+
     // Fetches the item after the current one, if not done yet
     void Peek()
     {
@@ -1158,6 +1164,22 @@ public:
         }
         return result;
     }
+    [[nodiscard]] std::vector<std::string> GetKnownKeys() const override
+    {
+        const bool knowsNext = m_state->KnowsNext();
+        const bool knowsLength = m_state->KnowsLength();
+        std::vector<std::string> result;
+        for (const auto& [name, prop] : Properties())
+        {
+            const bool needsNext = prop == Property::Last || prop == Property::NextItem;
+            const bool needsLength = prop == Property::Length || prop == Property::RevIndex || prop == Property::RevIndex0;
+            if ((!needsNext || knowsNext) && (!needsLength || knowsLength) && IsPresent(prop))
+            {
+                result.emplace_back(name);
+            }
+        }
+        return result;
+    }
     [[nodiscard]] GenericMap CreateGenericMap() const override;
     [[nodiscard]] bool ShouldExtendLifetime() const override { return true; }
     // An object, not a mapping: dictsort and items refuse it, pprint prints its repr
@@ -1382,6 +1404,25 @@ private:
     LoopAccessor m_accessor;
     std::weak_ptr<const void> m_token;
 };
+
+bool LoopState::KnowsLength() const
+{
+    if (sizeOfList)
+    {
+        return false;
+    }
+    if (listSize)
+    {
+        return true;
+    }
+    if (lengthOf.IsUndefined())
+    {
+        return !enumerator;
+    }
+    const auto map = AsMap(lengthOf);
+    const auto* loop = map ? dynamic_cast<const LoopAccessor*>(map->GetAccessor()) : nullptr;
+    return loop != nullptr && loop->State()->listSize && !loop->State()->sizeOfList;
+}
 
 GenericMap LoopAccessor::CreateGenericMap() const
 {

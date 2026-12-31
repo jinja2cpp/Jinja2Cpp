@@ -330,3 +330,7 @@ CASES = [
     ("pow_negative_base_fraction", "{{ x ** 0.5 }}", {"ctx": {"x": -4}}),
     ("pow_negative_base_whole_float", "{{ x ** 2.0 }}|{{ x ** -1.0 }}|{{ x ** y }}", {"ctx": {"x": -4, "y": 3}}),
 ]
+
+CASES += [
+    ("int_filter_of_infinity", "{% set v = '1e999' %}{{ v|float|int }}"),
+]
