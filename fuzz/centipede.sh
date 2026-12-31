@@ -68,15 +68,28 @@ done
 echo "Centipede exit status: $status"
 
 if [ "$mode" = compare ]; then
-    # cov: of the same binary over the seeds, then with what each engine added
-    edges() { "$LIBFUZZER/$binary" -runs=0 -timeout=25 -rss_limit_mb=8000 "$@" 2>&1 | sed -n 's/.*INITED *\(cov: [0-9]* ft: [0-9]*\).*/\1/p' | tail -n 1; }
+    # What the same binary reaches with the seeds, then with what each engine added. A merge into an empty directory goes
+    # on after an input that fails, which a plain run over a corpus does not
+    edges() {
+        local name=$1
+        shift
+        mkdir -p "measure/$name"
+        "$LIBFUZZER/$binary" -merge=1 -timeout=25 -rss_limit_mb=3000 "measure/$name" "$@" > "measure-$name.log" 2>&1 || true
+        sed -n 's/^MERGE-OUTER: [0-9]* new files with \([0-9]*\) new features added; \([0-9]*\) new coverage edges.*/\2 edges, \1 features/p' \
+            "measure-$name.log" > "measure-$name.txt"
+    }
+    edges seeds "$corpus" &
+    edges centipede "$corpus" centipede-new &
+    edges libfuzzer "$corpus" libfuzzer-new &
+    edges both "$corpus" centipede-new libfuzzer-new &
+    wait
     {
         echo "| corpus | new inputs | reached |"
         echo "|---|---|---|"
-        echo "| seeds | | $(edges "$corpus") |"
-        echo "| seeds and Centipede's | $(find centipede-new -type f | wc -l) | $(edges "$corpus" centipede-new) |"
-        echo "| seeds and libFuzzer's | $(find libfuzzer-new -type f | wc -l) | $(edges "$corpus" libfuzzer-new) |"
-        echo "| seeds and both | | $(edges "$corpus" centipede-new libfuzzer-new) |"
+        echo "| seeds | | $(cat measure-seeds.txt) |"
+        echo "| seeds and Centipede's | $(find centipede-new -type f | wc -l) | $(cat measure-centipede.txt) |"
+        echo "| seeds and libFuzzer's | $(find libfuzzer-new -type f | wc -l) | $(cat measure-libfuzzer.txt) |"
+        echo "| seeds and both | | $(cat measure-both.txt) |"
         echo
         echo "Findings of libFuzzer: $(find libfuzzer-artifacts -type f | wc -l)"
     } | tee comparison.md

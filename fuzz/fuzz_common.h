@@ -53,9 +53,13 @@ bool AbortOnContractViolation(const Result& result)
     if (!result && result.error().GetCode() == jinja2::ErrorCode::UnexpectedException)
     {
         using CharT = typename decltype(result.error().ToString())::value_type;
+        static constexpr CharT prefix[] = { 'E', 'x', 'c', 'e', 'p', 't', 'i', 'o', 'n', ':', ' ', 'j', 'i', 'n', 'j', 'a', '2', 'c', 'p', 'p', ':', ' ', 0 };
         static constexpr CharT marker[] = { ' ', 'v', 'i', 'o', 'l', 'a', 't', 'e', 'd', ':', ' ', 0 };
         const auto text = result.error().ToString();
-        if (text.find(marker) != std::basic_string<CharT>::npos)
+        // The first line has the message (ThrowContractViolation, src/contracts.cpp); the ones after it quote the template
+        const auto lineEnd = text.find(static_cast<CharT>('\n'));
+        const auto start = text.find(prefix);
+        if (start < lineEnd && text.find(marker, start) < lineEnd)
         {
             // The violated condition, for the job log: the reproducer alone does not say which check failed
             std::fputs("jinja2cpp fuzz: an engine contract failed: ", stderr);

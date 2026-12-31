@@ -40,3 +40,7 @@ first runs, on one machine with two processes per engine and the same seeds, edg
 
 Centipede alone found one bug in them: the name of a missing attribute was copied into the undefined value of every item and
 counted against no limit, so a 65-byte template took 3 GB under a 64 MB `maxRenderMemory` (fixed in the same PR).
+
+The first hour in CI on `embed` gave three inputs, one from Centipede and two from libFuzzer, and all three were the target's own
+checks being too strict: a module's exports or a suspended render met the recursion limit where the plain render had not,
+and the text of a template quoted in an error read as a failed contract. The checks are corrected.
