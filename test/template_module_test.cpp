@@ -796,6 +796,117 @@ TEST_F(TemplateModuleTest, CopiedObjectInACycleOutlivesTheModule)
     }
 }
 
+namespace
+{
+// Reads all of `value`, at any depth, as a host does
+void ReadAll(const jinja2::Value& value)
+{
+    if (const auto* map = value.GetIf<jinja2::GenericMap>())
+    {
+        for (const auto& key : map->GetKeys())
+        {
+            ReadAll(map->GetValueByName(key));
+        }
+    }
+    else if (const auto* list = value.GetIf<jinja2::GenericList>())
+    {
+        for (const auto& item : *list)
+        {
+            ReadAll(item);
+        }
+    }
+    else if (const auto* values = value.GetIf<jinja2::ValuesList>())
+    {
+        std::for_each(values->begin(), values->end(), ReadAll);
+    }
+    else if (const auto* items = value.GetIf<jinja2::ValuesMap>())
+    {
+        for (const auto& [key, item] : *items)
+        {
+            ReadAll(item);
+        }
+    }
+}
+} // namespace
+
+// The copy of an object that is no dict, and of a dictsort pair, holds nothing a macro changes: threads read it while
+// others call the module (docs/tasks/0748, TSan)
+TEST_F(TemplateModuleTest, ConcurrentReadsOfCopiedObjects)
+{
+    AddFile("shared", "{% set l = [1] %}{% macro add() %}{% set _ = l.append(2) %}{% endmacro %}");
+    auto module = Make("{% import 'shared' as s %}{% set mod = s %}{% set l = [1] %}{% set c = cycler(l, 2, {'l': l}) %}{% set j = joiner(l) %}{% set ns = namespace() %}"
+                       "{% for i in [l, l, l] %}{% if loop.index == 2 %}{% set ns.x = loop %}{% endif %}{% endfor %}{% set held = [ns.x, c] %}{% set pair = ({'k': l}|dictsort)[0] %}"
+                       "{% macro m() %}{% set _ = l.append(1) %}{% set _ = c.next() %}{% set _ = j() %}{% set _ = ns.x.changed(l|length) %}{{ s.add() }}{{ ns.x.length }}{% endmacro %}");
+    static constexpr int perThread = 100;
+    std::vector<std::thread> threads;
+    for (int t = 0; t != 2; ++t)
+    {
+        threads.emplace_back([&module]() {
+            for (int i = 0; i != perThread; ++i)
+            {
+                Call(module.exports.at("m"));
+            }
+        });
+        threads.emplace_back([&module]() {
+            for (int i = 0; i != perThread; ++i)
+            {
+                for (const auto* name : { "c", "j", "held", "pair", "mod" })
+                {
+                    ReadAll(module.exports.at(name));
+                }
+            }
+        });
+    }
+    for (auto& thread : threads)
+    {
+        thread.join();
+    }
+    // What they were when the module was made
+    EXPECT_EQ(1u, module.exports.at("pair").AsMap().at("value").AsList().size());
+}
+
+// A copied object has the values of when it was copied, computed ones among them, and no methods (docs/tasks/0748)
+TEST_F(TemplateModuleTest, CopiedObjectKeepsItsValues)
+{
+    auto module = Make("{% set l = [1] %}{% set c = cycler(l, 2) %}{% set d = [c.next(), c] %}{% set ns = namespace() %}"
+                       "{% for i in ['a', 'b', 'c'] %}{% if i == 'b' %}{% set ns.x = loop %}{% endif %}{% endfor %}{% set x = [ns.x] %}"
+                       "{% macro m() %}{% set _ = l.append(9) %}{{ c.next() }}{{ c.pos }}{% endmacro %}{% macro show(v) %}{{ v.current }},{{ v.pos }},{{ v.next is defined }}{% endmacro %}");
+    EXPECT_EQ("20", Call(module.exports.at("m")).AsString());
+    const auto* cycler = module.exports.at("c").GetIf<jinja2::GenericMap>();
+    ASSERT_NE(nullptr, cycler);
+    EXPECT_STREQ("Cycler", cycler->GetObjectClass());
+    EXPECT_EQ(jinja2::Value(int64_t{ 1 }), cycler->GetValueByName("pos"));
+    EXPECT_EQ(jinja2::Value(int64_t{ 2 }), cycler->GetValueByName("current"));
+    EXPECT_TRUE(cycler->GetValueByName("next").IsNone());
+    EXPECT_TRUE(cycler->HasValue("next"));
+    EXPECT_FALSE(cycler->HasValue("other"));
+    const auto items = cycler->GetValueByName("items");
+    ASSERT_NE(nullptr, items.GetIf<jinja2::ValuesList>());
+    EXPECT_EQ(1u, items.AsList().at(0).AsList().size());
+    EXPECT_EQ("2,1,False", Call(module.exports.at("show"), { module.exports.at("c") }).AsString());
+
+    const auto* loop = module.exports.at("x").AsList().at(0).GetIf<jinja2::GenericMap>();
+    ASSERT_NE(nullptr, loop);
+    EXPECT_STREQ("LoopContext", loop->GetObjectClass());
+    EXPECT_EQ(jinja2::Value(int64_t{ 3 }), loop->GetValueByName("length"));
+    EXPECT_EQ("b", loop->GetValueByName("previtem").AsString());
+}
+
+// Cyclers in cyclers, which hold each item twice, are copied once each: 60 levels would be 2^60 copies (docs/tasks/0748)
+TEST_F(TemplateModuleTest, NestedCyclersAreCopiedOnce)
+{
+    auto module = Make("{% set ns = namespace(c=cycler(1)) %}{% for i in range(60) %}{% set ns.c = cycler(ns.c, ns.c) %}{% endfor %}{% set c = ns.c %}");
+    auto value = module.exports.at("c");
+    int depth = 0;
+    while (const auto* cycler = value.GetIf<jinja2::GenericMap>())
+    {
+        ++depth;
+        auto next = cycler->GetValueByName("current");
+        value = std::move(next);
+    }
+    EXPECT_EQ(61, depth);
+}
+
 // A copy passed back and exported again is not wrapped once more, which would keep every earlier copy (docs/tasks/0744)
 TEST_F(TemplateModuleTest, CopiedObjectPassedBackKeepsNoEarlierCopy)
 {
@@ -813,6 +924,52 @@ TEST_F(TemplateModuleTest, CopiedObjectPassedBackKeepsNoEarlierCopy)
         value = next->exports["y"];
         const auto now = ownerOf(value);
         EXPECT_FALSE(owner.owner_before(now) || now.owner_before(owner));
+    }
+}
+
+// A dict a module's macro hands to a host callable while it runs: its items are the pairs GetKeys and the lookups give, read
+// in one walk (docs/tasks/0732)
+TEST_F(TemplateModuleTest, ItemsOfADictGivenToACallbackMatchItsLookups)
+{
+    const std::pair<const char*, size_t> dicts[] = {
+        { "{}", 0 },
+        { "{'b': 1, 'a': [2], 'n': none}", 3 },
+        { "namespace(x=1, y={'z': 2})", 2 },
+        { "dict(shared, k=1)", 2 },
+        { "shared", 1 },
+        // The host's own dict, and the module's copy of it once the call wrote to it, the second with a key that is no string
+        { "data", 1 },
+        { "data if data.update({'z': 1}) is none", 2 },
+        { "data if data.update({'z': 1, 4: 2}) is none", 3 },
+    };
+    int calls = 0;
+    const auto check = [&calls](const jinja2::UserCallableParams& params) {
+        const auto map = params["d"].ToGenericMap();
+        const auto items = map.GetItems();
+        const auto keys = map.GetKeys();
+        EXPECT_EQ(params["size"].AsInt(), static_cast<int64_t>(items.size()));
+        EXPECT_EQ(keys.size(), items.size());
+        for (size_t idx = 0; idx < std::min(keys.size(), items.size()); ++idx)
+        {
+            EXPECT_EQ(keys[idx], items[idx].first.AsString());
+            EXPECT_EQ(map.GetValueByName(keys[idx]).IsNone(), items[idx].second.IsNone());
+            EXPECT_EQ(map.GetValueByName(keys[idx]).IsInt(), items[idx].second.IsInt());
+            if (items[idx].second.IsInt())
+            {
+                EXPECT_EQ(map.GetValueByName(keys[idx]).AsInt(), items[idx].second.AsInt());
+            }
+        }
+        ++calls;
+        return jinja2::Value(std::string());
+    };
+    for (const auto& [dict, size] : dicts)
+    {
+        SCOPED_TRACE(dict);
+        auto module = Make(std::string("{% set shared = {'s': 7} %}{% macro m(check) %}{% set d = ") + dict + " %}{{ check(d, " + std::to_string(size) + ") }}{% endmacro %}",
+                           { { "data", jinja2::ValuesMap{ { "s", int64_t{ 7 } } } } });
+        calls = 0;
+        Call(module.exports["m"], { jinja2::UserCallable(check, { jinja2::ArgInfo("d", true), jinja2::ArgInfo("size", true) }) });
+        EXPECT_EQ(1, calls);
     }
 }
 
@@ -918,13 +1075,18 @@ TEST_F(TemplateModuleTest, DeepNesting)
 #else
     const std::string levels = "100000";
 #endif
-    auto tpl = Load("{% set ns = namespace(l=[]) %}{% for i in range(" + levels + ") %}{% set ns.l = [ns.l] %}{% endfor %}{% set l = ns.l %}");
-    // Whether the copy fits depends on the thread's stack and the copier's frame size, which
-    // differ between platforms: it either succeeds or stops cleanly
-    auto module = tpl.MakeModule();
-    if (!module)
+    // A list in a list, and a cycler in a cycler (docs/tasks/0748)
+    for (const auto* level : { "[ns.l]", "cycler(ns.l)" })
     {
-        EXPECT_EQ(jinja2::ErrorCode::RecursionLimitExceeded, module.error().GetCode()) << module.error().ToString();
+        SCOPED_TRACE(level);
+        auto tpl = Load("{% set ns = namespace(l=[]) %}{% for i in range(" + levels + ") %}{% set ns.l = " + level + " %}{% endfor %}{% set l = ns.l %}");
+        // Whether the copy fits depends on the thread's stack and the copier's frame size, which
+        // differ between platforms: it either succeeds or stops cleanly
+        auto module = tpl.MakeModule();
+        if (!module)
+        {
+            EXPECT_EQ(jinja2::ErrorCode::RecursionLimitExceeded, module.error().GetCode()) << module.error().ToString();
+        }
     }
 }
 
@@ -2318,6 +2480,142 @@ TEST_F(TemplateModuleTest, ObjectReadFromHostCallableInMacro)
     ASSERT_TRUE(!!module);
     *ns = module->exports.at("ns");
     EXPECT_EQ("6", Call(module->exports.at("m")).AsString());
+    // The host's callable is the module's own: it holds the view that holds the module
+    *ns = jinja2::Value();
+}
+
+// Copies found again add levels without recursion: a chain of them is not made deeper than its destructor can go, whether
+// through cyclers or through kept loops, whose previous items are the loop before (docs/tasks/0748)
+TEST_F(TemplateModuleTest, SharedCopiesAreNotNestedTooDeep)
+{
+    const char* const steps[] = {
+        "{% set _ns.c = cycler(_ns.c) %}",
+        "{% set _ns.c = cycler([{'a': _ns.c}]) %}",
+        "{% for x in [_ns.c, 1] %}{% set _ns.c = loop %}{% endfor %}",
+    };
+    // The pairs of dictsort are levels too: 400 of each are over the limit only together
+    EXPECT_FALSE(!!Load("{% set _ns = namespace(c=0, l=[]) %}{% for i in range(400) %}{% set _ns.c = cycler(({'a': _ns.c}|dictsort)[0]) %}{% set _ = _ns.l.append(_ns.c) %}{% endfor %}{% set l = _ns.l %}").MakeModule());
+    for (const auto* step : steps)
+    {
+        for (const auto exports : { jinja2::ModuleExports::Copies, jinja2::ModuleExports::Objects })
+        {
+            SCOPED_TRACE(step);
+            jinja2::ModuleOptions options;
+            options.exports = exports;
+            const auto source = [step](const std::string& count) {
+                return "{% set _ns = namespace(c=0, l=[]) %}{% for i in range(" + count + ") %}" + step + "{% set _ = _ns.l.append(_ns.c) %}{% endfor %}{% set l = [_ns.l] %}";
+            };
+            EXPECT_TRUE(!!Load(source("100")).MakeModule({}, {}, options));
+            auto deep = Load(source("2000")).MakeModule({}, {}, options);
+            // A cycler is no copy in Objects mode
+            if (exports == jinja2::ModuleExports::Copies || step == steps[2])
+            {
+                ASSERT_FALSE(!!deep);
+                EXPECT_EQ(jinja2::ErrorCode::RecursionLimitExceeded, deep.error().GetCode()) << deep.error().ToString();
+            }
+        }
+    }
+}
+
+// A copy a macro stores in its module holds nothing that holds the module, which would then never go (docs/tasks/0748, LSan)
+TEST_F(TemplateModuleTest, StoredCopyLetsTheModuleGo)
+{
+    AddFile("lib", "{% macro f() %}F{% endmacro %}{% set fs = [f] %}{% set c = cycler(1, 2) %}{% set n = namespace(a=1) %}");
+    const char* const sources[] = {
+        "{% macro f() %}F{% endmacro %}{% set o = cycler([f], f) %}",
+        "{% import 'lib' as s %}{% set o = s %}",
+        "{% set c = cycler(1) %}{% set _ns = namespace() %}{% for i in [c, 2, namespace(a=c)] %}{% set _ns.x = loop %}{% if loop.index == 2 %}{% break %}{% endif %}{% endfor %}{% set l = [_ns.x] %}",
+    };
+    jinja2::Settings settings;
+    settings.extensions.loopControls = true;
+    m_env.SetSettings(settings);
+    for (const auto* source : sources)
+    {
+        for (const auto exports : { jinja2::ModuleExports::Copies, jinja2::ModuleExports::Objects })
+        {
+            SCOPED_TRACE(source);
+            jinja2::ModuleOptions options;
+            options.exports = exports;
+            // The host's own marker, which goes with the module
+            auto marker = std::make_shared<int>(0);
+            const std::weak_ptr<int> alive = marker;
+            jinja2::ValuesMap params;
+            params["mark"] = jinja2::UserCallable([marker](const jinja2::UserCallableParams&) { return jinja2::Value(int64_t{ *marker }); }, {});
+            marker.reset();
+            {
+                auto module = Load(std::string(source) + "{% set ns = namespace() %}{% macro keep(v) %}{% set ns.k = v %}{% endmacro %}").MakeModule(params, {}, options);
+                ASSERT_TRUE(!!module) << module.error().ToString();
+                params.clear();
+                auto& names = module->exports;
+                const auto value = names.count("o") != 0 ? names.at("o") : names.at("l").AsList().at(0);
+                Call(names.at("keep"), { value });
+            }
+            // A cycler in Objects mode is the module's own object there
+            EXPECT_TRUE(alive.expired());
+        }
+    }
+}
+
+// What a loop's copy knows once its statement ended (docs/tasks/0748)
+TEST_F(TemplateModuleTest, CopyOfAFinishedLoop)
+{
+    jinja2::Settings settings;
+    settings.extensions.loopControls = true;
+    // The attributes of an object are no sequence of the template's
+    settings.limits.maxSequenceSize = 8;
+    m_env.SetSettings(settings);
+    // Python Jinja2 3.1.6: 3 2 1
+    auto module = Make("{% set ns = namespace() %}{% for i in [1, 2, 3] %}{% for a in loop %}{% set ns.x = loop %}{% endfor %}{% endfor %}{% set x = [ns.x] %}");
+    const auto loop = module.exports.at("x").AsList().at(0);
+    EXPECT_EQ(jinja2::Value(int64_t{ 3 }), Attr(loop, "length"));
+    EXPECT_EQ(jinja2::Value(int64_t{ 2 }), Attr(loop, "revindex"));
+    EXPECT_EQ(jinja2::Value(int64_t{ 1 }), Attr(loop, "revindex0"));
+    // A walk that would fail at its next step does not fail the copy
+    auto changed = Make("{% set d = {1: 1, 2: 2, 3: 3} %}{% set ns = namespace() %}{% for i in d %}{% set ns.x = loop %}{% set _ = d.pop(3, 0) %}{% break %}{% endfor %}{% set x = [ns.x] %}");
+    const auto stopped = changed.exports.at("x").AsList().at(0);
+    EXPECT_EQ(jinja2::Value(int64_t{ 1 }), Attr(stopped, "index"));
+    EXPECT_FALSE(MapOf(stopped).HasValue("last"));
+}
+
+// A cycler's view in a list argument is a copy with the values it has now
+TEST_F(TemplateModuleTest, NestedObjectViewArgumentIsACopy)
+{
+    auto module = Load("{% set c = cycler('a', 'b') %}{% macro m(l) %}{{ l[0].current }}{{ c.next() }}{{ l[0].current }}{{ l[0].next is defined }}{% endmacro %}").MakeModule({}, {}, ObjectsOptions());
+    ASSERT_TRUE(!!module);
+    jinja2::ValuesList nested;
+    nested.push_back(module->exports.at("c"));
+    EXPECT_EQ("aaaFalse", Call(module->exports.at("m"), { jinja2::Value(std::move(nested)) }).AsString());
+}
+
+// A copy of a running loop leaves out what the loop has not fetched yet: finding it out would run its filter early
+// (docs/tasks/0748). Objects mode, where a host's callable reads the module within the loop
+TEST_F(TemplateModuleTest, CopyOfARunningLoopFetchesNothing)
+{
+    auto ns = std::make_shared<jinja2::Value>();
+    auto seen = std::make_shared<std::string>();
+    jinja2::ValuesMap params;
+    params["peek"] = jinja2::UserCallable(
+        [ns, seen](const jinja2::UserCallableParams&) {
+            const auto loop = Attr(*ns, "x");
+            *seen += Attr(loop, "index").ToString() + (MapOf(loop).HasValue("last") ? "+" : "-");
+            return jinja2::Value(std::string());
+        },
+        {});
+    params["note"] = jinja2::UserCallable(
+        [seen](const jinja2::UserCallableParams& call) {
+            *seen += "f" + call["v"].ToString() + " ";
+            return jinja2::Value(true);
+        },
+        { jinja2::ArgInfo("v") });
+    auto tpl = Load("{% set ns = namespace() %}{% macro m() %}{% for i in [1, 2] if note(i) %}{% set ns.x = loop %}{{ peek() }}{% endfor %}{% endmacro %}");
+    auto module = tpl.MakeModule(params, {}, ObjectsOptions());
+    ASSERT_TRUE(!!module);
+    *ns = module->exports.at("ns");
+    Call(module->exports.at("m"));
+    EXPECT_EQ("f1 1-f2 2-", *seen);
+    // The loop has ended: its rest is known
+    EXPECT_TRUE(MapOf(Attr(*ns, "x")).HasValue("last"));
+    EXPECT_EQ(jinja2::Value(int64_t{ 2 }), Attr(Attr(*ns, "x"), "length"));
     // The host's callable is the module's own: it holds the view that holds the module
     *ns = jinja2::Value();
 }

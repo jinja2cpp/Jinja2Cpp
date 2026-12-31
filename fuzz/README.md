@@ -29,6 +29,7 @@ Python Jinja2.
 | `make_corpus.py` | Seed corpus: parity cases, unit-test template literals, `test/test_data`, `regressions/`; `--generated N` adds N templates of `generate_templates.py` (a fixed seed); `--prefix TARGET` adds the bytes the limits-on targets read first (each seed with the default bytes and with bytes from its hash, its delimiters rewritten to match); `--documents data` or `tools` writes JSON and YAML documents instead of templates |
 | `jinja2.dict`, `documents.dict` | Dictionaries: Jinja2 syntax, statements, filters and tests; JSON and YAML for `data` and `tools` |
 | `merge_corpus.py` | Minimizes the corpus across nightly runs: libFuzzer `-merge=1` with a control file kept in the Actions cache, so a merge past its budget resumes next night (docs/tasks/0648) |
+| `python/fuzz_module.py` | Random graphs of odd Python objects from a seed, rendered by Jinja2 and by the Python module under sanitizers; checks crashes, differences and references left behind |
 | `differential.py` | Renders a corpus with Jinja2C++ and Python Jinja2 and reports where they disagree |
 
 ## What is covered
@@ -46,8 +47,27 @@ Where input from outside enters the library, and what fuzzes it (docs/tasks/0744
 | JSON documents bound through `json_adapter.h` | `data` |
 | Arguments, data and answers through the C API | `c_api` |
 | YAML, JSON and lint scan of the command-line tool | `tools` |
-| Python objects through the Python module | nothing yet (docs/tasks/0746) |
+| Python objects through the Python module | `python/fuzz_module.py` (below) |
 | Memory that runs out | `alloc_failure` |
+
+## The Python module
+
+The module's conversions cannot be a libFuzzer target, as the interpreter would have to run inside it.
+`python/fuzz_module.py` builds, for each case of a seed, a graph of odd objects (subclasses of the builtins, host
+objects whose methods raise or change what is being read, generators, recursive containers) and renders a template
+with it through Jinja2 and through the module: the same output or the same class of error, no crash, and no object
+or reference left once the context is dropped. Differences already looked at are listed in the script (`KNOWN`),
+each with its task or the paragraph of docs/python.md that makes it deliberate. The `python` job of `fuzz.yml` runs
+it nightly with the run number as seed, and on pull requests with a fixed one.
+
+```bash
+cmake -S . -B build-py -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+  -DJINJA2CPP_BUILD_PYTHON=ON -DJINJA2CPP_BUILD_TESTS=OFF -DJINJA2CPP_WITH_BIGINT=boost -DJINJA2CPP_WITH_SANITIZERS=address+undefined
+cmake --build build-py --parallel
+LD_PRELOAD="$(clang++ -print-file-name=libclang_rt.asan-x86_64.so) $(g++ -print-file-name=libstdc++.so)" \
+  ASAN_OPTIONS=detect_leaks=0 PYTHONPATH=build-py/python python3 fuzz/python/fuzz_module.py --seed 1 --cases 2000
+python3 fuzz/python/fuzz_module.py --seed 1 --case 137 -v   # one case again (same environment)
+```
 
 ## Running locally
 
