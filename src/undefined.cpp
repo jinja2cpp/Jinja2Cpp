@@ -35,11 +35,8 @@ UndefinedPolicy PolicyOf(const RenderContext* context)
     return callback ? callback->GetSettings().undefinedPolicy : UndefinedPolicy::Default;
 }
 
-InternalValue MakeUndefinedValue(UndefinedInfo info)
-{
-    const auto shared = MakeRef<const UndefinedInfo>(std::move(info));
-    return InternalValue(UndefinedValue{ shared.get() });
-}
+// Longer texts of an undefined value are counted; shorter ones are bounded by the size of the value itself
+constexpr std::size_t UncountedUndefinedText = 64;
 
 // What Jinja2 gives for the `super` of the reference to the last block of its chain (BlockReference.super)
 std::optional<InternalValue> MissingParentBlock(const RenderContext* context, const Callable& callable, std::string_view name)
@@ -92,6 +89,18 @@ std::string ObjectTypeRepr(const InternalValue& obj)
     return std::string(Apply<visitors::PythonTypeNameGetter>(obj)) + " object";
 }
 } // namespace
+
+InternalValue MakeUndefinedValue(UndefinedInfo info)
+{
+    // Each value has its own copy of the name, which the template can make long and look up for every item of a list
+    if (const auto textSize = info.name.size() + info.hint.size(); textSize > UncountedUndefinedText)
+    {
+        CountWork(textSize);
+        info.textCharge.Take(textSize);
+    }
+    const auto shared = MakeRef<const UndefinedInfo>(std::move(info));
+    return InternalValue(UndefinedValue{ shared.get() });
+}
 
 std::optional<InternalValue> SandboxedNativeAttribute(const RenderContext* context, const InternalValue& obj, const std::string& name)
 {
