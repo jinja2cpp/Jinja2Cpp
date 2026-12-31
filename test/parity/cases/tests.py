@@ -27,6 +27,7 @@ CASES = [
     ("lower_test_no_cased_letter", "{{ '3' is lower }}|{{ '' is lower }}|{{ '-7' is upper }}|{{ '3a' is lower }}"),
     ("upper_test_titlecase", "{{ '\u01c5' is upper }}|{{ '\u01c5' is lower }}"),
     ("lower_upper_non_ascii", "{{ '\u00e9' is lower }}|{{ '\u00c9A' is upper }}|{{ 'Stra\u00dfe' is lower }}|{{ '\u00df' is upper }}|{{ 'abc1-' is lower }}|{{ '\u0391\u0392' is upper }}|{{ '\U0001d400' is upper }}"),
+    ("lower_upper_containers", "{{ ['a'] is lower }}|{{ ['A'] is upper }}"),
     ("lower_upper_markup", "{{ 'abc'|safe is lower }}|{{ 'ABC'|safe is upper }}|{{ ''|safe is lower }}"),
     ("mapping", "{{ 'T' if d is mapping else 'F' }}{{ 'T' if l is mapping else 'F' }}"),
     ("none", "{{ 'T' if n is none else 'F' }}{{ 'T' if x is none else 'F' }}"),

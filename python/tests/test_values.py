@@ -1654,3 +1654,23 @@ def test_an_iterator_walk_leaves_no_reference():
         except jinja2cpp.UndefinedError:
             pass
     assert [sys.getrefcount(value) for value in values] == before
+
+
+def test_html_lookup_propagates_exceptions():
+    # hasattr(obj, "__html__") lets any exception but AttributeError through, as Markup(obj) does (docs/tasks/0746)
+    class Failing:
+        def __getattr__(self, name):
+            raise ValueError(name)
+
+    class Missing:
+        def __getattr__(self, name):
+            raise AttributeError(name)
+
+        def __str__(self):
+            return "<m>"
+
+    for source in ("{{ x|safe }}", "{{ x|e }}", "{% autoescape true %}{{ x }}{% endautoescape %}"):
+        assert_same(source, {"x": Missing()})
+    for library in (jinja2, jinja2cpp):
+        with pytest.raises(ValueError, match="__html__"):
+            library.Template("{{ x|safe }}").render(x=Failing())

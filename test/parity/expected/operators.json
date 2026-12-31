@@ -7353,6 +7353,32 @@
    "env": {},
    "templates": {},
    "output": "(1.2246467991473532e-16+2j)"
+  },
+  {
+   "id": "operators.int_filter_of_infinity",
+   "template": "{{ '1e999'|float|int }}",
+   "context": {
+    "x": 3,
+    "y": 2.5,
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "s": "Hello",
+    "d": {
+     "a": 1
+    },
+    "n": null,
+    "z": 0
+   },
+   "env": {},
+   "templates": {},
+   "error": {
+    "phase": "render",
+    "type": "NameError",
+    "message": "name 'inf' is not defined"
+   }
   }
  ]
 }
