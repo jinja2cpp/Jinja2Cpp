@@ -34,3 +34,8 @@ finding, and the long run of release gate G8 was to start only on the candidate,
   `'{:c}'.format(n)` kept only the low byte of the code point in a narrow template (the low 16 or 32 bits in a wide one), so
   every character past ASCII came out wrong and a number past `0x10FFFF` was no error. `{}.pop([1], 0)` raised on the
   unhashable key, which Python does not look at when the dict is empty.
+
+**First run (2026-12-31, libFuzzer, structure-aware).** Stopped early to give the runners back to the pull requests: `data`
+1.9 h, `untrusted` 1.8 h, `embed` 1.4 h and `tools` 1.4 h, four processes each, 5.8, 2.9, 0.5 and 46.7 million inputs, no crash,
+timeout or out-of-memory input. The other nine targets have not run long yet. Long runs go on two at a time when the
+queue is short.
