@@ -1547,38 +1547,85 @@ struct StrOps
         return GroupDigits(digits, base == 10 ? 3 : 4, static_cast<char>(spec.grouping), minWidth);
     }
 
-    // Digits of a non-negative double for the float presentation types
-    static std::string FloatDigits(double magnitude, const FormatSpec& spec)
+    // {:.<precision><type>}, or with '#' the alternate form, which keeps the decimal point and the trailing zeros
+    static std::string FixedPrecision(double magnitude, char type, int precision, bool alternate)
     {
-        const auto type = spec.type;
-        int prec = spec.precision < 0 ? 6 : static_cast<int>(spec.precision);
-        if (std::isinf(magnitude) || std::isnan(magnitude))
+        switch (type)
         {
-            return std::isnan(magnitude) ? "nan" : "inf";
+        case 'f':
+            return alternate ? fmt::format("{:#.{}f}", magnitude, precision) : fmt::format("{:.{}f}", magnitude, precision);
+        case 'e':
+            return alternate ? fmt::format("{:#.{}e}", magnitude, precision) : fmt::format("{:.{}e}", magnitude, precision);
+        default:
+            return alternate ? fmt::format("{:#.{}g}", magnitude, precision) : fmt::format("{:.{}g}", magnitude, precision);
         }
-        if (type == 'f' || type == 'F')
+    }
+
+    // A precision without a type: 'g', except that a digit follows the decimal point, so the exponent form
+    // starts one power of ten earlier (CPython's Py_DTSF_ADD_DOT_0)
+    static std::string UntypedDigits(double magnitude, int precision, bool alternate)
+    {
+        auto exponentForm = FixedPrecision(magnitude, 'e', precision - 1, alternate);
+        const auto mantissaEnd = exponentForm.find('e');
+        const auto exponent = std::string_view(exponentForm).substr(mantissaEnd + 1);
+        // The exponent has a sign and at least two digits
+        if (exponent == fmt::format("{:+03}", precision - 1))
         {
-            return fmt::format("{:.{}f}", magnitude, prec);
+            if (!alternate && exponentForm.find('.') != std::string::npos)
+            {
+                auto kept = exponentForm.find_last_not_of('0', mantissaEnd - 1);
+                if (exponentForm[kept] != '.')
+                {
+                    ++kept;
+                }
+                exponentForm.erase(kept, mantissaEnd - kept);
+            }
+            return exponentForm;
         }
-        if (type == '%')
-        {
-            return fmt::format("{:.{}f}", magnitude * 100, prec) + "%";
-        }
-        if (type == 'e' || type == 'E')
-        {
-            return fmt::format("{:.{}e}", magnitude, prec);
-        }
-        if (type == 0 && spec.precision < 0)
-        {
-            return visitors::FormatPythonFloat(magnitude);
-        }
-        // 'g' (and no type with a precision): significant digits, trailing zeros dropped
-        auto digits = fmt::format("{:.{}g}", magnitude, std::max(prec, 1));
-        if (type == 0 && digits.find_first_of(".e") == std::string::npos)
+        auto digits = FixedPrecision(magnitude, 'g', precision, alternate);
+        if (digits.find_first_of(".e") == std::string::npos)
         {
             digits += ".0";
         }
         return digits;
+    }
+
+    // Digits of a non-negative double for the float presentation types
+    static std::string FloatDigits(double magnitude, const FormatSpec& spec)
+    {
+        const auto type = spec.type;
+        const int prec = spec.precision < 0 ? 6 : static_cast<int>(spec.precision);
+        if (std::isinf(magnitude) || std::isnan(magnitude))
+        {
+            return std::string(std::isnan(magnitude) ? "nan" : "inf") + (type == '%' ? "%" : "");
+        }
+        if (type == 'f' || type == 'F')
+        {
+            return FixedPrecision(magnitude, 'f', prec, spec.alternate);
+        }
+        if (type == '%')
+        {
+            return FixedPrecision(magnitude * 100, 'f', prec, spec.alternate) + "%";
+        }
+        if (type == 'e' || type == 'E')
+        {
+            return FixedPrecision(magnitude, 'e', prec, spec.alternate);
+        }
+        if (type == 0 && spec.precision < 0)
+        {
+            auto digits = visitors::FormatPythonFloat(magnitude);
+            if (const auto mantissaEnd = digits.find('e'); spec.alternate && mantissaEnd != std::string::npos && digits.find('.') == std::string::npos)
+            {
+                digits.insert(mantissaEnd, 1, '.');
+            }
+            return digits;
+        }
+        if (type == 0)
+        {
+            return UntypedDigits(magnitude, std::max(prec, 1), spec.alternate);
+        }
+        // 'g' and 'n': significant digits, trailing zeros dropped
+        return FixedPrecision(magnitude, 'g', std::max(prec, 1), spec.alternate);
     }
 
     // Inserts the separator every three digits of the integer part; zero padding fills what the sign (signWidth)

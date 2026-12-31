@@ -75,7 +75,9 @@ jobs:
         # untrusted, host, loader and alloc_failure run under limits and read a few bytes before the
         # template (settings, handler, allocation to fail; docs/tasks/0267); c_api drives the C API's shared
         # library, with the data, callback answers and settings in the input too (docs/tasks/0618)
-        target: [parse, render, render_wide, metadata, prompt_escape, untrusted, host, loader, alloc_failure, c_api]
+        # embed drives the embedding API (host objects, policies, suspension, modules), data renders JSON documents
+        # and tools reads YAML and JSON as the command-line tool does (docs/tasks/0744)
+        target: [parse, render, render_wide, metadata, prompt_escape, untrusted, host, loader, alloc_failure, c_api, embed, data, tools]
 
     env:
       FUZZ_MODE: ${{ github.event_name == 'pull_request' && 'replay' || 'generate' }}
@@ -83,9 +85,10 @@ jobs:
       # Keep the corpus only from runs on master, so pull requests never feed it
       SAVE_CORPUS: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/master' }}
       # Under limits a timeout or out-of-memory input is a finding (docs/tasks/0267)
-      STRICT: ${{ contains(fromJSON('["untrusted", "host", "loader", "alloc_failure", "c_api"]'), matrix.target) }}
-      # make_corpus.py --prefix for the targets that read bytes before the template
-      SEED_PREFIX: ${{ contains(fromJSON('["untrusted", "host", "loader", "alloc_failure", "c_api"]'), matrix.target) && format('--prefix {0}', matrix.target) || '' }}
+      STRICT: ${{ contains(fromJSON('["untrusted", "host", "loader", "alloc_failure", "c_api", "embed", "data", "tools"]'), matrix.target) }}
+      # make_corpus.py --prefix for the targets that read bytes before the template; data and tools read documents
+      SEEDS: ${{ contains(fromJSON('["data", "tools"]'), matrix.target) && format('--documents {0}', matrix.target) || contains(fromJSON('["untrusted", "host", "loader", "alloc_failure", "c_api", "embed"]'), matrix.target) && format('--prefix {0} --generated 500', matrix.target) || '--generated 500' }}
+      DICTIONARY: ${{ contains(fromJSON('["data", "tools"]'), matrix.target) && 'fuzz/documents.dict' || 'fuzz/jinja2.dict' }}
       MERGE_MINUTES: ${{ inputs.merge_minutes }}
       # bytes turns the structure-aware mutator off (fuzz/template_mutator.h)
       JINJA2CPP_FUZZ_MUTATOR: ${{ inputs.mutator || 'structure' }}
@@ -103,7 +106,7 @@ jobs:
       with:
         compiler: clang-18
 
-    # The library objects are the same for every target built with no big-integer backend and no C API (the eight
+    # The library objects are the same for every target built with no big-integer backend and no C API (the eleven
     # others), so they share one cache entry: eight entries of 0.1 GB became one, and a pull request found its cache
     # for two of ten targets only, the rest evicted by the repository's 10 GB limit (docs/tasks/0576). The jobs that
     # save it add only their small fuzz target; render (Boost big integers) and c_api compile the library differently
@@ -120,6 +123,7 @@ jobs:
           -DJINJA2CPP_WITH_BIGINT=${{ matrix.target == 'render' && 'boost' || 'none' }} \
           -DJINJA2CPP_BUILD_FUZZERS=ON \
           -DJINJA2CPP_BUILD_C_API=${{ matrix.target == 'c_api' && 'ON' || 'OFF' }} \
+          -DJINJA2CPP_BUILD_CLI=${{ (matrix.target == 'data' || matrix.target == 'tools') && 'ON' || 'OFF' }} \
           -DJINJA2CPP_CHECK_SLOTS=ON \
           -DJINJA2CPP_BUILD_TESTS=OFF \
           -DJINJA2CPP_STRICT_WARNINGS=OFF
@@ -146,7 +150,7 @@ jobs:
 
     # Generated templates (a fixed set) give the structure-aware mutator deep, well-formed starting points
     - name: Add seeds
-      run: python3 fuzz/make_corpus.py $SEED_PREFIX --generated 500 corpus
+      run: python3 fuzz/make_corpus.py $SEEDS corpus
 
     # The limits-on target must fail the job on a slow input: an input the target hangs on when
     # JINJA2CPP_FUZZ_INJECT_SLOW is set (untrusted_targets.cpp) has to make the replay fail
@@ -182,7 +186,7 @@ jobs:
         # A custom mutator makes libFuzzer turn length control off; the byte-only baseline keeps master's default
         if [ "$JINJA2CPP_FUZZ_MUTATOR" = bytes ]; then ignore+=(-len_control=100); fi
         build/fuzz/jinja2cpp_fuzz_${{ matrix.target }} corpus \
-          -dict=fuzz/jinja2.dict -max_len=4096 -timeout=25 -rss_limit_mb=2560 \
+          -dict="$DICTIONARY" -max_len=4096 -timeout=25 -rss_limit_mb=2560 \
           -fork=2 "${ignore[@]}" \
           -max_total_time="$FUZZ_SECONDS" -artifact_prefix=artifacts/ > fuzz.log 2>&1
         status=$?

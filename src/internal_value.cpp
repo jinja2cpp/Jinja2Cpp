@@ -733,6 +733,22 @@ struct SubscriptionVisitor : public visitors::BaseVisitor<>
         return InternalValue();
     }
 
+    // A bool is an int: False and True index as 0 and 1
+    InternalValue operator()(const ListRef& values, bool index) const { return (*this)(values, static_cast<int64_t>(index)); }
+    InternalValue operator()(const KeyValuePair& pair, bool index) const { return (*this)(pair, static_cast<int64_t>(index)); }
+
+    template<typename CharT>
+    InternalValue operator()(const std::basic_string<CharT>& str, bool index) const
+    {
+        return StringItem(std::basic_string_view<CharT>(str), static_cast<int64_t>(index));
+    }
+
+    template<typename CharT>
+    InternalValue operator()(const std::basic_string_view<CharT>& str, bool index) const
+    {
+        return StringItem(str, static_cast<int64_t>(index));
+    }
+
     template<typename CharT>
     InternalValue operator()(const std::basic_string<CharT>& str, int64_t index) const
     {
@@ -3709,12 +3725,17 @@ void NoteDroppedExports(std::vector<InternalValue> containers) noexcept
     {
         for (const auto& container : containers)
         {
-            ForEachContainerItem(container, [&items](const InternalValue& item) {
+            const auto add = [&items](const InternalValue& item) {
                 if (const auto* object = detail::InternalValueAccess::Object(item); object && object->IsTraversable())
                 {
                     items.push_back(item);
                 }
-            });
+            };
+            // An object that is no list or dict (a cycler, a kept `loop`) is itself the start
+            if (!ForEachContainerItem(container, add))
+            {
+                add(container);
+            }
         }
     }
     catch (const std::bad_alloc&) // NOLINT(bugprone-empty-catch): the walk starts from the items found; a cycle through the others leaks
@@ -3740,7 +3761,10 @@ void CollectDroppedExports(std::vector<InternalValue> containers) noexcept
     {
         for (const auto& container : containers)
         {
-            AddContainerItems(container, roots);
+            if (!AddContainerItems(container, roots))
+            {
+                AddTraversable(container, roots);
+            }
         }
     }
     catch (const std::bad_alloc&) // NOLINT(bugprone-empty-catch): the walk starts from the roots found; a cycle through the others leaks

@@ -4,6 +4,7 @@
 #include "test_tools.h"
 
 #include "../src/cycle_collector.h"
+#include "../src/internal_value.h"
 
 #include <jinja2cpp/big_int.h>
 #include <jinja2cpp/exception.h>
@@ -763,6 +764,56 @@ TEST_F(TemplateModuleTest, CycleMadeInACall)
     auto module = Make("{% set l = [{'a': []}] %}{% macro c() %}{% set _ = l[0].a.append(l[0]) %}{{ l[0].a|length }}{% endmacro %}");
     EXPECT_EQ("1", Call(module.exports["c"]).AsString());
     EXPECT_EQ("2", Call(module.exports["c"]).AsString());
+}
+
+// An object of the module that holds itself, copied to a host that keeps the copy longer than the module, or lets go of it
+// first (docs/tasks/0744, LSan)
+TEST_F(TemplateModuleTest, CopiedObjectInACycleOutlivesTheModule)
+{
+    const char* const sources[] = {
+        "{% set ns = namespace() %}{% set o = cycler(ns, 2) %}{% set ns.c = o %}",
+        "{% set ns = namespace() %}{% set o = joiner(ns) %}{% set ns.c = o %}",
+        "{% set ns = namespace() %}{% for i in [ns] %}{% set ns.x = loop %}{% endfor %}{% set o = [ns.x] %}",
+        "{% set l = [] %}{% set o = cycler(l) %}{% set _ = l.append(o) %}{% macro m() %}{{ l|length }}{% endmacro %}",
+    };
+    for (const auto* source : sources)
+    {
+        SCOPED_TRACE(source);
+        for (const auto exports : { jinja2::ModuleExports::Copies, jinja2::ModuleExports::Objects })
+        {
+            jinja2::ModuleOptions options;
+            options.exports = exports;
+            auto result = Load(source).MakeModule({}, {}, options);
+            ASSERT_TRUE(result.has_value()) << result.error().ToString();
+            jinja2::Value kept = result->exports["o"];
+            result->exports.clear();
+            EXPECT_FALSE(kept.IsNone());
+            auto early = Load(source).MakeModule({}, {}, options);
+            ASSERT_TRUE(early.has_value());
+            early->exports.erase("o");
+            early->exports.erase("ns");
+        }
+    }
+}
+
+// A copy passed back and exported again is not wrapped once more, which would keep every earlier copy (docs/tasks/0744)
+TEST_F(TemplateModuleTest, CopiedObjectPassedBackKeepsNoEarlierCopy)
+{
+    auto first = Load("{% set y = cycler(1, 2) %}").MakeModule();
+    ASSERT_TRUE(first.has_value());
+    jinja2::Value value = first->exports["y"];
+    // One owner: a layer over the copy would have its own
+    const auto ownerOf = [](const jinja2::Value& copy) -> std::weak_ptr<const void> { return jinja2::detail::GenericAccessorAccess::Get(*copy.GetIf<jinja2::GenericMap>()); };
+    const auto owner = ownerOf(value);
+    auto pass = Load("{% set y = x %}");
+    for (int i = 0; i != 3; ++i)
+    {
+        auto next = pass.MakeModule({ { "x", value } });
+        ASSERT_TRUE(next.has_value());
+        value = next->exports["y"];
+        const auto now = ownerOf(value);
+        EXPECT_FALSE(owner.owner_before(now) || now.owner_before(owner));
+    }
 }
 
 // A call that stores into a container the module holds does not walk all of it: calls stay

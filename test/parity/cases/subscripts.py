@@ -216,4 +216,12 @@ CASES = [
     # a filter drops an argument it does not take; the argument's fold is still checked (0497)
     ("tuple_of_slices_dropped_filter_argument", "{{ x|first([1][:, :]) }}"),
     ("tuple_of_slices_dropped_filter_argument_folds", "{{ x|first([1][:, :]|sort) }}"),
+    # task 0744: a bool is an int index
+    ("bool_index", "{{ l[true] }}{{ l[false] }}{{ s[true] }}{{ (7, 8)[l[1] == 1] }}{{ range(5)[true] }}{{ 'aéb'[true] }}{{ (d|dictsort)[false][true] }}"),
+    ("bool_index_out_of_range", "[{{ [1][true] }}][{{ ''[false] }}]"),
+    # task 0747: a literal slice with a bound that is no index folds to an undefined where it is printed, and raises elsewhere
+    ("slice_bound_no_index_folds", "[{{ [1, 2][2.0:] }}][{{ 'abc'[:'b'] }}][{{ (1, 2)[::1.0] is undefined }}]"),
+    ("slice_bound_no_index_folds_strict", "{{ [1, 2][2.0:7:2] }}", {"env": {"undefined": "strict"}}),
+    ("slice_bound_no_index_raises", "{{ [1, l][2.0:] }}"),
+    ("slice_bound_no_index_in_set", "{% set y = [1, 2][1.5:] %}[{{ y }}]"),
 ]

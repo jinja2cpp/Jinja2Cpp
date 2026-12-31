@@ -325,4 +325,7 @@ CASES = [
     ('dict_view_lazy_pipeline_grow', "{% set e = {'a': 1} %}{% for k in e.keys() | map('upper') %}{% do e.update({'b': 2}) %}{{ k }}{% endfor %}", {"env": {"extensions": ["do"]}}),
     ('dict_items_filter_grow', "{% set e = {'a': 1} %}{% for k, v in e | items %}{% do e.update({'b': 2}) %}{{ k }}{% endfor %}", {"env": {"extensions": ["do"]}}),
     ('mapping_proxy_loop_grow', "{% set e = {'a': 1} %}{% set p = e.keys().mapping %}{% for k in p %}{% do e.update({'b': 2}) %}{{ k }}{% endfor %}", {"env": {"extensions": ["do"]}}),
+    # task 0745: a constant negative base is compiled without its parentheses; a fraction of one is a complex number
+    ("pow_folded_negative_base", "{{ -2 ** x }}|{{ (-2) ** x }}|{{ (1 - 3) ** x }}", {"ctx": {"x": 2}}),
+    ("pow_negative_base_fraction", "{{ x ** 0.5 }}", {"ctx": {"x": -4}}),
 ]

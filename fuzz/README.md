@@ -18,15 +18,36 @@ Python Jinja2.
 | `fuzz_loader.cpp` | `jinja2cpp_fuzz_loader`: templates on disk. The second byte picks `RealFileSystem` over a plain root or `ConfinedFileSystem` over one with links out of it (bit 0) and the gettext style (bits 1-3, `fuzz_common.h` `gettext_bits`); canary files outside the roots get new text for each input, and that text in the output aborts |
 | `alloc_failure_target.cpp`, `fuzz_alloc_failure.cpp` | `jinja2cpp_fuzz_alloc_failure`: the first two bytes (little-endian) pick an allocation to fail during Load and Render, the third the settings, whose wide bit turns oldstyle gettext on with null translations installed. Each call must return or throw `std::bad_alloc`; when the failure fired and no `bad_alloc` came out the outcome must not change, and the template and environment must render as before afterwards. It replaces the global `operator new`, so its replay is `jinja2cpp_fuzz_alloc_replay` |
 | `c_api_target.cpp`, `fuzz_c_api.cpp` | `jinja2cpp_fuzz_c_api`, built with `JINJA2CPP_BUILD_C_API=ON`: the C API as a binding uses it, through its shared library, under `FuzzLimits()` (docs/tasks/0618). The first byte picks settings, the second how the template is loaded, rendered and answered; then the template, the data's JSON, a callback's answer and settings JSON, with a NUL between them, each but the template optional. It aborts when the library breaks a promise of the header, such as arguments that are not JSON it reads itself or a `destroy` that does not run once |
-| `template_mutator.h`, `template_mutator.cpp` | The structure-aware mutator and crossover of the template targets (`parse`, `render`, `render_wide`, `untrusted`, `host`, `loader`, `alloc_failure`, `c_api`; docs/tasks/0095), below |
+| `embed_target.cpp`, `fuzz_embed.cpp` | `jinja2cpp_fuzz_embed`: the API a program that embeds the library uses, under `FuzzLimits()` (docs/tasks/0744): host objects and numbers, a sandbox policy, finalize, chat templates, prompt autoescape, immutable containers. The first byte picks settings, the second features (`config_bits`), the third how it renders (`call_bits`). A render to a sink, one suspended at each write on a fiber, a module's body and the other character type must all give the plain render's output; a sink or poll that throws and a suspension that is cancelled must unwind; a module's exports are called after the template and its environment are gone |
+| `data_target.cpp`, `fuzz_data.cpp` | `jinja2cpp_fuzz_data`, built with `JINJA2CPP_BUILD_CLI=ON`: a JSON document as render data (docs/tasks/0744). The first byte picks one of 29 templates, then the document, then, after a NUL, a template of the input's own. A document copied into values, viewed and owned by the view must render alike, autoescaped output has no `<` of the data, and `tojson` parses back to the document |
+| `tools_target.cpp`, `fuzz_tools.cpp` | `jinja2cpp_fuzz_tools`, built with `JINJA2CPP_BUILD_CLI=ON`: the command-line tool's YAML and JSON readers and its scan for filter and test names. The JSON reader must accept what nlohmann_json accepts and nothing else (docs/tasks/0744) |
+| `template_mutator.h`, `template_mutator.cpp` | The structure-aware mutator and crossover of the template targets (`parse`, `render`, `render_wide`, `untrusted`, `host`, `loader`, `alloc_failure`, `c_api`, `embed`; docs/tasks/0095), below |
 | `generate_templates.py` | Writes well-formed templates from a grammar over the context of `differential.py`, all parsed by Python Jinja2 first: inputs for the differential check and seeds for the mutator |
 | `replay_corpus.py` | Runs a libFuzzer target once over a corpus, carrying on past timeouts and crashes (the pull-request mode) |
 | `replay_main.cpp` | `jinja2cpp_fuzz_replay`: runs all targets over files without libFuzzer (any compiler); `--json` prints render outcomes; `--mutate N` runs the mutator N times over each file and its mutants through the parse, untrusted and host targets (ctest `jinja2cpp_fuzz_mutator_smoke`) |
 | `regressions/` | One input per crash ever found, and inputs that pin a settings path the seeds rarely pick (`*-oldstyle-trans.j2`, docs/tasks/0534); ctest `jinja2cpp_fuzz_regressions` replays them in every CI build |
-| `make_corpus.py` | Seed corpus: parity cases, unit-test template literals, `test/test_data`, `regressions/`; `--generated N` adds N templates of `generate_templates.py` (a fixed seed); `--prefix TARGET` adds the bytes the limits-on targets read first (each seed with the default bytes and with bytes from its hash, its delimiters rewritten to match) |
-| `jinja2.dict` | Dictionary of Jinja2 syntax, statements, filters and tests |
+| `make_corpus.py` | Seed corpus: parity cases, unit-test template literals, `test/test_data`, `regressions/`; `--generated N` adds N templates of `generate_templates.py` (a fixed seed); `--prefix TARGET` adds the bytes the limits-on targets read first (each seed with the default bytes and with bytes from its hash, its delimiters rewritten to match); `--documents data` or `tools` writes JSON and YAML documents instead of templates |
+| `jinja2.dict`, `documents.dict` | Dictionaries: Jinja2 syntax, statements, filters and tests; JSON and YAML for `data` and `tools` |
 | `merge_corpus.py` | Minimizes the corpus across nightly runs: libFuzzer `-merge=1` with a control file kept in the Actions cache, so a merge past its budget resumes next night (docs/tasks/0648) |
 | `differential.py` | Renders a corpus with Jinja2C++ and Python Jinja2 and reports where they disagree |
+
+## What is covered
+
+Where input from outside enters the library, and what fuzzes it (docs/tasks/0744). A change that adds an entrance adds a row.
+
+| Input | Fuzzed by |
+|---|---|
+| Template text: lexer, parsers, evaluator, statements, filters | `parse`, `render`, `render_wide`, `untrusted`; differential check for the output |
+| Template names and files | `loader` |
+| `{% meta %}` text | `metadata` |
+| Special tokens and tags in data under prompt and HTML autoescape | `prompt_escape` |
+| Reflected structs and callables of the host | `host` |
+| Host objects, sandbox policy, finalize, chat templates, suspension, modules | `embed` |
+| JSON documents bound through `json_adapter.h` | `data` |
+| Arguments, data and answers through the C API | `c_api` |
+| YAML, JSON and lint scan of the command-line tool | `tools` |
+| Python objects through the Python module | nothing yet (docs/tasks/0746) |
+| Memory that runs out | `alloc_failure` |
 
 ## Running locally
 
@@ -72,7 +93,7 @@ which libFuzzer otherwise turns off when a custom mutator is defined.
 Timeouts and out-of-memory reports (`timeout-*`, `oom-*`) are findings too. With default
 settings a template can legitimately ask for a lot of work (`range(10**9)`, `'x' * 10**9`), so
 CI reports them without failing for those targets. The limits-on targets (`untrusted`, `host`,
-`loader`, `alloc_failure`, `c_api`) run under `FuzzLimits()`, which bounds both, so there a timeout or
+`loader`, `alloc_failure`, `c_api`, `embed`, `data`, `tools`) run under `FuzzLimits()`, which bounds both, so there a timeout or
 out-of-memory fails the job (`replay_corpus.py --strict`, and no `-ignore_timeouts` when
 generating). Every run of the untrusted job also checks that this holds: with
 `JINJA2CPP_FUZZ_INJECT_SLOW=1` the target hangs on an input that starts with
@@ -80,7 +101,7 @@ generating). Every run of the untrusted job also checks that this holds: with
 
 The limits-on targets read bytes before the template; seed them with
 `python3 fuzz/make_corpus.py --prefix untrusted corpus/untrusted` (or `host`, `loader`,
-`alloc_failure`, `c_api`). A regression input for them keeps its prefix bytes.
+`alloc_failure`, `c_api`, `embed`). A regression input for them keeps its prefix bytes.
 
 ## Differential check
 

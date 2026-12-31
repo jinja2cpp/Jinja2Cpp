@@ -200,6 +200,11 @@ void FuzzPromptEscape(const std::uint8_t* data, std::size_t size)
     {
         std::abort();
     }
+    // The case in HTML mode: no `<` of the data in the output
+    if (RenderHtmlEscapeCase<char>(escapeCase) == PromptEscapeResult::Leaked || RenderHtmlEscapeCase<wchar_t>(escapeCase) == PromptEscapeResult::Leaked)
+    {
+        std::abort();
+    }
     // Any template in prompt mode must not crash; the property is not checked, as a template can trust its data on
     // purpose. The specials' private-use code points (EE 80 80-8F) and `safe` are mapped out of the source
     std::string source(reinterpret_cast<const char*>(data), size);

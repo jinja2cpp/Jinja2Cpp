@@ -36,7 +36,7 @@ struct Piece
 };
 
 // Statements that take a body and an end tag. `set` does only without `=` (`{% set x %}...{% endset %}`)
-constexpr std::string_view BlockStatements[] = { "for", "if", "macro", "call", "filter", "block", "with", "raw", "trans", "autoescape", "set" };
+constexpr std::string_view BlockStatements[] = { "for", "if", "macro", "call", "filter", "block", "with", "raw", "trans", "autoescape", "set", "generation" };
 
 // Expressions over the names of MakeContext(), the support templates and the host-surface context (fuzz_common.h,
 // untrusted_targets.cpp), and over the names the snippets below define
@@ -99,6 +99,29 @@ constexpr std::string_view ExpressionPool[] = {
     "gen|list",
     "s|twice",
     "x is positive",
+    // The host objects and chat variables of embed_target.cpp
+    "hm.k",
+    "hm['in'].b",
+    "hm.items()|list",
+    "hm.clear_all()",
+    "hm.throws",
+    "hs|join(',')",
+    "hs[-1] + x",
+    "hs[1:]|list",
+    "hs|tojson",
+    "hn.next.next",
+    "hn(x, s)",
+    "-hn < x",
+    "messages|map(attribute='role')|list",
+    "messages[0].content|neutralize",
+    "messages[1].tool_calls|tojson(indent=2)",
+    "s|truncate_tokens(3)",
+    "strftime_now('%Y-%m-%d')",
+    "raise_exception('no')",
+    "s.__class__",
+    "s|attr('__init__')",
+    "'{0.a}'.format(hm)",
+    "'{a}'.format_map(d)",
 };
 
 // A statement with a body: the text before it, and the text after it (its end tag first)
@@ -125,6 +148,9 @@ constexpr Wrapper Wrappers[] = {
     { "{% autoescape true %}", "{% endautoescape %}" },
     { "{% raw %}", "{% endraw %}" },
     { "{% trans %}", "{% endtrans %}" },
+    { "{% generation %}", "{% endgeneration %}" },
+    { "{% for item in hs %}", "{{ item }}{{ hs|length }}{% endfor %}" },
+    { "{% for item in messages %}", "{{ item.role }}{% endfor %}" },
 };
 
 constexpr std::string_view Snippets[] = {
@@ -137,6 +163,9 @@ constexpr std::string_view Snippets[] = {
     "{% set ns = namespace(c=0) %}",
     "{% set ns.c = ns.c + 1 %}",
     "{% do l.append(x) %}",
+    "{% do hm.update({'k': hs}) %}",
+    "{% do hs.append(hm) %}",
+    "{% set hm.k = l %}",
     "{% break %}",
     "{% continue %}",
     "{% else %}",

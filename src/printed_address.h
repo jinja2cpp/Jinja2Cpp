@@ -13,7 +13,7 @@ inline namespace v2
 // it; it only changes what a repr prints.
 const void* PrintedAddress(const void* address) noexcept;
 
-// For the allocation-failure fuzz target only; process-wide and never turned off again
+// For the fuzz targets that compare renders only; process-wide and never turned off again
 JINJA2CPP_EXPORT void UseStableAddressesForTesting() noexcept;
 } // namespace v2
 } // namespace jinja2

@@ -501,6 +501,28 @@ PromptEscapeResult RenderPromptEscapeCase(const PromptEscapeCase& escapeCase)
     return detail::HasPattern(output, escapeCase.specials, PromptEscapeTags(), detail::PrivateUse(0xF)) ? PromptEscapeResult::Leaked : PromptEscapeResult::Clean;
 }
 
+// The same for HTML (docs/tasks/0744): with autoescape on, no `<` of the data reaches the output. The template text never
+// writes one, and `urlize` and `fence` are the only filters of the grammar that make tags, so a template that names
+// one of them is only rendered
+template<typename CharT>
+PromptEscapeResult RenderHtmlEscapeCase(const PromptEscapeCase& escapeCase)
+{
+    jinja2::TemplateEnv env;
+    env.GetSettings().autoescape = true;
+    jinja2::BasicTemplate<CharT> tpl(&env);
+    if (!tpl.Load(jinja2::ConvertString<std::basic_string<CharT>>(escapeCase.source)))
+    {
+        return PromptEscapeResult::NotRendered;
+    }
+    const auto rendered = tpl.RenderAsString(escapeCase.params);
+    if (!rendered)
+    {
+        return PromptEscapeResult::NotRendered;
+    }
+    const bool makesTags = escapeCase.source.find("|urlize") != std::string::npos || escapeCase.source.find("|fence") != std::string::npos;
+    return !makesTags && rendered->find(CharT('<')) != std::basic_string<CharT>::npos ? PromptEscapeResult::Leaked : PromptEscapeResult::Clean;
+}
+
 } // namespace jinja2_fuzz
 
 #endif // JINJA2CPP_FUZZ_PROMPT_ESCAPE_CASE_H
