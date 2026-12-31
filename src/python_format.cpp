@@ -91,9 +91,9 @@ const char* TypeName(const InternalValue& val)
         {
             return view;
         }
-        return list->IsTuple() ? "tuple" : "list";
+        return visitors::PythonTypeName(*list);
     }
-    return "str";
+    return val.IsMarkup() ? "Markup" : "str";
 }
 
 size_t CodePoints(std::string_view str)

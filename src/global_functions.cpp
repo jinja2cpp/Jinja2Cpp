@@ -113,7 +113,7 @@ void CheckIntegerArgument(const InternalValue& arg)
     // An int outside int64 is an integer, which ConvertToInt then rejects with OverflowError
     if (!arg.IsUndefined() && !GetIf<int64_t>(&arg) && !GetIf<bool>(&arg) && arg.Kind() != ValueKind::BigInt)
     {
-        throw TemplateRuntimeError(std::string("'") + Apply<visitors::PythonTypeNameGetter>(arg) + "' object cannot be interpreted as an integer");
+        throw TemplateRuntimeError(std::string("'") + visitors::PythonTypeName(arg) + "' object cannot be interpreted as an integer");
     }
 }
 
@@ -217,7 +217,7 @@ void CollectDictItems(const CallParams& params, const char* fnName, TemplateDict
         }
         if (source.IsNone() || (map && map->GetObjectClass() && !isHostSequence))
         {
-            throw TemplateRuntimeError(TemplateRuntimeError::PythonClass::TypeError, "'"s + Apply<visitors::PythonTypeNameGetter>(source) + "' object is not iterable");
+            throw TemplateRuntimeError(TemplateRuntimeError::PythonClass::TypeError, "'"s + visitors::PythonTypeName(source) + "' object is not iterable");
         }
         if (isHostSequence)
         {
@@ -254,7 +254,7 @@ void CollectDictItems(const CallParams& params, const char* fnName, TemplateDict
         else if (!IsEmpty(source))
         {
             // A number or a bool: Python iterates what is not a mapping
-            throw TemplateRuntimeError(TemplateRuntimeError::PythonClass::TypeError, "'"s + Apply<visitors::PythonTypeNameGetter>(source) + "' object is not iterable");
+            throw TemplateRuntimeError(TemplateRuntimeError::PythonClass::TypeError, "'"s + visitors::PythonTypeName(source) + "' object is not iterable");
         }
     }
 
@@ -662,7 +662,7 @@ InternalValue CallGettext(const GettextFunction& fn, const CallParams& params, R
     });
     if (!isString)
     {
-        throw TemplateRuntimeError("unsupported operand type(s) for %: '"s + Apply<visitors::PythonTypeNameGetter>(translated) + "' and 'dict'");
+        throw TemplateRuntimeError("unsupported operand type(s) for %: '"s + visitors::PythonTypeName(translated) + "' and 'dict'");
     }
 
     InternalValue values = CreateMapAdapter(std::move(variables));
@@ -809,7 +809,7 @@ InternalValue MakeClassMethod(const char* cls, const char* method, const char* a
         const auto map = AsMap(*object);
         if (!map || !map->GetObjectClass() || std::string_view(map->GetObjectClass()) != cls)
         {
-            throw TemplateRuntimeError(TemplateRuntimeError::PythonClass::TypeError, "descriptor '" + std::string(attribute) + "' for '" + cls + "' objects doesn't apply to a '" + std::string(Apply<visitors::PythonTypeNameGetter>(*object)) + "' object");
+            throw TemplateRuntimeError(TemplateRuntimeError::PythonClass::TypeError, "descriptor '" + std::string(attribute) + "' for '" + cls + "' objects doesn't apply to a '" + visitors::PythonTypeName(*object) + "' object");
         }
         return CallExpression::CallValue(context, map->GetValueByName(attribute), CallParams{});
     });
@@ -1115,7 +1115,7 @@ InternalValue ConstructIntOfNumber(const InternalValue& arg, RenderContext& cont
         }
         return ApplyBuiltinFilter("int", CallParams(), arg, context);
     }
-    ThrowTypeError(std::string("int() argument must be a string, a bytes-like object or a real number, not '") + Apply<visitors::PythonTypeNameGetter>(arg) + "'");
+    ThrowTypeError(std::string("int() argument must be a string, a bytes-like object or a real number, not '") + visitors::PythonTypeName(arg) + "'");
 }
 
 InternalValue ConstructInt(const CallParams& params, RenderContext& context)
@@ -1189,7 +1189,7 @@ InternalValue ConstructFloat(const CallParams& params, RenderContext& context)
         }
         throw TemplateRuntimeError(ErrorClass::ValueError, "could not convert string to float: " + ReprOf(arg));
     }
-    ThrowTypeError(std::string("float() argument must be a string or a real number, not '") + Apply<visitors::PythonTypeNameGetter>(arg) + "'");
+    ThrowTypeError(std::string("float() argument must be a string or a real number, not '") + visitors::PythonTypeName(arg) + "'");
 }
 
 // list(x) and tuple(x): the items of x, which the list filter iterates as Python does
@@ -1253,7 +1253,7 @@ InternalValue ConstructString(const CallParams& params, RenderContext& context)
         {
             ThrowTypeError("decoding str is not supported");
         }
-        ThrowTypeError(std::string("decoding to str: need a bytes-like object, ") + Apply<visitors::PythonTypeNameGetter>(*args[0]) + " found");
+        ThrowTypeError(std::string("decoding to str: need a bytes-like object, ") + visitors::PythonTypeName(*args[0]) + " found");
     }
     // str(Markup) is a plain str
     auto result = ApplyBuiltinFilter("string", CallParams(), *args[0], context);
@@ -1349,7 +1349,7 @@ InternalValue ConstructUndefined(std::string_view className, const CallParams& p
 {
     if (!IsStringValue(encoding))
     {
-        ThrowTypeError(std::string("str() argument 'encoding' must be str, not ") + Apply<visitors::PythonTypeNameGetter>(encoding));
+        ThrowTypeError(std::string("str() argument 'encoding' must be str, not ") + visitors::PythonTypeName(encoding));
     }
     if (params.posParams.empty() || IsStringValue(params.posParams.front()))
     {
@@ -1358,7 +1358,7 @@ InternalValue ConstructUndefined(std::string_view className, const CallParams& p
     // An object with __html__ is its markup, a str
     if (const auto* host = GetHostObject(params.posParams.front()); !host || !host->IsMarkupLike())
     {
-        ThrowTypeError(std::string("decoding to str: need a bytes-like object, ") + Apply<visitors::PythonTypeNameGetter>(params.posParams.front()) + " found");
+        ThrowTypeError(std::string("decoding to str: need a bytes-like object, ") + visitors::PythonTypeName(params.posParams.front()) + " found");
     }
     ThrowTypeError("decoding str is not supported");
 }

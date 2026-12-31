@@ -759,7 +759,7 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0698](0698-bazel-central-registry-submission.md) | Publish the Jinja2C++ module to the Bazel Central Registry | release | medium | open |
 | [0699](0699-library-size-code-not-data.md) | A static Jinja2C++ program adds 9.3 MB; the rivals add 0.3-0.5 MB | perf | medium | done |
 | [0700](0700-run-cross-built-smoke-programs.md) | Run the Android and iOS smoke programs, not only build them | ci | low | in-progress |
-| [0701](0701-werror-clean-on-ndk-and-wasm.md) | Make the library -Werror clean for Android (NDK Clang) and Emscripten | build | medium | in-progress |
+| [0701](0701-werror-clean-on-ndk-and-wasm.md) | Make the library -Werror clean for Android (NDK Clang) and Emscripten | build | medium | done |
 | [0702](0702-comparison-report-remaining-sections.md) | Comparison report: publish it on the site and add the sections 0246 left out | docs | medium | done |
 | [0703](0703-block-body-name-aliases.md) | Kept closures: a name a block only reads, and a block called from one | parity | low | done |
 | [0704](0704-extends-leftovers.md) | `self` of a child template, `super.super`, a tuple block set with an attribute, and the cost of 0659 | parity | low | done |
@@ -777,7 +777,7 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0717](0717-kept-block-reference-markup.md) | A kept block reference is Markup under the caller's autoescape, not its own template's | parity | high | done |
 | [0718](0718-macos-jobs-lose-their-runner.md) | Half of the macOS runs lose a job because no runner comes | ci | high | in-progress |
 | [0719](0719-dependabot-requirements-constraint-cycle.md) | Dependabot's uv update fails: two requirements.in files constrain each other | ci | medium | open |
-| [0720](0720-type-names-in-operator-errors.md) | Operator errors name Markup 'str' and a groupby group 'tuple' | parity | low | open |
+| [0720](0720-type-names-in-operator-errors.md) | Operator errors name Markup 'str' and a groupby group 'tuple' | parity | low | done |
 | [0721](0721-host-tuple-in-module-macro-prints-as-list.md) | A Python tuple given to a macro of a module object prints as a list | parity | low | done |
 | [0722](0722-python-module-other-pair-walks.md) | The Python module's other walks over pairs are slower than Jinja2's | perf | low | done |
 | [0723](0723-values-borrowed-from-a-temporary-host-object.md) | A value borrowed from a temporary host object outlives it | robustness | high | done |
@@ -788,14 +788,24 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0728](0728-ordered-map-erase-libstdcxx-debug.md) | OrderedMap erase is quadratic under libstdc++'s debug containers | performance | low | open |
 | [0729](0729-kept-block-closures-entry-names.md) | Kept closures of a block: a name the parent reads before it stores it, and the memory of unset names | parity | low | done |
 | [0730](0730-json-integers-past-the-double-range.md) | A JSON integer of more than about 309 digits is rejected by the tool and the playground | api | low | open |
-| [0731](0731-quadratic-steps-without-a-deadline.md) | Single steps that take quadratic time where the host sets no `maxRenderTime` | perf | medium | open |
-| [0732](0732-bound-json-lookups-scan.md) | Lookups by key in a bound `ordered_json` object scan its members | perf | low | open |
+| [0731](0731-quadratic-steps-without-a-deadline.md) | Single steps that take quadratic time where the host sets no `maxRenderTime` | perf | medium | done |
+| [0732](0732-bound-json-lookups-scan.md) | Lookups by key in a bound `ordered_json` object scan its members | perf | low | done |
 | [0733](0733-sort-keys-scratch-bound.md) | The keys of a sort by many attributes are held to no limit | api | medium | done |
 | [0734](0734-ubsan-null-renderlimits-gcc.md) | UBSan reports a member access on a null `RenderLimits` in a GCC sanitizer build | robustness | low | done |
 | [0735](0735-module-argument-dict-keys-become-strings.md) | A dict given to a module macro gets its keys turned into strings | parity | low | done |
 | [0736](0736-include-without-context-buffers.md) | Decide two accidents of Jinja2's generated code: an include without context in a buffered body, and a name a call block reads | parity | low | open |
 | [0737](0737-one-nan-object-is-two-groups.md) | `groupby` puts two items with the same NaN object in two groups | parity | low | open |
 | [0738](0738-dict-filters-render-a-snapshot-when-a-value-changes-the-dict.md) | `xmlattr` and `urlencode` do not raise when a value changes the dict | python | low | open |
+| [0739](0739-markup-dict-keys.md) | A Markup used as a dict key comes back as a plain string | parity | low | open |
+| [0740](0740-sum-of-lists-is-quadratic.md) | `sum(start=[])` copies the list it builds for each item | perf | low | open |
+| [0741](0741-markupsafe-3-0-4-striptags.md) | MarkupSafe 3.0.4 strips tags by other rules than the pinned 3.0.3 | parity | low | open |
 | [0742](0742-package-managers-ready-for-the-tag.md) | Have every package manager ready before the 2.0 tag | release | high | open |
 | [0743](0743-site-install-pages-after-the-tag.md) | Website: how to install 2.0 from each package manager | docs | high | open |
+| [0744](0744-fuzz-uncovered-input-surface.md) | Fuzz the input surface that no target reached | robustness | medium | in-progress |
+| [0745](0745-power-of-a-negative-base.md) | `**` with a negative base differs from Jinja2 in two ways | parity | low | open |
+| [0746](0746-fuzz-python-module-conversions.md) | Fuzz the Python module's conversion of Python objects | robustness | medium | open |
+| [0747](0747-literal-slice-bound-no-index-in-output.md) | A printed literal slice with a bound that is no index raises | parity | low | open |
+| [0748](0748-copied-cycler-races-with-module.md) | A cycler a module exports as a copy races with the module's calls | robustness | medium | open |
 | [0749](0749-project-name-in-headers-and-messages.md) | Write Jinja2Cpp in the header comments and messages users see | style | low | open |
+| [0750](0750-steps-by-length.md) | A step on a long string costs `maxRenderSteps` as much as one on a letter | robustness | low | open |
+| [0751](0751-kept-loops-in-the-list-they-walk-leak.md) | Loops kept in the list they walk leak after a `break` | robustness | high | open |

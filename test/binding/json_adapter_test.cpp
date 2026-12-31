@@ -12,13 +12,17 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <utility>
+#include <variant>
 #include <vector>
 
 // The toy traits show the two shapes of traits; a type without traits is neither
@@ -264,6 +268,219 @@ TEST(ToyViewJsonTest, PairsAreReadInOneWalk)
         jc::RenderBoth(params, tpl, expected);
         EXPECT_EQ(0, CountedDoc::lookups);
     }
+}
+
+namespace
+{
+// Traits with MemberAt, whose Find scans the members; both count the members they read (docs/tasks/0732)
+struct IndexedDoc
+{
+    toyjson::Value root;
+    static inline std::atomic<std::size_t> membersRead{ 0 };
+};
+
+// {"k<count - 1>": count - 1, ..., "k0": 0}: a key's place is not its order
+toyjson::Value DescendingObject(int count)
+{
+    toyjson::Object members;
+    for (int idx = count - 1; idx >= 0; --idx)
+    {
+        members.push_back({ "k" + std::to_string(idx), toyjson::Value{ std::int64_t{ idx } } });
+    }
+    return toyjson::Value{ std::move(members) };
+}
+
+toyjson::Object& Members(IndexedDoc& doc)
+{
+    return std::get<toyjson::Object>(doc.root.data);
+}
+
+std::optional<std::int64_t> FindInt(const jinja2::Value& view, const std::string& key)
+{
+    const auto found = view.GetIf<jinja2::GenericMap>()->Find(key);
+    return found ? std::optional(found->AsInt()) : std::nullopt;
+}
+} // namespace
+
+namespace jinja2
+{
+inline namespace v2
+{
+template<>
+struct JsonTraits<IndexedDoc> : JsonTraits<ToyViewDoc>
+{
+    static Node Root(const IndexedDoc& doc) { return Node{ &doc.root }; }
+    static std::optional<Node> Find(Node node, std::string_view name)
+    {
+        IndexedDoc::membersRead += JsonTraits<ToyViewDoc>::Size(node);
+        return JsonTraits<ToyViewDoc>::Find(node, name);
+    }
+    static const void* Identity(Node node) { return node.value; }
+    static std::pair<std::string_view, Node> MemberAt(Node node, std::size_t idx)
+    {
+        ++IndexedDoc::membersRead;
+        const auto& member = std::get<toyjson::Object>(node.value->data).at(idx);
+        return { member.key, Node{ &member.value } };
+    }
+};
+} // namespace v2
+} // namespace jinja2
+
+// Every key of a large object read by name: the first few lookups scan its members, the others use the index of them
+TEST(ToyViewJsonTest, LookupsOfALargeObjectUseAnIndex)
+{
+    const IndexedDoc doc{ DescendingObject(1000) };
+    const IndexedDoc same{ DescendingObject(1000) };
+    const std::pair<const char*, const char*> rows[] = {
+        { "{% set ns = namespace(n=0) %}{% for k in d %}{% set ns.n = ns.n + d[k] %}{% endfor %}{{ ns.n }}", "499500" },
+        { "{% set ns = namespace(n=0) %}{% for k in d|sort %}{% set ns.n = ns.n + d[k] + d[k] %}{% endfor %}{{ ns.n }}", "999000" },
+        { "{{ d == e }}{{ d != e }}{{ e == d }}", "TrueFalseTrue" },
+        { "{{ d == dict(d|dictsort) }}{{ dict(d|dictsort) == d }}", "TrueTrue" },
+        { "{% for k in d if k not in d %}{{ k }}{% endfor %}", "" },
+    };
+    for (const auto& [tpl, expected] : rows)
+    {
+        SCOPED_TRACE(tpl);
+        // A view of its own for each row, so that the row builds its index
+        const jinja2::ValuesMap params{ { "d", jinja2::Reflect(&doc) }, { "e", jinja2::Reflect(&same) } };
+        IndexedDoc::membersRead = 0;
+        jc::RenderBoth(params, tpl, expected);
+        EXPECT_LE(IndexedDoc::membersRead, 400'000U); // scans alone read a million at least; the sorts read more or less by library
+    }
+}
+
+// The document may have changed since the index was built: the index only ever gives a member the document has under that
+// key now, and a key it misses is looked up in the document
+TEST(ToyViewJsonTest, TheIndexFollowsABorrowedDocument)
+{
+    const auto readAll = [](const jinja2::Value& view) {
+        for (int idx = 0; idx < 200; ++idx)
+        {
+            EXPECT_EQ(idx, FindInt(view, "k" + std::to_string(idx)));
+        }
+    };
+    const jinja2::Value owned = jinja2::Reflect(IndexedDoc{ DescendingObject(200) });
+    readAll(owned);
+    EXPECT_FALSE(FindInt(owned, "absent"));
+    EXPECT_FALSE(FindInt(owned, "zzz"));
+
+    IndexedDoc doc{ DescendingObject(200) };
+    const jinja2::Value view = jinja2::Reflect(&doc);
+    readAll(view);
+    EXPECT_FALSE(FindInt(view, "absent"));
+    auto& members = Members(doc);
+    // The same size, other places and one other key
+    std::reverse(members.begin(), members.end());
+    members[50] = { "new", toyjson::Value{ std::int64_t{ -1 } } };
+    EXPECT_EQ(-1, FindInt(view, "new"));
+    EXPECT_FALSE(FindInt(view, "k50"));
+    EXPECT_EQ(7, FindInt(view, "k7"));
+    EXPECT_EQ(199, FindInt(view, "k199"));
+    // Fewer members than the index has positions
+    members.resize(150);
+    EXPECT_EQ(149, FindInt(view, "k149"));
+    EXPECT_FALSE(FindInt(view, "k150"));
+    // The changed object is indexed again
+    for (int round = 0; round < 20; ++round)
+    {
+        FindInt(view, "k149");
+    }
+    IndexedDoc::membersRead = 0;
+    EXPECT_EQ(149, FindInt(view, "k149"));
+    EXPECT_LE(IndexedDoc::membersRead, 10U);
+    // However often it changes, and whether it is indexed anew or no longer
+    for (int change = 0; change < 12; ++change)
+    {
+        std::reverse(members.begin(), members.end());
+        members[0].key = "change" + std::to_string(change);
+        for (int round = 0; round < 40; ++round)
+        {
+            EXPECT_EQ(100, FindInt(view, "k100"));
+            EXPECT_TRUE(FindInt(view, "change" + std::to_string(change)));
+        }
+    }
+    // An array of as many items at the same place has no members
+    doc.root.data = toyjson::Array(150);
+    EXPECT_THROW(FindInt(view, "k149"), std::bad_variant_access); // the traits' own Find
+}
+
+// Every view read from one value shares the indexes, so an object read again for each key is scanned a few times only
+TEST(ToyViewJsonTest, NestedViewsShareTheIndexes)
+{
+    toyjson::Object root;
+    for (int idx = 0; idx < 6; ++idx)
+    {
+        root.push_back({ "o" + std::to_string(idx), DescendingObject(2000) });
+    }
+    const IndexedDoc doc{ toyjson::Value{ std::move(root) } };
+    const jinja2::ValuesMap params{ { "d", jinja2::Reflect(&doc) } };
+    const std::pair<const char*, const char*> rows[] = {
+        { "{% set ns = namespace(n=0) %}{% for k in d.o1 %}{% set ns.n = ns.n + d.o1[k] %}{% endfor %}{{ ns.n }}", "1999000" },
+        { "{% set ns = namespace(n=0) %}{% for k in d.o2 %}{% set ns.n = ns.n + d.o2[k] + d['o3'][k] %}{% endfor %}{{ ns.n }}", "3998000" },
+    };
+    for (const auto& [tpl, expected] : rows)
+    {
+        SCOPED_TRACE(tpl);
+        IndexedDoc::membersRead = 0;
+        jinja2::Template loaded;
+        ASSERT_TRUE(loaded.Load(tpl).has_value());
+        EXPECT_EQ(expected, loaded.RenderAsString(params).value());
+        // Scans alone read two million for one object. The sorts read more or less by library and its debug checks
+        EXPECT_LE(IndexedDoc::membersRead, 1'000'000U);
+    }
+    // More objects than indexes are kept: each lookup is right whichever are dropped
+    jc::RenderBoth(params, "{% set ns = namespace(n=0) %}{% for k in d.o0 %}{% for o in d %}{% set ns.n = ns.n + d[o][k] %}{% endfor %}{% endfor %}{{ ns.n }}", "11994000");
+}
+
+// A key the document repeats: the member the library's Find gives, before and after the index is built
+TEST(ToyViewJsonTest, TheIndexFindsTheFirstOfARepeatedKey)
+{
+    auto object = DescendingObject(200);
+    std::get<toyjson::Object>(object.data).push_back({ "k3", toyjson::Value{ std::int64_t{ -3 } } });
+    const jinja2::Value view = jinja2::Reflect(IndexedDoc{ std::move(object) });
+    for (int round = 0; round < 20; ++round)
+    {
+        EXPECT_EQ(3, FindInt(view, "k3"));
+    }
+}
+
+// Lookups that read few members do not pay for an index, so a template that has the indexes dropped over and over cannot
+// make each round sort a large object
+TEST(ToyViewJsonTest, CheapLookupsBuildNoIndex)
+{
+    toyjson::Object root{ { "big", DescendingObject(10'000) } };
+    for (int idx = 0; idx < 4; ++idx)
+    {
+        root.push_back({ "s" + std::to_string(idx), DescendingObject(130) });
+    }
+    const jinja2::ValuesMap params{ { "d", jinja2::Reflect(IndexedDoc{ toyjson::Value{ std::move(root) } }) } };
+    IndexedDoc::membersRead = 0;
+    jc::RenderBoth(params, "{% for i in range(20) %}{% for j in range(8) %}{% set x = d.big.k9999 %}{% endfor %}{% for o in 's0 s1 s2 s3'.split() %}{% set x = d[o].k129 %}{% endfor %}{% endfor %}", "");
+    EXPECT_LE(IndexedDoc::membersRead, 10'000U);
+}
+
+// Concurrent renders share the view, and with it the index, which one of them builds
+TEST(ToyViewJsonTest, ConcurrentLookupsShareTheIndex)
+{
+    const IndexedDoc doc{ DescendingObject(1000) };
+    const jinja2::Value view = jinja2::Reflect(&doc);
+    std::atomic<int> wrong{ 0 };
+    std::vector<std::thread> threads;
+    threads.reserve(4);
+    for (int thread = 0; thread < 4; ++thread)
+    {
+        threads.emplace_back([&view, &wrong] {
+            for (int idx = 0; idx < 1000; ++idx)
+            {
+                wrong += FindInt(view, "k" + std::to_string(idx)) == idx ? 0 : 1;
+            }
+        });
+    }
+    for (auto& thread : threads)
+    {
+        thread.join();
+    }
+    EXPECT_EQ(0, wrong);
 }
 
 // The items C++ reads: the members in order, each nested view with the document's owner

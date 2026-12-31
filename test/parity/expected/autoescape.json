@@ -3532,6 +3532,23 @@
    },
    "templates": {},
    "output": "<x>"
+  },
+  {
+   "id": "autoescape.markup_dict_key",
+   "template": "{% for k in {('<b>'|safe): 1} %}{{ k }}{% endfor %}|{{ {('<b>'|safe): 1} }}",
+   "context": {
+    "html": "<b>&'\"</b>",
+    "n": null,
+    "l": [
+     "<a>",
+     "<b>"
+    ]
+   },
+   "env": {
+    "autoescape": true
+   },
+   "templates": {},
+   "output": "<b>|{Markup(&#39;&lt;b&gt;&#39;): 1}"
   }
  ]
 }

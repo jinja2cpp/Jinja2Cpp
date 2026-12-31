@@ -62,6 +62,7 @@ std::string Repr(const InternalValue& val)
     Apply<visitors::ValueRenderer<char>>(val, result, true);
     return result;
 }
+} // namespace
 
 // Jinja2's object_type_repr: a builtin type by its name, an engine class with its module
 // (jinja2.utils.Namespace, jinja2.runtime.LoopContext, jinja2.runtime.Macro), followed by
@@ -88,10 +89,17 @@ std::string ObjectTypeRepr(const InternalValue& obj)
         {
             return "jinja2.runtime.Macro object";
         }
+        if (obj.IsMarkup() && IsStringValue(obj))
+        {
+            return "markupsafe.Markup object";
+        }
+        if (const auto list = AsList(obj); list && list->GetFieldNames())
+        {
+            return "jinja2.filters._GroupTuple object";
+        }
     }
     return std::string(Apply<visitors::PythonTypeNameGetter>(obj)) + " object";
 }
-} // namespace
 
 std::optional<InternalValue> SandboxedNativeAttribute(const RenderContext* context, const InternalValue& obj, const std::string& name)
 {
