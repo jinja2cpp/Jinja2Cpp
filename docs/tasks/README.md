@@ -759,7 +759,7 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0698](0698-bazel-central-registry-submission.md) | Publish the Jinja2C++ module to the Bazel Central Registry | release | medium | open |
 | [0699](0699-library-size-code-not-data.md) | A static Jinja2C++ program adds 9.3 MB; the rivals add 0.3-0.5 MB | perf | medium | done |
 | [0700](0700-run-cross-built-smoke-programs.md) | Run the Android and iOS smoke programs, not only build them | ci | low | in-progress |
-| [0701](0701-werror-clean-on-ndk-and-wasm.md) | Make the library -Werror clean for Android (NDK Clang) and Emscripten | build | medium | in-progress |
+| [0701](0701-werror-clean-on-ndk-and-wasm.md) | Make the library -Werror clean for Android (NDK Clang) and Emscripten | build | medium | done |
 | [0702](0702-comparison-report-remaining-sections.md) | Comparison report: publish it on the site and add the sections 0246 left out | docs | medium | done |
 | [0703](0703-block-body-name-aliases.md) | Kept closures: a name a block only reads, and a block called from one | parity | low | done |
 | [0704](0704-extends-leftovers.md) | `self` of a child template, `super.super`, a tuple block set with an attribute, and the cost of 0659 | parity | low | done |
@@ -808,3 +808,4 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0748](0748-copied-cycler-races-with-module.md) | A cycler a module exports as a copy races with the module's calls | robustness | medium | open |
 | [0749](0749-project-name-in-headers-and-messages.md) | Write Jinja2Cpp in the header comments and messages users see | style | low | open |
 | [0750](0750-steps-by-length.md) | A step on a long string costs `maxRenderSteps` as much as one on a letter | robustness | low | open |
+| [0751](0751-kept-loops-in-the-list-they-walk-leak.md) | Loops kept in the list they walk leak after a `break` | robustness | high | open |
