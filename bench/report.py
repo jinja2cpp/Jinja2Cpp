@@ -50,6 +50,8 @@ SPEED_ENGINES = [("inja", "inja"), ("minja", "minja"), ("minijinja", "MiniJinja"
 ROBUSTNESS_ENGINES = [("jinja2cpp", "Jinja2Cpp"), ("inja", "inja"), ("minja", "minja"),
                       ("llama", "llama.cpp engine"), ("jinjacpp", "jinja.cpp")]
 PARITY_ENGINES = ROBUSTNESS_ENGINES
+# A ratio up to this far from 1.00 is a tie: runs on shared hardware differ by 5-15%
+TIE = 1.10
 OUTCOMES = ["accepted", "rejected", "crash", "hang", "memory"]
 
 
@@ -424,20 +426,31 @@ def how_to_rerun(out):
                "gate uses instead of wall-clock time.\n")
 
 
+def standing(ratios):
+    """"faster on 38 of 41 cases, level on 2, slower on 1": level is within TIE of 1.00, which another
+    machine or run may turn either way (docs/tasks/0758)"""
+    slower = sum(1 for r in ratios if r < 1 / TIE)
+    level = sum(1 for r in ratios if 1 / TIE <= r <= TIE)
+    text = f"faster on {len(ratios) - slower - level} of {len(ratios)} cases"
+    if level:
+        text += f", level (within {round((TIE - 1) * 100)}%) on {level}"
+    if slower:
+        text += f", slower on {slower}"
+    return text
+
+
 def headline(results, summary, columns, parity, robustness, module, hub, footprint, out):
     out.append("## Summary\n")
     bullets = []
     for kind, py_ratios, ratios in summary:
         if py_ratios:
-            faster = sum(1 for r in py_ratios if r > 1)
-            bullets.append(f"**{kind} vs Python Jinja2:** Jinja2Cpp is faster on {faster} of {len(py_ratios)} cases, "
+            bullets.append(f"**{kind} vs Python Jinja2:** Jinja2Cpp is {standing(py_ratios)}, "
                            f"{geomean(py_ratios):.2f}x on the geometric mean.")
         for key, label in columns:
             values = [r for _, r in ratios[key]]
             if values:
-                faster = sum(1 for r in values if r > 1)
-                bullets.append(f"**{kind} vs {label}:** faster on {faster} of {len(values)} cases both render "
-                               f"identically to Python Jinja2, {geomean(values):.2f}x on the geometric mean.")
+                bullets.append(f"**{kind} vs {label}:** of the cases both render identically to Python Jinja2, "
+                               f"{standing(values)}, {geomean(values):.2f}x on the geometric mean.")
     if parity:
         mine = parity["engines"].get("jinja2cpp", {}).get("total")
         if mine is not None:

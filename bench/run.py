@@ -83,7 +83,10 @@ def run_cpp(bench, cases_dir, repetitions, min_time, bench_filter):
         if bench_filter:
             cmd.append(f"--benchmark_filter={bench_filter}")
         subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL)
-        data = json.load(open(out.name))
+        text = pathlib.Path(out.name).read_text(encoding="utf-8")
+    if not text:  # no benchmark of this binary matches the filter
+        return {}, {}, {}
+    data = json.loads(text)
     times, cv = {}, {}
     for b in data["benchmarks"]:
         name = b.get("run_name", b["name"])

@@ -1,0 +1,6 @@
+*
+!bench
+!build-rel/bench/jinja2cpp_bench
+!build-rel/bench/engines_bench
+!build-rel/bench/rust/release/rust_engines_bench
+!test/parity/requirements.txt

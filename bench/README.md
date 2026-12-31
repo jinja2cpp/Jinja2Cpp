@@ -259,6 +259,23 @@ table takes about 20 minutes of clean builds and the sweep needs the Hugging Fac
 site publishes the copy in `docs/comparison.md` at `/docs/comparison/` (`bin/sync-library-docs` of
 jinja2cpp.github.io). The 0613 numbers below are the ones the page carries.
 
+## Bare metal (docs/tasks/0758)
+
+`bench/bencher/` packs the comparison into one image, so that it can run on a machine without neighbours, such as the
+bare-metal runners of [Bencher](https://bencher.dev/docs/explanation/bare-metal/) (4 cores in a Firecracker VM, one job
+at a time, no network). `shard.py` runs `run.py` on every n-th case and prints Bencher Metric Format (version 0: pass
+`--adapter json_v0`); all engines of a case run in the same job, so a ratio never mixes two machines. 14 shards at
+`run.py`'s default settings take about 35 seconds each.
+
+```bash
+# after the release build of the comparison (`-DJINJA2CPP_BENCH_WITH_OTHER_ENGINES=ON`, `-DJINJA2CPP_BENCH_WITH_RUST_ENGINES=ON`)
+docker build --provenance=false -f bench/bencher/Dockerfile -t registry.bencher.dev/PROJECT:TAG .
+docker run --rm --network none registry.bencher.dev/PROJECT:TAG --shard 1 --shards 14   # try it here first
+docker push registry.bencher.dev/PROJECT:TAG
+bencher run --project PROJECT --image PROJECT:TAG --spec intel-v1 --testbed intel-v1 --branch master \
+  --adapter json_v0 --job-timeout 60 --shard 1 --shards 14
+```
+
 ## Robustness column (docs/tasks/0613)
 
 Speed is only half of what an embedder weighs. minja's README says its use is "at your own

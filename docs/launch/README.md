@@ -77,7 +77,7 @@ Source: `docs/comparison.md` as regenerated on commit `ae9f88b86` (PR #1185), ex
 | Upstream Jinja2 test suite, module | 651 of 856 (76.1%); 651 of 654 (99.5%) within the supported subset | from the CI-python log of `4cd0466`; always give both |
 | HF chat templates, C++ preset | 106 of 106 unique (245 of 245 models) byte-identical to `transformers` | most-downloaded models, fetched 2026-12-21, fixed test conversations; not measured through the Python module |
 | Special-token injection | 0 leaked tokens over 704 renders | only with prompt autoescape turned on; the preset and the module's `patch()` leave it off |
-| Render, C++ vs Python Jinja2 | 8.27x geometric mean, faster on 41 of 41 | one machine, our cases |
+| Render, C++ vs Python Jinja2 | 8.27x geometric mean, faster on 40 of 41 and about level on `big_int_radix` | our cases; the mean was 7.7x to 8.7x over ten nightly runs, `big_int_radix` 0.90x to 1.33x ([0758](../tasks/0758-speed-claims-on-bare-metal.md)) |
 | Load, C++ vs Python Jinja2 | 354x | |
 | Render, Python module vs Jinja2 | 3.19x geometric mean, faster on 40 of 41 | one case is 0.39x ([0713](../tasks/0713-module-map-items-slower-than-jinja2.md)) |
 | Load, Python module vs Jinja2 | 147x, faster on 41 of 41 | |
