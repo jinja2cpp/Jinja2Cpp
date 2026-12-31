@@ -261,19 +261,29 @@ jinja2cpp.github.io). The 0613 numbers below are the ones the page carries.
 
 ## Bare metal (docs/tasks/0758)
 
-`bench/bencher/` packs the comparison into one image, so that it can run on a machine without neighbours, such as the
-bare-metal runners of [Bencher](https://bencher.dev/docs/explanation/bare-metal/) (4 cores in a Firecracker VM, one job
-at a time, no network). `shard.py` runs `run.py` on every n-th case and prints Bencher Metric Format (version 0: pass
-`--adapter json_v0`); all engines of a case run in the same job, so a ratio never mixes two machines. 14 shards at
-`run.py`'s default settings take about 35 seconds each.
+The `comparison` workflow measures the same build twice: on the GitHub runner, and on a machine without neighbours,
+a bare-metal runner of [Bencher](https://bencher.dev/docs/explanation/bare-metal/) (4 cores in a Firecracker VM, one
+job at a time, no network). The page quotes the bare-metal averages and shows both sets of tables. The results are
+public in the Bencher project `jinja2cpp-speed-comparison`.
+
+- `bench/bencher/stage.sh` builds the image from the programs, the Python interpreter with its packages and the shared
+  libraries of the machine that built them, so that the two runs differ in the hardware alone.
+- `bench/bencher/shard.py`, the image's entry point, runs `run.py` on every n-th case and prints Bencher Metric Format
+  (version 0: pass `--adapter json_v0`). All engines of a case run in the same job, so a ratio never mixes machines.
+- `bench/bencher/merge.py` joins the shards into one `results.json`, the `--bare-metal` input of `report.py`. Shards of
+  several rounds give the median.
 
 ```bash
-# after the release build of the comparison (`-DJINJA2CPP_BENCH_WITH_OTHER_ENGINES=ON`, `-DJINJA2CPP_BENCH_WITH_RUST_ENGINES=ON`)
-docker build --provenance=false -f bench/bencher/Dockerfile -t registry.bencher.dev/PROJECT:TAG .
-docker run --rm --network none registry.bencher.dev/PROJECT:TAG --shard 1 --shards 14   # try it here first
+# after the release build and the Python module's build of .github/workflows/comparison.yml, on Ubuntu 24.04
+bench/bencher/stage.sh build-rel build-py registry.bencher.dev/PROJECT:TAG   # `python` must not be the system's
+docker run --rm --network none registry.bencher.dev/PROJECT:TAG --shard 1 --shards 5 --python-module   # try it here first
+docker login registry.bencher.dev --username PROJECT   # password: an API key of the project
 docker push registry.bencher.dev/PROJECT:TAG
-bencher run --project PROJECT --image PROJECT:TAG --spec intel-v1 --testbed intel-v1 --branch master \
-  --adapter json_v0 --job-timeout 60 --shard 1 --shards 14
+for shard in 1 2 3 4 5; do
+  bencher run --project PROJECT --image PROJECT:TAG --spec intel-v1 --testbed intel-v1 --branch master \
+    --adapter json_v0 --job-timeout 300 --format json --shard $shard --shards 5 --python-module > $shard.json
+done
+python3 bench/bencher/merge.py --out bare-metal.json 1.json 2.json 3.json 4.json 5.json
 ```
 
 ## Robustness column (docs/tasks/0613)

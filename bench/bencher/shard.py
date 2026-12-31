@@ -3,35 +3,33 @@
 
 A shared bare-metal runner limits the length of a job, so the cases are dealt over `--shards`
 jobs. Every engine runs a case in the same job, so a ratio never mixes two machines. Each
-benchmark is printed as `<phase>/<case>/<engine>` with its `latency` in ns, and for the other
-engines `speedup`, the engine's time divided by Jinja2Cpp's (above 1 means Jinja2Cpp is faster).
+benchmark is printed as `<phase>/<case>/<engine>` with its `latency` in ns; Jinja2Cpp's also
+has the `cv` of its repetitions, and the others `speedup`, the engine's time divided by
+Jinja2Cpp's (above 1 means Jinja2Cpp is faster). merge.py joins the shards again.
 
-Usage: shard.py --shard 1 --shards 4 --bin DIR [arguments for run.py]
+Usage: shard.py --shard 1 --shards 5 --bin DIR [arguments for run.py, such as --python-module]
 """
 import argparse
 import json
 import pathlib
+import platform
 import subprocess
 import sys
 import tempfile
 
 BENCH = pathlib.Path(__file__).resolve().parent.parent
-
-
-def cpu_model():
-    """The host CPU's name, which decides some rows (docs/comparison.md) and which no report field gives"""
-    for line in pathlib.Path("/proc/cpuinfo").read_text(encoding="utf-8").splitlines():
-        if line.startswith("model name"):
-            return line.split(":", 1)[1].strip()
-    return "unknown"
+# The Python module's name among the engines
+MODULE = "jinja2cpp-python"
 
 
 def bmf(results):
-    """Bencher Metric Format of a results.json of run.py"""
-    out = {f"cpu/{cpu_model()}": {"mhz": {"value": results["cpp_context"]["mhz_per_cpu"]}}}
-    engines = {"python": results["python"], **results["engines"]}
+    """Bencher Metric Format (version 0) of a results.json of run.py"""
+    context = results["cpp_context"]
+    out = {f"cpu/{context['cpu'] or 'unknown'}": {"mhz": {"value": context["mhz_per_cpu"]}, "cores": {"value": context["num_cpus"]}},
+           f"python/{platform.python_version()}": {"cores": {"value": context["num_cpus"]}}}
+    engines = {"python": results["python"], **results["engines"], MODULE: results["python_module"]}
     for name, ours in results["cpp"].items():
-        out[f"{name}/jinja2cpp"] = {"latency": {"value": ours}}
+        out[f"{name}/jinja2cpp"] = {"latency": {"value": ours}, "cv": {"value": results["cpp_cv"].get(name, 0)}}
         for engine, times in engines.items():
             if name in times:
                 out[f"{name}/{engine}"] = {"latency": {"value": times[name]}, "speedup": {"value": times[name] / ours}}
@@ -55,7 +53,8 @@ def main():
             (cases_dir / case.name).symlink_to(case, target_is_directory=True)
         subprocess.run([sys.executable, BENCH / "run.py", "--bench", args.bin / "jinja2cpp_bench",
                         "--engines", args.bin / "engines_bench", "--engines", args.bin / "rust_engines_bench",
-                        "--cases-dir", cases_dir, "--filter", "^(Load|Render)/", "--out", out, *rest], check=True, stdout=sys.stderr)
+                        "--cases-dir", cases_dir, "--filter", "^(Load|Render)/", "--out", out, *rest],
+                       check=True, stdout=sys.stderr)
         results = json.loads(out.read_text(encoding="utf-8"))
     print(json.dumps(bmf(results), indent=1))
 

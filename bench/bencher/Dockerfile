@@ -1,12 +1,9 @@
-# The speed comparison as a self-contained image: the bare-metal runners have no network.
-# Built from the repository root after the benchmarks (docs in bench/README.md, "Bare metal"):
-#   docker build -f bench/bencher/Dockerfile --build-arg BIN=build-rel/bench -t jinja2cpp-bench .
+# The speed comparison as a self-contained image: the bare-metal runners have no network. The build
+# context is the directory that stage.sh fills with the programs, Python and libraries of the
+# machine that built them, so that a bare-metal run differs from that machine's own run in the
+# hardware alone (bench/README.md, "Bare metal").
 FROM ubuntu:24.04
-RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-venv libstdc++6 && rm -rf /var/lib/apt/lists/*
+COPY root/ /
 WORKDIR /jinja2cpp
-COPY test/parity/requirements.txt requirements.txt
-RUN python3 -m venv /venv && /venv/bin/pip install --no-cache-dir --require-hashes -r requirements.txt
-ARG BIN=build-rel/bench
-COPY ${BIN}/jinja2cpp_bench ${BIN}/engines_bench ${BIN}/rust/release/rust_engines_bench bin/
-COPY bench bench
-ENTRYPOINT ["/venv/bin/python", "bench/bencher/shard.py", "--bin", "bin"]
+ENV PYTHONPATH=/jinja2cpp/module LD_LIBRARY_PATH=/jinja2cpp/lib PYTHONDONTWRITEBYTECODE=1
+ENTRYPOINT ["/jinja2cpp/interpreter", "bench/bencher/shard.py", "--bin", "bin"]

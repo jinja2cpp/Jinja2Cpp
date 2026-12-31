@@ -18,7 +18,7 @@ downloads the artifacts of the latest successful run of each):
   scripts/hub_sweep.py report.json  the chat templates of the most-downloaded Hub models (hub-sweep.yml)
   footprint/run.py --json footprint.json   size, build time, dependencies and license (footprint.yml)
 
-  python3 bench/report.py --bench results.json [--parity parity.json] [--robustness counts.json]
+  python3 bench/report.py --bench results.json [--bare-metal bare-metal.json] [--parity parity.json] [--robustness counts.json]
                           [--injection injection.txt] [--threads threads.json] [--module-tests module.txt]
                           [--hub hub.json] [--footprint footprint.json] [--footprint-minsize minsize.json]
                           [--out docs/comparison.md]
@@ -30,6 +30,10 @@ the commands that reproduce it. Nothing is rounded in a rival's favour or ours: 
 printed as measured, the cases where a rival is faster are listed in their own section, and a
 case an engine cannot render as Python Jinja2 does is left out of its column rather than timed
 (bench/run.py checks the output of every engine before it times it).
+
+With --bare-metal (bench/bencher/merge.py: the same programs on a machine without neighbours),
+the summary, the headline speed tables and the list of rival wins come from that run, and the page
+shows the first run's tables beside it (docs/tasks/0758).
 
 docs/tasks/0246. Release gate G13 (docs/release-2.0.md).
 """
@@ -104,13 +108,7 @@ def split_name(name):
     return kind, case
 
 
-def speed_sections(results, out):
-    cpp, cv, py = results["cpp"], results.get("cpp_cv", {}), results.get("python", {})
-    engines = results.get("engines", {})
-    module = results.get("python_module", {})
-    columns = [(key, label) for key, label in SPEED_ENGINES if key in engines]
-    cases = sorted({split_name(n)[1] for n in cpp})
-
+def speed_intro(out):
     out.append("## Speed\n")
     out.append("Each cell is how many times faster Jinja2Cpp is than the engine on that case "
                "(engine time divided by Jinja2Cpp time): above 1.00 Jinja2Cpp is faster, below 1.00 the "
@@ -118,13 +116,22 @@ def speed_sections(results, out):
                "once the template is loaded. A blank cell is a case that engine cannot render as Python "
                "Jinja2 does (a different dialect, a missing feature, or different output), so it is not timed. "
                "The first column is Jinja2Cpp's own median CPU time and its coefficient of variation over the "
-               "repetitions, the noise to read the ratios against. These are wall-clock CPU times of one run on "
-               "one machine; runs of the same build differ by 5-15% on shared hardware, so a ratio within about "
-               "10% of 1.00 is a tie. The project's own performance gate counts instructions instead "
-               "(`bench/count.py`, `bench/README.md`).\n")
+               "repetitions, the noise to read the ratios against. These are CPU times on the machine named; "
+               "runs of the same build differ by 5-15% on shared hardware, and another CPU moves a ratio too, so a "
+               "ratio within about 10% of 1.00 is a tie. The project's own performance gate counts instructions "
+               "instead (`bench/count.py`, `bench/README.md`).\n")
+
+
+def speed_sections(results, out, where=""):
+    """The Render and Load tables of one run; `where` names its machine in the headings"""
+    cpp, cv, py = results["cpp"], results.get("cpp_cv", {}), results.get("python", {})
+    engines = results.get("engines", {})
+    module = results.get("python_module", {})
+    columns = [(key, label) for key, label in SPEED_ENGINES if key in engines]
+    cases = sorted({split_name(n)[1] for n in cpp})
     summary = []
     for kind in ("Render", "Load"):
-        out.append(f"### {kind}\n")
+        out.append(f"### {kind}{where}\n")
         head = "| Case | Jinja2Cpp | CV | Python Jinja2 |" + "".join(f" {label} |" for _, label in columns)
         if module:
             head += " jinja2cpp (Python module) |"
@@ -169,32 +176,52 @@ def speed_sections(results, out):
     return columns, summary
 
 
-def rival_wins(results, columns, out):
-    cpp, cv, py = results["cpp"], results.get("cpp_cv", {}), results.get("python", {})
-    engines = results.get("engines", {})
-    rows = []
-    for key, label in columns:
-        for name, t in sorted(engines[key].items()):
-            if name in cpp and t < cpp[name]:
-                kind, case = split_name(name)
-                rows.append((label, kind, case, cpp[name] / t, cv.get(name, 0)))
-    for name, t in sorted(py.items()):
-        if name in cpp and t < cpp[name]:
-            kind, case = split_name(name)
-            rows.append(("Python Jinja2", kind, case, cpp[name] / t, cv.get(name, 0)))
-    out.append("## Where another engine is faster\n")
-    if not rows:
-        out.append("On this run no engine is faster than Jinja2Cpp on any case it renders correctly.\n")
-        return rows
-    out.append("Every case and engine in this run where the engine's median time is below Jinja2Cpp's. "
-               "*Advantage* is how many times faster the engine is. A difference smaller than the CV of "
-               "Jinja2Cpp's own repetitions is within the noise.\n")
-    out.append("| Engine | Phase | Case | Advantage | Jinja2Cpp CV |")
-    out.append("|---|---|---|---:|---:|")
-    for label, kind, case, adv, noise in sorted(rows, key=lambda r: (-r[3], r[0], r[2])):
-        out.append(f"| {label} | {kind} | {case} | {adv:.2f}x | {noise * 100:.0f}% |")
+def two_machines(runs, out):
+    """The means of the same build on each machine, side by side"""
+    out.append("### The same build on two machines\n")
+    out.append("Both runs time the same programs with the same Python interpreter, so what differs is the "
+               "hardware and its other tenants. An average that holds on both is a property of the "
+               "engines; a case that changes sides is not.\n")
+    for name, machine, _, _ in runs:
+        out.append(f"- **{name}:** {machine}")
     out.append("")
-    return rows
+    out.append("| Against |" + "".join(f" {name} | |" for name, *_ in runs))
+    out.append("|---|" + "---:|---|" * len(runs))
+    first = runs[0]
+    for at, (kind, _, _) in enumerate(first[3]):
+        for key, label in [("python", "Python Jinja2"), *first[2]]:
+            row = f"| {kind}, {label} |"
+            for _, _, _, summary in runs:
+                _, py_ratios, ratios = summary[at]
+                have = py_ratios if key == "python" else [r for _, r in ratios.get(key, [])]
+                row += f" {geomean(have):.2f}x | {standing(have)} |" if have else " | |"
+            out.append(row)
+    out.append("")
+
+
+def rival_wins(runs, columns, out):
+    """runs: [(machine name, results.json)], the headline run first"""
+    out.append("## Where another engine is faster\n")
+    rows = {}
+    for at, (_, results) in enumerate(runs):
+        cpp = results["cpp"]
+        for key, label in [("python", "Python Jinja2"), *columns]:
+            times = results.get("python", {}) if key == "python" else results["engines"].get(key, {})
+            for name, t in times.items():
+                if name in cpp:
+                    rows.setdefault((label, *split_name(name)), [None] * len(runs))[at] = cpp[name] / t
+    rows = {k: v for k, v in rows.items() if any(a and a > 1 for a in v)}
+    if not rows:
+        out.append("No engine is faster than Jinja2Cpp on any case it renders correctly.\n")
+        return
+    out.append("Every case and engine where the engine's median time is below Jinja2Cpp's"
+               + (" on either machine" if len(runs) > 1 else "") + ". The number is how many times faster the engine "
+               "is: 1.10x or less is within the noise of a shared machine, and below 1.00x Jinja2Cpp is faster there.\n")
+    out.append("| Engine | Phase | Case |" + "".join(f" {name} |" for name, _ in runs))
+    out.append("|---|---|---|" + "---:|" * len(runs))
+    for (label, kind, case), advantages in sorted(rows.items(), key=lambda r: (-(r[1][0] or 0), r[0])):
+        out.append(f"| {label} | {kind} | {case} |" + "".join(f" {a:.2f}x |" if a else " |" for a in advantages))
+    out.append("")
 
 
 def parity_section(parity, out):
@@ -417,6 +444,7 @@ def how_to_rerun(out):
     out.append("python3 bench/footprint/run.py --json footprint.json      # about 20 minutes")
     out.append("python3 bench/footprint/run.py --build-type MinSizeRel --only static inja minja \\")
     out.append("  \"llama.cpp common/jinja\" jinja.cpp --json footprint-minsize.json")
+    out.append("# bare metal: bench/README.md \"Bare metal\" gives bare-metal.json, for --bare-metal below")
     out.append("python3 bench/report.py --bench results.json --parity parity.json --robustness counts.json \\")
     out.append("  --injection injection.txt --threads threads.json --module-tests module.txt --hub hub/report.json \\")
     out.append("  --footprint footprint.json --footprint-minsize footprint-minsize.json --out docs/comparison.md")
@@ -424,6 +452,14 @@ def how_to_rerun(out):
     out.append("`bench/README.md` has the details of each step: the cases and where each came from, how the noise is "
                "kept down, and the instruction-count method (`bench/count.py`) that the project's own performance "
                "gate uses instead of wall-clock time.\n")
+
+
+def machine_text(results):
+    """The machine and interpreter of a results.json"""
+    ctx = results.get("cpp_context", {})
+    python = results.get("python_context", {}).get("python_version")
+    return (f"{ctx.get('num_cpus', '?')} cores of {ctx.get('cpu') or 'an unnamed CPU'} at {ctx.get('mhz_per_cpu', '?')} MHz"
+            + (f", CPython {python}" if python else ""))
 
 
 def standing(ratios):
@@ -439,7 +475,7 @@ def standing(ratios):
     return text
 
 
-def headline(results, summary, columns, parity, robustness, module, hub, footprint, out):
+def headline(summary, columns, parity, robustness, module, hub, footprint, out):
     out.append("## Summary\n")
     bullets = []
     for kind, py_ratios, ratios in summary:
@@ -484,6 +520,7 @@ def headline(results, summary, columns, parity, robustness, module, hub, footpri
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--bench", required=True, type=pathlib.Path, help="results.json of bench/run.py --out")
+    ap.add_argument("--bare-metal", type=pathlib.Path, help="the same programs on bare metal, of bench/bencher/merge.py")
     ap.add_argument("--parity", type=pathlib.Path, help="parity.json of bench/parity_matrix.py --out")
     ap.add_argument("--robustness", type=pathlib.Path, help="counts.json of bench/robustness/run.py --out")
     ap.add_argument("--injection", type=pathlib.Path, help="the output of injection_probe")
@@ -513,22 +550,32 @@ def main():
     module_tests = args.module_tests.read_text(encoding="utf-8") if args.module_tests else ""
     commit = args.commit or git("rev-parse", "--short=9", "HEAD") or "unknown"
     date = args.date or datetime.date.today().isoformat()
-    ctx = results.get("cpp_context", {})
+    # (name, results), the run that the summary quotes first
+    runs = [("GitHub runner", results)]
+    if args.bare_metal:
+        runs.insert(0, ("Bare metal", load(args.bare_metal)))
 
     out = ["<!-- Generated by bench/report.py from bench/run.py, bench/parity_matrix.py and "
            "bench/robustness/run.py output (and the thread, module, Hub and footprint reports). Do not edit by hand: regenerate it (see Reproduce). -->",
            "# Jinja2Cpp compared with other template engines\n",
-           f"Measured {date} on commit `{commit}`. "
-           f"{ctx.get('num_cpus', '?')} CPUs at {ctx.get('mhz_per_cpu', '?')} MHz, "
-           f"{ctx.get('library_build_type', 'release')} build of Jinja2Cpp.\n",
+           f"Measured {date} on commit `{commit}`, release build of Jinja2Cpp. "
+           + "; ".join(f"{name}: {machine_text(run)}" for name, run in runs) + ".\n",
            "This page is generated, not written: the tables are the output of the commands under "
            "[Reproduce](#reproduce), and a release regenerates it. It lists where Jinja2Cpp is behind "
            "as well as where it is ahead, and it compares only what can be compared: a case an engine "
            "cannot render as Python Jinja2 does is left out of its column instead of being timed.\n"]
-    speed = []
-    columns, summary = speed_sections(results, speed)
+    speed, tables, machines = [], [], []
+    speed_intro(speed)
+    for name, run in runs:
+        columns, summary = speed_sections(run, tables, f" on {'bare metal' if name == 'Bare metal' else 'the GitHub runner'}"
+                                          if len(runs) > 1 else "")
+        machines.append((name, machine_text(run), columns, summary))
+    columns, summary = machines[0][2:]
+    if len(runs) > 1:
+        two_machines(machines, speed)
+    speed += tables
     wins = []
-    rival_wins(results, columns, wins)
+    rival_wins(runs, columns, wins)
     parity_out = []
     parity_section(parity, parity_out)
     robust = []
@@ -539,7 +586,7 @@ def main():
     hub_numbers = hub_section(hub, hub_out)
     footprint_section(footprint, minsize, foot_out)
     head = []
-    headline(results, summary, columns, parity, robustness, module, hub_numbers, footprint, head)
+    headline(summary, columns, parity, robustness, module, hub_numbers, footprint, head)
     sections = head + speed + thread_out + wins + parity_out + module_out + hub_out + robust + foot_out
 
     out.extend(sections)
