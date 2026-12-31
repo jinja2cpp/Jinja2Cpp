@@ -5,7 +5,7 @@ priority: medium
 area: robustness
 depends: [0095, 0267]
 touches: [fuzz/, .github/workflows/fuzz.yml]
-shares: [src/template_module.cpp, test/template_module_test.cpp, src/value_methods.cpp, src/internal_value.cpp, test/filters_test.cpp, test/parity/cases/, test/parity/divergences/operators.txt, test/parity/divergences/subscripts.txt]
+shares: [.github/workflows/linux-build.yml, src/template_module.cpp, test/template_module_test.cpp, src/value_methods.cpp, src/internal_value.cpp, test/filters_test.cpp, test/parity/cases/, test/parity/divergences/operators.txt, test/parity/divergences/subscripts.txt]
 ---
 # Fuzz the input surface that no target reached
 
