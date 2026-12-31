@@ -1561,7 +1561,7 @@ TEST_F(LimitsEnvTest, DroppedNestedClosuresGiveTheirTreesBack)
     const std::string bodies[] = {
         pop + "{% set y = 1 %}{% macro m() %}{{ y }}{% endmacro %}{% set _ = g.append(m) %}" + std::string(32000, 'x'),
         pop + "{% for x in [1] recursive %}{% set _ = g.append(loop) %}{% endfor %}" + std::string(2000, 'x'),
-        // A recursive loop over lists and dicts holds template objects, and is in no cycle: its frame is not noted (0612)
+        // A recursive loop over lists and dicts holds template objects, and is in no cycle: its note does not hold its frame (0612, 0751)
         pop + "{% for x in [[1]] recursive %}{% set _ = g.append(loop) %}{% endfor %}" + std::string(2000, 'x'),
         pop + "{% for x in [{'a': 1}] recursive %}{% set _ = g.append(loop) %}{% endfor %}" + std::string(2000, 'x'),
         // The same over deep data (0751)
@@ -1602,6 +1602,24 @@ TEST_F(LimitsEnvTest, KeptLoopsGiveTheirListsBack)
     const auto result = tpl.RenderAsString({});
     ASSERT_TRUE(result.has_value()) << result.error().ToString();
     EXPECT_EQ("5000", *result);
+}
+
+// 0751: a long chain of kept loops, or of lists, each holding the one before, ends in linear time: one link a pass over
+// all of them took 90 s for 200000 loops
+TEST_F(LimitsEnvTest, ChainsOfKeptObjectsEndInLinearTime)
+{
+    m_env.GetSettings().extensions.doStatement = true;
+    const auto start = std::chrono::steady_clock::now();
+    for (const std::string body : { "{% for x in [ns.p] %}{% set ns.p = loop %}{% endfor %}", "{% set m = [] %}{% do m.append(ns.p) %}{% set ns.p = m %}" })
+    {
+        Template tpl(&m_env);
+        ASSERT_TRUE(tpl.Load("{% set ns = namespace() %}{% for i in range(90000) %}" + body + "{% endfor %}ok").has_value());
+        const auto result = tpl.RenderAsString({});
+        ASSERT_TRUE(result.has_value()) << result.error().ToString();
+        EXPECT_EQ("ok", *result);
+    }
+    // About two seconds in a Debug build, minutes when quadratic; sanitizers are slower
+    EXPECT_LT(std::chrono::steady_clock::now() - start, std::chrono::seconds(60));
 }
 
 // 0521: 20000 nested renders of a new 2 KB template that stores nothing fit 1 MiB: each tree is given back once
