@@ -17,6 +17,8 @@ name: fuzz
 # a template may ask for unbounded work (range(10**9)). The limits-on targets (untrusted, host,
 # loader, alloc_failure, c_api; docs/tasks/0267) run under FuzzLimits() (fuzz_common.h), which bounds
 # both, so there a timeout or out-of-memory input fails the job like a crash.
+# A long run (docs/tasks/0752) is a manual one with many `seconds`, `parallel` low enough to leave runners to the pull
+# requests, and `keep_going`, which fuzzes on after a finding so that one run collects all it can reach.
 # A red scheduled run opens a `nightly-red` issue (scheduled-health.yml, docs/tasks/0612).
 
 on:
@@ -47,6 +49,16 @@ on:
         type: choice
         options: [structure, bytes]
         default: structure
+      targets:
+        description: Targets to run, as a JSON list (empty runs all of them)
+        default: ''
+      parallel:
+        description: How many targets run at a time
+        default: '20'
+      keep_going:
+        description: Fuzz on after a crash, timeout or out-of-memory input instead of ending the target's run (the job still fails)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -62,11 +74,13 @@ jobs:
     # Nightly: an hour of fuzzing, then at most 45 minutes of minimizing (resumed the next night when it does not finish),
     # so that the corpus is always saved. A pull request needs 6-10 minutes to build with a cold compiler cache and
     # about 1-2 minutes to replay the minimized corpus (measured over PR runs of 2026-12-25 and 26, 33 minutes of
-    # headroom; the 21,600-input corpus of 2026-11 took up to 36 minutes, docs/tasks/0576, 0648); 45 stays
-    timeout-minutes: ${{ github.event_name == 'pull_request' && 45 || 150 }}
+    # headroom; the 21,600-input corpus of 2026-11 took up to 36 minutes, docs/tasks/0576, 0648); 45 stays.
+    # A manual run may take what a hosted runner allows, 6 hours: at most about 16200 seconds of fuzzing beside the merge
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 45 || github.event_name == 'workflow_dispatch' && 360 || 150 }}
 
     strategy:
       fail-fast: false
+      max-parallel: ${{ fromJSON(inputs.parallel || '20') }}
       matrix:
         # render runs with the Boost big-integer backend, so that `**` and the size caps on
         # big values are fuzzed too (docs/tasks/0272); render_wide keeps the default none
@@ -77,7 +91,7 @@ jobs:
         # library, with the data, callback answers and settings in the input too (docs/tasks/0618)
         # embed drives the embedding API (host objects, policies, suspension, modules), data renders JSON documents
         # and tools reads YAML and JSON as the command-line tool does (docs/tasks/0744)
-        target: [parse, render, render_wide, metadata, prompt_escape, untrusted, host, loader, alloc_failure, c_api, embed, data, tools]
+        target: ${{ fromJSON(inputs.targets || '["parse", "render", "render_wide", "metadata", "prompt_escape", "untrusted", "host", "loader", "alloc_failure", "c_api", "embed", "data", "tools"]') }}
 
     env:
       FUZZ_MODE: ${{ github.event_name == 'pull_request' && 'replay' || 'generate' }}
@@ -90,6 +104,7 @@ jobs:
       SEEDS: ${{ contains(fromJSON('["data", "tools"]'), matrix.target) && format('--documents {0}', matrix.target) || contains(fromJSON('["untrusted", "host", "loader", "alloc_failure", "c_api", "embed"]'), matrix.target) && format('--prefix {0} --generated 500', matrix.target) || '--generated 500' }}
       DICTIONARY: ${{ contains(fromJSON('["data", "tools"]'), matrix.target) && 'fuzz/documents.dict' || 'fuzz/jinja2.dict' }}
       MERGE_MINUTES: ${{ inputs.merge_minutes }}
+      KEEP_GOING: ${{ inputs.keep_going || false }}
       # bytes turns the structure-aware mutator off (fuzz/template_mutator.h)
       JINJA2CPP_FUZZ_MUTATOR: ${{ inputs.mutator || 'structure' }}
       # ASan keeps freed memory in its quarantine and then in per-size free lists it never returns, so a process that
@@ -180,20 +195,23 @@ jobs:
       shell: bash
       run: |
         mkdir -p artifacts
+        touch fuzz-start
         set +e
         # Under limits a timeout or out-of-memory input stops the run as a crash does
         if [ "$STRICT" = true ]; then ignore=(); else ignore=(-ignore_timeouts=1 -ignore_ooms=1); fi
+        # libFuzzer keeps a reproducer of each finding and starts the next job; the counts below fail this one
+        if [ "$KEEP_GOING" = true ]; then ignore=(-ignore_crashes=1 -ignore_timeouts=1 -ignore_ooms=1); fi
         # A custom mutator makes libFuzzer turn length control off; the byte-only baseline keeps master's default
         if [ "$JINJA2CPP_FUZZ_MUTATOR" = bytes ]; then ignore+=(-len_control=100); fi
         build/fuzz/jinja2cpp_fuzz_${{ matrix.target }} corpus \
           -dict="$DICTIONARY" -max_len=4096 -timeout=25 -rss_limit_mb=2560 \
-          -fork=2 "${ignore[@]}" \
+          -fork="$([ "$KEEP_GOING" = true ] && echo 4 || echo 2)" "${ignore[@]}" \
           -max_total_time="$FUZZ_SECONDS" -artifact_prefix=artifacts/ > fuzz.log 2>&1
         status=$?
         set -e
         tail -n 40 fuzz.log
         # The reproducers in the log too (docs/tasks/0612): an artifact can expire, or be out of a triager's reach
-        find artifacts -type f -size -8k | sort | while read -r input; do echo "reproducer $input: $(base64 -w0 "$input")"; done
+        find artifacts -type f -size -8k | sort | head -n 100 | while read -r input; do echo "reproducer $input: $(base64 -w0 "$input")"; done
         crashes=$(find artifacts -name 'crash-*' -o -name 'leak-*' | wc -l)
         timeouts=$(find artifacts -name 'timeout-*' -o -name 'slow-unit-*' | wc -l)
         ooms=$(find artifacts -name 'oom-*' | wc -l)
@@ -230,6 +248,21 @@ jobs:
         path: |
           artifacts/
           fuzz.log
+        if-no-files-found: ignore
+
+    # Only a run on master feeds the kept corpus; what a long run of a branch found new is here
+    - name: Pack the new inputs of a long run
+      if: ${{ always() && env.KEEP_GOING == 'true' && env.SAVE_CORPUS != 'true' }}
+      run: |
+        find corpus -type f -newer fuzz-start > new-inputs.txt
+        echo "new inputs: $(wc -l < new-inputs.txt)" >> "$GITHUB_STEP_SUMMARY"
+        tar czf new-inputs.tar.gz -T new-inputs.txt
+
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      if: ${{ always() && env.KEEP_GOING == 'true' && env.SAVE_CORPUS != 'true' }}
+      with:
+        name: fuzz-new-inputs-${{ matrix.target }}
+        path: new-inputs.tar.gz
         if-no-files-found: ignore
 
     # Its own time budget (docs/tasks/0612): the merge hit the job's cap on five nights, and those corpora were lost.
