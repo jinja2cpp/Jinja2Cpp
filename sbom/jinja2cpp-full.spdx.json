@@ -800,7 +800,7 @@
     {
       "SPDXID": "SPDXRef-Package-python-markupsafe",
       "name": "MarkupSafe",
-      "versionInfo": "3.0.3",
+      "versionInfo": "3.0.4",
       "supplier": "Organization: Pallets",
       "downloadLocation": "NOASSERTION",
       "filesAnalyzed": false,
@@ -812,7 +812,7 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:pypi/markupsafe@3.0.3"
+          "referenceLocator": "pkg:pypi/markupsafe@3.0.4"
         }
       ],
       "primaryPackagePurpose": "LIBRARY",
@@ -1757,5 +1757,5 @@
       "relatedSpdxElement": "SPDXRef-Package-jinja2cpp"
     }
   ],
-  "documentNamespace": "https://github.com/jinja2cpp/Jinja2Cpp/sbom/jinja2cpp-2.0.0-full-c073988a965de5c8"
+  "documentNamespace": "https://github.com/jinja2cpp/Jinja2Cpp/sbom/jinja2cpp-2.0.0-full-ca2653ad4ec2eb5e"
 }

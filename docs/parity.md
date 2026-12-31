@@ -406,7 +406,7 @@ file and every consumer reads it from there:
 | What | Pinned in | Read by |
 |---|---|---|
 | Python minor version (3.12, Unicode 15.0) | `.python-version` | the five workflows through `python-version-file`; `scripts/gen_unicode_printable.py` and `gen_unicode_names.py` (`ORACLE_PYTHON`); `JINJA2CPP_ORACLE_PYTHON` in `jinja2cpp/version.h`; `sbom/components.json` evidence |
-| Jinja2 (3.1.6) and MarkupSafe (3.0.3) | `test/parity/requirements.txt` | `test/parity/generate.py`; `JINJA2CPP_ORACLE_JINJA2` in `jinja2cpp/version.h`; the workflows' `pip install -r` |
+| Jinja2 (3.1.6) and MarkupSafe (3.0.4) | `test/parity/requirements.txt` | `test/parity/generate.py`; `JINJA2CPP_ORACLE_JINJA2` in `jinja2cpp/version.h`; the workflows' `pip install -r` |
 
 `jinja2cpp/version.h` exposes `JINJA2CPP_ORACLE_PYTHON` (`"3.12"`) and `JINJA2CPP_ORACLE_JINJA2`
 (`"3.1.6"`) as string macros, so a consumer can see which Python and Jinja2 the build

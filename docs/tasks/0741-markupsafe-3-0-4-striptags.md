@@ -1,5 +1,5 @@
 ---
-status: open
+status: done
 priority: low
 area: parity
 touches: [src/string_converter_filter.cpp, test/parity/requirements.in, test/parity/requirements.txt, test/parity/cases/string_filters.py, test/parity/expected/]

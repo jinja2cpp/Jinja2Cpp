@@ -56,10 +56,10 @@ jobs:
           # The pinned Jinja2 and MarkupSafe under newer Pythons: stdlib and Unicode deltas
           - name: python 3.13
             python: '3.13'
-            requirements: 'jinja2==3.1.6;markupsafe==3.0.3'
+            requirements: 'jinja2==3.1.6;markupsafe==3.0.4'
           - name: python 3.14
             python: '3.14'
-            requirements: 'jinja2==3.1.6;markupsafe==3.0.3'
+            requirements: 'jinja2==3.1.6;markupsafe==3.0.4'
 
     steps:
     - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
