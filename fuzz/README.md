@@ -159,13 +159,13 @@ in C++. Divergences only report. A sanitizer build of the replay cannot start un
 
 ## Continuous fuzzing
 
-`.github/workflows/fuzz.yml` runs in two modes (docs/tasks/0185):
+Fuzzing runs in CI in two modes (docs/tasks/0185):
 
-- **Replay**, on pull requests that touch the engine: each target runs once over every
+- **Replay** (`.github/workflows/fuzz-replay.yml`), on pull requests that touch the engine: each target runs once over every
   input of the corpus the nightly run kept, plus the seeds (`replay_corpus.py`), and
   generates nothing new. The same corpus gives the same verdict, so the job fails only
   when the change makes a known input crash or leak; that input is uploaded as an artifact.
-- **Generate**, every night on master and on demand (`workflow_dispatch`, any branch): the
+- **Generate** (`.github/workflows/fuzz.yml`), every night on master and on demand (`workflow_dispatch`, any branch): the
   fuzzer mutates the corpus for an hour per target, keeps the minimized corpus in the
   Actions cache for the next runs, and runs the differential check (report only). A crash
   it finds fails that run and uploads its reproducer; fix it or file it as a task, and add

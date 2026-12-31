@@ -130,7 +130,7 @@ jobs:
       run: cmake --build .build --parallel
 
     - name: Test
-      run: ctest --test-dir .build --output-on-failure
+      run: ctest --test-dir .build --parallel 4 --output-on-failure
 
     # The shared package's pkg-config files need the dependencies' own .pc files (PkgConfigDeps)
     # The installed package finds fmt through the consumer's own Conan toolchain
