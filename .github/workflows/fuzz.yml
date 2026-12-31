@@ -269,7 +269,8 @@ jobs:
           echo "### fuzz ${{ matrix.target }}"
           echo
           echo '```'
-          grep -E '^#[0-9]+' fuzz.log | tail -n 1
+          # libFuzzer's status line, or Centipede's
+          grep -E '^#[0-9]+|\] end-fuzz: ft: ' fuzz.log | tail -n 1 || true
           echo '```'
           echo "crashes: $crashes, timeouts: $timeouts, out of memory: $ooms (exit status $status)"
         } >> "$GITHUB_STEP_SUMMARY"

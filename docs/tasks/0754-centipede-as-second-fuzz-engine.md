@@ -44,3 +44,6 @@ counted against no limit, so a 65-byte template took 3 GB under a 64 MB `maxRend
 The first hour in CI on `embed` gave three inputs, one from Centipede and two from libFuzzer, and all three were the target's own
 checks being too strict: a module's exports or a suspended render met the recursion limit where the plain render had not,
 and the text of a template quoted in an error read as a failed contract. The checks are corrected.
+
+One hour in CI on `untrusted`, two processes per engine, from 72,346 edges: 78,795 with Centipede's inputs (+6,449), 76,253 with
+libFuzzer's (+3,907), 79,727 with both. Neither found a bug.
