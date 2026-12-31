@@ -47,3 +47,10 @@ and the text of a template quoted in an error read as a failed contract. The che
 
 One hour in CI on `untrusted`, two processes per engine, from 72,346 edges: 78,795 with Centipede's inputs (+6,449), 76,253 with
 libFuzzer's (+3,907), 79,727 with both. Neither found a bug.
+
+4.5 minutes on one machine on `host`, from 76,229 edges: 78,507 with Centipede's inputs (+2,278), 76,812 with libFuzzer's (+583). `render`
+gave no answer: it has no limits, so both engines spent the time on heavy seeds, and Centipede had not finished loading them.
+
+**Decision.** Centipede takes the long runs of the targets that run under limits. The targets without limits (`parse`, `render`,
+`render_wide`, `metadata`, `prompt_escape`) stay with libFuzzer until a run there says otherwise, and so do the nightly
+run and the replay of pull requests.
