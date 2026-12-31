@@ -585,6 +585,13 @@ CASES = [
     ("format_spec_char_width", "{{ '{:010c}|{:5c}|{:<5c}|{:^5c}|{:05c}|{:3c}'.format(65, 66, 67, 68, true, 69) }}"),
     ("format_spec_char_sign", "{{ '{:+c}'.format(65) }}"),
     ("format_spec_char_alternate", "{{ '{:#c}'.format(65) }}"),
+    # Code points past ASCII, and padding that counts them (docs/tasks/0752)
+    ("format_spec_char_wide", "{{ '{:c}|{:*>4c}|{:<3c}|{:c}|{:c}'.format(233, 8364, 128512, 1114111, 127) }}"),
+    ("format_spec_char_surrogate", "{{ '{:c}'.format(55296)|length }}|{{ '{:c}'.format(55296) == '\\ud800' }}"),
+    ("format_spec_char_past_unicode", "{{ '{:c}'.format(1114112) }}"),
+    ("format_spec_char_past_int32", "{{ '{:c}'.format(4294967361) }}"),
+    ("format_spec_char_negative", "{{ '{:c}'.format(-1) }}"),
+    ("format_spec_char_big_int", "{{ '{:c}'.format(18446744073709551616) }}"),
     ("format_spec_bound_method_names", "{% for x in [1] %}{{ loop.cycle.__name__ }}|{{ loop.cycle.__qualname__ }}|{{ loop.changed.__name__ }}|{{ loop.changed.__qualname__ }}{% endfor %}|{% set c = cycler(1, 2) %}{{ c.next.__name__ }}|{{ c.next.__qualname__ }}|{{ c.reset.__qualname__ }}"),
     # Each argument of a filter call is evaluated once, before the call, used or not; a filter that passes
     # arguments on to a test or filter per item evaluates them once too (docs/tasks/0660). The cycler counts

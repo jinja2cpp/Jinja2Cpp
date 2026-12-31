@@ -4,7 +4,8 @@ priority: high
 area: robustness
 depends: [0095, 0744]
 touches: [.github/workflows/fuzz.yml, fuzz/README.md]
-shares: [docs/release-2.0.md, fuzz/regressions/]
+shares: [docs/release-2.0.md, fuzz/regressions/, src/value_methods.cpp, test/parity/cases/]
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1243
 ---
 # Fuzz for hours before the release, not after it
 
@@ -27,3 +28,9 @@ finding, and the long run of release gate G8 was to start only on the candidate,
 - One long run of all 13 targets on master with no new crash, leak, hang or out-of-memory input.
 - The findings, and the comparison of the two mutators, are written down here.
 - G8 in `docs/release-2.0.md` says how long the run on the candidate is.
+
+**Findings.**
+- 2026-12-31, 108,000 generated templates against Python Jinja2 3.1.6: 5 differ, from two causes, both fixed with parity cases.
+  `'{:c}'.format(n)` kept only the low byte of the code point in a narrow template (the low 16 or 32 bits in a wide one), so
+  every character past ASCII came out wrong and a number past `0x10FFFF` was no error. `{}.pop([1], 0)` raised on the
+  unhashable key, which Python does not look at when the dict is empty.
