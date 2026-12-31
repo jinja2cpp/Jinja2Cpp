@@ -5632,7 +5632,7 @@
    "context": {},
    "env": {},
    "templates": {},
-   "output": "['b', 'y', 'w', 'a', 'b', 'a<!--b']"
+   "output": "['--a-->b', '!--x-->y', '-z-->w', '<!-->a', '<!--->b', 'a<!--b']"
   },
   {
    "id": "string_filters.striptags_joined_tag",
@@ -5641,6 +5641,14 @@
    "env": {},
    "templates": {},
    "output": "['i>x', 'ad>e', 'c>d', 'x<i', '>a', '']"
+  },
+  {
+   "id": "string_filters.striptags_one_walk",
+   "template": "{{ ['<!--&<b><> é', '<!--&>-é><', 'a<x<!-- >b', '<!-- > -->c', '<a<!--b-->c', '<<!---->b>d', '<!-->a-->b', '<!--->a>b', '<b><!--x', 'a<b><i <!--y-->z']|map('striptags')|list }}",
+   "context": {},
+   "env": {},
+   "templates": {},
+   "output": "['<!--&<b><> é', '<!--&>-é><', 'ab', 'c', 'c', 'b>d', 'b', '<!--->a>b', '<!--x', 'az']"
   },
   {
    "id": "string_filters.urlize_brackets",

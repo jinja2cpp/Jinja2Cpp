@@ -12,11 +12,11 @@
 #include <cstddef>
 #include <algorithm>
 #include <chrono>
-#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <ios>
 #include <iterator>
+#include <random>
 #include <set>
 #include <sstream>
 #include <string>
@@ -53,8 +53,9 @@ class CliTest : public ::testing::Test
 protected:
     void SetUp() override
     {
+        // Random: parts of the suite run side by side as processes, where a counter or an address can repeat
         static std::atomic<int> counter{ 0 };
-        m_dir = fs::temp_directory_path() / ("jinja2cpp_cli_test_" + std::to_string(counter.fetch_add(1)) + "_" + std::to_string(reinterpret_cast<std::uintptr_t>(this)));
+        m_dir = fs::temp_directory_path() / ("jinja2cpp_cli_test_" + std::to_string(counter.fetch_add(1)) + "_" + std::to_string(std::random_device{}()));
         fs::remove_all(m_dir);
         fs::create_directories(m_dir);
     }

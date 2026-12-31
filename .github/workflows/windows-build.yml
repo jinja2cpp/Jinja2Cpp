@@ -99,7 +99,7 @@ jobs:
       run: |
         cd .build
         rem 600 s per test: a hang fails in 10 minutes, not 40 (docs/tasks/0565; train #973 held 6 h)
-        ctest -C %INPUT_BUILD_CONFIG% --output-on-failure --timeout 600
+        ctest -C %INPUT_BUILD_CONFIG% --parallel 4 --output-on-failure --timeout 600
 
     # test/package against the installed library, with the consumer older than the library's standard
     # (the public floor). The DLL row links through the import library (JINJA2CPP_LINK_AS_SHARED), with the

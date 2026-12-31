@@ -801,11 +801,14 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0741](0741-markupsafe-3-0-4-striptags.md) | MarkupSafe 3.0.4 strips tags by other rules than the pinned 3.0.3 | parity | low | open |
 | [0742](0742-package-managers-ready-for-the-tag.md) | Have every package manager ready before the 2.0 tag | release | high | open |
 | [0743](0743-site-install-pages-after-the-tag.md) | Website: how to install 2.0 from each package manager | docs | high | open |
-| [0744](0744-fuzz-uncovered-input-surface.md) | Fuzz the input surface that no target reached | robustness | medium | in-progress |
+| [0744](0744-fuzz-uncovered-input-surface.md) | Fuzz the input surface that no target reached | robustness | medium | done |
 | [0745](0745-power-of-a-negative-base.md) | `**` with a negative base differs from Jinja2 in two ways | parity | low | open |
-| [0746](0746-fuzz-python-module-conversions.md) | Fuzz the Python module's conversion of Python objects | robustness | medium | open |
+| [0746](0746-fuzz-python-module-conversions.md) | Fuzz the Python module's conversion of Python objects | robustness | medium | done |
 | [0747](0747-literal-slice-bound-no-index-in-output.md) | A printed literal slice with a bound that is no index raises | parity | low | open |
-| [0748](0748-copied-cycler-races-with-module.md) | A cycler a module exports as a copy races with the module's calls | robustness | medium | open |
+| [0748](0748-copied-cycler-races-with-module.md) | A cycler a module exports as a copy races with the module's calls | robustness | medium | done |
 | [0749](0749-project-name-in-headers-and-messages.md) | Write Jinja2Cpp in the header comments and messages users see | style | low | open |
 | [0750](0750-steps-by-length.md) | A step on a long string costs `maxRenderSteps` as much as one on a letter | robustness | low | open |
-| [0751](0751-kept-loops-in-the-list-they-walk-leak.md) | Loops kept in the list they walk leak after a `break` | robustness | high | open |
+| [0751](0751-kept-loops-in-the-list-they-walk-leak.md) | Loops kept in the list they walk leak after a `break` | robustness | high | in-progress |
+| [0753](0753-lazy-lists-hide-what-they-hold.md) | A repeated list and a `dictsort` pair hide what they hold from the cycle collector | robustness | medium | open |
+| [0755](0755-engine-differences-from-module-fuzzing.md) | Engine differences from Jinja2 that the module fuzzer found | parity | low | open |
+| [0756](0756-module-duck-typed-host-objects.md) | The Python module asks an object for less than Jinja2 does | parity | low | open |

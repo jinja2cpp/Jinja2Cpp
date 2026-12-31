@@ -239,6 +239,20 @@ public:
     // IntrusivePtr's hooks
     // NOLINTNEXTLINE(readability-identifier-naming)
     friend void intrusive_ptr_add_ref(const ValueObject* obj) noexcept { obj->m_refCount.fetch_add(1, std::memory_order_relaxed); }
+    // A reference to an object that another thread may be letting go of, which the caller knows not to be freed yet
+    // (KeptLoops): false when the last reference has gone, and then none is taken
+    [[nodiscard]] bool TryAddRef() const noexcept
+    {
+        auto count = m_refCount.load(std::memory_order_relaxed);
+        while (count != 0)
+        {
+            if (m_refCount.compare_exchange_weak(count, count + 1, std::memory_order_acquire, std::memory_order_relaxed))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
     // NOLINTNEXTLINE(readability-identifier-naming)
     friend void intrusive_ptr_release(const ValueObject* obj) noexcept
     {
