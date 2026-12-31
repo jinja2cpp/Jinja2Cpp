@@ -21,30 +21,37 @@ geometric mean of Render over the cases each run compares:
 | inja | 5.32x to 6.75x | 6.91x |
 | minja | 10.02x to 12.68x | 12.27x |
 
-A first part of the comparison on Bencher's bare-metal runner (Xeon at 3.2 GHz, master c772e7e, one round, 6 of 14
-shards: 20 cases have a Python run). Each pair of numbers covers the same cases:
+The whole comparison on Bencher's bare-metal runner (Xeon at 3.2 GHz, master c772e7e, three complete rounds of 14
+jobs, 2026-12-31). The page and the first bare-metal column cover the same cases; the last column is every case of
+c772e7e in the three rounds:
 
-| Render against | Cases | Published page | Bare metal |
-|---|---:|---:|---:|
-| Python Jinja2 | 20 | 7.05x | 6.31x |
-| MiniJinja | 12 | 2.09x | 1.97x |
-| Tera | 4 | 1.17x | 1.16x |
-| minja | 5 | 9.51x | 9.14x |
-| inja | 1 | 11.02x | 10.73x |
+| Geometric mean against | Cases | Published page | Bare metal | All cases, rounds 1 / 2 / 3 |
+|---|---:|---:|---:|---:|
+| Render: Python Jinja2 | 41 | 8.27x | 7.36x | 6.84x / 6.82x / 6.80x (43 cases) |
+| Render: inja | 7 | 6.91x | 6.64x | 6.64x / 6.63x / 6.63x |
+| Render: minja | 16 | 12.27x | 11.65x | 11.36x / 11.38x / 11.33x (17) |
+| Render: MiniJinja | 28 | 2.70x | 2.54x | 2.52x / 2.52x / 2.52x (30) |
+| Render: Tera | 16 | 1.52x | 1.57x | 1.57x / 1.57x / 1.57x |
+| Load: Python Jinja2 | 41 | 354.61x | 298.62x | 301x / 302x / 301x (43) |
+| Load: inja | 7 | 1.55x | 1.64x | 1.64x / 1.63x / 1.64x |
+| Load: minja | 16 | 9.58x | 10.03x | 9.95x / 9.89x / 9.90x (17) |
+| Load: MiniJinja | 28 | 1.09x | 1.13x | 1.12x / 1.11x / 1.12x (30) |
+| Load: Tera | 16 | 2.86x | 2.78x | 2.78x / 2.78x / 2.77x |
 
-Load against Python was 276x where the page has 336x on the same 20 cases, so Load is the least portable number.
+Our own times differ between the rounds by 0.6% at the median and 2.9% at most, against 5-15% on shared runners.
 
-- The averages hold in kind; quote them rounded, not to two decimals.
-- `big_int_radix` against Python is 0.90x to 1.33x by CPU (task 0757): not a safe win.
-- Render against Tera is a tie, not a win, on `for_filter_if`, `substitute`, `tera_realistic` and `tera_teams`.
-- The image has Ubuntu's Python 3.12.3, the page's run had the one of `actions/setup-python`; part of the difference
-  against Python may be the interpreter's build.
+- Every average of the page holds in kind. Against Python the page is 12% (Render) and 19% (Load) above bare metal.
+- Render against Python: ahead on 43 of 43 cases in each round. `big_int_radix` is 1.17x on this CPU, but 0.90x to
+  1.33x over the nightly runners (task 0757), so "every case" is true per machine, not everywhere.
+- Render against Tera: `plain_text`, `substitute`, `tera_realistic` and `tera_teams` are level (0.97x to 1.07x).
+- Load against MiniJinja is about level on average, and MiniJinja is ahead on 9 or 10 of 30 cases, by up to 25%
+  (`strings`).
+- The page was measured on ae9f88b with the Python of its container; the image has Ubuntu's Python 3.12.3. Part of the
+  difference against Python may be the interpreter's build.
 
 **Done here.** `bench/bencher/` runs the comparison as one offline image; `report.py` counts cases within 10% as level.
 
-**Left.**
-1. The other 8 shards, then two more rounds. An unclaimed Bencher project has a daily limit, so this needs an account.
-2. Decide whether the release candidate's page (G13) takes its speed tables from the bare-metal run, and name the CPU.
+**Left.** Decide whether the release candidate's page (G13) takes its speed tables from the bare-metal run and names
+the CPU. The page needs the raw `results.json` of the shards joined, and the Python module's column added to the image.
 
-**Done when** three complete bare-metal rounds agree within 5% on the means, and the page and the website print
-numbers that they support.
+**Done when** the page and the website print speed numbers that a bare-metal run of the same commit supports.

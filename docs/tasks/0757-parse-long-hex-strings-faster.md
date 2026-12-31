@@ -8,7 +8,7 @@ touches: [src/big_int.cpp, src/value_methods.cpp]
 # `int(base=16)` of a long digit string is about five times slower than Python
 
 **Problem.** `Render/big_int_radix` is the one Render case where Python Jinja2 can still win: ten nightly runs gave
-0.90x to 1.33x, by the runner's CPU (task 0758). Split into its steps on a 2.3 GHz Xeon, clang-18 Release against
+0.90x to 1.33x, by the runner's CPU, and 1.17x in each of three bare-metal rounds (task 0758). Split into its steps on a 2.3 GHz Xeon, clang-18 Release against
 Python 3.12.3, whole render:
 
 | Template | Jinja2Cpp | Python Jinja2 |
