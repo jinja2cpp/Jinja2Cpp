@@ -1671,7 +1671,7 @@ std::string SliceExpression::Repr(const InternalValue& start, const InternalValu
         }
         if (const auto* real = GetIf<double>(&part))
         {
-            return FormatPythonFloat(*real);
+            return visitors::FormatPythonFloat(*real);
         }
         return IsStringValue(part) ? "'" + AsString(part) + "'" : "<" + std::string(Apply<visitors::PythonTypeNameGetter>(part)) + ">";
     };
