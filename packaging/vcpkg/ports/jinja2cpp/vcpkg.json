@@ -1,0 +1,40 @@
+{
+  "name": "jinja2cpp",
+  "version": "2.0.0",
+  "description": "C++ implementation of the Jinja2 template engine",
+  "homepage": "https://jinja2cpp.github.io/",
+  "license": "MPL-2.0",
+  "dependencies": [
+    "expected-lite",
+    "fast-float",
+    "fmt",
+    {
+      "name": "vcpkg-cmake",
+      "host": true
+    },
+    {
+      "name": "vcpkg-cmake-config",
+      "host": true
+    }
+  ],
+  "features": {
+    "bigint-boost": {
+      "description": "Integer arithmetic beyond int64, with Boost.Multiprecision",
+      "dependencies": [
+        "boost-multiprecision"
+      ]
+    },
+    "boost-json": {
+      "description": "The boost::json binding (component boost_json)",
+      "dependencies": [
+        "boost-json"
+      ]
+    },
+    "nlohmann-json": {
+      "description": "The nlohmann::json binding (component nlohmann_json)",
+      "dependencies": [
+        "nlohmann-json"
+      ]
+    }
+  }
+}
