@@ -1669,6 +1669,10 @@ std::string SliceExpression::Repr(const InternalValue& start, const InternalValu
         {
             return std::to_string(*number);
         }
+        if (const auto* truth = GetIf<bool>(&part))
+        {
+            return *truth ? "True" : "False";
+        }
         if (const auto* real = GetIf<double>(&part))
         {
             return visitors::FormatPythonFloat(*real);

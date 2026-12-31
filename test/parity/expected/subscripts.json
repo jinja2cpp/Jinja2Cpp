@@ -6009,7 +6009,7 @@
   },
   {
    "id": "subscripts.slice_bound_no_index_debug",
-   "template": "{{ [1, 2][2.0:] }}|{{ 'ab'[:'b'] }}",
+   "template": "{{ [1, 2][2.0:] }}|{{ 'ab'[:'b'] }}|{{ [1, 2][1.5:true] }}",
    "context": {
     "l": [
      3,
@@ -6039,7 +6039,7 @@
     "undefined": "debug"
    },
    "templates": {},
-   "output": "{{ no such element: list object[slice(2.0, None, None)] }}|{{ no such element: str object[slice(None, 'b', None)] }}"
+   "output": "{{ no such element: list object[slice(2.0, None, None)] }}|{{ no such element: str object[slice(None, 'b', None)] }}|{{ no such element: list object[slice(1.5, True, None)] }}"
   },
   {
    "id": "subscripts.slice_no_items_printed",

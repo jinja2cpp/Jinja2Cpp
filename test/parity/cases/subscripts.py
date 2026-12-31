@@ -228,7 +228,7 @@ CASES = [
     ("slice_bound_no_index_filtered_set", "{% set y = [1, 2][2.0:]|first %}[{{ y }}]"),
     ("slice_bound_no_index_zero_step", "{{ [1, 2][1.5::0] }}"),
     ("slice_bound_no_index_operator", "{{ [1, 2][2.0:] ~ 'a' }}"),
-    ("slice_bound_no_index_debug", "{{ [1, 2][2.0:] }}|{{ 'ab'[:'b'] }}", {"env": {"undefined": "debug"}}),
+    ("slice_bound_no_index_debug", "{{ [1, 2][2.0:] }}|{{ 'ab'[:'b'] }}|{{ [1, 2][1.5:true] }}", {"env": {"undefined": "debug"}}),
     ("slice_no_items_printed", "[{% print 5[1:] %}{% print none[1:], 'x' %}{% print {'a': 1}[1:] %}]"),
     ("slice_bound_no_index_in_if", "{% if [1, 2][2.0:] %}t{% endif %}f"),
     ("slice_bound_no_index_next_to_name", "{{ [1, 2][2.0:] ~ l }}"),
