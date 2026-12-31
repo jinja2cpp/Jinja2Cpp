@@ -104,7 +104,7 @@ jobs:
           --engines build-rel/bench/rust/release/rust_engines_bench --python-module \
           --repetitions 5 --out results.json > speed.md
 
-    # The free plan runs one job at a time, for at most 5 minutes: five shards of the cases, in turn
+    # Bencher runs one job at a time here, for at most 5 minutes: five shards of the cases, in turn
     - name: Speed on bare metal
       if: ${{ github.event_name != 'pull_request' }}
       env:

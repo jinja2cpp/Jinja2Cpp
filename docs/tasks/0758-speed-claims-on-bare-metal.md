@@ -3,7 +3,7 @@ status: in-progress
 priority: high
 area: perf
 depends: []
-touches: [bench/bencher/, bench/run.py, bench/report.py, bench/README.md, docs/comparison.md]
+touches: [.github/workflows/comparison.yml, bench/bencher/, bench/run.py, bench/report.py, bench/README.md, docs/comparison.md]
 ---
 # The published speed claims come from one run on a shared machine
 
@@ -49,9 +49,15 @@ Our own times differ between the rounds by 0.6% at the median and 2.9% at most, 
 - The page was measured on ae9f88b with the Python of its container; the image has Ubuntu's Python 3.12.3. Part of the
   difference against Python may be the interpreter's build.
 
-**Done here.** `bench/bencher/` runs the comparison as one offline image; `report.py` counts cases within 10% as level.
+**Decided (Ruslan, 2026-12-31).** The page shows both runs, the GitHub runner's and the bare-metal one, from now on, and
+is refreshed from time to time up to the release candidate.
 
-**Left.** Decide whether the release candidate's page (G13) takes its speed tables from the bare-metal run and names
-the CPU. The page needs the raw `results.json` of the shards joined, and the Python module's column added to the image.
+**Done here.**
+- The `comparison` workflow builds once and measures twice. The image for bare metal carries the runner's own programs,
+  interpreter and libraries, so the two runs differ in the hardware alone.
+- `report.py` quotes the bare-metal averages, shows both sets of tables, and counts cases within 10% as level.
+- Tasks for the places where a rival is ahead or level: 0757, 0760, 0761, 0762, 0763.
 
-**Done when** the page and the website print speed numbers that a bare-metal run of the same commit supports.
+**Left.** Refresh the page after each perf batch and on the release candidate.
+
+**Done when** the page and the website print the numbers of both machines for the same commit.
