@@ -688,42 +688,42 @@ KNOWN = [
     ("docs/python.md: pprint orders keys of mixed types by __name__; a str or int subclass is the plain scalar",
      lambda d: "pprint" in d["source"] and d["jinja2"][0] == d["jinja2cpp"][0] == "ok"
      and sorted(d["jinja2"][1]) == sorted(d["jinja2cpp"][1])),
-    ("0754: an engine error of a filter's arguments or undefined value is a TemplateRuntimeError",
+    ("0755: an engine error of a filter's arguments or undefined value is a TemplateRuntimeError",
      lambda d: error(d["jinja2"], "FilterArgumentError", "UndefinedError") and error(d["jinja2cpp"], "TemplateRuntimeError")),
-    ("0754: a str.format or % field of an object that is no mapping",
+    ("0755: a str.format or % field of an object that is no mapping",
      lambda d: ("format" in d["source"] or "%(" in d["source"])
      and (error(d["jinja2"], "TypeError") and error(d["jinja2cpp"], "KeyError")
           or raises(d, "__getitem__") and error(d["jinja2cpp"], "TypeError"))),
-    ("0754: a callee that is undefined is reported before its arguments' errors",
+    ("0755: a callee that is undefined is reported before its arguments' errors",
      lambda d: (".append(" in d["source"] or "{% call " in d["source"]) and error(d["jinja2"], "TypeError", "KeyError") and error(d["jinja2cpp"], "UndefinedError")),
-    ("0754: int of an infinite float gives the default",
+    ("0755: int of an infinite float gives the default",
      lambda d: "int" in d["source"] and error(d["jinja2"], "OverflowError") and d["jinja2cpp"][0] == "ok"),
-    ("0754: lower and upper are false for what is no string",
+    ("0755: lower and upper are false for what is no string",
      lambda d: re.search(r"is (lower|upper)", d["source"]) and d["jinja2"][0] == d["jinja2cpp"][0] == "ok"
      and re.sub("True|False|T|F", "", d["jinja2"][1]) == re.sub("True|False|T|F", "", d["jinja2cpp"][1])),
     ("docs/python.md: a float is copied into the engine, so a NaN is not the same object",
      lambda d: "sameas" in d["source"] and ":nan" in d["context"]),
-    ("0755: urlize of an object with __html__ takes its str()",
+    ("0756: urlize of an object with __html__ takes its str()",
      lambda d: "urlize" in d["source"] and ("Hostile" in d["context"] or "HtmlObject" in d["context"])),
-    ("0755: Markup + an object with __html__ raises",
+    ("0756: Markup + an object with __html__ raises",
      lambda d: " + " in d["source"] and error(d["jinja2cpp"], "TypeError") and "Markup" in d["context"]
      and ("Hostile" in d["context"] or "HtmlObject" in d["context"])),
-    ("0755: dictsort and xmlattr take items() of a mapping only",
+    ("0756: dictsort and xmlattr take items() of a mapping only",
      lambda d: re.search(r"\|(dictsort|xmlattr)", d["source"]) and "Hostile" in d["context"] and error(d["jinja2cpp"], "TemplateRuntimeError", "AttributeError")),
-    ("0755: Python asks __len__ and keys() on the way, which raises there",
+    ("0756: Python asks __len__ and keys() on the way, which raises there",
      lambda d: raises(d, "__len__") and error(d["jinja2"], "Boom(__len__)")
      or "**o" in d["source"] and raises(d, "__getattr__") and error(d["jinja2cpp"], "TemplateRuntimeError")),
-    ("0755: `is sequence` and `%` let __len__ raise where Python does not",
+    ("0756: `is sequence` and `%` let __len__ raise where Python does not",
      lambda d: raises(d, "__len__") and ("is sequence" in d["source"] and error(d["jinja2cpp"], "Boom(__len__)")
                                          or "%(" in d["source"] and error(d["jinja2cpp"], "TypeError"))),
-    ("0755: a call of an object asks __getitem__",
+    ("0756: a call of an object asks __getitem__",
      lambda d: raises(d, "__getitem__") and "o(" in d["source"] and error(d["jinja2cpp"], "Boom(__getitem__)")),
-    ("0755: tojson of what contains itself raises RecursionError",
+    ("0756: tojson of what contains itself raises RecursionError",
      lambda d: "tojson" in d["source"] and error(d["jinja2"], "ValueError") and error(d["jinja2cpp"], "RecursionError")),
-    ("0755: str.format under autoescape escapes the Markup of tojson again",
+    ("0756: str.format under autoescape escapes the Markup of tojson again",
      lambda d: ".format(" in d["source"] and "tojson" in d["source"] and d["jinja2"][0] == d["jinja2cpp"][0] == "ok"
      and d["jinja2"][1].replace("&#34;", '"') == d["jinja2cpp"][1].replace("&#34;", '"')),
-    ("0755: `~` and join ask __html__ of an object where Jinja2 takes its str()",
+    ("0756: `~` and join ask __html__ of an object where Jinja2 takes its str()",
      lambda d: raises(d, "__getattr__") and ("~" in d["source"] or "join" in d["source"])
      and error(d["jinja2cpp"], "Boom(__getattr__)")),
 ]

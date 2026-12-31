@@ -3,5 +3,5 @@
 
 tests.loop_method_func output 0653 deliberate: LoopContext has no class global, so its methods have no __func__, __module__ or __doc__
 tests.loop_method_self_after_loop output 0653 deliberate: loop.cycle does not keep its loop once the loop ends (LoopCycleCell), so __self__ is undefined then
-tests.lower_upper_containers                output      0754 lower and upper do not ask str() of a value that is no string
+tests.lower_upper_containers                output      0755 lower and upper do not ask str() of a value that is no string
 tests.select_unread_extra_arg           rejects     0101 deliberate: select runs its test eagerly, so an argument error raises though nothing reads the result

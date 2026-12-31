@@ -20,5 +20,5 @@ libFuzzer does not fit well, as the interpreter would have to run inside the tar
 
 `fuzz/python/fuzz_module.py` and the `python` job of `fuzz.yml`. About 50,000 cases under ASan and UBSan gave no crash and no
 reference left over. Found and fixed: `__html__` was looked up with `PyObject_HasAttrString`, which swallows every
-exception of a `__getattr__`, a `KeyboardInterrupt` included. The other differences are filed (0754, 0755), fixed
+exception of a `__getattr__`, a `KeyboardInterrupt` included. The other differences are filed (0755, 0756), fixed
 elsewhere (0752) or documented.
