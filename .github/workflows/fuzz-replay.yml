@@ -4,8 +4,9 @@ name: fuzz-replay
 # corpus the nightly run kept (fuzz.yml), plus the seeds, and generates nothing new, so the verdict depends only on the
 # change: a known input that now crashes fails the job and is uploaded.
 # One job per way the library is compiled, not one per target: 13 jobs spent 94 runner-minutes on building nearly the
-# same library and 15 on the replay, and held up to 13 of the 20 runners (docs/tasks/0162).
-# A new target needs a "Replay" step here and its seeds in .github/actions/replay-fuzz-target.
+# same library and 15 on the replay, and held up to 13 of the 20 runners (docs/tasks/0162). The core targets are two
+# jobs, because their replays together take about half an hour and the corpora grow.
+# A new target needs a "Replay" step and a place in `targets` here and its seeds in .github/actions/replay-fuzz-target.
 
 on:
   pull_request:
@@ -32,7 +33,7 @@ concurrency:
 
 jobs:
   replay:
-    name: fuzz replay (${{ matrix.library }})
+    name: fuzz replay (${{ matrix.library }}${{ matrix.part }})
     runs-on: ubuntu-24.04
     timeout-minutes: 60
 
@@ -44,7 +45,12 @@ jobs:
         # (docs/tasks/0272); c_api drives the C API's shared library (docs/tasks/0618)
         include:
           - library: core
-            targets: untrusted parse render_wide metadata prompt_escape host loader alloc_failure embed data tools
+            part: ' 1'
+            targets: untrusted parse render_wide metadata prompt_escape host
+            cache: shared-none
+          - library: core
+            part: ' 2'
+            targets: loader alloc_failure embed data tools
             cache: shared-none
           - library: bigint
             targets: render
@@ -94,7 +100,7 @@ jobs:
     # The limits-on target must fail the job on a slow input: an input the target hangs on when
     # JINJA2CPP_FUZZ_INJECT_SLOW is set (untrusted_targets.cpp) has to make the replay fail
     - name: Check that a slow input fails the job
-      if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.library == 'core' }}
+      if: ${{ !cancelled() && steps.build.outcome == 'success' && contains(format(' {0} ', matrix.targets), ' untrusted ') }}
       run: |
         mkdir -p slow-seed
         printf '\xffjinja2cpp-fuzz-slow-seed' > slow-seed/slow
@@ -108,79 +114,79 @@ jobs:
         echo "injected slow seed: replay failed on its timeout, as it must" >> "$GITHUB_STEP_SUMMARY"
 
     - name: Replay untrusted
-      if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.library == 'core' }}
+      if: ${{ !cancelled() && steps.build.outcome == 'success' && contains(format(' {0} ', matrix.targets), ' untrusted ') }}
       uses: ./.github/actions/replay-fuzz-target
       with:
         target: untrusted
 
     - name: Replay parse
-      if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.library == 'core' }}
+      if: ${{ !cancelled() && steps.build.outcome == 'success' && contains(format(' {0} ', matrix.targets), ' parse ') }}
       uses: ./.github/actions/replay-fuzz-target
       with:
         target: parse
 
     - name: Replay render_wide
-      if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.library == 'core' }}
+      if: ${{ !cancelled() && steps.build.outcome == 'success' && contains(format(' {0} ', matrix.targets), ' render_wide ') }}
       uses: ./.github/actions/replay-fuzz-target
       with:
         target: render_wide
 
     - name: Replay metadata
-      if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.library == 'core' }}
+      if: ${{ !cancelled() && steps.build.outcome == 'success' && contains(format(' {0} ', matrix.targets), ' metadata ') }}
       uses: ./.github/actions/replay-fuzz-target
       with:
         target: metadata
 
     - name: Replay prompt_escape
-      if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.library == 'core' }}
+      if: ${{ !cancelled() && steps.build.outcome == 'success' && contains(format(' {0} ', matrix.targets), ' prompt_escape ') }}
       uses: ./.github/actions/replay-fuzz-target
       with:
         target: prompt_escape
 
     - name: Replay host
-      if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.library == 'core' }}
+      if: ${{ !cancelled() && steps.build.outcome == 'success' && contains(format(' {0} ', matrix.targets), ' host ') }}
       uses: ./.github/actions/replay-fuzz-target
       with:
         target: host
 
     - name: Replay loader
-      if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.library == 'core' }}
+      if: ${{ !cancelled() && steps.build.outcome == 'success' && contains(format(' {0} ', matrix.targets), ' loader ') }}
       uses: ./.github/actions/replay-fuzz-target
       with:
         target: loader
 
     - name: Replay alloc_failure
-      if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.library == 'core' }}
+      if: ${{ !cancelled() && steps.build.outcome == 'success' && contains(format(' {0} ', matrix.targets), ' alloc_failure ') }}
       uses: ./.github/actions/replay-fuzz-target
       with:
         target: alloc_failure
 
     - name: Replay embed
-      if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.library == 'core' }}
+      if: ${{ !cancelled() && steps.build.outcome == 'success' && contains(format(' {0} ', matrix.targets), ' embed ') }}
       uses: ./.github/actions/replay-fuzz-target
       with:
         target: embed
 
     - name: Replay data
-      if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.library == 'core' }}
+      if: ${{ !cancelled() && steps.build.outcome == 'success' && contains(format(' {0} ', matrix.targets), ' data ') }}
       uses: ./.github/actions/replay-fuzz-target
       with:
         target: data
 
     - name: Replay tools
-      if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.library == 'core' }}
+      if: ${{ !cancelled() && steps.build.outcome == 'success' && contains(format(' {0} ', matrix.targets), ' tools ') }}
       uses: ./.github/actions/replay-fuzz-target
       with:
         target: tools
 
     - name: Replay render
-      if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.library == 'bigint' }}
+      if: ${{ !cancelled() && steps.build.outcome == 'success' && contains(format(' {0} ', matrix.targets), ' render ') }}
       uses: ./.github/actions/replay-fuzz-target
       with:
         target: render
 
     - name: Replay c_api
-      if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.library == 'c-api' }}
+      if: ${{ !cancelled() && steps.build.outcome == 'success' && contains(format(' {0} ', matrix.targets), ' c_api ') }}
       uses: ./.github/actions/replay-fuzz-target
       with:
         target: c_api
@@ -188,6 +194,6 @@ jobs:
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
       if: always()
       with:
-        name: fuzz-replay-${{ matrix.library }}
+        name: fuzz-replay-${{ matrix.library }}-${{ strategy.job-index }}
         path: artifacts/
         if-no-files-found: ignore

@@ -42,8 +42,8 @@ Linux job was 22-24 minutes on 2026-12-29 and 30, and 49 on 2026-12-31 (90th per
   keep 400 or 800 MB. The full effect shows once master has saved a larger cache.
 - *`ctest` ran one test at a time.* The unit tests are four shards now, and ctest runs in parallel. Tests that compare times
   or share files run alone (`jinja2cpp_tests_serial`): put a new one there.
-- *The pull-request fuzz replay built the library 13 times* (94 runner-minutes of building for 15 of replay). It is three
-  jobs in `fuzz-replay.yml`, one per way the library is compiled.
+- *The pull-request fuzz replay built the library 13 times* (94 runner-minutes of building for 15 of replay). It is four
+  jobs in `fuzz-replay.yml`, one per way the library is compiled and two for the eleven core targets.
 - *The nightly fuzz run started at 09:20-09:55 UTC, not at 02:17*, and took 11-13 runners for over an hour in the busiest
   part of the day. It is scheduled for 19:17 UTC, so that a late start is still at night.
 
