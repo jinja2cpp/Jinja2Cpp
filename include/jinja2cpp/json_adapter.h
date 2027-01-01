@@ -31,16 +31,6 @@
 #include <utility>
 #include <vector>
 
-// GCC and Clang each say it their own way (ReleasedSharedDoc, as src/shared_owner.h)
-#ifdef __SANITIZE_THREAD__
-#define JINJA2CPP_JSON_ADAPTER_TSAN 1
-#endif
-#ifdef __has_feature
-#if __has_feature(thread_sanitizer)
-#define JINJA2CPP_JSON_ADAPTER_TSAN 1
-#endif
-#endif
-
 namespace jinja2
 {
 inline namespace v2
@@ -97,15 +87,17 @@ using JsonResult = nonstd::expected<T, std::string>;
  * static void Copy(const Json& from, Json& to);   // the copy Reflect makes of a non-const lvalue, with Release
  * ```
  * `Release` is for a library whose destructor allocates in a `noexcept` path, where running out of memory ends the
- * process (nlohmann::json, docs/tasks/0487). The view calls it on a document it owns (from an rvalue, a copied
- * lvalue, or a `std::shared_ptr` the view holds the last reference to) just before destroying it, and on the copy
- * of a document that ran out of memory; it must not allocate, and it leaves `doc` a document whose destructor does
- * not allocate (it may stop short on a pathological document, to bound its work). `Copy` builds `to` (default-constructed) from `from`; when it throws, `to` holds part of the copy,
- * which `Release` then empties. Without `Copy`, the view copy-assigns. A view of a `std::shared_ptr` empties the
- * document when the last `Value` drops while the view holds the last reference to it: do not lock a
- * `std::weak_ptr` to such a document while that happens. Such a pointer must own the document: one with a no-op
- * deleter or an aliasing one, over a document owned elsewhere, would empty that document; reflect it by
- * `const Json*` or by const reference, which the view never empties.
+ * process (nlohmann::json, docs/tasks/0487). The view calls it on a document it owns (from an rvalue or a copied
+ * lvalue) just before destroying it, and on the copy of a document that ran out of memory; it must not allocate, and
+ * it leaves `doc` a document whose destructor does not allocate (it may stop short on a pathological document, to
+ * bound its work). `Copy` builds `to` (default-constructed) from `from`; when it throws, `to` holds part of the copy,
+ * which `Release` then empties. Without `Copy`, the view copy-assigns. The view never empties a document given as a
+ * `std::shared_ptr`: a `std::weak_ptr` may be locked on another thread at any time, and no check of the count rules
+ * that out (docs/tasks/0769). A host that wants `Release` for such a document calls it in the pointer's deleter, which
+ * runs when no pointer can reach the document any more:
+ * ```c++
+ * std::shared_ptr<Json>(new Json(std::move(doc)), [](Json* p) { JsonTraits<Json>::Release(*p); delete p; });
+ * ```
  * Random access, which \ref Reflect needs and \ref ToValue does not:
  * ```c++
  * static std::size_t Size(Node);                  // items of an array or members of an object
@@ -401,40 +393,6 @@ struct ReleasedDoc
     ~ReleasedDoc() { Traits<J>::Release(doc); }
 
     J doc;
-};
-
-//! A shared document the view holds; emptied by JsonTraits::Release when the view drops the last reference to it
-template<typename J>
-struct ReleasedSharedDoc
-{
-    explicit ReleasedSharedDoc(std::shared_ptr<J> shared) noexcept
-        : doc(std::move(shared))
-    {
-    }
-    ReleasedSharedDoc(const ReleasedSharedDoc&) = delete;
-    ReleasedSharedDoc(ReleasedSharedDoc&&) = delete;
-    ReleasedSharedDoc& operator=(const ReleasedSharedDoc&) = delete;
-    ReleasedSharedDoc& operator=(ReleasedSharedDoc&&) = delete;
-    ~ReleasedSharedDoc() { ReleaseIfLast(doc); }
-
-    static void ReleaseIfLast(const std::shared_ptr<J>& shared) noexcept
-    {
-        if (!shared || shared.use_count() != 1) // use_count: a relaxed load, ordered by the fence below
-        {
-            return;
-        }
-        // The last other owner's drop is a release decrement; the acquire fence orders its reads before the drain,
-        // as src/shared_owner.h does (docs/tasks/0339). TSan does not model fences: drop a copy instead, an acq_rel
-        // decrement of the same count
-#ifdef JINJA2CPP_JSON_ADAPTER_TSAN
-        std::shared_ptr<J>(shared).reset();
-#else
-        std::atomic_thread_fence(std::memory_order_acquire);
-#endif
-        Traits<J>::Release(*shared);
-    }
-
-    std::shared_ptr<J> doc;
 };
 
 template<typename J, typename = void>
@@ -1505,27 +1463,6 @@ struct Reflector<Json, json::EnableReflector<Json>>
         if (!doc)
         {
             return Value();
-        }
-        if constexpr (json::HasRelease<Json>::value && !std::is_const_v<U>)
-        {
-            // A scalar or a handle needs no holder: destroying it does not allocate
-            if (!IsBorrowed(*doc))
-            {
-                std::shared_ptr<json::ReleasedSharedDoc<Json>> owned;
-                try
-                {
-                    owned = std::make_shared<json::ReleasedSharedDoc<Json>>(nullptr);
-                }
-                catch (...)
-                {
-                    // `doc` drops while this unwinds; empty it first when it is the last reference
-                    json::ReleasedSharedDoc<Json>::ReleaseIfLast(doc);
-                    throw;
-                }
-                owned->doc = std::move(doc);
-                const Json& root = *owned->doc;
-                return json::MakeValue<Json>(json::RootRef<Json>(json::Traits<Json>::Root(root), std::shared_ptr<const void>(std::move(owned))));
-            }
         }
         const Json& root = *doc;
         return json::MakeValue<Json>(json::RootRef<Json>(json::Traits<Json>::Root(root), std::shared_ptr<const void>(std::move(doc))));

@@ -43,6 +43,9 @@ docs/api-2.0.md 3.9 and the binding header.
 
 ## Outcome
 
+> Changed by [0769](0769-shared-json-document-emptied-under-a-weak-ptr.md): the view no longer empties a document
+> given as a `std::shared_ptr`, as a `weak_ptr` could reach it meanwhile.
+
 - **Hooks** (`json_adapter.h`, both optional): `JsonTraits::Release(Json&) noexcept` empties a
   document the view owns before its destructor; `JsonTraits::Copy(const Json&, Json&)` builds the
   copy of a non-const lvalue in place, so that a copy that runs out of memory leaves a partial

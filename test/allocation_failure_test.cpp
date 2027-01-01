@@ -603,11 +603,11 @@ TEST_F(JsonAllocationFailureTest, NlohmannDocumentReadsOrThrowsBadAlloc)
     EXPECT_EQ(3u, doc["a"].size());
 }
 
-// A document the view owns (Reflect of an rvalue, of a std::shared_ptr, or the copy of a non-const lvalue) is
+// A document the view owns (Reflect of an rvalue, or the copy of a non-const lvalue) is
 // destroyed by the last Value that reads it, here inside the injection. nlohmann::json's destructor allocates in a
 // noexcept path, so the view empties the document with JsonTraits::Release first, and builds the copy of an lvalue
 // so that a partial copy is emptied the same way: running out of memory is std::bad_alloc, never std::terminate
-// (task 0487)
+// (task 0487). The view never empties a shared document: its pointer's deleter does, as json_adapter.h says (task 0769)
 TEST_F(JsonAllocationFailureTest, NlohmannOwnedDocumentDropsWithoutAllocating)
 {
     JINJA2CPP_SKIP_UNREACHED_INJECTION();
@@ -629,7 +629,10 @@ TEST_F(JsonAllocationFailureTest, NlohmannOwnedDocumentDropsWithoutAllocating)
         for (; n < maxAllocations; ++n)
         {
             nlohmann::json doc = base;
-            auto shared = std::make_shared<nlohmann::json>(base);
+            std::shared_ptr<nlohmann::json> shared(new nlohmann::json(base), [](nlohmann::json* owned) {
+                JsonTraits<nlohmann::json>::Release(*owned);
+                delete owned;
+            });
             bool threw = false;
             bool fired = false;
             Result<std::string> result;
