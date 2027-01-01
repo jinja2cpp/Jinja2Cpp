@@ -2230,6 +2230,36 @@ TEST_F(TemplateModuleTest, KeptSelfHoldingExportGoesWithTheHostsValue)
     }
 }
 
+// 0752: a container a module hands a host callable in a loop is walked once when the host has let go of it, by the module as
+// it goes and by its next call: a walk of all its items for each time took 5 s and 1 GB for 10000 items, past every limit
+TEST_F(TemplateModuleTest, AContainerHandedOutInALoopIsWalkedOnce)
+{
+    constexpr std::uint64_t turns = 400;
+    const std::string loop = "{% for i in range(" + std::to_string(turns) + ") %}";
+    jinja2::ValuesMap params;
+    params["see"] = jinja2::UserCallable([](const jinja2::UserCallableParams& p) { return jinja2::Value(p["x"].GetIf<jinja2::GenericList>() != nullptr); }, { jinja2::ArgInfo{ "x" } });
+    params["p"] = jinja2::ValuesList{ 1 };
+    for (const std::string& body : { loop + "{% set _ = xs.append([i]) %}{% set _ = see(xs) %}{% endfor %}", loop + "{% set _ = p.append([i]) %}{% set _ = see(p) %}{% endfor %}",
+                                     loop + "{% set _ = xs.append([i]) %}{% set _ = see(ns) %}{% endfor %}" })
+    {
+        SCOPED_TRACE(body);
+        const std::string names = "{% set xs = [] %}{% set ns = namespace(xs=xs) %}";
+        auto before = jinja2::CycleWalkSteps();
+        {
+            const auto module = Make((names + body), params);
+        }
+        EXPECT_LE(jinja2::CycleWalkSteps() - before, 20 * turns);
+
+        before = jinja2::CycleWalkSteps();
+        {
+            const auto module = Make((names + "{% macro m() %}" + body + "{% endmacro %}"), params);
+            Call(module.exports.at("m"));
+            Call(module.exports.at("m"));
+        }
+        EXPECT_LE(jinja2::CycleWalkSteps() - before, 40 * turns);
+    }
+}
+
 // 0545: a dict view or set a module's call hands a host callable keeps its Python type for the host
 // (IListItemAccessor::GetViewClass of CallListView)
 TEST_F(TemplateModuleTest, AViewOfAModuleCallKeepsItsViewClass)

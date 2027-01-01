@@ -48,10 +48,18 @@ queue is short.
 | `host` | 15.7 | nothing |
 | `loader` | 10.0 | nothing; six batches ended by Centipede's own time limit, see below |
 | `c_api` | 10.9 | nothing |
+| `embed` | 8.4 | one bug, below |
 
 The `loader` job was green although its log had six failures. Centipede gives a batch of 1000 inputs about 19 minutes and then ends
 it, and keeps none of its inputs. Each input of that target may load twice and render twice, 2 seconds each, so a few hundred
 slow mutants of one slow template are enough. The 43,000 inputs the run added were replayed: each stops at its limits. But
 `centipede.sh` counted only the inputs Centipede keeps as a file, so it would also have missed a crash that needs the inputs
 before it, which Centipede keeps as a directory. Now a batch has the time its inputs may take, a kept batch is a finding, and a
-failure that left no input fails the job. The logs of the other three targets have no such failure.
+failure that left no input fails the job. The logs of `untrusted`, `host` and `c_api` have no such failure.
+
+`embed` found a template of 322 bytes that took 3.2 GB under a 64 MB `maxRenderMemory` and over 25 s under a `maxRenderTime` of 0.5 s. A
+module notes each container that the host let go of, and walks it when the module goes or is called again. A call that hands the
+host one growing list in a loop (to any host function, or to a sandbox policy that is asked about `l.append`) noted it at
+every turn, and each note was a walk of all its items, after the render and past its limits: 10,000 turns took 5.2 s and 1 GB
+in `MakeModule` against 0.05 s for the render. Now the items are walked once, in 0.06 s and 21 MB. The related case of a host
+that keeps every value is task 0767.

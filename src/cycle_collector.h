@@ -34,7 +34,8 @@ JINJA2CPP_EXPORT extern std::atomic<std::uint64_t> g_cycleWalkSteps;
 } // namespace detail
 
 // The number of objects the cycle walks (the end-of-render and end-of-call walks, and the check of a kept copy) have
-// visited so far, with the notes the end-of-render walk looked at before it, each walk adding its count once when it ends. A test reads it to see that the work of n calls grows
+// visited so far, with the notes the end-of-render walk looked at before it and the items of the containers a module's
+// host let go of, each walk adding its count once when it ends. A test reads it to see that the work of n calls grows
 // as n, not as n squared (docs/tasks/0616)
 JINJA2CPP_EXPORT std::uint64_t CycleWalkSteps() noexcept;
 
