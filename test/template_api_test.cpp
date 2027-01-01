@@ -396,33 +396,40 @@ TEST(TemplateApiTest, FailedReloadKeepsPreviousTemplate)
     EXPECT_EQ(ErrorCode::TemplateNotParsed, unloaded.error().GetCode());
 }
 
-// The first Load of a template parses into the template's own source string (0515). Host code that
-// Load calls may load the same template again (here the autoescape selector): that Load must not
-// reuse the string the first one is parsing, whether it succeeds or fails, and the outer Load's
-// result is the one kept. Both a source inside the small-string buffer and a longer one
+// Host code a Load calls (here the autoescape selector) may load the same template again. Each Load parses into a
+// template of its own (docs/tasks/0770), so the two never share a source string, whether the inner one succeeds or
+// fails, and the object keeps what was loaded last, the inner one. Both a source inside the small-string buffer and a
+// longer one, for the first Load of the object and for a later one
 TEST(TemplateApiTest, LoadFromTheSelectorOfTheFirstLoad)
 {
     for (const std::string& outerText : { std::string("O{{ x }}"), std::string(100, 'O') + "{{ x }}" })
     {
-        for (const bool innerFails : { false, true })
+        for (const auto& [innerFails, loadedBefore] : { std::pair(false, false), std::pair(true, false), std::pair(false, true), std::pair(true, true) })
         {
+            SCOPED_TRACE(outerText + (innerFails ? " inner fails" : "") + (loadedBefore ? " loaded before" : ""));
             TemplateEnv env;
             std::optional<Template> tpl;
-            bool nested = false;
+            bool nested = loadedBefore;
             bool innerLoaded = false;
+            const bool fails = innerFails;
             // Set before the template is made, which takes the environment's settings then
             env.GetSettings().autoescapeSelector = [&](const std::string&) {
                 if (!nested)
                 {
                     nested = true;
-                    innerLoaded = !!tpl->Load(innerFails ? std::string("{{ broken") : std::string(60, 'I') + "{{ x }}");
+                    innerLoaded = !!tpl->Load(fails ? std::string("{{ broken") : std::string(60, 'I') + "{{ x }}");
                 }
                 return false;
             };
             tpl.emplace(&env);
+            if (loadedBefore)
+            {
+                ASSERT_TRUE(!!tpl->Load("before"));
+                nested = false;
+            }
             ASSERT_TRUE(!!tpl->Load(outerText));
             EXPECT_EQ(!innerFails, innerLoaded);
-            EXPECT_EQ(outerText.substr(0, outerText.size() - 7) + "5", tpl->RenderAsString({ { "x", 5 } }).value());
+            EXPECT_EQ((innerFails ? outerText.substr(0, outerText.size() - 7) : std::string(60, 'I')) + "5", tpl->RenderAsString({ { "x", 5 } }).value());
         }
     }
 
@@ -563,9 +570,7 @@ void ReplaceFromTheSelectorOfTheFirstLoad()
             switch (replace)
             {
             case Replace::LoadOnWorker:
-                // One Load parses in place, into the template the first Load parses into: the
-                // first one's tree replaces it, unless it fails
-                expected = widen((outerFails ? "a" + std::string(40, 'n') : "OUT" + std::string(40, 'u')) + "5");
+                expected = widen("a" + std::string(40, 'n') + "5");
                 break;
             case Replace::LoadTwiceOnWorker:
                 expected = widen("b" + std::string(40, 'n') + "5");

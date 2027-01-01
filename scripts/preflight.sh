@@ -96,10 +96,10 @@ else
     else
       record FAIL "null comparisons: scripts/null_compare.py --fix"
     fi
-    if python3 scripts/use_count_check.py -p "$build" --changed "$base" --fail --clang-query "$query"; then
+    if python3 scripts/use_count_check.py -p "$build" --fail --clang-query "$query"; then
       record PASS "use_count() calls"
     else
-      record FAIL "use_count() calls: docs/tasks/0339 (or mark a correct one with a 'use_count: <reason>' comment)"
+      record FAIL "use_count() or fence calls: use SharedValue::Edit, docs/tasks/0770 (or mark a correct one with a 'use_count: <reason>' comment)"
     fi
   fi
   if [ -n "$python" ]; then

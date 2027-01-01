@@ -6146,7 +6146,7 @@ MacroStatement::MacroStatement(NodeArena& nodes, std::string_view name, const Ma
 MacroStatement::MacroStatement(NodeArena& nodes, ArenaText name, const MacroParamsInfo& params)
     : m_name(name)
     , m_nameHash(HashedName::Hash(nodes.Text(name)))
-    , m_attributes(std::make_shared<InternalValueMap>())
+    , m_attributes(InternalValueMap())
 {
     SmallVector<MacroParam, 8> arenaParams;
     arenaParams.reserve(params.size());
@@ -6174,10 +6174,12 @@ MacroStatement::MacroStatement(NodeArena& nodes, ArenaText name, const MacroPara
     m_params = nodes.MakeSpan(arenaParams);
 
     const auto nameText = nodes.Text(name);
-    (*m_attributes)["name"s] = nameText.empty() ? InternalValue(NoneValue()) : InternalValue(std::string(nameText));
     auto argumentNames = ListAdapter::CreateAdapter(std::move(arguments));
     argumentNames.MarkAsTuple();
-    (*m_attributes)["arguments"s] = std::move(argumentNames);
+    m_attributes.Edit([&](InternalValueMap& attributes) {
+        attributes["name"s] = nameText.empty() ? InternalValue(NoneValue()) : InternalValue(std::string(nameText));
+        attributes["arguments"s] = std::move(argumentNames);
+    });
 }
 
 struct MacroStatement::CallableBody
@@ -6819,9 +6821,11 @@ void MacroStatement::Render(OutStream&, RenderContext& values)
 
 void MacroStatement::CompleteAttributes()
 {
-    (*m_attributes)["catch_kwargs"s] = InternalValue((m_caughtNames & UsesKwargs) != 0);
-    (*m_attributes)["catch_varargs"s] = InternalValue((m_caughtNames & UsesVarargs) != 0);
-    (*m_attributes)["caller"s] = InternalValue((m_specialNames & UsesCaller) != 0);
+    m_attributes.Edit([this](InternalValueMap& attributes) {
+        attributes["catch_kwargs"s] = InternalValue((m_caughtNames & UsesKwargs) != 0);
+        attributes["catch_varargs"s] = InternalValue((m_caughtNames & UsesVarargs) != 0);
+        attributes["caller"s] = InternalValue((m_specialNames & UsesCaller) != 0);
+    });
 }
 
 ArenaSpan<SlotName> MacroStatement::MakeBinderNames(NodeArena& nodes) const

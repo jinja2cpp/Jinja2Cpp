@@ -224,9 +224,9 @@ internal. H6 is what excludes that; the counts' memory order does not.
 |---|---|---|---|---|
 | `BorrowedCell::OwnsItemsAlone` (`borrowed_cells.cpp:187`), second conjunct: `OwnsMutableItemsAlone` (`internal_value.cpp:2325` list, `IsUnique` at `:1183`, used at `:2922`, dict) | `== 1` | a module call writes the cell's items in place (D8) | covered for a pin: the first conjunct is `m_object->use_count() == 1`, a `ValueObject` count with an acquire, and a call's pin holds that object | `BySharedMutable` storage is a `ValueObject`: both conjuncts are acquire loads (R1) |
 | `Traverse` and `Clear` of the same two adapters (`internal_value.cpp:2339,2349,2925,2939`), run by the collector | `== 1` | `Clear` empties the container; `Traverse` reads its items only when it is the sole owner | open; TSan row `SharedOwnerTest.CollectorClearsAListTheHostDroppedOnAnotherThread` reports it | R1, same storage; the row is clean |
-| `ChangeGlobals` (`template_env.cpp:485`) | `> 1` | `AddGlobal`/`RemoveGlobal` write the shared map in place when no render holds it | open; `SharedOwnerTest.AddGlobalAfterARenderOnAnotherThreadLetGoOfTheMap` reports it | `IsSoleOwner` (below); clean |
-| `TraverseBoxed` (`internal_value.cpp:3904,3914`) | `== 1` on a callable's captures and attributes | the collector reads them | open | `IsSoleOwner`; reasoning only, no row (the collector only reads there) |
-| `LoadsInPlace` (`template.cpp:86`) | `== 1` | the template parses into its implementation in place | open; `SharedOwnerTest.FirstLoadAfterACopyIsDroppedOnAnotherThread` reports it | `IsSoleOwner`; clean |
+| `ChangeGlobals` (`template_env.cpp:485`) | `> 1` | `AddGlobal`/`RemoveGlobal` write the shared map in place when no render holds it | open; `SharedOwnerTest.AddGlobalAfterARenderOnAnotherThreadLetGoOfTheMap` reports it | `SharedValue::Edit` (below); clean |
+| `TraverseBoxed` (`internal_value.cpp:3904,3914`) | `== 1` on a callable's captures and attributes | the collector reads them | open | the function is a `ValueObject` and the attributes a `SharedValue`, both R1's acquire load; reasoning only, no row (the collector only reads there) |
+| `LoadsInPlace` (`template.cpp:86`) | `== 1` | the template parses into its implementation in place | open; `SharedOwnerTest.FirstLoadAfterACopyIsDroppedOnAnotherThread` reports it | gone: every Load parses into a template nothing else can reach (0770); clean |
 
 `std::shared_ptr::use_count()` is a relaxed load in libstdc++ (`bits/shared_ptr_base.h:230` says
 "No memory barrier is used here so there is no synchronization with other threads") and in
@@ -242,21 +242,30 @@ acquire fence after the test reads 1 (`std::atomic_thread_fence(std::memory_orde
 TSan does not model). Task 0339.
 
 **R3. The fix (0339).** The list and dict storage of a template's containers (`BySharedMutable`)
-is now a `ValueObject`, so "alone" is R1's acquire load and costs no more than before. The other
-three sites hold a `std::shared_ptr` the public API or the environment owns (a template's
-implementation, the globals map, a callable's captures and attributes), so they test with
-`IsSoleOwner` (`src/shared_owner.h`): after `use_count() == 1` it issues an acquire fence. The
-last other owner's drop is a release decrement, and an acquire fence after a relaxed load that
-read its value (or a later value of its release sequence, which only read-modify-writes extend)
-synchronizes with it ([atomics.fences]/2), so the other owner's accesses happen before what the
-caller does next. That costs nothing on x86. TSan does not model fences, so a TSan build copies the
-pointer and drops the copy instead: an `acq_rel` decrement of the same count, which reads the last
-value in the modification order and gives the same edge in a form TSan sees. (The first version
-did the copy in every build; it cost 41 instructions per `Load`, +1.1% on `Load/plain_text`.)
+is now a `ValueObject`, so "alone" is R1's acquire load and costs no more than before.
+
+The other sites held a `std::shared_ptr` and tested it with a helper, `IsSoleOwner`: `use_count() == 1`, then an
+acquire fence (a copy dropped, in a TSan build, which does not model fences). That ordered what earlier owners did
+([atomics.fences]/2), but the helper could not stop a new owner: a `std::weak_ptr` locked after the test reaches the
+object while it is written (0769), and every caller had to know that none exists. Task 0770 removed the helper and the
+pattern, so that the types hold the argument instead of the callers:
+
+- The globals map, and the attributes of a macro, are a `SharedValue` (`src/shared_value.h`): a holder reads the value as
+  const, and the only way to write it is `Edit`, which tests the value's own count with an acquire load and writes a copy
+  when there is another holder. The count has no weak references. Where the public API needs a `std::shared_ptr`,
+  `ShareAsStd` gives one whose control block holds a counted reference, so a `weak_ptr` of it locks only while that
+  reference counts as a holder.
+- A callable's function is a `ValueObject` (R1).
+- No Load writes a template another object may hold: each parses into a new one and then replaces the pointer.
+- A host call's context map is never used again. Its memory is, by an allocator that `std::allocate_shared` gives the
+  block back to only once no strong or weak pointer to it is left.
+
+What no C++ type rules out: a reference kept from before `Edit`, and two threads using one `SharedValue` object
+without a lock (G1 is that lock for the globals map).
 
 The calls that carry their own acquire are not in the table: `BorrowedCell::IsUnheld` and
 `CycleCollector::DropUnshared` test `ValueObject` counts. Task 0343's lint
-(`scripts/use_count_check.py`) lists every `use_count()` call in `src/`, which is how the last
+(`scripts/use_count_check.py`) lists every `use_count()` call of a `std::shared_ptr` and every fence in `src/`, which is how the last
 three rows were found. Everything else the argument needs from these counts holds: a reader holds a
 reference for as long as it reads, so the count cannot be 1 while a reader is active, and nobody
 can make a new reference to storage whose only holder is the module (a host cannot copy a value it
@@ -344,7 +353,7 @@ that by whichever threads hold a value that refers to it.
 template caches and `globalsGeneration`.
 
 - **G1. Writers hold the unique lock** (`ChangeGlobals`, `template_env.cpp:483`): the map is
-  replaced by a copy when a render still holds it (R2; `IsSoleOwner` since 0339, R3), changed, and `globalsGeneration`
+  replaced by a copy when a render still holds it (R2; `SharedValue::Edit`, R3), changed, and `globalsGeneration`
   is stored with `release`, still under the lock (`template_env.cpp:490`).
 - **G2. A render takes its thread's snapshot of the globals** (`GetGlobalsSnapshot`,
   `template_impl.h:117`): it loads `globalsGeneration` with `acquire` and, if it differs from the
@@ -487,7 +496,7 @@ reader does not have to search for it.
 | `internal_value.h:166` | `m_refCount` release | `acq_rel`, destroys on 1 | end of a reader's access, destruction | R1 holds |
 | `internal_value.h:132` | `use_count()` | acquire | collector reachability, `DropUnshared`, `IsUnheld` | R1 holds |
 | `internal_value.cpp` `BySharedMutable::IsUnique` | storage `ValueObject::use_count() == 1` | acquire | in-place write, collector `Traverse`/`Clear` of template lists and dicts | R1 holds (0339) |
-| `shared_owner.h` `IsSoleOwner`, at `TraverseBoxed`, `LoadsInPlace`, `ChangeGlobals` | `shared_ptr::use_count() == 1`, then an acquire fence (TSan builds: a copy dropped) | relaxed load + acquire fence | collector walk of a callable, in-place Load, in-place globals change | R3 holds (0339) |
+| `shared_value.h` `SharedValue::IsSole`, at `ChangeGlobals` (through `Edit`) and `TraverseBoxed`; `Callable`'s function, a `ValueObject` | own count `== 1` | acquire | in-place globals change, collector walk of a callable | R3 holds (0770) |
 | `borrowed_cells.cpp:99,187,240,295-316,478-528` | plain `m_frozen`, `m_links`, `m_shared` | none; single thread by I1 (owning links, #695) | live-cell state | I1 holds except the global's own link: **gap 2** |
 | `borrowed_cells.cpp:187` | `ValueObject::use_count()` first in `OwnsItemsAlone` | acquire | module in-place write | R1 holds |
 | `cell_trace.cpp:44,174,179` | `m_mutex`, `nextThread` | mutex; relaxed id | trace log (test builds) | no protocol data |

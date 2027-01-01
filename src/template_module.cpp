@@ -49,47 +49,6 @@ namespace jinja2
 inline namespace v2
 {
 
-namespace detail
-{
-namespace
-{
-// Few at once: one per Load that host code replaced during the Load, until that Load returns
-struct LoadingKeepList
-{
-    Mutex mutex;
-    std::vector<std::shared_ptr<const ITemplateImpl>> kept JINJA2CPP_GUARDED_BY(mutex);
-};
-
-LoadingKeepList& LoadingKept()
-{
-    static LoadingKeepList list;
-    return list;
-}
-} // namespace
-
-void KeepTemplateWhileLoading(std::shared_ptr<const ITemplateImpl> impl)
-{
-    auto& list = LoadingKept();
-    const WriterLock lock(list.mutex);
-    list.kept.push_back(std::move(impl));
-}
-
-std::shared_ptr<const ITemplateImpl> TakeTemplateKeptWhileLoading(const ITemplateImpl* impl) noexcept
-{
-    std::shared_ptr<const ITemplateImpl> taken;
-    auto& list = LoadingKept();
-    const WriterLock lock(list.mutex);
-    const auto found = std::find_if(list.kept.begin(), list.kept.end(), [impl](const auto& kept) { return kept.get() == impl; });
-    if (found != list.kept.end())
-    {
-        taken = std::move(*found);
-        list.kept.erase(found);
-    }
-    // Dropped by the caller, outside the lock: its destructor may run host code that loads
-    return taken;
-}
-} // namespace detail
-
 namespace
 {
 // A host's live view of an object a module made (ModuleObjectView): what the module's own code needs of it when the host
@@ -986,7 +945,7 @@ struct TemplateModuleState : std::enable_shared_from_this<TemplateModuleState<Ch
             auto& envImpl = *detail::TemplateEnvAccess::GetImpl(*env);
             {
                 const detail::ReaderLock lock(envImpl.guard);
-                globals.source = envImpl.globalValues;
+                globals.source = envImpl.globalValues.ShareAsStd();
             }
             for (const auto& [name, value] : *globals.source)
             {
@@ -1560,31 +1519,25 @@ nonstd::expected<BasicTemplateModule<CharT>, BasicErrorInfo<CharT>> TemplateImpl
 template<typename CharT>
 std::optional<BasicErrorInfo<CharT>> TemplateImpl<CharT>::LoadReplacing(std::shared_ptr<ITemplateImpl>& impl, std::basic_string<CharT>&& source, std::string&& name)
 {
-    auto loaded = std::make_shared<TemplateImpl>(*static_cast<TemplateImpl*>(impl.get()), nullptr);
-    auto error = loaded->Load(std::move(source), std::move(name));
-    if (!error)
+    // Held, so that no other template can be at its address when the two are compared
+    const auto start = impl;
+    const auto& from = static_cast<const TemplateImpl&>(*start);
+    auto loaded = std::make_shared<TemplateImpl>(from, std::move(source));
+    auto error = loaded->Parse(std::move(name));
+    if (!error && impl == start)
     {
-        // The template this replaces may be parsing still: host code its first Load called (an
-        // autoescape selector) loads it a second time, maybe on another thread. That Load runs on
-        // the template until it returns, render or not (docs/tasks/0517, 0522)
-        KeepWhileLoading(impl);
         // A render on this thread (one that called the host code loading now) may be rendering
         // the template this replaces: the workspace keeps it (RenderWorkspace::Retire)
-        RenderWorkspace::ForThisThread().Retire(impl);
+        if (from.GetRenderer())
+        {
+            RenderWorkspace::ForThisThread().Retire(start);
+        }
         impl = std::move(loaded);
     }
     return error;
 }
 
-template<typename CharT>
-std::optional<BasicErrorInfo<CharT>> TemplateImpl<CharT>::LoadReplacing(std::shared_ptr<ITemplateImpl>& impl, std::basic_string_view<CharT> source, std::string&& name)
-{
-    return LoadReplacing(impl, std::basic_string<CharT>(source), std::move(name));
-}
-
 template std::optional<BasicErrorInfo<char>> TemplateImpl<char>::LoadReplacing(std::shared_ptr<ITemplateImpl>& impl, std::string&& source, std::string&& name);
-template std::optional<BasicErrorInfo<char>> TemplateImpl<char>::LoadReplacing(std::shared_ptr<ITemplateImpl>& impl, std::string_view source, std::string&& name);
-template std::optional<BasicErrorInfo<wchar_t>> TemplateImpl<wchar_t>::LoadReplacing(std::shared_ptr<ITemplateImpl>& impl, std::wstring_view source, std::string&& name);
 template std::optional<BasicErrorInfo<wchar_t>> TemplateImpl<wchar_t>::LoadReplacing(std::shared_ptr<ITemplateImpl>& impl, std::wstring&& source, std::string&& name);
 
 template nonstd::expected<BasicTemplateModule<char>, BasicErrorInfo<char>> TemplateImpl<char>::MakeModule(const std::shared_ptr<const TemplateImpl>& self,

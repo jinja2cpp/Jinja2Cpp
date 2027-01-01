@@ -4,6 +4,7 @@
 #include "intrusive_ptr.h"
 #include "loop_attr.h"
 #include "recursion_guard.h"
+#include "shared_value.h"
 #include "span.h"
 
 #include <jinja2cpp/config.h>
@@ -96,8 +97,6 @@ struct GenericAccessorAccess
 {
     static const std::shared_ptr<const IListItemAccessor>& Get(const GenericList& list) noexcept { return list.m_accessor; }
     static const std::shared_ptr<const IMapItemAccessor>& Get(const GenericMap& map) noexcept { return map.m_accessor; }
-    // The accessor, which `map` no longer holds
-    static std::shared_ptr<const IMapItemAccessor> Take(GenericMap& map) noexcept { return std::move(map.m_accessor); }
 };
 
 // The generation of a jinja2::UserCallable, which its copies share: UserCallable::IsEqual as a
@@ -2384,12 +2383,12 @@ public:
 
     [[nodiscard]] auto& GetExpressionCallable() const
     {
-        return std::get<ExpressionCallable>(*m_callable);
+        return std::get<ExpressionCallable>(GetCallable());
     }
 
     [[nodiscard]] auto& GetStatementCallable() const
     {
-        return std::get<StatementCallable>(*m_callable);
+        return std::get<StatementCallable>(GetCallable());
     }
 
     // A macro that is a block's reference, `self.b` or super() (Jinja2's BlockReference): its result is Markup under
@@ -2401,15 +2400,15 @@ public:
     [[nodiscard]] const void* GetKeepAlive() const { return m_keepAlive.get(); }
     [[nodiscard]] std::shared_ptr<const void> ShareKeepAlive() const { return m_keepAlive; }
     // Whether another Callable shares the body, as `f.__call__` does (docs/tasks/0312)
-    [[nodiscard]] bool SharesBody() const noexcept { return m_callable && m_callable.use_count() != 1; } // use_count: read on the thread that runs the module's calls, which holds its lock
+    [[nodiscard]] bool SharesBody() const noexcept { return m_callable && m_callable->use_count() != 1; }
 
     // Attributes visible through `callable.name` (macro.name, macro.arguments, ...)
-    void SetAttributes(std::shared_ptr<const InternalValueMap> attributes)
+    void SetAttributes(SharedValue<InternalValueMap> attributes)
     {
         m_attributes = std::move(attributes);
     }
 
-    [[nodiscard]] const std::shared_ptr<const InternalValueMap>& GetAttributes() const
+    [[nodiscard]] const SharedValue<InternalValueMap>& GetAttributes() const
     {
         return m_attributes;
     }
@@ -2477,7 +2476,9 @@ private:
     friend void TraverseBoxed(const Callable& callable, const TraverseFn& fn);
 
     // The shared function and what it charged to the render's memory budget beyond its own block
-    struct CountedHolder : CallableHolder
+    struct CountedHolder final
+        : ValueObject
+        , CallableHolder
     {
         template<typename F>
         CountedHolder(F&& function, std::uint64_t functorBytes)
@@ -2502,19 +2503,19 @@ private:
         std::uint64_t m_charged = 0;
     };
 
-    // The holder and its control block come from CountedAllocator, so they count against the render's memory budget
+    // The holder is a ValueObject, so it counts against the render's memory budget, and its copies with an acquire
     template<typename F>
-    static std::shared_ptr<const CallableHolder> MakeHolder(F&& function, std::size_t functorBytes)
+    static IntrusivePtr<const CountedHolder> MakeHolder(F&& function, std::size_t functorBytes)
     {
-        return std::allocate_shared<const CountedHolder>(CountedAllocator<CountedHolder>(), std::forward<F>(function), functorBytes);
+        return IntrusivePtr<const CountedHolder>(new CountedHolder(std::forward<F>(function), functorBytes));
     }
 
     Kind m_kind;
     bool m_isBlockReference = false;
     // Which read of a bound method this copy is (NewRead); 0 for a callable read as it was made. In the padding after m_kind
     std::uint32_t m_read = 0;
-    std::shared_ptr<const CallableHolder> m_callable;
-    std::shared_ptr<const InternalValueMap> m_attributes;
+    IntrusivePtr<const CountedHolder> m_callable;
+    SharedValue<InternalValueMap> m_attributes;
     const void* m_boundSelf = nullptr;
     const char* m_boundMethod = nullptr;
     std::shared_ptr<const IBoundReceiver> m_boundReceiver;

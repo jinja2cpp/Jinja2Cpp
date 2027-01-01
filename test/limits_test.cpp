@@ -1876,14 +1876,15 @@ TEST_F(LimitsEnvTest, KeptModulesCountAgainstTheBudget)
 // 0530: a macro's callable counts its holder, control block and the heap block std::function keeps its body in, not
 // only the ValueBox. Measured on 2026-11-18 (Debug, glibc, counting operator new, usable sizes): 50,000 kept macros
 // grew the heap by 19.3 MB at their peak; the least budget that renders them is 18.1 MB (94%; before, 7.7 MB of
-// 17.7 MB). The loop fails at 17.5 MB, 9% under the peak, and passes at 24 MB
+// 17.7 MB). Since 0770 a holder has no control block of its own: 17.7 MB at the peak (2027-01-01), and the least budget
+// is 16.5 MB (93%). The loop fails at 16 MB, 10% under the peak, and passes at 24 MB
 TEST_F(LimitsEnvTest, KeptMacrosCountAgainstTheBudgetClosely)
 {
     const std::string loop = "{% set l = [] %}{% for i in range(50000) %}{% macro m() %}{% endmacro %}{% set _ = l.append(m) %}{% endfor %}done";
-    auto narrow = RenderWithModuleX<char>(loop, std::uint64_t{ 17500000 });
+    auto narrow = RenderWithModuleX<char>(loop, std::uint64_t{ 16000000 });
     ASSERT_FALSE(narrow.has_value());
     EXPECT_EQ("maxRenderMemory", ToString(narrow.error().GetExtraParams()[1]));
-    auto wide = RenderWithModuleX<wchar_t>(loop, std::uint64_t{ 17500000 });
+    auto wide = RenderWithModuleX<wchar_t>(loop, std::uint64_t{ 16000000 });
     ASSERT_FALSE(wide.has_value());
     EXPECT_EQ(ErrorCode::ResourceLimitExceeded, wide.error().GetCode());
     EXPECT_EQ("done", RenderWithModuleX<char>(loop, std::uint64_t{ 24000000 }).value());

@@ -9,6 +9,7 @@
 
 #include "dialect.h"
 #include "load_settings.h"
+#include "shared_value.h"
 #include "thread_annotations.h"
 
 #include <atomic>
@@ -17,6 +18,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <type_traits>
 #include <unordered_map>
 #include <vector>
 
@@ -76,6 +78,12 @@ public:
     // The settings templates are made with: shared with the templates made before until the settings change. Compares
     // `settings` with them only once the mutable TemplateEnv::GetSettings reference was handed out (docs/tasks/0516)
     LoadSettingsPtr GetLoadSettings() const;
+    // The empty template a BasicTemplate of the environment starts from, with GetLoadSettings' settings: made once for
+    // those settings and shared, as nothing changes it (TemplateImpl::Empty, in template.cpp). `env` is a handle to this
+    template<typename CharT>
+    std::shared_ptr<ITemplateImpl> EmptyTemplate(const TemplateEnv* env) const;
+    // Lets go of the empty templates, which hold handles to this state, and keeps none from now on: `owner` is null
+    void DropEmptyTemplates() noexcept;
     // Replaces `settings` and the settings of the templates made from now on (SetSettings, ModifySettings)
     void ReplaceSettings(Settings newSettings);
     // Hands out `settings` for edits the environment cannot see: GetLoadSettings compares from now on
@@ -88,8 +96,8 @@ public:
     std::vector<FsHandler> filesystemHandlers;
     Settings settings;
     // A render keeps the map it converted alive, so a change while the map is held replaces it instead of
-    // changing it (docs/tasks/0139)
-    std::shared_ptr<ValuesMap> globalValues JINJA2CPP_GUARDED_BY(guard) = std::make_shared<ValuesMap>();
+    // changing it (docs/tasks/0139), which SharedValue::Edit sees to
+    SharedValue<ValuesMap> globalValues JINJA2CPP_GUARDED_BY(guard){ ValuesMap() };
     // Changes with every change of the globals: a render converts them only when it differs
     // from the one of the copy it converted last
     std::atomic<uint64_t> globalsGeneration{ NewGlobalsGeneration() };
@@ -133,9 +141,26 @@ private:
         return std::make_shared<const LoadSettings>(settings, backend, DialectLocked(), PromptSafeParamsLocked(), JoinPathLocked());
     }
 
+    LoadSettingsPtr LoadSettingsLocked() const JINJA2CPP_REQUIRES(m_loadSettingsGuard);
+    template<typename CharT>
+    std::shared_ptr<ITemplateImpl>& EmptyTemplateSlot() const JINJA2CPP_REQUIRES(m_loadSettingsGuard)
+    {
+        if constexpr (std::is_same_v<CharT, char>)
+        {
+            return m_emptyTemplate;
+        }
+        else
+        {
+            return m_emptyTemplateW;
+        }
+    }
+
     mutable Mutex m_loadSettingsGuard;
     // Made on the first Load, or by SetBigIntBackend, SetDialect or ReplaceSettings when they change what it holds
     mutable LoadSettingsPtr m_loadSettings JINJA2CPP_GUARDED_BY(m_loadSettingsGuard);
+    // The last empty templates made, narrow and wide; none once the environment is destroyed (EmptyTemplate)
+    mutable std::shared_ptr<ITemplateImpl> m_emptyTemplate JINJA2CPP_GUARDED_BY(m_loadSettingsGuard);
+    mutable std::shared_ptr<ITemplateImpl> m_emptyTemplateW JINJA2CPP_GUARDED_BY(m_loadSettingsGuard);
     // MutableSettings was called: `settings` may have changed since m_loadSettings was made. Never reset
     bool m_settingsLent JINJA2CPP_GUARDED_BY(m_loadSettingsGuard) = false;
 

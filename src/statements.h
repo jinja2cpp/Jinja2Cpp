@@ -1119,7 +1119,7 @@ protected:
     // A top-level macro: as SetStatement::SetReexports
     bool m_reexports = false;
     // `macro.name`, `macro.arguments` and the others, complete once the body is parsed
-    std::shared_ptr<InternalValueMap> m_attributes;
+    SharedValue<InternalValueMap> m_attributes;
     UnitLayout m_unitLayout;
     // The names bound in the first slots of the frame; empty for a macro whose arguments
     // live in its scope. They share the texts of m_params
