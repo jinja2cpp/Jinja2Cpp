@@ -204,6 +204,10 @@ std::vector<LimitCase> Cases()
         { "MemoryPackKeys", "{{ (['x'] * 1000)|pack(10, by='a,' * 50)|length }}", [](auto& l) { l.maxRenderMemory = 1 << 20; }, "maxRenderMemory" },
         // The objects its missing attributes make stop it inside the step, and its attribute paths before they are made
         { "MemorySortMissingKeys", "{{ ([{}] * 1000)|sort(attribute='zz,' * 20)|length }}", [](auto& l) { l.maxRenderMemory = 1 << 20; }, "maxRenderMemory" },
+        // Each value of a missing attribute holds its own copy of the name (found by fuzzing, docs/tasks/0752)
+        { "MemorySortLongMissingName", "{{ ([{'a': 1}] * 1000)|sort(attribute='z' * 5000)|length }}", [](auto& l) { l.maxRenderMemory = 1 << 20; }, "maxRenderMemory" },
+        { "MemoryMapLongMissingName", "{{ ([{'a': 1}] * 1000)|map(attribute='z' * 5000)|list|length }}", [](auto& l) { l.maxRenderMemory = 1 << 20; }, "maxRenderMemory" },
+        { "MemoryLongMissingNameGivenBack", "{% set k = 'z' * 5000 %}{% for i in range(1000) %}{% set x = {}[k] %}{% endfor %}{{ 1 }}", [](auto& l) { l.maxRenderMemory = 1 << 20; }, "" },
         { "MemorySortPaths", "{{ []|sort(attribute='a,' * 50000)|length }}", [](auto& l) { l.maxRenderMemory = 1 << 20; }, "maxRenderMemory" },
         { "MemorySortPathParts", "{{ []|sort(attribute='a.' * 50000)|length }}", [](auto& l) { l.maxRenderMemory = 1 << 20; }, "maxRenderMemory" },
         { "MemorySortKeysGivenBack", "{% set l = [{'a': 1, 'b': 2}] * 1000 %}{% for i in range(50) %}{% set n = l|sort(attribute='a,b')|length %}{% endfor %}{{ 1 }}", [](auto& l) { l.maxRenderMemory = 1 << 20; }, "" },

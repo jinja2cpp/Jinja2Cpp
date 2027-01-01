@@ -1757,7 +1757,11 @@ struct StrOps
             {
                 Raise("Alternate form (#) not allowed with integer format specifier 'c'");
             }
-            result.body = ToStr(InternalValue(TargetString(Str(1, static_cast<CharT>(value)))), false);
+            if (value < 0 || value > 0x10FFFF)
+            {
+                throw IntegerOutOfRangeError("%c arg not in range(0x110000)");
+            }
+            AppendCodePoint(result.body, static_cast<uint32_t>(value));
             return result;
         }
         result.negative = value < 0;
@@ -1775,7 +1779,7 @@ struct StrOps
         }
         if (spec.type == 'c')
         {
-            throw IntegerOutOfRangeError("%c arg not in range(0x110000)");
+            throw IntegerOutOfRangeError("Python int too large to convert to C long");
         }
         Formatted result;
         result.numeric = true;
@@ -3346,8 +3350,12 @@ InternalValue DictPop(const InternalValue& self, const CallParams& params, Rende
     CheckArgs(params, "pop", 1, 2);
     auto& items = MutableDict(self);
     const auto& key = params.posParams[0];
-    CheckHashable(key);
-    auto p = items.Find(key);
+    // Python does not hash the key when the dict is empty, so an unhashable one is no error there
+    if (!items.empty())
+    {
+        CheckHashable(key);
+    }
+    auto p = items.empty() ? items.end() : items.Find(key);
     if (p == items.end())
     {
         if (params.posParams.size() > 1)

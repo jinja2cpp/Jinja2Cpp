@@ -89,6 +89,7 @@ deprecated alias of `internal`, removed in 3.0.
 | googletest | v1.18.0 | BSD-3-Clause | test | archive pinned by SHA-256; no longer installed with the package (it was, in internal mode) |
 | Python Jinja2 / MarkupSafe | 3.1.6 / 3.0.4 | BSD-3-Clause | test | the oracle; its expectations are committed, so builds never need it |
 | google benchmark | v1.9.5 | Apache-2.0 | optional | `JINJA2CPP_BUILD_BENCHMARKS` |
+| FuzzTest (Centipede) | fbeeaca | Apache-2.0 | optional | `JINJA2CPP_FUZZ_ENGINE`, `fuzz/centipede.sh` |
 | inja, minja | 3.5.0, 143465a | MIT | optional | `JINJA2CPP_BENCH_WITH_OTHER_ENGINES` |
 | llama.cpp (`common/jinja` only), jinja.cpp | b7756, a1d18d5 | MIT, Apache-2.0 | optional | `JINJA2CPP_BENCH_WITH_OTHER_ENGINES` (0613) |
 | MiniJinja, Tera | 2.24, 2.4 | Apache-2.0, MIT | optional | `JINJA2CPP_BENCH_WITH_RUST_ENGINES`, locked in `bench/rust/Cargo.lock` |

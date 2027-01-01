@@ -139,4 +139,8 @@ CASES = [
     ('dict_get_unhashable', '{{ {1: 2}.get([1]) }}'),
     ('dict_setdefault_unhashable', '{{ {1: 2}.setdefault([1], 3) }}'),
     ('dict_pop_unhashable', '{{ {1: 2}.pop([1]) }}'),
+    # An empty dict does not hash the key (docs/tasks/0752)
+    ('dict_pop_unhashable_empty', '{{ {}.pop([1], 5) }}|{{ {}.pop({}, 6) }}|{{ {}.pop(([],), none) }}'),
+    ('dict_pop_unhashable_empty_no_default', '{{ {}.pop([1]) }}'),
+    ('dict_pop_unhashable_emptied', "{% set x = {'a': 1} %}{{ x.pop('a') }}{{ x.pop([1], 2) }}"),
 ]
