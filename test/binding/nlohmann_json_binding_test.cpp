@@ -7,10 +7,12 @@
 
 #include <gtest/gtest.h>
 
+#include <atomic>
 #include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -37,6 +39,70 @@ TEST(NlohmannJsonOwnershipTest, ConstSharedPtrLvalueKeepsTheDocumentAlive)
 
     view.reset();
     EXPECT_TRUE(weak.expired());
+}
+
+// The view never changes a shared document, even when it drops the last reference: a weak_ptr may be locked on another
+// thread meanwhile. The deleter runs once no pointer reaches the document, and sees it whole (task 0769)
+TEST(NlohmannJsonOwnershipTest, LastViewLeavesTheSharedDocumentWhole)
+{
+    const auto base = nlohmann::json::parse(R"({"a": [1, 2, {"b": "kept"}]})");
+    nlohmann::json atDelete;
+    bool deleted = false;
+    std::shared_ptr<nlohmann::json> doc(new nlohmann::json(base), [&atDelete, &deleted](nlohmann::json* owned) {
+        atDelete = *owned;
+        deleted = true;
+        delete owned;
+    });
+    std::optional<jinja2::Value> view = jinja2::Reflect(std::move(doc));
+    EXPECT_FALSE(deleted);
+    view.reset();
+    EXPECT_TRUE(deleted);
+    EXPECT_EQ(base, atDelete);
+}
+
+// A pointer that does not own the document (an aliasing one, a no-op deleter) leaves it to its owner (task 0769)
+TEST(NlohmannJsonOwnershipTest, LastViewLeavesADocumentOwnedElsewhereWhole)
+{
+    const auto base = nlohmann::json::parse(R"({"a": [1, 2, 3]})");
+    nlohmann::json doc = base;
+    auto owner = std::make_shared<int>(0);
+    std::shared_ptr<nlohmann::json> alias(owner, &doc);
+    owner.reset(); // `alias` holds the last reference to it
+    jinja2::Reflect(std::move(alias));
+    EXPECT_EQ(base, doc);
+    jinja2::Reflect(std::shared_ptr<nlohmann::json>(&doc, [](nlohmann::json*) {}));
+    EXPECT_EQ(base, doc);
+}
+
+// A host's cache locks its weak_ptr while the last Value drops: it gets nothing or the whole document (task 0769)
+TEST(NlohmannJsonOwnershipTest, WeakPtrLockedWhileTheLastViewDrops)
+{
+    const nlohmann::json base(nlohmann::json::array_t(200, 1));
+    for (int round = 0; round < 200; ++round)
+    {
+        auto doc = std::make_shared<nlohmann::json>(base);
+        const std::weak_ptr<nlohmann::json> cache = doc;
+        std::optional<jinja2::Value> view = jinja2::Reflect(std::move(doc));
+        std::atomic<bool> ready{ false };
+        std::atomic<bool> start{ false };
+        std::shared_ptr<nlohmann::json> locked;
+        std::thread reader([&] {
+            ready = true;
+            while (!start)
+            {
+                std::this_thread::yield();
+            }
+            locked = cache.lock();
+        });
+        while (!ready)
+        {
+            std::this_thread::yield();
+        }
+        start = true;
+        view.reset();
+        reader.join();
+        ASSERT_TRUE(!locked || *locked == base) << "round " << round;
+    }
 }
 
 TEST(NlohmannJsonOwnershipTest, NullPointerIsAnEmptyValue)
@@ -157,8 +223,8 @@ TYPED_TEST(NlohmannReleaseTest, WideAndDeepDocuments)
     EXPECT_TRUE(deep.is_array());
 }
 
-// The view of a std::shared_ptr empties the document only when it held the last reference to it
-TEST(NlohmannJsonOwnershipTest, SharedDocumentIsEmptiedOnlyByTheLastReference)
+// The view of a std::shared_ptr leaves the document to its other owners, and destroys it with the last reference
+TEST(NlohmannJsonOwnershipTest, SharedDocumentDiesWithTheLastReference)
 {
     const auto* const text = R"({"a": [1, 2]})";
     auto doc = std::make_shared<nlohmann::json>(nlohmann::json::parse(text));

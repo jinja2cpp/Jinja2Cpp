@@ -32,7 +32,9 @@ inline namespace v2
  * `std::vector`) and is `noexcept`, so an allocation failure while a document is destroyed would end the process.
  * The view therefore empties a document it owns with `Release`, which does not allocate, before destroying it, and
  * copies a non-const lvalue with `Copy`, whose partial result `Release` empties when the copy runs out of memory
- * (docs/tasks/0487). A document the host destroys itself is the host's concern.
+ * (docs/tasks/0487). A document the host destroys itself is the host's concern, and so is one it shares as a
+ * `std::shared_ptr`, whichever side drops the last reference: to guard it, call `Release` in the pointer's deleter
+ * (json_adapter.h, docs/tasks/0769).
  */
 template<typename Json>
 struct NlohmannJsonTraits : DomJsonTraits<Json>

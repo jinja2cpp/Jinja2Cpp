@@ -523,13 +523,14 @@ section 2.1 (0250).
   Load and Render (narrow and wide, with the i18n extension), GetMetadata, module calls and
   the JSON views (narrow), both failing one allocation and failing every one from it on
   (memory stays spent), with a leak check after each test under ASan ([0256](tasks/0256-survive-allocation-failure.md)).
-  A JSON document the view owns (`Reflect` of an rvalue, of a `std::shared_ptr` it holds the last
-  reference to, or the copy it makes of a non-const lvalue) is emptied by the binding's optional
-  `JsonTraits::Release`, which does not allocate, before it is destroyed: the nlohmann binding
+  A JSON document the view owns (`Reflect` of an rvalue, or the copy it makes of a non-const
+  lvalue) is emptied by the binding's optional `JsonTraits::Release`, which does not allocate, before it is destroyed: the nlohmann binding
   implements it, since `nlohmann::json`'s `noexcept` destructor allocates (v3.12 flattens a
   non-empty container into a `std::vector`), and builds the lvalue copy with `JsonTraits::Copy`
   so that a partial copy is emptied the same way
-  ([0487](tasks/0487-nlohmann-allocation-free-release.md), formerly a known limit, 0279).
+  ([0487](tasks/0487-nlohmann-allocation-free-release.md), formerly a known limit, 0279). A document
+  shared as a `std::shared_ptr` is the host's: the view never changes it, and a host that wants the same
+  protection calls `Release` in the pointer's deleter ([0769](tasks/0769-shared-json-document-emptied-under-a-weak-ptr.md)).
   Also known, when memory stays spent: the reference cycles of a failed render leak
   (0486), and a failed `list.sort()` on a module's list handed to the host may leave the list
   empty (0485).
