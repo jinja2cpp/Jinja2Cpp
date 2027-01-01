@@ -39,3 +39,19 @@ finding, and the long run of release gate G8 was to start only on the candidate,
 1.9 h, `untrusted` 1.8 h, `embed` 1.4 h and `tools` 1.4 h, four processes each, 5.8, 2.9, 0.5 and 46.7 million inputs, no crash,
 timeout or out-of-memory input. The other nine targets have not run long yet. Long runs go on two at a time when the
 queue is short.
+
+**Second run (from 2027-01-01, Centipede, two targets at a time, 4.5 hours each, four processes).**
+
+| target | million inputs | result |
+|---|---|---|
+| `untrusted` | 20.8 | nothing |
+| `host` | 15.7 | nothing |
+| `loader` | 10.0 | nothing; six batches ended by Centipede's own time limit, see below |
+| `c_api` | 10.9 | nothing |
+
+The `loader` job was green although its log had six failures. Centipede gives a batch of 1000 inputs about 19 minutes and then ends
+it, and keeps none of its inputs. Each input of that target may load twice and render twice, 2 seconds each, so a few hundred
+slow mutants of one slow template are enough. The 43,000 inputs the run added were replayed: each stops at its limits. But
+`centipede.sh` counted only the inputs Centipede keeps as a file, so it would also have missed a crash that needs the inputs
+before it, which Centipede keeps as a directory. Now a batch has the time its inputs may take, a kept batch is a finding, and a
+failure that left no input fails the job. The logs of the other three targets have no such failure.
