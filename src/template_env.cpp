@@ -321,11 +321,17 @@ void TemplateEnvImpl::DropEmptyTemplates() noexcept
 
 void TemplateEnvImpl::ReplaceSettings(Settings newSettings)
 {
+    // Released after the lock
+    std::shared_ptr<ITemplateImpl> narrow;
+    std::shared_ptr<ITemplateImpl> wide;
     const WriterLock<Mutex> l(m_loadSettingsGuard);
     // Made first: when it throws, nothing has changed
     auto loadSettings = std::make_shared<const LoadSettings>(newSettings, BigIntBackendLocked(), DialectLocked(), PromptSafeParamsLocked(), JoinPathLocked());
     settings = std::move(newSettings);
     m_loadSettings = std::move(loadSettings);
+    // They keep the old settings, and what the host's callables in them captured
+    narrow.swap(m_emptyTemplate);
+    wide.swap(m_emptyTemplateW);
 }
 
 Settings& TemplateEnvImpl::MutableSettings()
@@ -427,7 +433,7 @@ auto TemplateEnvImpl::LoadTemplate(TemplateEnv* env, std::string fileName) // NO
             // The freshness check is host code (a handler may load another template), so it runs
             // outside the lock: a nested load takes it exclusively. The entry is copied under
             // the lock
-            std::optional<decltype(cache.begin()->second.tpl)> cachedTpl; // empty on a hit: a default template allocates
+            std::optional<decltype(cache.begin()->second.tpl)> cachedTpl; // empty on a hit: nothing to construct
             FilesystemHandlerPtr cachedHandler;
             std::optional<TimePoint> cachedModification;
             {
@@ -466,7 +472,7 @@ auto TemplateEnvImpl::LoadTemplate(TemplateEnv* env, std::string fileName) // NO
             }
         }
 
-        // Created only on a miss: a new template allocates its environment handle
+        // Created only on a miss: a new template takes the lock of the load settings
         auto tpl = Functions::CreateTemplate(env);
         for (auto& fh : filesystemHandlers)
         {

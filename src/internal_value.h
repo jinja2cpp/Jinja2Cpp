@@ -2493,7 +2493,7 @@ private:
         }
         CountedHolder(const CountedHolder&) = delete;
         CountedHolder& operator=(const CountedHolder&) = delete;
-        ~CountedHolder()
+        ~CountedHolder() override
         {
             if (m_charged != 0)
             {

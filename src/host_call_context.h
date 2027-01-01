@@ -73,6 +73,9 @@ const void* CurrentSite() noexcept;
 // The host's call the context was given to ended: a copy the host kept fails with TemplateExpired
 void EndContextMap(const IMapItemAccessor* handle) noexcept;
 
+// Frees the memory kept on this thread for the next context map (ReleaseThreadCaches)
+void ReleaseSpareContextMap() noexcept;
+
 // The template callable `callable` lends to a host's call that is still running on this thread (LentCallable), or
 // null: another callable, or one lent to a call that returned. Defined in internal_value.cpp, where LentCallable is
 const InternalValue* LentCallableOf(const UserCallable& callable) noexcept;

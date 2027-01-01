@@ -9,6 +9,7 @@
 #include "markup.h"
 #include "python_format.h"
 #include "recursion_guard.h"
+#include "shared_value.h"
 #include "render_context.h"
 #include "template_dict.h"
 #include "template_env_impl.h"

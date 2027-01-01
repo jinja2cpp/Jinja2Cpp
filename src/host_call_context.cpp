@@ -333,6 +333,14 @@ void EndContextMap(const IMapItemAccessor* handle) noexcept
     }
 }
 
+void ReleaseSpareContextMap() noexcept
+{
+    if (!t_spareGone)
+    {
+        ::operator delete(std::exchange(t_spare.block, nullptr));
+    }
+}
+
 void RethrowAsPublicError()
 {
     try

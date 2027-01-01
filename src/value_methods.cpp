@@ -14,6 +14,7 @@
 #include "recursion_guard.h"
 #include "render_context.h"
 #include "set_index.h"
+#include "shared_value.h"
 #include "stable_sort_values.h"
 #include "template_dict.h"
 #include "text_search.h"

@@ -1187,8 +1187,7 @@ private:
     template<typename>
     friend struct TemplateModuleState;
 
-    // Load parses in place only a template nothing else holds (LoadsInPlace in template.cpp; see 0339), or a new
-    // one, so no GetMetadata can run on it at the same time: no lock, which would cost every Load
+    // A Load parses only into a template it has just made (LoadReplacing), so no GetMetadata can run on it at the same time: no lock, which would cost every Load
     void ResetMetadataCache() JINJA2CPP_NO_THREAD_SAFETY_ANALYSIS { m_metadata.reset(); }
 
     // GetMetadata with m_metadataMutex held

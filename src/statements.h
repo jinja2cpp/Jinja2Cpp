@@ -10,6 +10,7 @@
 #include "render_context.h"
 #include "template_slots.h"
 #include "renderer.h"
+#include "shared_value.h"
 #include "slot_frame.h"
 #include "small_vector.h"
 #include "span.h"

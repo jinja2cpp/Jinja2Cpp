@@ -4,6 +4,7 @@
 #include "../src/shared_value.h"
 
 #include <atomic>
+#include <cstddef>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -29,7 +30,14 @@ struct ThrowsOnCopy
         : value(init)
     {
     }
-    ThrowsOnCopy(const ThrowsOnCopy& /*other*/) { throw std::runtime_error("copy"); }
+    ThrowsOnCopy(const ThrowsOnCopy& other)
+        : value(other.value)
+    {
+        if (value == 1)
+        {
+            throw std::runtime_error("copy");
+        }
+    }
     ThrowsOnCopy(ThrowsOnCopy&&) noexcept = default;
     ThrowsOnCopy& operator=(const ThrowsOnCopy&) = delete;
     ThrowsOnCopy& operator=(ThrowsOnCopy&&) = delete;
@@ -121,7 +129,33 @@ TEST(SharedValueTest, AFailedCopyOrEditOfACopyChangesNothing)
     EXPECT_EQ(&*holder, &*items);
 }
 
-// TSan: another thread reads its holder, or locks a weak pointer, while this one edits
+// TSan: another thread reads its holder and drops it, then this one edits in place. Only the count orders the two: with
+// a relaxed load in IsSole, TSan reports the edit
+TEST(SharedValueTest, EditsInPlaceAfterAnotherThreadLetGo)
+{
+    for (int round = 0; round != 100; ++round)
+    {
+        Strings value({ "a", "b" });
+        const auto* before = &*value;
+        std::size_t seen = 0;
+        std::thread reader([copy = value, &seen]() mutable {
+            seen = copy->size() + copy->front().size();
+            copy = Strings();
+        });
+        while (!value.IsSole())
+        {
+            std::this_thread::yield();
+        }
+        value.Edit([](auto& items) { items.clear(); });
+        reader.join();
+        EXPECT_EQ(3U, seen);
+        EXPECT_EQ(before, &*value);
+        EXPECT_TRUE(value->empty());
+    }
+}
+
+// TSan: another thread reads its holder, or locks a weak pointer, while this one edits. The weak pointer's control block
+// counts as a holder, so the edit goes to a copy
 TEST(SharedValueTest, EditsWhileAnotherThreadReads)
 {
     for (int round = 0; round != 200; ++round)

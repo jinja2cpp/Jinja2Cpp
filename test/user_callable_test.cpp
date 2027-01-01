@@ -1733,7 +1733,7 @@ TEST(CallSiteTest, KeptContextStaysExpiredWhenTheNextCallRuns)
 }
 
 // Another thread reads and drops the host's copies of ended calls' maps while the next calls run: a map's memory is used
-// again only once its last copy is gone, by the thread that dropped it (docs/tasks/0770)
+// again only once its last copy is gone, by the thread that dropped it (docs/tasks/0770). For the sanitizers
 TEST(CallSiteTest, KeptContextsDroppedOnAnotherThread)
 {
     std::vector<Value> kept;

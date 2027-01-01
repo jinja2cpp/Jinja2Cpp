@@ -396,6 +396,46 @@ TEST(TemplateApiTest, FailedReloadKeepsPreviousTemplate)
     EXPECT_EQ(ErrorCode::TemplateNotParsed, unloaded.error().GetCode());
 }
 
+// Objects that were never loaded, or whose Load failed, share one empty template per environment and character type
+// (docs/tasks/0770): they compare equal, and loading one leaves the others empty
+TEST(TemplateApiTest, NeverLoadedTemplatesAreEqual)
+{
+    TemplateEnv env;
+    TemplateEnv otherEnv;
+    Template first(&env);
+    const Template second(&env);
+    EXPECT_TRUE(first == second);
+    EXPECT_FALSE(first == Template(&otherEnv));
+    EXPECT_FALSE(first == Template());
+    EXPECT_TRUE(Template() == Template());
+    EXPECT_TRUE(TemplateW(&env) == TemplateW(&env));
+    ASSERT_FALSE(!!first.Load("{{ broken"));
+    EXPECT_TRUE(first == second);
+    ASSERT_TRUE(!!first.Load("x"));
+    EXPECT_FALSE(first == second);
+    const auto unloaded = second.RenderAsString({});
+    ASSERT_FALSE(!!unloaded);
+    EXPECT_EQ(ErrorCode::TemplateNotParsed, unloaded.error().GetCode());
+}
+
+// The environment keeps its empty template only for the settings it has now, so old ones go with what they captured
+TEST(TemplateApiTest, SetSettingsReleasesTheOldSettings)
+{
+    TemplateEnv env;
+    auto sentinel = std::make_shared<int>(2);
+    const std::weak_ptr<int> held = sentinel;
+    Settings settings;
+    settings.autoescapeSelector = [sentinel](const std::string&) { return *sentinel == 0; };
+    sentinel.reset();
+    env.SetSettings(settings);
+    settings = Settings();
+    EXPECT_TRUE(!!Template(&env).Load("x"));
+    EXPECT_TRUE(!!TemplateW(&env).Load(L"x"));
+    EXPECT_FALSE(held.expired());
+    env.SetSettings(Settings());
+    EXPECT_TRUE(held.expired());
+}
+
 // Host code a Load calls (here the autoescape selector) may load the same template again. Each Load parses into a
 // template of its own (docs/tasks/0770), so the two never share a source string, whether the inner one succeeds or
 // fails, and the object keeps what was loaded last, the inner one. Both a source inside the small-string buffer and a

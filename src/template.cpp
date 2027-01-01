@@ -1,17 +1,21 @@
 #include <jinja2cpp/template.h>
 
-#include "internal_value.h"
+#include "host_call_context.h"
+#include "load_settings.h"
 #include "make_unexpected.h"
 #include "markup.h"
 #include "render_suspension.h"
 #include "render_workspace.h"
+#include "template_env_impl.h"
 #include "template_impl.h"
+#include "thread_annotations.h"
 
 #include <jinja2cpp/error_info.h>
 #include <jinja2cpp/value.h>
 
 
 #include <array>
+#include <atomic>
 #include <cstddef>
 #include <fstream>
 #include <ios>
@@ -139,6 +143,10 @@ std::shared_ptr<ITemplateImpl> TemplateImpl<CharT>::Empty(const TemplateEnv* env
     return empty;
 }
 
+// Used by test/node_arena_test.cpp too
+template std::shared_ptr<ITemplateImpl> TemplateImpl<char>::Empty(const TemplateEnv* env);
+template std::shared_ptr<ITemplateImpl> TemplateImpl<wchar_t>::Empty(const TemplateEnv* env);
+
 template<typename CharT>
 BasicTemplate<CharT>::BasicTemplate(TemplateEnv* env)
     : m_impl(TemplateImpl<CharT>::Empty(env))
@@ -157,11 +165,7 @@ template<typename CharT>
 BasicTemplate<CharT>::~BasicTemplate() = default;
 
 template<typename CharT>
-BasicTemplate<CharT>& BasicTemplate<CharT>::operator=(const BasicTemplate& other)
-{
-    m_impl = other.m_impl;
-    return *this;
-}
+BasicTemplate<CharT>& BasicTemplate<CharT>::operator=(const BasicTemplate& other) = default;
 
 template<typename CharT>
 Result<void, CharT> BasicTemplate<CharT>::Load(StringViewType source, std::string name)
@@ -378,6 +382,7 @@ bool ReleaseThreadCaches() noexcept
     }
     detail::ReleaseSuspensionPool();
     std::string().swap(detail::HtmlEscapeBuffer());
+    host_call::ReleaseSpareContextMap();
     return true;
 }
 

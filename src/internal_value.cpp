@@ -18,6 +18,7 @@
 #include "render_failure.h"
 #include "render_suspension.h"
 #include "set_index.h"
+#include "shared_value.h"
 #include "span.h"
 #include "template_dict.h"
 #include "undefined.h"

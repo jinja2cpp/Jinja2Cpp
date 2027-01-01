@@ -34,7 +34,9 @@ it owns.
 - Host code that a Load calls (an autoescape selector) and that loads the same object once: the object keeps that
   inner template, which was loaded last, as `template.h` says and as two inner Loads or an assignment already did. Before,
   the outer one replaced it.
-- Two objects of one environment that were never loaded compare equal.
+- Objects of one environment (or of none) and one character type that hold no loaded template, because they were never
+  loaded or their Load failed, compare equal. Assigning one such object to another changes nothing, so host code that
+  does it during a first Load does not keep that Load's result out.
 
 **The check in CI.** `scripts/use_count_check.py` now covers the whole tree on each pull request and reports
 `std::atomic_thread_fence` too. The lines in `src/` that stay, each marked with its reason, read a `std::shared_ptr`'s count, under a module's lock or as a hint, and write nothing another
@@ -43,7 +45,7 @@ owner could reach on the strength of it.
 **What no C++ type rules out.** A reference kept from before `Edit`, and two threads that use one `SharedValue` object
 without a lock.
 
-**Tests.** `SharedValueTest.*`, `CallSiteTest.KeptContextsDroppedOnAnotherThread`, the rows of
+**Tests.** `SharedValueTest.*`, `TemplateApiTest.NeverLoadedTemplatesAreEqual` and `SetSettingsReleasesTheOldSettings`, `CallSiteTest.KeptContextsDroppedOnAnotherThread`, the rows of
 `TemplateApiTest.LoadFromTheSelectorOfTheFirstLoad`; `SharedOwnerTest.*` under ThreadSanitizer as before.
 
 **Cost** (`bench/count.py` against c0c4e5f). `Load/plain_text`, the smallest template: +0.3% instructions. The pointer
