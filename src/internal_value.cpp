@@ -55,6 +55,7 @@
 #include <thread>
 #include <type_traits>
 #include <typeinfo>
+#include <unordered_set>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -3668,6 +3669,32 @@ bool AddContainerItems(const InternalValue& container, std::vector<ValueObjectPt
     return false;
 }
 
+// The containers the host let go of, each walked once. A call that hands the host one list in a loop
+// notes it at every turn, and the walk of all its items for each note took quadratic time and memory, after the
+// render and past its limits (docs/tasks/0752)
+class ItemsOnce
+{
+public:
+    // Whether the items of `container`, a list or dict the template owns, were asked about before: another note of the
+    // same container, whose adapter is its own but whose items are shared. Throws std::bad_alloc
+    bool Seen(const InternalValue& container)
+    {
+        const void* items = nullptr;
+        if (const auto list = AsList(container))
+        {
+            items = list->GetMutableItems();
+        }
+        else if (const auto map = AsMap(container))
+        {
+            items = map->GetMutableItems();
+        }
+        return items != nullptr && !m_items.insert(items).second;
+    }
+
+private:
+    std::unordered_set<const void*> m_items;
+};
+
 // Whether `container`, whose object is `object`, is the only reference to that object and to the
 // items: then nothing else reads or writes them
 bool OwnsExportAlone(const InternalValue& container, const ValueObject& object)
@@ -3754,8 +3781,13 @@ void NoteDroppedExports(std::vector<InternalValue> containers) noexcept
     std::vector<InternalValue> items;
     try
     {
+        ItemsOnce once;
         for (const auto& container : containers)
         {
+            if (once.Seen(container))
+            {
+                continue;
+            }
             const auto add = [&items](const InternalValue& item) {
                 if (const auto* object = detail::InternalValueAccess::Object(item); object && object->IsTraversable())
                 {
@@ -3772,6 +3804,7 @@ void NoteDroppedExports(std::vector<InternalValue> containers) noexcept
     catch (const std::bad_alloc&) // NOLINT(bugprone-empty-catch): the walk starts from the items found; a cycle through the others leaks
     {
     }
+    detail::g_cycleWalkSteps.fetch_add(items.size(), std::memory_order_relaxed);
     containers.clear();
     try
     {
@@ -3790,9 +3823,10 @@ void CollectDroppedExports(std::vector<InternalValue> containers) noexcept
     std::vector<ValueObjectPtr> roots;
     try
     {
+        ItemsOnce once;
         for (const auto& container : containers)
         {
-            if (!AddContainerItems(container, roots))
+            if (!once.Seen(container) && !AddContainerItems(container, roots))
             {
                 AddTraversable(container, roots);
             }
@@ -3801,6 +3835,7 @@ void CollectDroppedExports(std::vector<InternalValue> containers) noexcept
     catch (const std::bad_alloc&) // NOLINT(bugprone-empty-catch): the walk starts from the roots found; a cycle through the others leaks
     {
     }
+    detail::g_cycleWalkSteps.fetch_add(roots.size(), std::memory_order_relaxed);
     containers.clear();
     CycleCollector::CollectExport(std::move(roots));
 }

@@ -533,10 +533,13 @@ jobs:
 
     # Sanitizer instrumentation makes GCC emit false-positive -Wstringop-overflow in libstdc++
     # atomics (as in the sanitizers job); warnings are enforced by the build matrix instead.
+    # Two links at a time: a link of the tests takes over 2.6 GB, and the seven that wait for the library started together
+    # when the cache was warm, which took the runner down ("received a shutdown signal")
     - name: Configure
       run: |
         cmake -S . -B .build -G Ninja \
           -DCMAKE_BUILD_TYPE=Debug \
+          -DCMAKE_JOB_POOLS=link=2 -DCMAKE_JOB_POOL_LINK=link \
           -DJINJA2CPP_DEPS_MODE=internal \
           -DJINJA2CPP_CXX_STANDARD=${{ matrix.std }} \
           -DJINJA2CPP_DEBUG_CONTAINERS=${{ matrix.stdlib }} \

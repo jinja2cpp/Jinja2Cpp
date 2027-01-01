@@ -37,10 +37,13 @@ mkdir -p artifacts centipede-work centipede-new
 centipede_jobs=$JOBS
 if [ "$mode" = compare ]; then centipede_jobs=$((JOBS / 2)); fi
 
-# The build without sanitizers gives the feedback; what is new there also runs in the one with them
+# The build without sanitizers gives the feedback; what is new there also runs in the one with them.
+# The batch limit Centipede works out itself (about 19 minutes for 1000 inputs) ends a batch of slow inputs that each
+# stay within the limit per input, and keeps none of them. Here a batch takes as long as its inputs may
+timeout=25 batch=200
 "$ENGINE/centipede" --binary="$PLAIN/$binary" --extra_binaries="$SANITIZED/$binary" \
     --workdir=centipede-work --corpus_dir="centipede-new,$corpus" --j="$centipede_jobs" --stop_after="${seconds}s" \
-    --timeout_per_input=25 --rss_limit_mb=2560 --address_space_limit_mb=0 --max_len=4096 --dictionary="$DICTIONARY" \
+    --timeout_per_input=$timeout --batch_size=$batch --timeout_per_batch=$((batch * timeout)) --rss_limit_mb=2560 --address_space_limit_mb=0 --max_len=4096 --dictionary="$DICTIONARY" \
     --max_num_crash_reports=100 > fuzz.log 2>&1 &
 centipede=$!
 if [ "$mode" = compare ]; then
@@ -53,18 +56,28 @@ fi
 status=0
 wait "$centipede" || status=$?
 
-# Named as libFuzzer names its reproducers, by what Centipede says of each
+# Named as libFuzzer names its reproducers, by what Centipede says of each. When no input fails alone it keeps the batch
+# up to the failure: a directory, whose description has no suffix
 for input in centipede-work/crashes.*/*; do
-    [ -f "$input" ] || continue
-    what=$(cat "centipede-work/crash-metadata.${input#centipede-work/crashes.}.desc" 2>/dev/null || true)
+    [ -e "$input" ] || continue
+    metadata=centipede-work/crash-metadata.${input#centipede-work/crashes.}
+    what=$(cat "$metadata.desc" 2>/dev/null || cat "$metadata" 2>/dev/null || true)
     case $what in
         rss-limit-exceeded) kind=oom ;;
         *timeout*) kind=timeout ;;
         *) kind=crash ;;
     esac
     echo "finding: $kind ($what) $(basename "$input")"
-    cp "$input" "artifacts/$kind-$(basename "$input")"
+    cp -rT "$input" "artifacts/$kind-$(basename "$input")"
 done
+# A failure of which nothing was kept (a batch past its limit) is still one
+failures=$(grep -c 'ReportCrash\[[0-9]*\]: Batch execution failed' fuzz.log || true)
+kept=$(grep -cE 'Saving (input|used inputs from batch) to: ' fuzz.log || true)
+if [ "$failures" -gt "$kept" ]; then
+    echo "finding: $((failures - kept)) of $failures failures left no input; the log says what each was:"
+    grep -A 7 'ReportCrash\[[0-9]*\]: Batch execution failed' fuzz.log | head -n 80
+    if [ "$status" -eq 0 ]; then status=1; fi
+fi
 echo "Centipede exit status: $status"
 
 if [ "$mode" = compare ]; then
