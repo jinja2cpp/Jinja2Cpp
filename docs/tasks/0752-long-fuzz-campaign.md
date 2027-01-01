@@ -49,6 +49,9 @@ queue is short.
 | `loader` | 10.0 | nothing; six batches ended by Centipede's own time limit, see below |
 | `c_api` | 10.9 | nothing |
 | `embed` | 8.4 | one bug, below |
+| `alloc_failure` | 9.1 | nothing |
+| `data` | 14.3 | nothing |
+| `tools` | 51.2 | nothing |
 
 The `loader` job was green although its log had six failures. Centipede gives a batch of 1000 inputs about 19 minutes and then ends
 it, and keeps none of its inputs. Each input of that target may load twice and render twice, 2 seconds each, so a few hundred
@@ -63,3 +66,6 @@ host one growing list in a loop (to any host function, or to a sandbox policy th
 every turn, and each note was a walk of all its items, after the render and past its limits: 10,000 turns took 5.2 s and 1 GB
 in `MakeModule` against 0.05 s for the render. Now the items are walked once, in 0.06 s and 21 MB. The related case of a host
 that keeps every value is task 0767, and two older leaks that the review of the fix found are 0768.
+
+**Third run (from 2027-01-01, libFuzzer, two targets at a time, 4.5 hours each, four processes).** `parse`, `render`, `render_wide`,
+`metadata` and `prompt_escape`, the targets without limits, on master with the fix above. Running.
