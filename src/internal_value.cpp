@@ -3688,7 +3688,7 @@ public:
         {
             items = map->GetMutableItems();
         }
-        return items && !m_items.insert(items).second;
+        return items != nullptr && !m_items.insert(items).second;
     }
 
 private:

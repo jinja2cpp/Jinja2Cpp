@@ -2246,13 +2246,15 @@ TEST_F(TemplateModuleTest, AContainerHandedOutInALoopIsWalkedOnce)
         const std::string names = "{% set xs = [] %}{% set d = {} %}";
         auto before = jinja2::CycleWalkSteps();
         {
-            const auto module = Make((names + body), params);
+            const auto module = Make(names + body, params);
         }
         EXPECT_LE(jinja2::CycleWalkSteps() - before, 20 * turns);
 
+        auto macro = names;
+        macro.append("{% macro m() %}").append(body).append("{% endmacro %}");
         before = jinja2::CycleWalkSteps();
         {
-            const auto module = Make((names + "{% macro m() %}" + body + "{% endmacro %}"), params);
+            const auto module = Make(macro, params);
             Call(module.exports.at("m"));
             Call(module.exports.at("m"));
         }
