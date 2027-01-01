@@ -2240,10 +2240,10 @@ TEST_F(TemplateModuleTest, AContainerHandedOutInALoopIsWalkedOnce)
     params["see"] = jinja2::UserCallable([](const jinja2::UserCallableParams& p) { return jinja2::Value(p["x"].GetIf<jinja2::GenericList>() != nullptr); }, { jinja2::ArgInfo{ "x" } });
     params["p"] = jinja2::ValuesList{ 1 };
     for (const std::string& body : { loop + "{% set _ = xs.append([i]) %}{% set _ = see(xs) %}{% endfor %}", loop + "{% set _ = p.append([i]) %}{% set _ = see(p) %}{% endfor %}",
-                                     loop + "{% set _ = xs.append([i]) %}{% set _ = see(ns) %}{% endfor %}" })
+                                     loop + "{% set _ = d.update({i|string: []}) %}{% set _ = see(d) %}{% endfor %}" })
     {
         SCOPED_TRACE(body);
-        const std::string names = "{% set xs = [] %}{% set ns = namespace(xs=xs) %}";
+        const std::string names = "{% set xs = [] %}{% set d = {} %}";
         auto before = jinja2::CycleWalkSteps();
         {
             const auto module = Make((names + body), params);

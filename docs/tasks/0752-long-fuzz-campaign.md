@@ -62,4 +62,4 @@ module notes each container that the host let go of, and walks it when the modul
 host one growing list in a loop (to any host function, or to a sandbox policy that is asked about `l.append`) noted it at
 every turn, and each note was a walk of all its items, after the render and past its limits: 10,000 turns took 5.2 s and 1 GB
 in `MakeModule` against 0.05 s for the render. Now the items are walked once, in 0.06 s and 21 MB. The related case of a host
-that keeps every value is task 0767.
+that keeps every value is task 0767, and two older leaks that the review of the fix found are 0768.
