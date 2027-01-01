@@ -76,6 +76,7 @@ public:
         , m_key(std::move(key))
     {
     }
+    [[nodiscard]] PythonClass GetPythonClass() const noexcept { return m_pythonClass; }
     //! The name of the class (ExtraParams[1] of the error), or null when unknown
     [[nodiscard]] const char* PythonClassName() const noexcept
     {

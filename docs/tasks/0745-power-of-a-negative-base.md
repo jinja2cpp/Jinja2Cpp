@@ -1,10 +1,11 @@
 ---
-status: open
+status: done
 priority: low
 area: parity
 depends: []
 touches: [src/expression_evaluator.cpp, test/parity/divergences/operators.txt]
 shares: [docs/parity.md]
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1252
 ---
 # `**` with a negative base differs from Jinja2 in two ways
 

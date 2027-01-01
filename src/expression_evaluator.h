@@ -805,6 +805,7 @@ class IsExpression final : public Expression
 {
 public:
     static constexpr NodeKind Kind = NodeKind::IsExpr;
+    [[nodiscard]] NodeRef<Expression> GetOperand() const { return m_value; }
     void VisitRefs(detail::RefChecker& refs) const
     {
         refs(m_value);
@@ -1133,10 +1134,15 @@ public:
     // Folds when every operand does, by a choice when one of them does so (docs/tasks/0307)
     std::uint8_t PrepareFold(const NodeArena& nodes) override;
     [[nodiscard]] bool IsFoldableAt(RenderContext& values) const override;
+    // Where the slice stands decides whether Jinja2 folds it (docs/tasks/0747). SetConsumed: a printed value, or
+    // the operand of a constant filter or test chain that is printed. SetKept: a statement's whole expression
+    void SetConsumed() { m_consumed = true; }
+    void SetKept() { m_kept = true; }
 
 private:
     // The slice of a value that is no string, list or pair (docs/tasks/0362)
     InternalValue SliceOther(const InternalValue& value, InternalValue start, InternalValue stop, InternalValue step, RenderContext& context) const;
+    [[nodiscard]] std::string Repr(const InternalValue& start, const InternalValue& stop, const InternalValue& step) const;
 
     NodeRef<Expression> m_value;
     NodeRef<Expression> m_start;
@@ -1145,6 +1151,8 @@ private:
     // PrepareFold's result, which the parser asks for each slice
     std::uint8_t m_fold = 0;
     bool m_foldPrepared = false;
+    bool m_consumed = false;
+    bool m_kept = false;
 };
 
 // A subscript of a literal by a tuple holding a slice, `[1, 2][1:2, 3]` (docs/tasks/0445): Python's

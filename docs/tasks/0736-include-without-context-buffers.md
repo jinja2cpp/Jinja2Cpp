@@ -1,8 +1,9 @@
 ---
-status: open
+status: done
 priority: low
 area: parity
 touches: [test/parity/divergences/statements.txt, docs/parity.md]
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1252
 ---
 # Decide two accidents of Jinja2's generated code: an include without context in a buffered body, and a name a call block reads
 

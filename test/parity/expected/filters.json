@@ -36201,6 +36201,16 @@
    "env": {},
    "templates": {},
    "output": "3|1.5|[]|7|6|7"
+  },
+  {
+   "id": "filters.groupby_same_nan_object",
+   "template": "{% set n = s|float %}{{ [[n], [n]]|groupby(0)|length }}",
+   "context": {
+    "s": "nan"
+   },
+   "env": {},
+   "templates": {},
+   "output": "1"
   }
  ]
 }

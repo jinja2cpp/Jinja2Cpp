@@ -1900,6 +1900,11 @@ struct BinaryMathOperation : BaseVisitor<>
             {
                 throw TemplateRuntimeError("0.0 cannot be raised to a negative power");
             }
+            // Python gives a complex number, which the engine has none of (docs/tasks/0745)
+            if (left < 0 && std::isfinite(left) && std::isfinite(right) && right != std::trunc(right))
+            {
+                throw TemplateRuntimeError("a negative number cannot be raised to a fractional power: the result is a complex number");
+            }
             const double result = std::pow(left, right);
             if (std::isinf(result) && std::isfinite(left) && std::isfinite(right))
             {

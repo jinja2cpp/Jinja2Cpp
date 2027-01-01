@@ -301,6 +301,30 @@ std::uint32_t LeadingOperands(const NodeArena& nodes, NodeRef<Expression> node, 
 }
 } // namespace
 
+namespace
+{
+// A slice that is printed, itself or through a chain of filters and tests over it: Jinja2's fold of the
+// printed value reads it through Environment.getitem (docs/tasks/0747)
+void ConsumePrintedSlice(NodeArena& nodes, NodeRef<Expression> printed)
+{
+    NodeRef<Expression> node = printed;
+    // Most printed values are none of these, and every output asks
+    for (NodeKind kind = nodes[node].GetKind(); kind == NodeKind::FilteredExpr || kind == NodeKind::IsExpr || kind == NodeKind::SliceExpr; kind = nodes[node].GetKind())
+    {
+        if (kind == NodeKind::SliceExpr)
+        {
+            if (nodes[printed].PrepareFold(nodes) == FoldAlways)
+            {
+                nodes.Get<SliceExpression>(node).SetConsumed();
+            }
+            return;
+        }
+        node = kind == NodeKind::FilteredExpr ? nodes.Get<FilteredExpression>(node).GetOperand() : nodes.Get<IsExpression>(node).GetOperand();
+    }
+}
+
+} // namespace
+
 // Forced inline, so that the parse of a template without the check pays nothing for `root` (docs/tasks/0711)
 JINJA2CPP_HOT_INLINE ExpressionParser::ParseResult<NodeRef<IRendererBase>> ExpressionParser::ParseOutput(LexScanner& lexer, bool isVolatile, NodeRef<Expression>& root)
 {
@@ -342,6 +366,7 @@ JINJA2CPP_HOT_INLINE ExpressionParser::ParseResult<NodeRef<IRendererBase>> Expre
     }
 
     root = *evaluator;
+    ConsumePrintedSlice(m_nodes, root);
     // An expression that reads a name folds only by the side a conditional or `and`/`or` picks (m_foldChoice):
     // most `{{ }}` then skip the walk (PrepareFold), which costs a Load of expression-heavy templates about 3%
     return MakeExpressionRenderer(m_nodes, *evaluator, m_finalize, m_volatile, !m_readsName || m_foldChoice);
@@ -592,6 +617,19 @@ ExpressionParser::ParseResult<NodeRef<Expression>> ExpressionParser::ParseFullEx
         m_nodes[evaluator].SetTester(*ifExpr);
         result = NodeRef<Expression>(evaluator);
         chained = true;
+    }
+
+    // A statement's whole expression: a `print` statement folds it, another one does not (docs/tasks/0747)
+    if (m_depth == 1 && !m_outputRoot && !m_inElseChain)
+    {
+        if (m_outputExpressions)
+        {
+            ConsumePrintedSlice(m_nodes, result);
+        }
+        else if (const auto slice = m_nodes.As<SliceExpression>(result))
+        {
+            m_nodes[slice].SetKept();
+        }
     }
 
     if (m_tupleSliceSubscripts != foldFrom)
