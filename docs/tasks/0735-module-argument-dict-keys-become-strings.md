@@ -2,6 +2,7 @@
 status: done
 priority: low
 area: parity
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1226
 depends: []
 touches: [python/src/template_module.cpp]
 shares: [python/tests/test_module.py]
