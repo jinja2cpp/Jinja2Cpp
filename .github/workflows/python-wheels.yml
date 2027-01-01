@@ -57,7 +57,7 @@ jobs:
           - { name: Windows x64,       os: windows-2025,     build: 'cp312-win_amd64',         archs: AMD64 }
 
     steps:
-    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
     - name: Build and test the wheel
       uses: pypa/cibuildwheel@c00fd09edf27d24e38c7ca523f71e198115bee93 # v4.4.0
@@ -76,7 +76,7 @@ jobs:
           *) echo "not a cp312-abi3 wheel"; exit 1 ;;
         esac
 
-    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: wheel-${{ matrix.build }}
         path: wheelhouse/*.whl
@@ -90,7 +90,7 @@ jobs:
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     timeout-minutes: 20
     steps:
-    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
     # Every pip install is by hash (docs/dependencies.md, docs/tasks/0621)
     - name: Build and check the sdist
@@ -108,7 +108,7 @@ jobs:
         "$RUNNER_TEMP/venv/bin/pip" install --no-build-isolation --no-deps dist/*.tar.gz
         "$RUNNER_TEMP/venv/bin/python" -c "import jinja2cpp; print(jinja2cpp.Template('Hello {{ x }}').render(x='PyPI'))"
 
-    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: sdist
         path: dist/*.tar.gz
@@ -129,7 +129,7 @@ jobs:
     permissions:
       id-token: write
     steps:
-    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
       with:
         path: dist
         merge-multiple: true
@@ -152,9 +152,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
       with:
         name: wheel-cp312-manylinux_x86_64
         path: built
@@ -197,7 +197,7 @@ jobs:
     permissions:
       id-token: write
     steps:
-    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
       with:
         path: dist
         merge-multiple: true

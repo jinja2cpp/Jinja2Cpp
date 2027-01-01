@@ -53,7 +53,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Versions and hashes match the build files
         run: python3 packaging/prepare.py --check
 
@@ -67,7 +67,7 @@ jobs:
       HOMEBREW_NO_AUTO_UPDATE: 1
       HOMEBREW_NO_INSTALL_CLEANUP: 1
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Stage the recipes
         run: python3 packaging/prepare.py --stage "$RUNNER_TEMP/pk"
       - name: Build from a local tap and run the formula tests
@@ -89,7 +89,7 @@ jobs:
       RATTLER_BUILD: rattler-build-0.82.0-hf01adef_0
       RATTLER_BUILD_SHA256: 0c39a93cae5fc0bdf9d4ab4194bed00bf56f2785dc9c3ae4fdd07affd9224953
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Fetch rattler-build
         run: |
           cd "$RUNNER_TEMP"
@@ -118,7 +118,7 @@ jobs:
       SPACK_PACKAGES_COMMIT: a41f1942515f9e480a41dd0a602787c11336dd93
       SPACK_USER_CONFIG_PATH: ${{ github.workspace }}/../spack-config
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Fetch Spack and its builtin packages
         run: |
           cd "$RUNNER_TEMP"
@@ -151,7 +151,7 @@ jobs:
       XMAKE: xmake-bundle-v3.0.4.linux.x86_64
       XMAKE_SHA256: b3cd0f9fe3b3df8d767f301e382b70071b8335abe00ada00525ba9e13e238717
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Fetch xmake
         run: |
           mkdir "$RUNNER_TEMP/bin"
@@ -178,7 +178,7 @@ jobs:
       MSYSTEM: UCRT64
       CHERE_INVOKING: 1
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Stage the recipes
         shell: pwsh
         run: python packaging/prepare.py --stage "$env:RUNNER_TEMP\pk"
@@ -224,7 +224,7 @@ jobs:
       VCPKG_SHA256: 6b1a5b0170fda8e585b258fa416e4251197bba4633414d2ac00f02625c78194e
       VCPKG_DISABLE_METRICS: 1
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Fetch and bootstrap vcpkg
         shell: bash
         run: |
@@ -267,7 +267,7 @@ jobs:
       matrix:
         os: [ubuntu-24.04, macos-15, windows-2025]
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install Conan
         shell: bash
         run: |
@@ -310,7 +310,7 @@ jobs:
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Stage the recipes
         run: python3 packaging/prepare.py --stage "$RUNNER_TEMP/pk"
       # examples/bazel without its local_path_override: the module comes from the staged registry,
