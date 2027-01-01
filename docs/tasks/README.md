@@ -793,22 +793,28 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0733](0733-sort-keys-scratch-bound.md) | The keys of a sort by many attributes are held to no limit | api | medium | done |
 | [0734](0734-ubsan-null-renderlimits-gcc.md) | UBSan reports a member access on a null `RenderLimits` in a GCC sanitizer build | robustness | low | done |
 | [0735](0735-module-argument-dict-keys-become-strings.md) | A dict given to a module macro gets its keys turned into strings | parity | low | done |
-| [0736](0736-include-without-context-buffers.md) | Decide two accidents of Jinja2's generated code: an include without context in a buffered body, and a name a call block reads | parity | low | open |
-| [0737](0737-one-nan-object-is-two-groups.md) | `groupby` puts two items with the same NaN object in two groups | parity | low | open |
+| [0736](0736-include-without-context-buffers.md) | Decide two accidents of Jinja2's generated code: an include without context in a buffered body, and a name a call block reads | parity | low | done |
+| [0737](0737-one-nan-object-is-two-groups.md) | `groupby` puts two items with the same NaN object in two groups | parity | low | done |
 | [0738](0738-dict-filters-render-a-snapshot-when-a-value-changes-the-dict.md) | `xmlattr` and `urlencode` do not raise when a value changes the dict | python | low | open |
 | [0739](0739-markup-dict-keys.md) | A Markup used as a dict key comes back as a plain string | parity | low | open |
 | [0740](0740-sum-of-lists-is-quadratic.md) | `sum(start=[])` copies the list it builds for each item | perf | low | open |
 | [0741](0741-markupsafe-3-0-4-striptags.md) | MarkupSafe 3.0.4 strips tags by other rules than the pinned 3.0.3 | parity | low | done |
-| [0742](0742-package-managers-ready-for-the-tag.md) | Have every package manager ready before the 2.0 tag | release | high | open |
+| [0742](0742-package-managers-ready-for-the-tag.md) | Have every package manager ready before the 2.0 tag | release | high | in-progress |
 | [0743](0743-site-install-pages-after-the-tag.md) | Website: how to install 2.0 from each package manager | docs | high | open |
 | [0744](0744-fuzz-uncovered-input-surface.md) | Fuzz the input surface that no target reached | robustness | medium | done |
-| [0745](0745-power-of-a-negative-base.md) | `**` with a negative base differs from Jinja2 in two ways | parity | low | open |
+| [0745](0745-power-of-a-negative-base.md) | `**` with a negative base differs from Jinja2 in two ways | parity | low | done |
 | [0746](0746-fuzz-python-module-conversions.md) | Fuzz the Python module's conversion of Python objects | robustness | medium | done |
-| [0747](0747-literal-slice-bound-no-index-in-output.md) | A printed literal slice with a bound that is no index raises | parity | low | open |
+| [0747](0747-literal-slice-bound-no-index-in-output.md) | A printed literal slice with a bound that is no index raises | parity | low | done |
 | [0748](0748-copied-cycler-races-with-module.md) | A cycler a module exports as a copy races with the module's calls | robustness | medium | done |
 | [0749](0749-project-name-in-headers-and-messages.md) | Write Jinja2Cpp in the header comments and messages users see | style | low | open |
 | [0750](0750-steps-by-length.md) | A step on a long string costs `maxRenderSteps` as much as one on a letter | robustness | low | open |
 | [0751](0751-kept-loops-in-the-list-they-walk-leak.md) | Loops kept in the list they walk leak after a `break` | robustness | high | in-progress |
+| [0752](0752-long-fuzz-campaign.md) | Fuzz for hours before the release, not after it | robustness | high | in-progress |
 | [0753](0753-lazy-lists-hide-what-they-hold.md) | A repeated list and a `dictsort` pair hide what they hold from the cycle collector | robustness | medium | open |
+| [0754](0754-centipede-as-second-fuzz-engine.md) | Try Centipede, FuzzTest's engine, on the targets we have | robustness | medium | in-progress |
 | [0755](0755-engine-differences-from-module-fuzzing.md) | Engine differences from Jinja2 that the module fuzzer found | parity | low | open |
 | [0756](0756-module-duck-typed-host-objects.md) | The Python module asks an object for less than Jinja2 does | parity | low | open |
+| [0759](0759-captured-names-outside-memory-budget.md) | The names a closure captures are not counted against maxRenderMemory | robustness | low | open |
+| [0764](0764-slice-fold-inside-operators-and-statements.md) | A literal slice with a bound that is no index raises inside an operator or a statement | parity | low | open |
+| [0765](0765-fromkeys-and-wide-percent-c-surrogate.md) | `dict.fromkeys` is no method, and `%c` of a surrogate breaks in wide templates | parity | low | open |
+| [0766](0766-release-2-deliberate-list-out-of-date.md) | The deliberate list in docs/release-2.0.md section 5 is out of date | docs | low | open |
