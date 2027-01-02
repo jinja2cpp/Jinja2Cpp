@@ -1,6 +1,7 @@
 #include "python_format.h"
 
 #include "big_int.h"
+#include "decimal_number.h"
 #include "engine_errors.h"
 #include "filters.h"
 #include "host_object.h"
@@ -19,6 +20,7 @@
 #include <cstdint>
 #include <cstring>
 #include <iterator>
+#include <limits>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -38,6 +40,9 @@ using PyClass = TemplateRuntimeError::PythonClass;
 // The widest a width or a "*" argument is taken: one past the hard cap on any sequence, which
 // CheckSequenceSize rejects before padding (docs/tasks/0263); Python pads to any width
 constexpr int64_t MaxWidth = static_cast<int64_t>(MaxSequenceSize) + 1;
+
+// A precision is a C int in Python, which rejects anything past it (docs/tasks/0752)
+constexpr int64_t MaxPrecision = std::numeric_limits<int32_t>::max();
 
 std::string Str(const InternalValue& val, bool asRepr = false)
 {
@@ -310,6 +315,18 @@ std::string AsciiEscape(std::string_view text)
 void AppendFloat(std::string& out, double value, char conversion, const Spec& spec)
 {
     auto precision = spec.precision < 0 ? 6 : spec.precision;
+    if (precision > MaxFmtPrecision && std::isfinite(value))
+    {
+        // %g drops trailing zeros unless '#' keeps them
+        if (spec.alternate || (conversion != 'g' && conversion != 'G'))
+        {
+            CheckSequenceSize(uint64_t{ out.size() } + static_cast<uint64_t>(precision), "a formatted string");
+        }
+        std::string body(Sign(std::signbit(value), spec));
+        body += FormatLongPrecision(std::fabs(value), conversion, precision, spec.alternate);
+        AppendPadded(out, body, spec, true);
+        return;
+    }
     // The fmt spec mirrors the flags: "{:+#.{}e}" at most
     char format[16];
     size_t size = 0;
@@ -365,7 +382,10 @@ public:
             return m_pos;
         }
         Flags();
-        WidthAndPrecision();
+        if (!WidthAndPrecision())
+        {
+            return m_pos;
+        }
         if (m_pos >= m_format.size())
         {
             m_directive.error = PercentDirective::Error::IncompleteAfterSpec;
@@ -380,13 +400,18 @@ public:
 private:
     [[nodiscard]] char Peek() const { return m_pos < m_format.size() ? m_format[m_pos] : '\0'; }
 
-    // Clamped to `limit`, so that a long run of digits does not overflow
-    int64_t Number(int64_t limit = int64_t{ 1 } << 20)
+    // Nullopt past `limit`, where Python stops with an error
+    std::optional<int64_t> Number(int64_t limit)
     {
         int64_t result = 0;
         while (Peek() >= '0' && Peek() <= '9')
         {
-            result = std::min<int64_t>((result * 10) + (m_format[m_pos++] - '0'), limit);
+            const int64_t digit = m_format[m_pos++] - '0';
+            if (result > (limit - digit) / 10)
+            {
+                return std::nullopt;
+            }
+            result = (result * 10) + digit;
         }
         return result;
     }
@@ -443,8 +468,9 @@ private:
         }
     }
 
-    // Width and precision, each a number or '*', and an ignored length modifier
-    void WidthAndPrecision()
+    // Width and precision, each a number or '*', and an ignored length modifier; false for a number out of range,
+    // whose error is left in the directive
+    bool WidthAndPrecision()
     {
         if (Peek() == '*')
         {
@@ -453,7 +479,13 @@ private:
         }
         else if (Peek() >= '0' && Peek() <= '9')
         {
-            m_directive.width = Number(MaxWidth);
+            const auto width = Number(std::numeric_limits<int64_t>::max());
+            if (!width)
+            {
+                m_directive.error = PercentDirective::Error::WidthTooBig;
+                return false;
+            }
+            m_directive.width = std::min(*width, MaxWidth);
         }
         if (Peek() == '.')
         {
@@ -465,13 +497,20 @@ private:
             }
             else
             {
-                m_directive.precision = Number();
+                const auto precision = Number(MaxPrecision);
+                if (!precision)
+                {
+                    m_directive.error = PercentDirective::Error::PrecisionTooBig;
+                    return false;
+                }
+                m_directive.precision = *precision;
             }
         }
         if (Peek() == 'h' || Peek() == 'l' || Peek() == 'L')
         {
             ++m_pos;
         }
+        return true;
     }
 
     std::string_view m_format;
@@ -674,10 +713,9 @@ private:
         {
             throw TemplateRuntimeError(PyClass::TypeError, "* wants int");
         }
-        // Clamped like a literal width, so a huge or INT64_MIN star neither allocates nor overflows on negation
         if (const auto* i = GetIf<int64_t>(&val))
         {
-            return std::max<int64_t>(-MaxWidth, std::min<int64_t>(*i, MaxWidth));
+            return *i;
         }
         if (const auto* b = GetIf<bool>(&val))
         {
@@ -740,6 +778,10 @@ private:
             }
             Key(format.substr(directive.keyStart, directive.keySize));
         }
+        if (directive.error == PercentDirective::Error::WidthTooBig)
+        {
+            throw TemplateRuntimeError(PyClass::ValueError, "width too big");
+        }
         Spec spec;
         spec.left = directive.left;
         spec.plus = directive.plus;
@@ -750,7 +792,8 @@ private:
         spec.precision = directive.precision;
         if (directive.widthStar)
         {
-            spec.width = StarArg();
+            // Clamped like a literal width, so a huge or INT64_MIN star neither allocates nor overflows on negation
+            spec.width = std::clamp(StarArg(), -MaxWidth, MaxWidth);
             if (spec.width < 0)
             {
                 spec.left = true;
@@ -759,9 +802,16 @@ private:
         }
         if (directive.precisionStar)
         {
-            // A "*" precision is clamped like a literal one (2**20, Number), not to MaxWidth: the
-            // float conversion formats the digits before any size check (Codex on #829)
-            spec.precision = std::clamp<int64_t>(StarArg(), 0, int64_t{ 1 } << 20);
+            const auto precision = StarArg();
+            if (precision > MaxPrecision || precision < std::numeric_limits<int32_t>::min())
+            {
+                throw IntegerOutOfRangeError("Python int too large to convert to C int");
+            }
+            spec.precision = std::max<int64_t>(precision, 0);
+        }
+        if (directive.error == PercentDirective::Error::PrecisionTooBig)
+        {
+            throw TemplateRuntimeError(PyClass::ValueError, "precision too big");
         }
         if (directive.error == PercentDirective::Error::IncompleteAfterSpec)
         {

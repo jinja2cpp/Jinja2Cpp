@@ -4,7 +4,7 @@ priority: high
 area: robustness
 depends: [0095, 0744]
 touches: [.github/workflows/fuzz.yml, fuzz/README.md]
-shares: [docs/release-2.0.md, fuzz/regressions/, src/value_methods.cpp, test/parity/cases/]
+shares: [docs/release-2.0.md, fuzz/regressions/, src/decimal_number.cpp, src/python_format.cpp, src/value_methods.cpp, test/parity/cases/]
 pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1243
 ---
 # Fuzz for hours before the release, not after it
@@ -67,5 +67,23 @@ every turn, and each note was a walk of all its items, after the render and past
 in `MakeModule` against 0.05 s for the render. Now the items are walked once, in 0.06 s and 21 MB. The related case of a host
 that keeps every value is task 0767, and two older leaks that the review of the fix found are 0768.
 
-**Third run (from 2027-01-01, libFuzzer, two targets at a time, 4.5 hours each, four processes).** `parse`, `render`, `render_wide`,
-`metadata` and `prompt_escape`, the targets without limits, on master with the fix above. Running.
+**Third run (from 2027-01-01, libFuzzer, two targets at a time, 4.5 hours each, four processes).** The targets without limits, on
+master with the fix above.
+
+| target | million inputs | result |
+|---|---|---|
+| `parse` | 21.8 | nothing |
+| `metadata` | 30.6 | nothing |
+| `render` | 3.3 | no crash; 325 slow or large inputs kept, see below |
+| `render_wide`, `prompt_escape` | | running |
+
+`render` has no limits, so a template like `{% for i in range(10**9) %}` is a legal timeout there. All 325 inputs it kept as slow, timed
+out or out of memory were rendered again in a build without sanitizers under a `maxRenderTime` of 0.5 s and a `maxRenderMemory` of 64 MB: each
+stops within 0.7 s and 94 MB for the whole process.
+
+Comparing those inputs with Python showed that `'%.*f' % (2**40, 1.0)` rendered where Python raises. Three causes, all fixed
+with parity cases:
+- A precision past a C `int`, or a literal width past `Py_ssize_t`, was no error.
+- A legal precision past 2**20 was cut to 2**20, so `'%.2000000d' % 1` came out with half of its digits.
+- fmt (12.2.1) leaves out a zero of an `f` or `#g` conversion past 767 significant digits, so `'%.800f' % 1.0` and
+  `'{:.800f}'.format(1.0)` were one character short.

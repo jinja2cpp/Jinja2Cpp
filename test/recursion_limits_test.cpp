@@ -447,9 +447,21 @@ TEST_F(RecursionLimitsTest, HugeSequencesFailFast)
     EXPECT_EQ("[0, 1, 2]  x  ababTrue", tpl.RenderAsString({}).value());
     // A width past 2**20 pads as Python does, up to the cap (docs/tasks/0263)
     Template padded(&m_env);
-    ASSERT_TRUE(padded.Load("{{ ('%2000000s' % 'x')|length }} {{ ('%-*d' % (2000000, 1))|length }} {{ ('%.*f' % (2**40, 1.0))|length }} {{ ('%.1048576f' % 1.0)|length }}").has_value());
-    // A "*" precision is clamped as a literal one is, never to the width cap (Codex on #829)
-    EXPECT_EQ("2000000 2000000 1048577 1048577", padded.RenderAsString({}).value());
+    ASSERT_TRUE(padded.Load("{{ ('%2000000s' % 'x')|length }} {{ ('%-*d' % (2000000, 1))|length }} {{ ('%.*f' % (3000000, 1.0))|length }} {{ ('%.1048576f' % 1.0)|length }}").has_value());
+    EXPECT_EQ("2000000 2000000 3000002 1048578", padded.RenderAsString({}).value());
+    // A precision counts against the cap before any digit is made, and one past a C int is Python's error
+    // (docs/tasks/0752); the widest legal one costs nothing where no digit comes of it
+    for (const char* source : { "{{ '%.2147483647f' % 1.0 }}", "{{ '%.*e' % (2**31 - 1, 1.0) }}", "{{ '%#.2147483647g' % 1.0 }}", "{{ '%.2147483647d' % 1 }}" })
+    {
+        ASSERT_TRUE(padded.Load(source).has_value()) << source;
+        auto result = padded.RenderAsString({});
+        ASSERT_FALSE(result.has_value()) << source;
+        EXPECT_EQ(ErrorCode::ResourceLimitExceeded, result.error().GetCode()) << source;
+    }
+    ASSERT_TRUE(padded.Load("{{ '%.*f' % (2**40, 1.0) }}").has_value());
+    auto tooPrecise = padded.RenderAsString({});
+    ASSERT_FALSE(tooPrecise.has_value());
+    EXPECT_EQ(ErrorCode::IntegerOutOfRange, tooPrecise.error().GetCode()) << tooPrecise.error().ToString();
     TemplateW wide(&m_env);
     ASSERT_TRUE(wide.Load(L"{{ 'x'|center(2**40) }}").has_value());
     EXPECT_FALSE(wide.RenderAsString({}).has_value());
