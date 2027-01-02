@@ -378,6 +378,7 @@ CASES = [
     ("str_percent_long_precision", "{% for f in ['%.766f', '%.767f', '%.1075f', '%.1200f', '%.1200e', '%#.1200g', '%.1200g', '%+01300.1200f', '%-1300.1200E', '%#.1200G'] %}{% for v in [0.1, 1.0, -1.5, 5e-324, 1e300, 0.0] %}{{ f % v }};{% endfor %}{% endfor %}"),
     # fmt leaves out a zero past 767 significant digits
     ("str_format_long_precision", "{% for f in ['{:.450f}', '{:.451f}', '{:.766f}', '{:.767f}', '{:.1075f}', '{:.800e}', '{:#.800g}', '{:.800g}', '{:.800}', '{:#.800}', '{:.800%}', '{:+,.800f}'] %}{% for v in [0.1, 1.0, -1.5, 5e-324, 1e300, 0.0] %}{{ f.format(v) }};{% endfor %}{% endfor %}"),
+    ("str_format_infinite_percent_long", "{{ '{:.500%}|{:010.500%}|{:+,.451%}|{:#.500%}'.format(x, x, -x, x) }}", {"ctx": {"x": 1e308}}),
     ("str_percent_long_precision_inf", "{{ '%.1200f|%#.1200g|%.1200e' % (x * 10, -x * 10, x * 10) }}", {"ctx": {"x": 1e308}}),
     ("str_percent_precision_past_2_20", "{{ ('%.2000000d' % 1)|length }}|{{ ('%.2000000f' % 1.5)|length }}|{{ ('%.*e' % (2000000, 1.5))|length }}|{{ ('%.1048577s' % ('ab' * 600000))|length }}"),
     ("dict_fromkeys", "{{ {}.fromkeys([1, 2]) }}|{{ {'a': 1}.fromkeys('ab', 0) }}"),

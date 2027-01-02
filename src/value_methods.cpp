@@ -1551,7 +1551,8 @@ struct StrOps
     // {:.<precision><type>}, or with '#' the alternate form, which keeps the decimal point and the trailing zeros
     static std::string FixedPrecision(double magnitude, char type, int precision, bool alternate)
     {
-        if (precision > MaxFmtPrecision)
+        // '%' multiplies by 100, which may give inf
+        if (precision > MaxFmtPrecision && std::isfinite(magnitude))
         {
             return FormatLongPrecision(magnitude, type, precision, alternate);
         }
