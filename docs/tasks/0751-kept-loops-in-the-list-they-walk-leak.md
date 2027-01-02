@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1248
 priority: high
 area: robustness
@@ -58,3 +58,6 @@ then leaks nothing. The copies are charged to `maxRenderMemory`: that limit is w
 `fuzz/regressions/`, as the targets without limits would not end on it; two bounded templates with the same cycles stand for it there.
 
 **Next.** 0753: a repeated list and, in a module, a `dictsort` pair hide what they hold from the collector.
+
+**Closed.** The nightly `fuzz host` job is green on a master with the fix (run 53224972480, 2027-01-02, c0c4e5f), as are the other
+fuzz jobs of that run.
