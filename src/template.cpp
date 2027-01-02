@@ -104,29 +104,29 @@ namespace detail
 template<typename CharT>
 std::shared_ptr<ITemplateImpl> TemplateEnvImpl::EmptyTemplate(const TemplateEnv* env) const
 {
-    LoadSettingsPtr loadSettings;
-    {
-        const WriterLock<Mutex> l(m_loadSettingsGuard);
-        const auto& kept = EmptyTemplateSlot<CharT>();
-        const auto madeWith = [&kept] { return static_cast<const TemplateImpl<CharT>&>(*kept).GetLoadSettings().get(); };
-        // The usual case first, with nothing copied: the settings were not handed out for edits (GetLoadSettings)
-        if (!m_settingsLent && kept && madeWith() == m_loadSettings.get())
-        {
-            return kept;
-        }
-        loadSettings = LoadSettingsLocked();
-        if (kept && madeWith() == loadSettings.get())
-        {
-            return kept;
-        }
-    }
-    std::shared_ptr<ITemplateImpl> made = std::make_shared<TemplateImpl<CharT>>(env, std::move(loadSettings));
-    // The one it replaces is released after the lock
-    auto released = made;
+    // The one a new one replaces: released after the lock
+    std::shared_ptr<ITemplateImpl> replaced;
     const WriterLock<Mutex> l(m_loadSettingsGuard);
-    if (owner.load(std::memory_order_relaxed)) // null before DropEmptyTemplates takes the lock
+    auto& kept = EmptyTemplateSlot<CharT>();
+    const auto madeWith = [&kept] { return static_cast<const TemplateImpl<CharT>&>(*kept).GetLoadSettings().get(); };
+    // The usual case first, with nothing copied: the settings were not handed out for edits (GetLoadSettings)
+    if (!m_settingsLent && kept && madeWith() == m_loadSettings.get())
     {
-        EmptyTemplateSlot<CharT>().swap(released);
+        return kept;
+    }
+    auto loadSettings = LoadSettingsLocked();
+    if (kept && madeWith() == loadSettings.get())
+    {
+        return kept;
+    }
+    // Settings of a template's own (a finalize callable that may be edited) are in no later template: not kept
+    const bool shared = loadSettings == m_loadSettings;
+    // Made under the lock, so that threads that come here at once share one. It calls no host code
+    std::shared_ptr<ITemplateImpl> made = std::make_shared<TemplateImpl<CharT>>(env, std::move(loadSettings));
+    replaced.swap(kept);
+    if (shared && owner.load(std::memory_order_relaxed)) // null before DropEmptyTemplates takes the lock
+    {
+        kept = made;
     }
     return made;
 }

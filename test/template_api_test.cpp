@@ -11,6 +11,7 @@
 #include <jinja2cpp/value.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
@@ -416,6 +417,33 @@ TEST(TemplateApiTest, NeverLoadedTemplatesAreEqual)
     const auto unloaded = second.RenderAsString({});
     ASSERT_FALSE(!!unloaded);
     EXPECT_EQ(ErrorCode::TemplateNotParsed, unloaded.error().GetCode());
+}
+
+// Also when several threads construct the first ones at once
+TEST(TemplateApiTest, NeverLoadedTemplatesOfSeveralThreadsAreEqual)
+{
+    for (int round = 0; round != 200; ++round)
+    {
+        TemplateEnv env;
+        std::atomic<int> waiting{ 2 };
+        std::array<std::optional<Template>, 2> made;
+        std::array<std::thread, 2> threads;
+        for (std::size_t n = 0; n != threads.size(); ++n)
+        {
+            threads[n] = std::thread([&waiting, &env, &slot = made[n]] {
+                waiting.fetch_sub(1);
+                while (waiting.load() != 0)
+                {
+                }
+                slot.emplace(&env);
+            });
+        }
+        for (auto& thread : threads)
+        {
+            thread.join();
+        }
+        EXPECT_TRUE(made[0] == made[1]);
+    }
 }
 
 // The environment keeps its empty template only for the settings it has now, so old ones go with what they captured
