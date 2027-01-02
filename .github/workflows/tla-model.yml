@@ -47,7 +47,7 @@ jobs:
     outputs:
       shards: ${{ steps.plan.outputs.shards }}
     steps:
-    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         fetch-depth: 0
     - name: Pick the shards
@@ -88,7 +88,7 @@ jobs:
       matrix:
         shard: ${{ fromJSON(needs.plan.outputs.shards) }}
     steps:
-    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
     # The render run keeps about 21 GB of TLC state on disk: drop preinstalled toolchains this
     # job does not use and put the state on the larger of /mnt and the runner's temp directory
@@ -109,7 +109,7 @@ jobs:
     # The jar is kept in the Actions cache under its hash, so a later rebuild of the upstream
     # asset cannot change what runs; the hash is checked either way
     - name: Cache TLC
-      uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.cache/tla2tools
         key: tla2tools-${{ env.TLA_SHA256 }}
@@ -128,7 +128,7 @@ jobs:
     # Verdicts by input hash (check.py --cache): a push that leaves a run's spec and constants as
     # they were does not run it again, so a fix to one mutant re-runs that mutant, not render
     - name: Restore earlier verdicts
-      uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.cache/tlc-verdicts
         key: tlc-verdicts-${{ matrix.shard.name }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -150,14 +150,14 @@ jobs:
 
     - name: Save the verdicts
       if: always()
-      uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.cache/tlc-verdicts
         key: tlc-verdicts-${{ matrix.shard.name }}-${{ github.run_id }}-${{ github.run_attempt }}
 
     - name: Keep the TLC logs
       if: always()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: tlc-${{ matrix.shard.name }}
         path: |
@@ -173,7 +173,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
-    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
     - name: Fetch TLC
       run: |
@@ -189,7 +189,7 @@ jobs:
 
     - name: Keep the TLC logs
       if: always()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: tlc-collector
         path: |
@@ -208,7 +208,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
     - name: Fetch Apalache
       run: |

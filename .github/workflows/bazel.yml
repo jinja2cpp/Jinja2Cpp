@@ -78,7 +78,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
     - name: Version, pins and sources
       run: python3 scripts/check_bazel_module.py
@@ -98,7 +98,7 @@ jobs:
       BAZEL_FLAGS: --disk_cache=${{ github.workspace }}/.bazel-disk-cache
 
     steps:
-    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
     # genrule commands run under bash; on Windows that is Git's
     - name: Point Bazel at Git's bash
@@ -107,7 +107,7 @@ jobs:
       run: echo 'BAZEL_SH=C:\Program Files\Git\usr\bin\bash.exe' >> "$GITHUB_ENV"
 
     - name: Restore the Bazel disk cache
-      uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: .bazel-disk-cache
         key: bazel-${{ matrix.os }}-${{ hashFiles('MODULE.bazel', '.bazelversion') }}
@@ -138,7 +138,7 @@ jobs:
 
     - name: Save the Bazel disk cache
       if: ${{ github.event_name != 'pull_request' }}
-      uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: .bazel-disk-cache
         key: bazel-${{ matrix.os }}-${{ hashFiles('MODULE.bazel', '.bazelversion') }}-${{ github.run_id }}
