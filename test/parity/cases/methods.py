@@ -374,7 +374,9 @@ CASES = [
     ("str_percent_precision_overflow_digits", "{{ '%.99999999999999999999s' % 'x' }}"),
     ("str_percent_precision_before_argument", "{{ '%.2147483648q' % [] }}"),
     ("str_percent_width_overflow", "{{ '%9223372036854775808d' % 1 }}"),
-    ("str_percent_precision_limits", "{{ '%.2147483647s|%.*s|%.*f|%.2147483647g' % ('abc', 2**31 - 1, 'abc', -2**31, 1.5, 1.5) }}"),
+    ("str_percent_precision_limits", "{{ '%.2147483647s|%.*s|%.*f|%.2147482623g' % ('abc', 2**31 - 1, 'abc', -2**31, 1.5, 1.5) }}"),
+    ("str_percent_float_precision_overflow", "{{ '%.2147482624g' % 1.5 }}"),
+    ("str_percent_float_precision_overflow_inf", "{{ '%.*f' % (2**31 - 1, x * 10) }}", {"ctx": {"x": 1e308}}),
     ("str_percent_long_precision", "{% for f in ['%.766f', '%.767f', '%.1075f', '%.1200f', '%.1200e', '%#.1200g', '%.1200g', '%+01300.1200f', '%-1300.1200E', '%#.1200G'] %}{% for v in [0.1, 1.0, -1.5, 5e-324, 1e300, 0.0] %}{{ f % v }};{% endfor %}{% endfor %}"),
     # fmt leaves out a zero past 767 significant digits
     ("str_format_long_precision", "{% for f in ['{:.450f}', '{:.451f}', '{:.766f}', '{:.767f}', '{:.1075f}', '{:.800e}', '{:#.800g}', '{:.800g}', '{:.800}', '{:#.800}', '{:.800%}', '{:+,.800f}'] %}{% for v in [0.1, 1.0, -1.5, 5e-324, 1e300, 0.0] %}{{ f.format(v) }};{% endfor %}{% endfor %}"),

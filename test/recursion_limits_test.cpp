@@ -451,7 +451,7 @@ TEST_F(RecursionLimitsTest, HugeSequencesFailFast)
     EXPECT_EQ("2000000 2000000 3000002 1048578", padded.RenderAsString({}).value());
     // A precision counts against the cap before any digit is made, and one past a C int is Python's error
     // (docs/tasks/0752); the widest legal one costs nothing where no digit comes of it
-    for (const char* source : { "{{ '%.2147483647f' % 1.0 }}", "{{ '%.*e' % (2**31 - 1, 1.0) }}", "{{ '%#.2147483647g' % 1.0 }}", "{{ '%.2147483647d' % 1 }}" })
+    for (const char* source : { "{{ '%.2147482623f' % 1.0 }}", "{{ '%.*e' % (2000000000, 1.0) }}", "{{ '%#.2000000000g' % 1.0 }}", "{{ '%.2147483647d' % 1 }}" })
     {
         ASSERT_TRUE(padded.Load(source).has_value()) << source;
         auto result = padded.RenderAsString({});

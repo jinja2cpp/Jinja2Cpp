@@ -44,6 +44,9 @@ constexpr int64_t MaxWidth = static_cast<int64_t>(MaxSequenceSize) + 1;
 // A precision is a C int in Python, which rejects anything past it (docs/tasks/0752)
 constexpr int64_t MaxPrecision = std::numeric_limits<int32_t>::max();
 
+// The longest of a float conversion (CPython's DOUBLE_TO_STRING_PRECISION_MAX, in 3.12 from a late patch release)
+constexpr int64_t MaxFloatPrecision = MaxPrecision - 1024;
+
 std::string Str(const InternalValue& val, bool asRepr = false)
 {
     std::string result;
@@ -315,6 +318,10 @@ std::string AsciiEscape(std::string_view text)
 void AppendFloat(std::string& out, double value, char conversion, const Spec& spec)
 {
     auto precision = spec.precision < 0 ? 6 : spec.precision;
+    if (precision > MaxFloatPrecision)
+    {
+        throw TemplateRuntimeError(PyClass::ValueError, "precision too big");
+    }
     if (precision > MaxFmtPrecision && std::isfinite(value))
     {
         // %g drops trailing zeros unless '#' keeps them

@@ -7981,7 +7981,7 @@
   },
   {
    "id": "methods.str_percent_precision_limits",
-   "template": "{{ '%.2147483647s|%.*s|%.*f|%.2147483647g' % ('abc', 2**31 - 1, 'abc', -2**31, 1.5, 1.5) }}",
+   "template": "{{ '%.2147483647s|%.*s|%.*f|%.2147482623g' % ('abc', 2**31 - 1, 'abc', -2**31, 1.5, 1.5) }}",
    "context": {
     "s": "Hello World",
     "l": [
@@ -7999,6 +7999,45 @@
    "env": {},
    "templates": {},
    "output": "abc|abc|2|1.5"
+  },
+  {
+   "id": "methods.str_percent_float_precision_overflow",
+   "template": "{{ '%.2147482624g' % 1.5 }}",
+   "context": {
+    "s": "Hello World",
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "d": {
+     "a": 1,
+     "b": 2
+    },
+    "csv": "a,b,,c",
+    "pad": "  x  "
+   },
+   "env": {},
+   "templates": {},
+   "error": {
+    "phase": "render",
+    "type": "ValueError",
+    "message": "precision too big"
+   }
+  },
+  {
+   "id": "methods.str_percent_float_precision_overflow_inf",
+   "template": "{{ '%.*f' % (2**31 - 1, x * 10) }}",
+   "context": {
+    "x": 1e+308
+   },
+   "env": {},
+   "templates": {},
+   "error": {
+    "phase": "render",
+    "type": "ValueError",
+    "message": "precision too big"
+   }
   },
   {
    "id": "methods.str_percent_long_precision",

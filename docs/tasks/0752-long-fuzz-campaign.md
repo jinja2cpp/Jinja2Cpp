@@ -83,7 +83,7 @@ stops within 0.7 s and 94 MB for the whole process.
 
 Comparing those inputs with Python showed that `'%.*f' % (2**40, 1.0)` rendered where Python raises. Three causes, all fixed
 with parity cases:
-- A precision past a C `int`, or a literal width past `Py_ssize_t`, was no error.
+- A precision past a C `int` (for a float, past 2**31 - 1025), or a literal width past `Py_ssize_t`, was no error.
 - A legal precision past 2**20 was cut to 2**20, so `'%.2000000d' % 1` came out with half of its digits.
 - fmt (12.2.1) leaves out a zero of an `f` or `#g` conversion past 767 significant digits, so `'%.800f' % 1.0` and
   `'{:.800f}'.format(1.0)` were one character short.
