@@ -2,6 +2,7 @@
 #define JINJA2CPP_SRC_SHARED_VALUE_H
 
 #include "intrusive_ptr.h"
+#include "recursion_guard.h"
 
 #include <atomic>
 #include <memory>
@@ -83,8 +84,14 @@ private:
         {
             if (node->references.fetch_sub(1, std::memory_order_acq_rel) == 1)
             {
-                delete node; // NOLINT(cppcoreguidelines-owning-memory): the count owns the node
+                Destroy(node);
             }
+        }
+        // Never inlined: GCC 12 does not follow the atomic count, and with the delete in sight reports the value another
+        // holder reads next as used after it (-Wuse-after-free)
+        JINJA2CPP_NOINLINE static void Destroy(const Node* node) noexcept
+        {
+            delete node; // NOLINT(cppcoreguidelines-owning-memory): the count owns the node
         }
 
         mutable std::atomic<unsigned> references{ 0 };
