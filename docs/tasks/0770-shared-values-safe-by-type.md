@@ -1,6 +1,6 @@
 ---
 status: in-progress
-pr:
+pr: https://github.com/jinja2cpp/jinja2cpp/pull/1260
 priority: high
 area: robustness
 depends: [0339, 0769]
