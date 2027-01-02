@@ -41,6 +41,8 @@ struct PercentDirective
         None,
         Incomplete,          // "%" at the end
         IncompleteKey,       // "%(" without its ")"
+        WidthTooBig,         // a literal width past Python's Py_ssize_t
+        PrecisionTooBig,     // a literal precision past Python's C int
         IncompleteAfterSpec, // flags, width or precision at the end
     };
 

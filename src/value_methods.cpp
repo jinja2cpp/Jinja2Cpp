@@ -5,6 +5,7 @@
 #include "call_stop.h"
 #include "case_mapping.h"
 #include "cycle_collector.h"
+#include "decimal_number.h"
 #include "dialect.h"
 #include "engine_errors.h"
 #include "expression_evaluator.h"
@@ -1551,6 +1552,11 @@ struct StrOps
     // {:.<precision><type>}, or with '#' the alternate form, which keeps the decimal point and the trailing zeros
     static std::string FixedPrecision(double magnitude, char type, int precision, bool alternate)
     {
+        // '%' multiplies by 100, which may give inf
+        if (precision > MaxFmtPrecision && std::isfinite(magnitude))
+        {
+            return FormatLongPrecision(magnitude, type, precision, alternate);
+        }
         switch (type)
         {
         case 'f':

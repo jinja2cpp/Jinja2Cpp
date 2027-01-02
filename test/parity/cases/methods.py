@@ -366,5 +366,22 @@ CASES = [
      {"ctx": {"v": [0.0, 1.0, 12.0, 100.0, 1.5, -0.5, 123456.0, 1234567.0, 0.0001, 0.00001234, 9.96, 99.5, 1e16, 1e20, 1.5e300], "f": "{:#}|{:#.0}|{:#.3}|{:.0}|{:.2}|{:.7}|{:#e}|{:#.0e}|{:#.3e}|{:.0e}|{:.2e}|{:.7e}|{:#f}|{:#.0f}|{:#.3f}|{:.0f}|{:.2f}|{:.7f}|{:#g}|{:#.0g}|{:#.3g}|{:.0g}|{:.2g}|{:.7g}|{:#G}|{:#.0G}|{:#.3G}|{:.0G}|{:.2G}|{:.7G}|{:#%}|{:#.0%}|{:#.3%}|{:.0%}|{:.2%}|{:.7%}|{:#n}|{:#.0n}|{:#.3n}|{:.0n}|{:.2n}|{:.7n}|{:#E}|{:#.0E}|{:#.3E}|{:.0E}|{:.2E}|{:.7E}"}}),
     ("str_format_float_alternate_grouped", "{{ '{:#,.0f}|{:#014,.3g}|{:+#.0f}|{:,.2}|{:#.0%}'.format(1234567.0, 1234.0, 2.0, 1234.0, 0.5) }}"),
     ("str_format_infinite_percent", "{{ '{:%}|{:.0%}|{:#.1%}'.format(x * 10, -x * 10, x / 10) }}", {"ctx": {"x": 1e308}}),
+    # task 0752: a precision is a C int and a width a Py_ssize_t, and a legal one is never cut short
+    ("str_percent_star_precision_overflow", "{{ '%.*f' % (2**31, 1.0) }}"),
+    ("str_percent_star_precision_underflow", "{{ '%.*f' % (-2**31 - 1, 1.0) }}"),
+    ("str_percent_star_precision_before_argument", "{{ '%.*d' % (2**31, 'a') }}"),
+    ("str_percent_precision_overflow", "{{ '%.2147483648f' % 1.0 }}"),
+    ("str_percent_precision_overflow_digits", "{{ '%.99999999999999999999s' % 'x' }}"),
+    ("str_percent_precision_before_argument", "{{ '%.2147483648q' % [] }}"),
+    ("str_percent_width_overflow", "{{ '%9223372036854775808d' % 1 }}"),
+    ("str_percent_precision_limits", "{{ '%.2147483647s|%.*s|%.*f|%.2147482623g' % ('abc', 2**31 - 1, 'abc', -2**31, 1.5, 1.5) }}"),
+    ("str_percent_float_precision_overflow", "{{ '%.2147482624g' % 1.5 }}"),
+    ("str_percent_float_precision_overflow_inf", "{{ '%.*f' % (2**31 - 1, x * 10) }}", {"ctx": {"x": 1e308}}),
+    ("str_percent_long_precision", "{% for f in ['%.766f', '%.767f', '%.1075f', '%.1200f', '%.1200e', '%#.1200g', '%.1200g', '%+01300.1200f', '%-1300.1200E', '%#.1200G'] %}{% for v in [0.1, 1.0, -1.5, 5e-324, 1e300, 0.0] %}{{ f % v }};{% endfor %}{% endfor %}"),
+    # fmt leaves out a zero past 767 significant digits
+    ("str_format_long_precision", "{% for f in ['{:.450f}', '{:.451f}', '{:.766f}', '{:.767f}', '{:.1075f}', '{:.800e}', '{:#.800g}', '{:.800g}', '{:.800}', '{:#.800}', '{:.800%}', '{:+,.800f}'] %}{% for v in [0.1, 1.0, -1.5, 5e-324, 1e300, 0.0] %}{{ f.format(v) }};{% endfor %}{% endfor %}"),
+    ("str_format_infinite_percent_long", "{{ '{:.500%}|{:010.500%}|{:+,.451%}|{:#.500%}'.format(x, x, -x, x) }}", {"ctx": {"x": 1e308}}),
+    ("str_percent_long_precision_inf", "{{ '%.1200f|%#.1200g|%.1200e' % (x * 10, -x * 10, x * 10) }}", {"ctx": {"x": 1e308}}),
+    ("str_percent_precision_past_2_20", "{{ ('%.2000000d' % 1)|length }}|{{ ('%.2000000f' % 1.5)|length }}|{{ ('%.*e' % (2000000, 1.5))|length }}|{{ ('%.1048577s' % ('ab' * 600000))|length }}"),
     ("dict_fromkeys", "{{ {}.fromkeys([1, 2]) }}|{{ {'a': 1}.fromkeys('ab', 0) }}"),
 ]

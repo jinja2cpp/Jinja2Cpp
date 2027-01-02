@@ -6,9 +6,12 @@
 
 #include "fmt_include.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <system_error>
 
@@ -68,6 +71,29 @@ double FloatAsDecimalDouble(float val)
     return widened;
 }
 // NOLINTEND(clang-analyzer-security.ArrayBound,clang-analyzer-optin.core.EnumCastOutOfRange)
+
+std::string FormatLongPrecision(double magnitude, char type, int64_t precision, bool alternate)
+{
+    // A double has at most 1074 digits after the decimal point and 767 significant ones, so that it is exact here
+    // and only zeros follow
+    constexpr int64_t maxFraction = 1074;
+    constexpr int64_t maxSignificant = 767;
+    const bool isFixed = type == 'f' || type == 'F';
+    const bool isGeneral = type == 'g' || type == 'G';
+    const auto exact = static_cast<int>(std::min(precision, isFixed ? maxFraction : maxSignificant));
+    const char format[] = { '{', ':', alternate ? '#' : '-', '.', '{', '}', type, '}' };
+    auto result = fmt::format(fmt::runtime(std::string_view(format, sizeof(format))), magnitude, exact);
+    // %g drops the trailing zeros unless '#' keeps them
+    if (isGeneral && !alternate)
+    {
+        return result;
+    }
+    // 'f' may be a zero short already, so its zeros are counted from what is there
+    const auto present = isFixed ? static_cast<int64_t>(result.size() - result.find('.') - 1) : int64_t{ exact };
+    const auto zeros = static_cast<size_t>(precision - present);
+    result.insert(isFixed ? result.size() : std::min(result.find_first_of("eE"), result.size()), zeros, '0');
+    return result;
+}
 
 } // namespace v2
 } // namespace jinja2
