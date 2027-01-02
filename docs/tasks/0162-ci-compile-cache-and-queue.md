@@ -49,3 +49,19 @@ Linux job was 22-24 minutes on 2026-12-29 and 30, and 49 on 2026-12-31 (90th per
 
 **Next.** Compare the median wait over a week with the numbers above. If it still passes 15 minutes, the limit itself is
 what is left: fewer rows per pull request, or a plan with more concurrent jobs.
+
+**First check after the merge (2027-01-02).**
+- The median wait of a Linux job was 3-15 minutes over the 33 hours from 2027-01-01 00:00 UTC, against 22-49 before. Part of
+  that is the holiday: fewer jobs ran.
+- The nightly fuzz run started at 00:46 UTC and ended at 02:55, green.
+- On a change without source edits (run 53211235493) GCC ASan went from 53% to 100% ccache hits (build 2 minutes), the GCC 12
+  RelWithDebInfo row from 61% to 100%, libstdc++ debug containers from 62% to 86% and the GCC 14 RelWithDebInfo row from 34%
+  to 71%. The last two still overflow their limit.
+- *Open: whole caches are evicted.* Six Linux jobs of master run 53046900330 and three of 53205445713 logged "No cache found"
+  and compiled everything. The first of these started before any larger cache was saved, so this is older than the new limits;
+  the likely cause is the repository's 10 GB allowance, as every push to master saves a new copy of each cache. Raising the
+  limits of the two rows above would make it worse. Proposal: after a save, delete the older entries of the same key (needs
+  `actions: write` in the jobs on master), then raise those two limits.
+
+**Done when.** Over a week the median wait of a Linux job is under 15 minutes, and no Linux job of a master run logs "No cache
+found" for a cache that an earlier run saved.
