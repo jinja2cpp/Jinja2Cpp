@@ -18,7 +18,7 @@
 #include "render_failure.h"
 #include "render_suspension.h"
 #include "set_index.h"
-#include "shared_owner.h"
+#include "shared_value.h"
 #include "span.h"
 #include "template_dict.h"
 #include "undefined.h"
@@ -2494,6 +2494,15 @@ bool AccessorIsLent(const Container& container) noexcept
     return self.owner_before(accessor) || accessor.owner_before(self);
 }
 
+// Whether `accessor` has another owner. The answer only decides whether the module keeps its own cell of the items:
+// nothing the other owners read is changed or freed on the strength of it, so the count needs no ordering. An accessor
+// that goes with the cell goes by its own count
+template<typename Accessor>
+bool HasOtherOwners(const std::shared_ptr<const Accessor>& accessor) noexcept
+{
+    return accessor.use_count() != 1; // use_count: a hint that gives no right to write, see above
+}
+
 // An item of a generic container lent over a holder (WithOwner) is the holder's nested container: the copies
 // of the item share the aliasing accessor, and the nested container's own accessor tells whether anything
 // else can hand it out (docs/tasks/0572)
@@ -2504,13 +2513,13 @@ bool AccessorHasOtherOwners(const Container& container) noexcept
     const auto* current = &container;
     while (const auto* holder = std::get_deleter<LentItemHolder<Container>>(detail::GenericAccessorAccess::Get(*current)))
     {
-        if (!IsSoleOwner(detail::GenericAccessorAccess::Get(*current)))
+        if (HasOtherOwners(detail::GenericAccessorAccess::Get(*current)))
         {
             return true;
         }
         current = &holder->nested;
     }
-    return AccessorIsLent(*current) || !IsSoleOwner(detail::GenericAccessorAccess::Get(*current));
+    return AccessorIsLent(*current) || HasOtherOwners(detail::GenericAccessorAccess::Get(*current));
 }
 } // namespace
 
@@ -6648,7 +6657,7 @@ std::optional<InternalValue> ClassObjectAttribute(const InternalValue& value, st
     });
     // Printed as Python's <built-in method mro of type object at 0x...>
     mro.SetBoundMethod(nullptr, "mro");
-    mro.SetAttributes(std::make_shared<const InternalValueMap>(InternalValueMap{ { "__self__", value }, { "__name__", InternalValue(std::string("mro")) }, { "__qualname__", InternalValue(std::string(name) + ".mro") } }));
+    mro.SetAttributes(SharedValue<InternalValueMap>(InternalValueMap{ { "__self__", value }, { "__name__", InternalValue(std::string("mro")) }, { "__qualname__", InternalValue(std::string(name) + ".mro") } }));
     return InternalValue(std::move(mro));
 }
 
@@ -6907,14 +6916,12 @@ private:
     bool m_outer;
 };
 
-// Expires the context a host's call was given when the call ends, and lets go of the call's own copy of it,
-// `context` (host_call::EndContextMap)
+// Expires the context a host's call was given when the call ends (host_call::EndContextMap)
 class ContextEnd
 {
 public:
-    ContextEnd(const HostCallScope& scope, Value& context) noexcept
+    explicit ContextEnd(const HostCallScope& scope) noexcept
         : m_scope(scope)
-        , m_context(context)
     {
     }
     ContextEnd(const ContextEnd&) = delete;
@@ -6923,12 +6930,11 @@ public:
     ContextEnd& operator=(ContextEnd&&) = delete;
     ~ContextEnd()
     {
-        host_call::EndContextMap(m_scope.contextMap, m_context);
+        host_call::EndContextMap(m_scope.contextMap);
     }
 
 private:
     const HostCallScope& m_scope;
-    Value& m_context;
 };
 
 class LeaseEnd
@@ -7641,7 +7647,7 @@ struct UserCallableBody
         scope.keepUndefined = val.keepUndefined;
         UserCallableParams ucParams;
         // Before ucParams goes: a context the host kept is expired while the call's own copy still holds it
-        const ContextEnd contextEnd(scope, ucParams.context);
+        const ContextEnd contextEnd(scope);
         const KeepUndefinedScope keepUndefined(val.keepUndefined);
         // Kept for the call: the scope's records point into it
         const ParsedArguments args = helpers::ParseCallParams(argsInfo, params, ucParams.paramsParsed);
@@ -7799,10 +7805,10 @@ void TraverseBoxed(const KeyValuePair& pair, const TraverseFn& fn)
 void TraverseBoxed(const Callable& callable, const TraverseFn& fn)
 {
     // Another copy of the callable would hold them too, unseen; one the host let go of on another
-    // thread has its reads ordered before ours (docs/tasks/0339)
-    if (IsSoleOwner(callable.m_callable))
+    // thread has its reads ordered before ours: both counts are read with an acquire (docs/tasks/0339)
+    if (callable.m_callable && callable.m_callable->use_count() == 1)
     {
-        if (const auto* fnCall = std::get_if<Callable::ExpressionCallable>(callable.m_callable.get()))
+        if (const auto* fnCall = std::get_if<Callable::ExpressionCallable>(&callable.GetCallable()))
         {
             if (const auto* bound = fnCall->target<BoundMethodCall>())
             {
@@ -7811,7 +7817,7 @@ void TraverseBoxed(const Callable& callable, const TraverseFn& fn)
             }
         }
     }
-    if (callable.m_attributes && IsSoleOwner(callable.m_attributes))
+    if (callable.m_attributes.IsSole())
     {
         for (const auto& entry : *callable.m_attributes)
         {
@@ -7826,7 +7832,7 @@ Callable::Identity Callable::GetIdentity() const
     {
         return { m_boundSelf, m_boundMethod, nullptr, 0 };
     }
-    if (const auto* fnCall = std::get_if<ExpressionCallable>(m_callable.get()))
+    if (const auto* fnCall = std::get_if<ExpressionCallable>(&GetCallable()))
     {
         if (const auto* bound = fnCall->target<BoundMethodCall>())
         {

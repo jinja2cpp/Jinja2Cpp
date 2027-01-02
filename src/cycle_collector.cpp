@@ -1080,7 +1080,7 @@ bool KeptObjects::ReadOwners(Group& group) const
         return false;
     }
     // The owners, and the references each has: the closures that keep it, and whatever else holds it. A reference a
-    // host's thread lets go of has its writes ordered before what follows, as IsSoleOwner orders them (docs/tasks/0339)
+    // host's thread lets go of has its writes ordered before what follows, by the fence (docs/tasks/0339)
     for (size_t i = 0; i != group.size; ++i)
     {
         const auto owner = m_kept[group.entries[i]].owner.lock();
@@ -1094,7 +1094,7 @@ bool KeptObjects::ReadOwners(Group& group) const
     {
         group.references[i] = m_kept[group.entries[i]].owner.use_count(); // use_count: ordered by the fence below; read high, it keeps
     }
-    std::atomic_thread_fence(std::memory_order_acquire);
+    std::atomic_thread_fence(std::memory_order_acquire); // use_count: orders the counts read above, under the module's lock
     return true;
 }
 

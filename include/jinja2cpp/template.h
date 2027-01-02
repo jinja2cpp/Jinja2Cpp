@@ -618,8 +618,9 @@ public:
      *
      * Host code that a `Load` of this object calls (an autoescape selector) may assign it or load
      * it again, on this thread or on one it joins: that `Load` finishes on the template it was
-     * parsing, and the object keeps what was assigned or loaded last. Destroying the object from
-     * such host code is not supported. There are no move operations: a move copies.
+     * parsing, and the object keeps what was assigned or loaded last. Assigning a template that was
+     * never loaded to one that was never loaded changes nothing, so the `Load` then replaces it.
+     * Destroying the object from such host code is not supported. There are no move operations: a move copies.
      */
     BasicTemplate& operator=(const BasicTemplate& other);
 
@@ -909,9 +910,7 @@ using TemplateW = BasicTemplate<wchar_t>;
  * an escape buffer, and the globals of the last \ref TemplateEnv it rendered with, which keeps
  * them (and what their callables capture) alive after that environment is destroyed. A template
  * that a Load called from a render replaced is kept too, until the next Load on the thread
- * outside a render, as is a template that nested Loads replaced while its own first Load ran
- * (host code that Load called), once that Load returned. This frees
- * them on the calling thread: before an idle pool thread parks, or before a plugin is unloaded.
+ * outside a render. This frees them on the calling thread: before an idle pool thread parks, or before a plugin is unloaded.
  * The next render on the thread allocates them again.
  *
  * @return false, having freed nothing, when a render is running on this thread (called from a

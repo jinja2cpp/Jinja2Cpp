@@ -132,7 +132,7 @@ JINJA2CPP_NOINLINE inline const GlobalsSnapshot* ConvertGlobalsSnapshot(RenderWo
     {
         const detail::ReaderLock lock(env.guard);
         snapshot->generation = env.globalsGeneration.load(std::memory_order_relaxed);
-        snapshot->source = env.globalValues;
+        snapshot->source = env.globalValues.ShareAsStd();
     }
     // The values keep the map: a host callable or a value the template made may keep one
     // after the global is replaced and this snapshot goes. The snapshot outlives the render
@@ -206,14 +206,6 @@ class ITemplateImpl
 public:
     virtual ~ITemplateImpl() = default;
 };
-
-namespace detail
-{
-// The process-wide list of templates replaced during their own first Load
-// (TemplateImpl::KeepWhileLoading): adds one, and takes the one at `impl` out
-void KeepTemplateWhileLoading(std::shared_ptr<const ITemplateImpl> impl);
-[[nodiscard]] std::shared_ptr<const ITemplateImpl> TakeTemplateKeptWhileLoading(const ITemplateImpl* impl) noexcept;
-} // namespace detail
 
 template<typename U>
 struct TemplateLoader;
@@ -333,18 +325,23 @@ public:
     using ThisType = TemplateImpl<CharT>;
     using CharType = CharT;
 
-    explicit TemplateImpl(TemplateEnv* env)
+    // An empty template of the environment, or of none, with its settings `settings`
+    TemplateImpl(const TemplateEnv* env, detail::LoadSettingsPtr settings)
         : m_envHandle(detail::TemplateEnvAccess::MakeHandle(env))
         , m_env(env ? &m_envHandle : nullptr)
-        , m_settings(env ? detail::TemplateEnvAccess::GetImpl(*env)->GetLoadSettings() : detail::DefaultLoadSettings())
+        , m_settings(std::move(settings))
     {
     }
-    // An empty template with the environment and settings of `prototype`, for BasicTemplate::Load
-    // to parse into: a Load never changes a tree that copies, the cache, renders or modules hold
-    explicit TemplateImpl(const TemplateImpl& prototype, std::nullptr_t /*empty*/)
+    // What a BasicTemplate holds before its first Load: one empty template that every such object of the environment
+    // shares, as a Load never changes the template it starts from (LoadReplacing, docs/tasks/0770)
+    static std::shared_ptr<ITemplateImpl> Empty(const TemplateEnv* env);
+    // A template with the environment and settings of `prototype`, for LoadReplacing to parse `source` into: a Load
+    // never changes a tree that copies, the cache, renders or modules hold
+    explicit TemplateImpl(const TemplateImpl& prototype, std::basic_string<CharT>&& source)
         : m_envHandle(detail::TemplateEnvAccess::MakeHandle(prototype.m_env))
         , m_env(prototype.m_env ? &m_envHandle : nullptr)
         , m_settings(prototype.m_settings)
+        , m_source(std::move(source))
     {
     }
 
@@ -356,6 +353,7 @@ public:
     // The name `self` prints: the one the template was loaded with, empty (None) without one
     [[nodiscard]] std::string_view SelfName() const { return m_isNamed ? std::string_view(m_templateName) : std::string_view(); }
     [[nodiscard]] const ArenaView& Nodes() const { return m_nodes.View(); }
+    [[nodiscard]] const detail::LoadSettingsPtr& GetLoadSettings() const { return m_settings; }
     auto GetTemplateName() const {};
 
     // Parses into fresh state and replaces the loaded template only if parsing succeeds: the tree
@@ -379,82 +377,14 @@ public:
         return BasicErrorInfo<CharT>(errorData);
     }
 
-    // Keeps the template `impl` holds alive while its first Load runs, when host code that Load
-    // called (an autoescape selector) is about to replace it: a Load of the same template, on this
-    // thread or one it joins, or an assignment to it. A process-wide list holds it, so that neither
-    // the thread nor the object that held it decides when it goes (docs/tasks/0517, 0522). Only
-    // the rare replace of a loading template pays for it; a first Load checks a flag
-    static void KeepWhileLoading(const std::shared_ptr<ITemplateImpl>& impl)
+private:
+    // Parses the source this template was made with, in LoadReplacing. It stays where it is parsed: the tree points into it
+    std::optional<BasicErrorInfo<CharT>> Parse(std::string&& tplName) // NOLINT(readability-function-cognitive-complexity): score 29, kept whole (task 0600)
     {
-        if (auto* loading = static_cast<TemplateImpl*>(impl.get()); loading && loading->m_loading && !loading->m_keptWhileLoading)
-        {
-            detail::KeepTemplateWhileLoading(impl);
-            loading->m_keptWhileLoading = true;
-        }
-    }
-    // Whether the first Load of this template runs: a Load from host code it calls is nested in it
-    [[nodiscard]] bool Loading() const noexcept { return m_loading; }
-    // Whether host code replaced this template while its first Load ran (KeepWhileLoading)
-    [[nodiscard]] bool KeptWhileLoading() const noexcept { return m_keptWhileLoading; }
-    // Takes the reference KeepWhileLoading made, once the Load returned: the template goes with
-    // the reference the caller drops, after the caller is done with it
-    [[nodiscard]] std::shared_ptr<const ITemplateImpl> TakeKeptWhileLoading() noexcept
-    {
-        m_keptWhileLoading = false;
-        return detail::TakeTemplateKeptWhileLoading(this);
-    }
-
-    std::optional<BasicErrorInfo<CharT>> Load(std::basic_string<CharT> tpl, std::string tplName) // NOLINT(readability-function-cognitive-complexity): score 29, kept whole (task 0600)
-    {
-        if (SourceTooLong(tpl.size()))
+        auto& source = m_source;
+        if (SourceTooLong(source.size()))
         {
             return SourceTooLongError(tplName);
-        }
-        // The first Load of a template parses into m_source, where the source stays: the tree points
-        // into it, and a short source is in the string itself, which a move would copy. A Load while
-        // that one runs (host code it calls loads the same template) or after it, which only a test
-        // reaches in place, parses into a string of its own on the heap, as every Load did before 0515
-        const bool inlineSource = !m_loading && !m_hasSource;
-        std::unique_ptr<std::basic_string<CharT>> spilled;
-        if (!inlineSource)
-        {
-            spilled = std::make_unique<std::basic_string<CharT>>(std::move(tpl));
-        }
-        auto& source = inlineSource ? m_source : *spilled;
-        // Marks the first Load as running, and empties m_source again if it fails
-        struct InlineLoadScope
-        {
-            InlineLoadScope(TemplateImpl& impl, bool active)
-                : self(impl)
-                , owns(active)
-            {
-                if (owns)
-                {
-                    self.m_loading = true;
-                }
-            }
-            InlineLoadScope(const InlineLoadScope&) = delete;
-            InlineLoadScope& operator=(const InlineLoadScope&) = delete;
-            InlineLoadScope(InlineLoadScope&&) = delete;
-            InlineLoadScope& operator=(InlineLoadScope&&) = delete;
-            ~InlineLoadScope()
-            {
-                if (owns)
-                {
-                    self.m_loading = false;
-                    if (!loaded)
-                    {
-                        std::basic_string<CharT>().swap(self.m_source);
-                    }
-                }
-            }
-            TemplateImpl& self;
-            bool owns;
-            bool loaded = false;
-        } scope(*this, inlineSource);
-        if (inlineSource)
-        {
-            m_source = std::move(tpl); // NOLINT(bugprone-use-after-move): the earlier move runs when !inlineSource and this one when inlineSource, one const bool
         }
         NormalizeTemplateNewlines(source, m_settings->settings.keepTrailingNewline);
         using namespace std::string_literals;
@@ -537,17 +467,7 @@ public:
         {
             return detail::CurrentExceptionToError<CharT>(name);
         }
-        // The tree that pointed into the other source is gone
-        scope.loaded = true;
-        if (inlineSource)
-        {
-            m_spilledSource.reset();
-            m_hasSource = true;
-        }
-        else
-        {
-            m_spilledSource = std::move(spilled);
-        }
+        m_hasSource = true;
         // Last: the parser refers to the name
         m_templateName = std::move(name);
         m_isNamed = isNamed;
@@ -560,6 +480,7 @@ public:
         return std::optional<BasicErrorInfo<CharT>>();
     }
 
+public:
     // The first of `checks` that fails on the sealed tree `nodes`, or checks.size() (FoldCheck,
     // docs/tasks/0471): Jinja2 folds when it compiles, so the folds are evaluated in a context of
     // their own, with no values, in the template's settings
@@ -626,14 +547,12 @@ public:
         return { checks.size(), FoldCheckResult::Passes };
     }
 
-    // BasicTemplate::Load of a template another object may hold: parses into a new template with
-    // this one's environment and settings, and puts it in place of `impl` only if parsing
-    // succeeds. Copies, the environment's cache, renders and modules keep the tree they had, as a
-    // Python Template is immutable (docs/tasks/0321). Out of line (template_module.cpp), so that
-    // the first Load of a template, which parses in place, pays nothing for it
+    // BasicTemplate::Load: parses into a new template with the environment and settings of `impl`, which nothing else
+    // can reach until it is loaded, and puts it in place of `impl` only if parsing succeeds. Copies, the
+    // environment's cache, renders and modules keep the tree they had, as a Python Template is immutable
+    // (docs/tasks/0321). No Load writes a template another object may hold, so none asks who holds it (docs/tasks/0770).
+    // Host code the Load calls may load or assign the object itself: what it put there stays
     static std::optional<BasicErrorInfo<CharT>> LoadReplacing(std::shared_ptr<ITemplateImpl>& impl, std::basic_string<CharT>&& source, std::string&& name);
-    // The same for a source the caller has not copied yet: the copy is made out of its path
-    static std::optional<BasicErrorInfo<CharT>> LoadReplacing(std::shared_ptr<ITemplateImpl>& impl, std::basic_string_view<CharT> source, std::string&& name);
 
     // Template::MakeModule: renders the template, which `self` owns, as a module for the host, with the host's
     // globals and poll of `options` when it is not null (template_module.cpp)
@@ -1268,8 +1187,7 @@ private:
     template<typename>
     friend struct TemplateModuleState;
 
-    // Load parses in place only a template nothing else holds (LoadsInPlace in template.cpp; see 0339), or a new
-    // one, so no GetMetadata can run on it at the same time: no lock, which would cost every Load
+    // A Load parses only into a template it has just made (LoadReplacing), so no GetMetadata can run on it at the same time: no lock, which would cost every Load
     void ResetMetadataCache() JINJA2CPP_NO_THREAD_SAFETY_ANALYSIS { m_metadata.reset(); }
 
     // GetMetadata with m_metadataMutex held
@@ -2476,10 +2394,6 @@ public:
     [[nodiscard]] std::uint64_t TreeBytes() const noexcept
     {
         std::uint64_t bytes = sizeof(*this) + m_nodes.Bytes() + (m_source.capacity() * sizeof(CharT));
-        if (m_spilledSource)
-        {
-            bytes += sizeof(*m_spilledSource) + (m_spilledSource->capacity() * sizeof(CharT));
-        }
         if (m_convertedTexts)
         {
             for (const auto& text : *m_convertedTexts)
@@ -2491,24 +2405,13 @@ public:
     }
 
 private:
-    // The source the tree points into: the one of a Load that ran inside or after the first (spilled), else the
-    // first Load's own (Load)
+    // The source the tree points into, null before a Load
     [[nodiscard]] const std::basic_string<CharT>* Source() const
     {
-        if (m_spilledSource)
-        {
-            return m_spilledSource.get();
-        }
         return m_hasSource ? &m_source : nullptr;
     }
     std::basic_string<CharT> m_source;
-    std::unique_ptr<std::basic_string<CharT>> m_spilledSource;
     bool m_hasSource = false;
-    // The first Load is running: a Load from host code it calls parses into a source of its own
-    bool m_loading = false;
-    // Host code the first Load called replaced this template, which the process-wide list keeps
-    // until the Load returned (KeepWhileLoading)
-    bool m_keptWhileLoading = false;
     // Text the tree points to besides the source (newline_sequence copies), if any
     std::unique_ptr<std::forward_list<std::basic_string<CharT>>> m_convertedTexts;
     std::string m_templateName;

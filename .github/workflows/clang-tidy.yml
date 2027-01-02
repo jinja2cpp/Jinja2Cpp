@@ -132,13 +132,10 @@ jobs:
       # The tree is clean since task 0058, so a new match fails the pull request.
       run: python scripts/null_compare.py -p build --changed "$BASE_SHA" --github --fail --clang-query clang-query-18
 
-    - name: shared_ptr use_count() calls (changed lines)
-      if: github.event_name == 'pull_request'
-      env:
-        BASE_SHA: ${{ github.event.pull_request.base.sha }}
-      # A relaxed load that no Clang analysis or the TLA+ model sees (docs/tasks/0339, 0343): a new
-      # call fails the pull request; the ones on master are 0339's to replace.
-      run: python scripts/use_count_check.py -p build --changed "$BASE_SHA" --github --fail --clang-query clang-query-18
+    - name: shared_ptr use_count() calls and fences (whole tree)
+      # What no Clang analysis or the TLA+ model sees (docs/tasks/0339, 0343): code that changes a shared
+      # value uses SharedValue::Edit instead (docs/tasks/0770). The tree is clean, so a new call fails.
+      run: python scripts/use_count_check.py -p build --github --fail --clang-query clang-query-18
 
     - name: clang-tidy on the whole tree
       if: github.event_name != 'pull_request'
@@ -181,11 +178,6 @@ jobs:
     - name: Comparisons with nullptr in conditions (whole tree)
       if: github.event_name != 'pull_request'
       run: python scripts/null_compare.py -p build --github --fail --clang-query clang-query-18
-
-    # Listed, not failed, until 0339 replaces the calls on master
-    - name: shared_ptr use_count() calls (whole tree)
-      if: github.event_name != 'pull_request'
-      run: python scripts/use_count_check.py -p build --github --clang-query clang-query-18
 
     # A red weekly run reached no one for eight weeks (docs/tasks/0600): open or update one issue
     # per repository, and close it on the next green run. The backlog routine and the stall

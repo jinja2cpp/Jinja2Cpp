@@ -1,18 +1,21 @@
 #include <jinja2cpp/template.h>
 
-#include "internal_value.h"
+#include "host_call_context.h"
+#include "load_settings.h"
 #include "make_unexpected.h"
 #include "markup.h"
 #include "render_suspension.h"
 #include "render_workspace.h"
-#include "shared_owner.h"
+#include "template_env_impl.h"
 #include "template_impl.h"
+#include "thread_annotations.h"
 
 #include <jinja2cpp/error_info.h>
 #include <jinja2cpp/value.h>
 
 
 #include <array>
+#include <atomic>
 #include <cstddef>
 #include <fstream>
 #include <ios>
@@ -80,61 +83,6 @@ private:
     bool m_succeeded = false;
 };
 
-// The first Load of a template no other object holds yet (as LoadTemplate's) parses in place:
-// no copy, the cache, render or module can see it change. A copy let go of on another thread
-// has its reads ordered before the parse (docs/tasks/0339)
-template<typename CharT>
-bool LoadsInPlace(const std::shared_ptr<ITemplateImpl>& impl)
-{
-    return !GetImpl<CharT>(impl)->GetRenderer() && IsSoleOwner(impl);
-}
-
-// The Load that replaces the template, out of the first Load's path; returns the result itself,
-// so that Load only jumps to it
-template<typename CharT, typename Source>
-JINJA2CPP_COLD_INLINE Result<void, CharT> LoadReplacing(std::shared_ptr<ITemplateImpl>& impl, Source&& source, std::string&& name)
-{
-    return ToResult(TemplateImpl<CharT>::LoadReplacing(impl, std::forward<Source>(source), std::move(name)));
-}
-
-// Lets go of the reference the process-wide list holds to a template replaced during its own
-// first Load (TemplateImpl::KeepWhileLoading), once that Load returned: the template may go with it
-template<typename CharT>
-JINJA2CPP_COLD_INLINE void ReleaseKeptWhileLoading(TemplateImpl<CharT>* impl) noexcept
-{
-    const auto kept = impl->TakeKeptWhileLoading();
-}
-
-// Releases the template KeepWhileLoading kept when the first Load returns or throws (bad_alloc).
-// A Load nested in it, from host code it calls, leaves it to that first Load, which still parses.
-// Host code the first Load calls may replace the template it parses into (a Load of it, maybe on
-// another thread, or an assignment): that template is kept until here (docs/tasks/0517, 0522)
-template<typename CharT>
-class ReleaseAfterFirstLoad
-{
-public:
-    explicit ReleaseAfterFirstLoad(TemplateImpl<CharT>* impl) noexcept
-        : m_impl(impl)
-        , m_first(!impl->Loading())
-    {
-    }
-    ReleaseAfterFirstLoad(const ReleaseAfterFirstLoad&) = delete;
-    ReleaseAfterFirstLoad& operator=(const ReleaseAfterFirstLoad&) = delete;
-    ReleaseAfterFirstLoad(ReleaseAfterFirstLoad&&) = delete;
-    ReleaseAfterFirstLoad& operator=(ReleaseAfterFirstLoad&&) = delete;
-    ~ReleaseAfterFirstLoad()
-    {
-        if (m_first && m_impl->KeptWhileLoading())
-        {
-            ReleaseKeptWhileLoading(m_impl);
-        }
-    }
-
-private:
-    TemplateImpl<CharT>* m_impl;
-    bool m_first;
-};
-
 template<typename CharT>
 struct FileStream;
 
@@ -151,9 +99,57 @@ struct FileStream<wchar_t>
 };
 } // namespace
 
+namespace detail
+{
+template<typename CharT>
+std::shared_ptr<ITemplateImpl> TemplateEnvImpl::EmptyTemplate(const TemplateEnv* env) const
+{
+    // The one a new one replaces: released after the lock
+    std::shared_ptr<ITemplateImpl> replaced;
+    const WriterLock<Mutex> l(m_loadSettingsGuard);
+    auto& kept = EmptyTemplateSlot<CharT>();
+    const auto madeWith = [&kept] { return static_cast<const TemplateImpl<CharT>&>(*kept).GetLoadSettings().get(); };
+    // The usual case first, with nothing copied: the settings were not handed out for edits (GetLoadSettings)
+    if (!m_settingsLent && kept && madeWith() == m_loadSettings.get())
+    {
+        return kept;
+    }
+    auto loadSettings = LoadSettingsLocked();
+    if (kept && madeWith() == loadSettings.get())
+    {
+        return kept;
+    }
+    // Settings of a template's own (a finalize callable that may be edited) are in no later template: not kept
+    const bool shared = loadSettings == m_loadSettings;
+    // Made under the lock, so that threads that come here at once share one. It calls no host code
+    std::shared_ptr<ITemplateImpl> made = std::make_shared<TemplateImpl<CharT>>(env, std::move(loadSettings));
+    replaced.swap(kept);
+    if (shared && owner.load(std::memory_order_relaxed)) // null before DropEmptyTemplates takes the lock
+    {
+        kept = made;
+    }
+    return made;
+}
+} // namespace detail
+
+template<typename CharT>
+std::shared_ptr<ITemplateImpl> TemplateImpl<CharT>::Empty(const TemplateEnv* env)
+{
+    if (env)
+    {
+        return detail::TemplateEnvAccess::GetImpl(*env)->template EmptyTemplate<CharT>(env);
+    }
+    static const std::shared_ptr<ITemplateImpl> empty = std::make_shared<TemplateImpl>(nullptr, detail::DefaultLoadSettings());
+    return empty;
+}
+
+// Used by test/node_arena_test.cpp too
+template std::shared_ptr<ITemplateImpl> TemplateImpl<char>::Empty(const TemplateEnv* env);
+template std::shared_ptr<ITemplateImpl> TemplateImpl<wchar_t>::Empty(const TemplateEnv* env);
+
 template<typename CharT>
 BasicTemplate<CharT>::BasicTemplate(TemplateEnv* env)
-    : m_impl(std::make_shared<TemplateImpl<CharT>>(env))
+    : m_impl(TemplateImpl<CharT>::Empty(env))
 {
 }
 
@@ -169,32 +165,17 @@ template<typename CharT>
 BasicTemplate<CharT>::~BasicTemplate() = default;
 
 template<typename CharT>
-BasicTemplate<CharT>& BasicTemplate<CharT>::operator=(const BasicTemplate& other)
-{
-    // Host code the first Load of this template calls may assign it: that Load still parses into
-    // the template this lets go of (docs/tasks/0522)
-    if (this != &other)
-    {
-        TemplateImpl<CharT>::KeepWhileLoading(m_impl);
-        m_impl = other.m_impl;
-    }
-    return *this;
-}
+BasicTemplate<CharT>& BasicTemplate<CharT>::operator=(const BasicTemplate& other) = default;
 
 template<typename CharT>
 Result<void, CharT> BasicTemplate<CharT>::Load(StringViewType source, std::string name)
 {
-    auto* impl = GetImpl<CharT>(m_impl);
+    const auto* impl = GetImpl<CharT>(m_impl);
     if (impl->SourceTooLong(source.size()))
     {
         return ToResult(std::optional(impl->SourceTooLongError(name)));
     }
-    if (LoadsInPlace<CharT>(m_impl))
-    {
-        const ReleaseAfterFirstLoad<CharT> release(impl);
-        return ToResult(impl->Load(StringType(source), std::move(name)));
-    }
-    return LoadReplacing<CharT>(m_impl, source, std::move(name));
+    return ToResult(TemplateImpl<CharT>::LoadReplacing(m_impl, StringType(source), std::move(name)));
 }
 
 template<typename CharT>
@@ -221,13 +202,7 @@ Result<void, CharT> BasicTemplate<CharT>::Load(std::basic_istream<CharT>& stream
         }
     }
 
-    if (LoadsInPlace<CharT>(m_impl))
-    {
-        auto* impl = GetImpl<CharT>(m_impl);
-        const ReleaseAfterFirstLoad<CharT> release(impl);
-        return ToResult(impl->Load(std::move(t), std::move(name)));
-    }
-    return LoadReplacing<CharT>(m_impl, std::move(t), std::move(name));
+    return ToResult(TemplateImpl<CharT>::LoadReplacing(m_impl, std::move(t), std::move(name)));
 }
 
 template<typename CharT>
@@ -407,6 +382,7 @@ bool ReleaseThreadCaches() noexcept
     }
     detail::ReleaseSuspensionPool();
     std::string().swap(detail::HtmlEscapeBuffer());
+    host_call::ReleaseSpareContextMap();
     return true;
 }
 

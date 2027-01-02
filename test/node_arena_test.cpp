@@ -278,14 +278,14 @@ std::uint32_t OwnersOf(const std::string& source)
 {
     // Imports and includes parse only in an environment
     TemplateEnv env;
-    TemplateImpl<CharT> impl(&env);
-    const auto error = impl.Load(std::basic_string<CharT>(source.begin(), source.end()), std::string());
+    auto impl = TemplateImpl<CharT>::Empty(&env);
+    const auto error = TemplateImpl<CharT>::LoadReplacing(impl, std::basic_string<CharT>(source.begin(), source.end()), std::string());
     if (error.has_value())
     {
         ADD_FAILURE() << source;
         return ~std::uint32_t{ 0 };
     }
-    return Access::Owners(impl.Nodes());
+    return Access::Owners(static_cast<const TemplateImpl<CharT>&>(*impl).Nodes());
 }
 } // namespace
 

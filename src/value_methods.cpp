@@ -14,6 +14,7 @@
 #include "recursion_guard.h"
 #include "render_context.h"
 #include "set_index.h"
+#include "shared_value.h"
 #include "stable_sort_values.h"
 #include "template_dict.h"
 #include "text_search.h"
@@ -4420,7 +4421,7 @@ InternalValue MakeBoundMethod(const InternalValue& self, const MethodInfo& metho
     // without the object, which a string has no identity for, so that it compares as before.
     // The method table's names are literals
     result.SetBoundMethod(nullptr, method.name.data()); // NOLINT(bugprone-suspicious-stringview-data-usage)
-    result.SetAttributes(std::make_shared<const InternalValueMap>(InternalValueMap{ { "__self__", self } }));
+    result.SetAttributes(SharedValue<InternalValueMap>(InternalValueMap{ { "__self__", self } }));
     return result;
 }
 

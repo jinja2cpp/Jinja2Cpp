@@ -9,6 +9,7 @@
 #include "markup.h"
 #include "python_format.h"
 #include "recursion_guard.h"
+#include "shared_value.h"
 #include "render_context.h"
 #include "template_dict.h"
 #include "template_env_impl.h"
@@ -813,10 +814,10 @@ InternalValue MakeClassMethod(const char* cls, const char* method, const char* a
         }
         return CallExpression::CallValue(context, map->GetValueByName(attribute), CallParams{});
     });
-    result.SetAttributes(std::make_shared<const InternalValueMap>(InternalValueMap{ { "__name__", InternalValue(std::string(method)) },
-                                                                                    { "__qualname__", InternalValue(std::string(cls) + "." + method) },
-                                                                                    { "__module__", InternalValue(std::string("jinja2.utils")) },
-                                                                                    { "__doc__", std::move(doc) } }));
+    result.SetAttributes(SharedValue<InternalValueMap>(InternalValueMap{ { "__name__", InternalValue(std::string(method)) },
+                                                                         { "__qualname__", InternalValue(std::string(cls) + "." + method) },
+                                                                         { "__module__", InternalValue(std::string("jinja2.utils")) },
+                                                                         { "__doc__", std::move(doc) } }));
     return InternalValue(std::move(result));
 }
 
@@ -826,7 +827,7 @@ Callable MakeClassGlobal(Callable::ExpressionCallable fn, const char* repr, cons
     members.emplace("__name__", InternalValue(std::string(name)));
     members.emplace("__qualname__", InternalValue(std::string(name)));
     members.emplace("__module__", InternalValue(std::string(module)));
-    result.SetAttributes(std::make_shared<const InternalValueMap>(std::move(members)));
+    result.SetAttributes(SharedValue<InternalValueMap>(std::move(members)));
     return result;
 }
 
@@ -857,9 +858,9 @@ void SetupGlobals(InternalValueMap& globalParams)
         // Every render has a callback (TemplateImpl::Render)
         return CallLipsum(params, context.GetRendererCallback()->GetRandomEngine());
     });
-    lipsum.SetAttributes(std::make_shared<const InternalValueMap>(InternalValueMap{ { "__name__", InternalValue(std::string("generate_lorem_ipsum")) },
-                                                                                    { "__qualname__", InternalValue(std::string("generate_lorem_ipsum")) },
-                                                                                    { "__module__", InternalValue(std::string("jinja2.utils")) } }));
+    lipsum.SetAttributes(SharedValue<InternalValueMap>(InternalValueMap{ { "__name__", InternalValue(std::string("generate_lorem_ipsum")) },
+                                                                         { "__qualname__", InternalValue(std::string("generate_lorem_ipsum")) },
+                                                                         { "__module__", InternalValue(std::string("jinja2.utils")) } }));
     globalParams.emplace("lipsum", std::move(lipsum));
 }
 } // namespace

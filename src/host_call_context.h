@@ -41,8 +41,8 @@ struct CallSite
     const CallSite* outer = nullptr;
 };
 
-// The render's lookup as a map, lending what it gives through `lend`. The map of the call that ended last on this
-// thread is used again when the host kept no copy of it (EndContextMap), which saves the call an allocation
+// The render's lookup as a map, lending what it gives through `lend`. Each call gets a map
+// of its own, in the memory of an earlier call's map when one is free, which saves the call an allocation
 // A host that keeps only the map's address (GetAccessor, GetIdentity), without a copy, may find it naming a later call's map
 //
 // The call a template made in the body of a loop or block, with the names `set` stored before it there (CallSite), gives
@@ -70,10 +70,11 @@ const CallSite* SiteOf(const CallParams& params) noexcept;
 // The thread's innermost site, for the checks of a suspendable render (SuspensionMarks)
 const void* CurrentSite() noexcept;
 
-// The host's call the context was given to ended: a copy the host kept fails with TemplateExpired. `context` is the
-// call's own copy (UserCallableParams::context), which goes with the call: the map is kept for the next call on this
-// thread, which uses it again only if the host kept no copy
-void EndContextMap(const IMapItemAccessor* handle, Value& context) noexcept;
+// The host's call the context was given to ended: a copy the host kept fails with TemplateExpired
+void EndContextMap(const IMapItemAccessor* handle) noexcept;
+
+// Frees the memory kept on this thread for the next context map (ReleaseThreadCaches)
+void ReleaseSpareContextMap() noexcept;
 
 // The template callable `callable` lends to a host's call that is still running on this thread (LentCallable), or
 // null: another callable, or one lent to a call that returned. Defined in internal_value.cpp, where LentCallable is
