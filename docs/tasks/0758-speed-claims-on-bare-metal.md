@@ -52,11 +52,12 @@ Our own times differ between the rounds by 0.6% at the median and 2.9% at most, 
 **Decided (Ruslan, 2026-12-31).** The page shows both runs, the GitHub runner's and the bare-metal one, from now on, and
 is refreshed from time to time up to the release candidate.
 
-**Done here.**
+**In progress, in a PR of its own.**
 - The `comparison` workflow builds once and measures twice. The image for bare metal carries the runner's own programs,
   interpreter and libraries, so the two runs differ in the hardware alone.
 - `report.py` quotes the bare-metal averages, shows both sets of tables, and counts cases within 10% as level.
-- Tasks for the places where a rival is ahead or level: 0757, 0760, 0761, 0762, 0763.
+
+**Filed from it:** 0757, 0760, 0761, 0762 and 0763, the places where a rival is ahead or level.
 
 **Left.** Refresh the page after each perf batch and on the release candidate.
 

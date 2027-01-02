@@ -77,8 +77,8 @@ Source: `docs/comparison.md` as regenerated on commit `ae9f88b86` (PR #1185), ex
 | Upstream Jinja2 test suite, module | 651 of 856 (76.1%); 651 of 654 (99.5%) within the supported subset | from the CI-python log of `4cd0466`; always give both |
 | HF chat templates, C++ preset | 106 of 106 unique (245 of 245 models) byte-identical to `transformers` | most-downloaded models, fetched 2026-12-21, fixed test conversations; not measured through the Python module |
 | Special-token injection | 0 leaked tokens over 704 renders | only with prompt autoescape turned on; the preset and the module's `patch()` leave it off |
-| Render, C++ vs Python Jinja2 | 8.27x geometric mean, faster on 41 of 41 | our cases; 7.36x on bare metal for the same cases. `big_int_radix` is 0.90x to 1.33x by CPU, so say "about 7x", not "every case" ([0758](../tasks/0758-speed-claims-on-bare-metal.md)) |
-| Load, C++ vs Python Jinja2 | 354x | 299x on bare metal: say "about 300x" |
+| Render, C++ vs Python Jinja2 | 8.27x geometric mean, faster on 41 of 41 | one machine, our cases |
+| Load, C++ vs Python Jinja2 | 354x | |
 | Render, Python module vs Jinja2 | 3.19x geometric mean, faster on 40 of 41 | one case is 0.39x ([0713](../tasks/0713-module-map-items-slower-than-jinja2.md)) |
 | Load, Python module vs Jinja2 | 147x, faster on 41 of 41 | |
 | Render vs other engines | inja 6.91x, minja 12.27x, MiniJinja 2.70x, Tera 1.52x | only cases both render as Jinja2 does; MiniJinja and inja beat us on some Load cases |

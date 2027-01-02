@@ -12,9 +12,6 @@ name: comparison
 # the release candidate into docs/comparison.md, and the website's sync (jinja2cpp.github.io,
 # bin/sync-library-docs) publishes it (docs/release-2.0.md). On tags, on demand, and on pull requests that change the generator. Shared
 # runners vary by 5-15% between runs, so the speed tables state the noise and nothing here gates.
-# With the BENCHER_API_KEY secret (tags and manual runs only), the same programs and interpreter
-# also run on a bare-metal machine of Bencher (docs/tasks/0758, bench/bencher/), and the page shows
-# both runs. Without it the page has the runner's numbers alone.
 
 on:
   push:
@@ -27,7 +24,6 @@ on:
       - main
     paths:
       - 'bench/report.py'
-      - 'bench/bencher/**'
       - 'bench/parity_matrix.py'
       - 'bench/robustness/**'
       - '.github/workflows/comparison.yml'
@@ -47,34 +43,10 @@ jobs:
     runs-on: ubuntu-24.04
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     # about 20 minutes of cold build for each of two trees, then 25 of measurement
-    timeout-minutes: 150
+    timeout-minutes: 120
 
     steps:
     - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-
-    # Before the half hour of builds: the registry must accept the key for this project
-    - name: Check the Bencher key
-      if: ${{ github.event_name != 'pull_request' }}
-      env:
-        BENCHER_API_KEY: ${{ secrets.BENCHER_API_KEY }}
-        PROJECT: jinja2cpp-speed-comparison
-      run: |
-        if [ -z "$BENCHER_API_KEY" ]; then
-          echo "::warning::no BENCHER_API_KEY secret: the page will have the runner's numbers only"
-          exit 0
-        fi
-        case "$BENCHER_API_KEY" in
-          bencher_run_*) kind="a project key" ;;
-          bencher_user_*) kind="a user key" ;;
-          *) kind="neither a project key (bencher_run_...) nor a user key" ;;
-        esac
-        url="https://registry.bencher.dev/v0/auth/oci/token?service=registry.bencher.dev&scope=repository:$PROJECT:pull,push"
-        status=$(printf 'user = "%s:%s"\n' "$PROJECT" "$BENCHER_API_KEY" | curl -s -K - -o /dev/null -w '%{http_code}' "$url")
-        echo "The secret is $kind; the registry answered $status"
-        if [ "$status" != 200 ]; then
-          echo "::error::BENCHER_API_KEY must be a project key of $PROJECT; the secret is $kind and the registry refused it"
-          exit 1
-        fi
 
     - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
       with:
@@ -128,35 +100,6 @@ jobs:
           --engines build-rel/bench/rust/release/rust_engines_bench --python-module \
           --repetitions 5 --out results.json > speed.md
 
-    # Bencher runs one job at a time here, for at most 5 minutes: five shards of the cases, in turn
-    - name: Speed on bare metal
-      if: ${{ github.event_name != 'pull_request' }}
-      env:
-        BENCHER_API_KEY: ${{ secrets.BENCHER_API_KEY }}
-        PROJECT: jinja2cpp-speed-comparison
-        BENCHER_VERSION: 0.6.24
-        BENCHER_SHA256: 115cedcb1f1591c9e39fa7b723ffd5036a97a58ecf69993be19fb99888a26c7d
-        SHARDS: 5
-      run: |
-        if [ -z "$BENCHER_API_KEY" ]; then
-          echo "::warning::no BENCHER_API_KEY secret: the page has the runner's numbers only"
-          exit 0
-        fi
-        curl -fsSL -o "$RUNNER_TEMP/bencher" "https://github.com/bencherdev/bencher/releases/download/v$BENCHER_VERSION/bencher-v$BENCHER_VERSION-linux-x86-64"
-        echo "$BENCHER_SHA256  $RUNNER_TEMP/bencher" | sha256sum --check
-        chmod +x "$RUNNER_TEMP/bencher"
-        bench/bencher/stage.sh build-rel build-py "registry.bencher.dev/$PROJECT:$GITHUB_SHA"
-        echo "$BENCHER_API_KEY" | docker login registry.bencher.dev --username "$PROJECT" --password-stdin
-        docker push "registry.bencher.dev/$PROJECT:$GITHUB_SHA"
-        docker logout registry.bencher.dev
-        mkdir bare-metal
-        for shard in $(seq "$SHARDS"); do
-          "$RUNNER_TEMP/bencher" run --project "$PROJECT" --image "$PROJECT:$GITHUB_SHA" --spec intel-v1 \
-            --testbed intel-v1 --branch "$GITHUB_REF_NAME" --hash "$GITHUB_SHA" --adapter json_v0 --job-timeout 300 \
-            --format json --shard "$shard" --shards "$SHARDS" --python-module > "bare-metal/$shard.json"
-        done
-        python bench/bencher/merge.py --out bare-metal.json bare-metal/*.json
-
     - name: Threads
       run: |
         build-rel/bench/jinja2cpp_bench --threads --benchmark_filter='^MT/' --benchmark_min_time=0.2s \
@@ -200,7 +143,6 @@ jobs:
         minsize=$(find dl-footprint -name footprint-minsize.json 2>/dev/null | head -1 || true)
         python bench/report.py --bench results.json --parity parity.json --robustness counts.json \
           --injection injection.txt --threads threads.json --module-tests module.txt \
-          $([ -f bare-metal.json ] && echo --bare-metal bare-metal.json) \
           ${hub:+--hub "$hub"} ${footprint:+--footprint "$footprint"} ${minsize:+--footprint-minsize "$minsize"} \
           --out comparison.md
         cat comparison.md >> "$GITHUB_STEP_SUMMARY"
@@ -214,7 +156,6 @@ jobs:
         path: |
           comparison.md
           results.json
-          bare-metal.json
           parity.json
           counts.json
           injection.txt

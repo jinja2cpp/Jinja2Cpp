@@ -75,13 +75,6 @@ def engine_cases(engines, cases_dir):
     return result
 
 
-def cpu_model():
-    """The CPU's name on Linux, "" elsewhere: Google Benchmark's context has only its frequency"""
-    info = pathlib.Path("/proc/cpuinfo")
-    found = re.search(r"^model name\s*:\s*(.+)$", info.read_text(encoding="utf-8"), re.M) if info.exists() else None
-    return found.group(1).strip() if found else ""
-
-
 def run_cpp(bench, cases_dir, repetitions, min_time, bench_filter):
     with tempfile.NamedTemporaryFile(suffix=".json") as out:
         cmd = [bench, f"--cases-dir={cases_dir}", f"--benchmark_out={out.name}",
@@ -90,10 +83,7 @@ def run_cpp(bench, cases_dir, repetitions, min_time, bench_filter):
         if bench_filter:
             cmd.append(f"--benchmark_filter={bench_filter}")
         subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL)
-        text = pathlib.Path(out.name).read_text(encoding="utf-8")
-    if not text:  # no benchmark of this binary matches the filter
-        return {}, {}, {}
-    data = json.loads(text)
+        data = json.load(open(out.name))
     times, cv = {}, {}
     for b in data["benchmarks"]:
         name = b.get("run_name", b["name"])
@@ -156,7 +146,6 @@ def main():
         return 1
 
     cpp_ctx, cpp, cv = run_cpp(args.bench, args.cases_dir, args.repetitions, args.min_time, args.filter)
-    cpp_ctx["cpu"] = cpu_model()
     py_ctx, py = ({}, {}) if args.no_python else run_python(args.cases_dir, args.min_time, args.filter)
     module_ctx, module = run_module(args.cases_dir, args.min_time, args.filter) if args.python_module else ({}, {})
     base = json.load(open(args.baseline))["cpp"] if args.baseline else {}
