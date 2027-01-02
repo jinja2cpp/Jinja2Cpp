@@ -108,7 +108,7 @@ under "Template behaviour".
 | `find_package(jinja2cpp)` against a 1.3.2 install | 1.3.2 installed no version file, and its default internal dependency mode did not install (it looked for the -lite headers under `thirdparty/`); 2.0 installs `jinja2cpp-config-version.cmake`: `find_package(jinja2cpp 2 REQUIRED)` | by hand |
 
 The ABI changes (inline namespace `v2`, SOVERSION 2, install layout) are in
-[README.md, "Compatibility and versioning"](README.md#compatibility-and-versioning).
+[docs/versioning.md](docs/versioning.md).
 
 ### `Value(float)` stores a `float`
 
@@ -230,7 +230,7 @@ values to it with `caller(value)`.
 `ErrorCode::UnexpectedException` with the `what()` text; 2.0 lets `std::bad_alloc` propagate out of the call, and reports a spent budget (the
 library's `Settings::Limits`, or `jinja2::Exception{ErrorCode::ResourceLimitExceeded}` thrown by your callable or sink)
 as a `Result` error. Code that matched `UnexpectedException` for memory exhaustion catches `std::bad_alloc` instead. The
-contract is in the README's "Memory and threads" section.
+contract is in [docs/memory.md](docs/memory.md).
 
 ### Other 1.3.2 behaviour that changed
 

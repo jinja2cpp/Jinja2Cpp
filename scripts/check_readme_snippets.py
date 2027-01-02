@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Check that the README's C++ snippets compile, link and print what it says (docs/tasks/0227).
+"""Check that the C++ snippets of the README and its reference pages work (docs/tasks/0227).
 
-Every ```c++ block of README.md must occur in test/docs/readme_intro.cpp or
+Every ```c++ block of README.md, docs/building.md and docs/memory.md must occur in test/docs/readme_intro.cpp or
 test/docs/readme_snippets.cpp: each run of non-blank lines of the block, with indentation
 ignored, has to appear there as consecutive lines, so editing a snippet in one place and not
 the other fails. Then test/docs/ is configured against an installed Jinja2C++ (find_package,
@@ -23,6 +23,7 @@ import sys
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 README = os.path.join(ROOT, "README.md")
+PAGES = ["README.md", "docs/building.md", "docs/memory.md"]
 SNIPPETS = os.path.join(ROOT, "test", "docs")
 SOURCES = ["readme_intro.cpp", "readme_snippets.cpp"]
 
@@ -44,22 +45,23 @@ def chunks(block):
 
 
 def check_text():
-    readme = read(README)
-    blocks = re.findall(r"```c\+\+\n(.*?)```", readme, re.S)
+    blocks, missing = [], []
     sources = {name: [line.strip() for line in read(os.path.join(SNIPPETS, name)).split("\n")] for name in SOURCES}
-    missing = []
-    for index, block in enumerate(blocks):
-        for run in chunks(block):
-            found = any(lines[i:i + len(run)] == run for lines in sources.values() for i in range(len(lines)))
-            if not found:
-                missing.append("README.md C++ block %d, lines starting %r" % (index + 1, run[0]))
-    if not blocks:
-        missing.append("README.md has no ```c++ block: the check would pass vacuously")
+    for page in PAGES:
+        found_here = re.findall(r"```c\+\+\n(.*?)```", read(os.path.join(ROOT, page)), re.S)
+        blocks += found_here
+        for index, block in enumerate(found_here):
+            for run in chunks(block):
+                found = any(lines[i:i + len(run)] == run for lines in sources.values() for i in range(len(lines)))
+                if not found:
+                    missing.append("%s C++ block %d, lines starting %r" % (page, index + 1, run[0]))
+        if not found_here:
+            missing.append("%s has no ```c++ block: the check would pass vacuously" % page)
     return blocks, missing
 
 
 def intro_output(readme):
-    """The text after the introduction's snippet, in the ``` block that follows 'prints:'."""
+    """The text after the quick start's snippet, in the ``` block that follows 'prints:'."""
     m = re.search(r"prints:\n\n```\n(.*?)```", readme, re.S)
     return m.group(1) if m else None
 
@@ -80,9 +82,9 @@ def main():
 
     blocks, missing = check_text()
     if missing:
-        print("FAIL: README snippets not found in test/docs/ (edit both together):\n  " + "\n  ".join(missing))
+        print("FAIL: snippets not found in test/docs/ (edit both together):\n  " + "\n  ".join(missing))
         return 1
-    print("PASS: all %d README C++ blocks are in test/docs/" % len(blocks))
+    print("PASS: all %d C++ blocks of the README, docs/building.md and docs/memory.md are in test/docs/" % len(blocks))
     if args.text_only:
         return 0
     if not args.prefix or not args.work:
@@ -120,10 +122,10 @@ def main():
     step = run([exe("readme_intro")])
     printed = step.stdout.replace("\r\n", "\n").strip("\n")
     if expected is None or step.returncode or printed != expected.strip("\n"):
-        print("FAIL: the introduction's example printed\n%s\ninstead of the README's\n%s" % (printed, expected))
+        print("FAIL: the quick start's example printed\n%s\ninstead of the README's\n%s" % (printed, expected))
         status = 1
     else:
-        print("PASS introduction")
+        print("PASS quick start")
     if not status:
         print("OK: the README's C++ snippets build against the install and print what it says")
     return status

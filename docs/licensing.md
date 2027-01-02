@@ -10,7 +10,7 @@ are. The machine-readable inventory is [sbom/components.json](../sbom/components
 The `LICENSE` file is the Mozilla Public License 2.0 at every tag of the repository:
 `v0.5-alpha`, `v0.6-alpha`, `v0.9`, `0.9.1`, `0.9.2`, `1.0.0`, `1.1.0`, `1.2.0-beta`,
 `1.2.1`, `1.3.0-beta`, `1.3.1`, `1.3.2` and master (checked 2026-11-05 with
-`git show <tag>:LICENSE`). The README badge says Mozilla, and the SBOM records `MPL-2.0`
+`git show <tag>:LICENSE`). The README badge says MPL-2.0, and the SBOM records `MPL-2.0`
 for the root component. No release was ever published under MIT, and nothing here
 relicenses anything.
 2.0 stays MPL-2.0 (Ruslan, 2026-11-05): its file-level copyleft leaves embedding in closed

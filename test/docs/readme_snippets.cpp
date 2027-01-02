@@ -1,6 +1,6 @@
-// The C++ snippets of README.md after the introduction, verbatim inside functions that check what
-// the README says they print (docs/tasks/0227). scripts/check_readme_snippets.py fails when a
-// README snippet is not found here: change both together.
+// The C++ snippets of README.md after the quick start, and of docs/building.md and docs/memory.md, verbatim inside functions that check what
+// these pages say they print (docs/tasks/0227). scripts/check_readme_snippets.py fails when a
+// snippet of theirs is not found here: change both together.
 #include <jinja2cpp/big_int/boost_cpp_int.h> // needs the Boost.Multiprecision and Boost.Config headers
 #include <jinja2cpp/template.h>
 #include <jinja2cpp/template_env.h>
@@ -40,15 +40,7 @@ void Check(const char* name, const std::string& expected, Snippet snippet)
 
 int main()
 {
-    // clang-format off: the snippets stay as the README prints them
-    // "Getting started", steps 1 to 3
-    Check("getting started", "Hello World!!!\n", [] {
-jinja2::Template tpl;
-auto loaded = tpl.Load("{{ 'Hello World' }}!!!");
-if (!loaded) std::cerr << loaded.error();
-std::cout << tpl.RenderAsString({}).value() << std::endl;
-    });
-
+    // clang-format off: the snippets stay as the pages print them
     // "Passing values to a template"
     Check("passing values", "Ann has 2 tags: a, b. debug=True \n", [] {
 jinja2::Template tpl;
@@ -65,7 +57,7 @@ std::cout << tpl.RenderAsString(params).value() << std::endl;
 // Ann has 2 tags: a, b. debug=True
     });
 
-    // "Big integers"
+    // docs/building.md, "Big integers"
     Check("big integers", "1267650600228229401496703205376", [] {
 jinja2::TemplateEnv env;
 env.SetBigIntBackend(jinja2::BoostCppIntBackend()); // or the library's built-in one, or your own
@@ -74,7 +66,7 @@ if (tpl.Load("{{ 2 ** 100 }}"))
     std::cout << tpl.RenderAsString({}).value(); // 1267650600228229401496703205376
     });
 
-    // "Memory and threads"
+    // docs/memory.md
     Check("memory and threads", "ok", [] {
         jinja2::Template tpl;
         auto loaded = tpl.Load("{{ 'ok' }}");
