@@ -75,11 +75,16 @@ master with the fix above.
 | `parse` | 21.8 | nothing |
 | `metadata` | 30.6 | nothing |
 | `render` | 3.3 | no crash; 325 slow or large inputs kept, see below |
-| `render_wide`, `prompt_escape` | | running |
+| `render_wide` | 2.9 | no crash; 284 slow or large inputs kept, see below |
+| `prompt_escape` | | running |
 
-`render` has no limits, so a template like `{% for i in range(10**9) %}` is a legal timeout there. All 325 inputs it kept as slow, timed
-out or out of memory were rendered again in a build without sanitizers under a `maxRenderTime` of 0.5 s and a `maxRenderMemory` of 64 MB: each
-stops within 0.7 s and 94 MB for the whole process.
+`render` and `render_wide` have no limits, so a template like `{% for i in range(10**9) %}` is a legal timeout there. All 609 inputs they
+kept as slow, timed out or out of memory were rendered again in a build without sanitizers under a `maxRenderTime` of 0.5 s and a
+`maxRenderMemory` of 64 MB: each stops within 0.7 s and 137 MB for the whole process.
+
+`render_wide` fuzzed for its whole time, but one of its processes then never ended, and the job ran into its 6-hour cap. The process had
+started a symbolizer, so most likely it locked up while it reported a timeout. No kept input hangs. The job now stops the
+fuzzer 10 minutes after its time and keeps the last logs of the processes.
 
 Comparing those inputs with Python showed that `'%.*f' % (2**40, 1.0)` rendered where Python raises. Three causes, all fixed
 with parity cases:

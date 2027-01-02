@@ -230,11 +230,17 @@ jobs:
         else
         # A custom mutator makes libFuzzer turn length control off; the byte-only baseline keeps master's default
         if [ "$JINJA2CPP_FUZZ_MUTATOR" = bytes ]; then ignore+=(-len_control=100); fi
-        build/fuzz/jinja2cpp_fuzz_${{ matrix.target }} corpus \
+        # libFuzzer waits for its processes at the end, and one that locked up in the report of its own timeout held a job
+        # until the 6-hour cap (docs/tasks/0752)
+        timeout --kill-after=30 "$((FUZZ_SECONDS + 600))" build/fuzz/jinja2cpp_fuzz_${{ matrix.target }} corpus \
           -dict="$DICTIONARY" -max_len=4096 -timeout=25 -rss_limit_mb=2560 \
           -fork="$([ "$KEEP_GOING" = true ] && echo 4 || echo 2)" "${ignore[@]}" \
           -max_total_time="$FUZZ_SECONDS" -artifact_prefix=artifacts/ > fuzz.log 2>&1
         status=$?
+        if [ "$status" -eq 124 ] || [ "$status" -eq 137 ]; then
+          echo "::warning::${{ matrix.target }} did not end by itself after $FUZZ_SECONDS seconds and was stopped; the last logs of its processes are in fuzz.log"
+          tail -n 60 $(ls -t "${TMPDIR:-/tmp}"/libFuzzerTemp.*/*.log 2>/dev/null | head -n 4) /dev/null >> fuzz.log 2>&1
+        fi
         fi
         set -e
         tail -n 40 fuzz.log
