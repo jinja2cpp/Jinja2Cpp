@@ -23,5 +23,10 @@ the next Dependabot run.
 **Acceptance.** The next `Dependabot Updates` run on master is green for every uv directory; the hub sweep and the
 chat-template tests install the same versions as before; the hash locks verify.
 
+**State.** The cycle is gone (#1203), and the run of 2027-01-01 (53210871642, c0c4e5f) gets past the parser, but it still opens no PR.
+Dependabot works out the grouped update, and GitHub refuses it at `create_pull_request` with status 400, "The request contains invalid or
+unauthorized changes" (`dependency_file_not_supported`). The log does not name the file. Not confirmed, to check first: the group also covers
+`/.github/requirements`, and the log names constraint files by paths with `/../`. Splitting the group by directory would show which one.
+
 **Found by.** The merge steward, on the red `Dependabot` job of master 4568574 (2026-12-28). Found in #1191, which
 the batch 32 S thread owned; filed here because the PR had already merged.
