@@ -17,7 +17,7 @@ maintainer unless a row says otherwise.
 
 | Route | What it covers | How it is checked |
 |---|---|---|
-| [README.md](../README.md) | pitch, quick start, values, build and install, package use, FetchContent, Conan-provided dependencies, big integers | Every C++ block is also in `test/docs/` and compiled with warnings as errors against the installed package, then run, by `scripts/check_readme_snippets.py` (linux-build.yml, job `downstream-upgrade`); `format-check.yml` fails a README C++ block missing from `test/docs/`. The install commands are what the `boost-free` and `downstream-upgrade` jobs run; `find_package` and pkg-config are `test/package/check_package.cmake`; the Conan block is the `conan-build` job. The FetchContent block was run on 2026-12-23 with `FETCHCONTENT_SOURCE_DIR_JINJA2CPP` set to the checkout; nothing in CI fetches it from GitHub |
+| [README.md](../README.md) | pitch, quick start, values, costs, supported compilers, the shortest install, and what to know before shipping it. The reference behind it is in [building.md](building.md), [memory.md](memory.md) and [versioning.md](versioning.md) | Every C++ block of the README, building.md and memory.md is also in `test/docs/` and compiled with warnings as errors against the installed package, then run, by `scripts/check_readme_snippets.py` (linux-build.yml, job `downstream-upgrade`); `format-check.yml` fails a C++ block of these pages missing from `test/docs/`. The install commands are what the `boost-free` and `downstream-upgrade` jobs run; `find_package` and pkg-config are `test/package/check_package.cmake`; the Conan block is the `conan-build` job. The FetchContent block was run on 2026-12-23 with `FETCHCONTENT_SOURCE_DIR_JINJA2CPP` set to the checkout; nothing in CI fetches it from GitHub |
 | [MIGRATION.md](../MIGRATION.md) | every change a 1.x user acts on | `scripts/check_migration.py` upgrades a 1.3.2-era application built against the real 1.3.2 (task 0222); `test/migration/run_migration_test.py` runs the migration script on a 1.x copy of our tests (0077) |
 | [CHANGELOG.md](../CHANGELOG.md) | release notes, 1.x history | by review; split out of the README so the README starts with the pitch |
 | [CONTRIBUTING.md](../CONTRIBUTING.md), issue forms, pull request template | how to report a parity difference or a bug, build, preflight, task workflow | by review; the commands are AGENTS.md's |
@@ -59,7 +59,7 @@ the 1.3.2 package could not be installed in its default mode), all fixed.
 | vcpkg | no `jinja2cpp` port (checked 2026-12-31) | not advertised | The port is in `packaging/vcpkg/`; publication follows the tag like Conan's |
 | Homebrew, xrepo, Spack, conda-forge, MSYS2, Bazel | recipes in [packaging/](../packaging/README.md) and `.bcr/`, none published | not advertised | Built and checked in CI (packaging.yml); submission follows the 2.0 tag (0622, 0698) |
 | GitHub Releases | 1.3.2 is the latest | historical until the 2.0 tag | The 2.0 release notes come from CHANGELOG.md |
-| Gitter badge in the README | | unchecked | Gitter rooms moved to Matrix; whether the room is watched is the maintainer's call |
+| Gitter room | | not advertised | Gitter rooms moved to Matrix and it was never confirmed that anyone watches this one, so the README no longer links it |
 
 ## Package managers supported for 2.0
 
@@ -88,7 +88,7 @@ under `bazel/` (task 0698).
 
 ## Chat templates
 
-The README makes no interoperability claim for LLM chat templates. The evidence behind the
+The README cites one result for LLM chat templates, the Hub sweep's. The evidence behind the
 chat-template preset is the weekly Hub sweep (task 0614: verbatim Hugging Face templates rendered
 by both engines, all identical at its first run) and `test/chat_templates`; the benchmark cases
 under `bench/cases` are written in the style of model templates and are not verbatim copies.
