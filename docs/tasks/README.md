@@ -808,7 +808,7 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0748](0748-copied-cycler-races-with-module.md) | A cycler a module exports as a copy races with the module's calls | robustness | medium | done |
 | [0749](0749-project-name-in-headers-and-messages.md) | Write Jinja2Cpp in the header comments and messages users see | style | low | open |
 | [0750](0750-steps-by-length.md) | A step on a long string costs `maxRenderSteps` as much as one on a letter | robustness | low | open |
-| [0751](0751-kept-loops-in-the-list-they-walk-leak.md) | Loops kept in the list they walk leak after a `break` | robustness | high | in-progress |
+| [0751](0751-kept-loops-in-the-list-they-walk-leak.md) | Loops kept in the list they walk leak after a `break` | robustness | high | done |
 | [0752](0752-long-fuzz-campaign.md) | Fuzz for hours before the release, not after it | robustness | high | in-progress |
 | [0753](0753-lazy-lists-hide-what-they-hold.md) | A repeated list and a `dictsort` pair hide what they hold from the cycle collector | robustness | medium | open |
 | [0754](0754-centipede-as-second-fuzz-engine.md) | Try Centipede, FuzzTest's engine, on the targets we have | robustness | medium | in-progress |
@@ -818,3 +818,8 @@ files go under `touches` (0012 and 0024 each rewrite about a hundred rows).
 | [0764](0764-slice-fold-inside-operators-and-statements.md) | A literal slice with a bound that is no index raises inside an operator or a statement | parity | low | open |
 | [0765](0765-fromkeys-and-wide-percent-c-surrogate.md) | `dict.fromkeys` is no method, and `%c` of a surrogate breaks in wide templates | parity | low | open |
 | [0766](0766-release-2-deliberate-list-out-of-date.md) | The deliberate list in docs/release-2.0.md section 5 is out of date | docs | low | open |
+| [0767](0767-host-keeps-every-copy.md) | A host that keeps every value a render gave it pays for each release with a walk of all items | robustness | medium | open |
+| [0768](0768-module-export-cycle-leaks.md) | Two small leaks of a cycle that a template module handed the host | robustness | low | open |
+| [0769](0769-shared-json-document-emptied-under-a-weak-ptr.md) | A shared JSON document is emptied while a `weak_ptr` can still reach it | robustness | high | done |
+| [0770](0770-shared-values-safe-by-type.md) | Values that several owners share are safe to change by their type, not by a check at each caller | robustness | high | done |
+| [0771](0771-python-pair-reuse-by-count.md) | The Python module reuses a pair after reading a `shared_ptr` count | robustness | low | open |
