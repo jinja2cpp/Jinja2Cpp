@@ -114,7 +114,7 @@ bool CompareForOrder(const InternalValue& left,
     if ((kind != GetOrderKind(right) || kind == OrderKind::Unordered) && !GetHostObject(left) && !GetHostObject(right))
     {
         // Python's max compares item > best, min and sorted item < other (docs/tasks/0420)
-        throw TemplateRuntimeError(TemplateRuntimeError::PythonClass::TypeError, "'"s + (oper == BinaryExpression::LogicalGt ? ">" : "<") + "' not supported between instances of '" + Apply<visitors::PythonTypeNameGetter>(left) + "' and '" + Apply<visitors::PythonTypeNameGetter>(right) + "'");
+        throw TemplateRuntimeError(TemplateRuntimeError::PythonClass::TypeError, "'"s + (oper == BinaryExpression::LogicalGt ? ">" : "<") + "' not supported between instances of '" + visitors::PythonTypeName(left) + "' and '" + visitors::PythonTypeName(right) + "'");
     }
     return ConvertToBool(Apply2<visitors::BinaryMathOperation>(left, right, oper, compType));
 }
@@ -1323,6 +1323,7 @@ void DropDuplicates(std::vector<UniqueItem>& items, BinaryExpression::CompareTyp
     std::vector<size_t> order(items.size());
     std::iota(order.begin(), order.end(), size_t{ 0 });
     std::vector<UniqueItem> uniqueItems;
+    bool isOrdered = true;
     // The order is a shortcut for the equality pass: a host's `<` (a set's subset order) is no total order, so
     // host objects decline it and take the quadratic pass (task 0381)
     const host::NativeOrderScope nativeOrder;
@@ -1339,10 +1340,18 @@ void DropDuplicates(std::vector<UniqueItem>& items, BinaryExpression::CompareTyp
             uniqueItems.push_back(std::move(items[idx]));
         }
     }
+    // Unorderable items (mixed types, None, dicts, an undefined one)
     catch (const TemplateRuntimeError&)
     {
-        // Unorderable items (mixed types, None, dicts): Python hashes them, so keep the
-        // first of each run of equal items in a quadratic pass instead
+        isOrdered = false;
+    }
+    catch (const UndefinedError&)
+    {
+        isOrdered = false;
+    }
+    if (!isOrdered)
+    {
+        // Python hashes them, so keep the first of each run of equal items in a quadratic pass instead
         uniqueItems.clear();
         for (auto& item : items)
         {

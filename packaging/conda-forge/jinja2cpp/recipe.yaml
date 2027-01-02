@@ -8,7 +8,7 @@ recipe:
   version: ${{ version }}
 
 source:
-  url: https://github.com/jinja2cpp/Jinja2Cpp/archive/refs/tags/${{ version }}.tar.gz
+  url: https://github.com/jinja2cpp/Jinja2Cpp/archive/refs/tags/v${{ version }}.tar.gz
   sha256: 0000000000000000000000000000000000000000000000000000000000000000
 
 build:

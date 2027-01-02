@@ -673,6 +673,27 @@
       "comment": "role: optional; phases: dev; exposure: none; delivery: fetched; selected-by: JINJA2CPP_BENCH_WITH_OTHER_ENGINES (OFF); used-for: engines_bench comparison; why: Competitor benchmark; lighten: Dev-only"
     },
     {
+      "SPDXID": "SPDXRef-Package-fuzztest",
+      "name": "FuzzTest (Centipede)",
+      "versionInfo": "fbeeaca2d806857ec32a21c6d4824f3f20cc1622",
+      "supplier": "Organization: Google",
+      "downloadLocation": "git+https://github.com/google/fuzztest@fbeeaca2d806857ec32a21c6d4824f3f20cc1622",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/google/fuzztest",
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "Apache-2.0",
+      "copyrightText": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:github/google/fuzztest@fbeeaca2d806857ec32a21c6d4824f3f20cc1622"
+        }
+      ],
+      "primaryPackagePurpose": "LIBRARY",
+      "comment": "role: optional; phases: dev,ci; exposure: none; delivery: fetched; selected-by: JINJA2CPP_FUZZ_ENGINE (empty) and the engine input of fuzz.yml (libfuzzer), built by fuzz/centipede.sh; Bazel fetches its own dependencies; used-for: Centipede, the fuzzing engine of the long runs of the limits-on fuzz targets (docs/tasks/0754); why: Reaches more code than libFuzzer on those targets; lighten: Dev-only; the nightly run and the pull request replay use libFuzzer"
+    },
+    {
       "SPDXID": "SPDXRef-Package-llama-cpp-jinja",
       "name": "llama.cpp (common/jinja)",
       "versionInfo": "b7756",
@@ -800,7 +821,7 @@
     {
       "SPDXID": "SPDXRef-Package-python-markupsafe",
       "name": "MarkupSafe",
-      "versionInfo": "3.0.3",
+      "versionInfo": "3.0.4",
       "supplier": "Organization: Pallets",
       "downloadLocation": "NOASSERTION",
       "filesAnalyzed": false,
@@ -812,7 +833,7 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:pypi/markupsafe@3.0.3"
+          "referenceLocator": "pkg:pypi/markupsafe@3.0.4"
         }
       ],
       "primaryPackagePurpose": "LIBRARY",
@@ -1577,6 +1598,11 @@
       "relatedSpdxElement": "SPDXRef-Package-jinja2cpp"
     },
     {
+      "spdxElementId": "SPDXRef-Package-fuzztest",
+      "relationshipType": "OPTIONAL_DEPENDENCY_OF",
+      "relatedSpdxElement": "SPDXRef-Package-jinja2cpp"
+    },
+    {
       "spdxElementId": "SPDXRef-Package-llama-cpp-jinja",
       "relationshipType": "OPTIONAL_DEPENDENCY_OF",
       "relatedSpdxElement": "SPDXRef-Package-jinja2cpp"
@@ -1757,5 +1783,5 @@
       "relatedSpdxElement": "SPDXRef-Package-jinja2cpp"
     }
   ],
-  "documentNamespace": "https://github.com/jinja2cpp/Jinja2Cpp/sbom/jinja2cpp-2.0.0-full-c073988a965de5c8"
+  "documentNamespace": "https://github.com/jinja2cpp/Jinja2Cpp/sbom/jinja2cpp-2.0.0-full-5b8b77a3da3d30c5"
 }

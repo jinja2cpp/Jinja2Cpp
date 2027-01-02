@@ -1637,7 +1637,7 @@ TEST(SharedOwnerTest, CollectorClearsAListTheHostDroppedOnAnotherThread)
 TEST(SharedOwnerTest, FirstLoadAfterACopyIsDroppedOnAnotherThread)
 {
     // 0339, TSan: a copy of a template that was never loaded is rendered on another thread and
-    // dropped; the first Load then parses into the implementation in place (LoadsInPlace). The
+    // dropped while the first Load runs, which parses into a template of its own (0770). The
     // other thread checks nothing with gtest, whose lock would order it, and holds the only copy:
     // DropUnordered would copy the template (it has no move constructor), and this thread's drop
     // of that copy would order the other's
@@ -1664,8 +1664,8 @@ TEST(SharedOwnerTest, FirstLoadAfterACopyIsDroppedOnAnotherThread)
 TEST(SharedOwnerTest, ListGlobalReplacedWhileTwoThreadsRender)
 {
     // 0327, TSan: two threads render while a third replaces a list global. Each change edits the
-    // map in place only when no snapshot holds it, after an acquire on the count the last render
-    // released (IsSoleOwner); a render sees one whole list, old or new
+    // map in place only when no snapshot holds it (SharedValue::Edit); a render sees one whole
+    // list, old or new
     TemplateEnv env;
     env.AddGlobal("g", ValuesList{ 0, 0, 0 });
     Template tpl(&env);

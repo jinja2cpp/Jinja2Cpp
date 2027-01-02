@@ -5,7 +5,6 @@
 #include "error_boundary.h"
 #include "load_settings.h"
 #include "make_unexpected.h"
-#include "shared_owner.h"
 #include "dialect.h"
 #include "template_env_impl.h"
 #include "thread_annotations.h"
@@ -280,11 +279,16 @@ bool TemplateEnvImpl::IsEqual(const TemplateEnvImpl& other) const
 
 LoadSettingsPtr TemplateEnvImpl::GetLoadSettings() const
 {
+    const WriterLock<Mutex> l(m_loadSettingsGuard);
+    return LoadSettingsLocked();
+}
+
+LoadSettingsPtr TemplateEnvImpl::LoadSettingsLocked() const
+{
     // Comparing is cheaper than copying the settings and rebuilding the delimiters, and catches changes made through
     // the reference TemplateEnv::GetSettings returns
     // A finalize callable edited in place keeps its identity, so it would compare equal: templates of an environment
     // with one get settings of their own
-    const WriterLock<Mutex> l(m_loadSettingsGuard);
     if (!m_settingsLent)
     {
         // Only ReplaceSettings changed `settings`, and it made m_loadSettings from them (docs/tasks/0516)
@@ -305,13 +309,29 @@ LoadSettingsPtr TemplateEnvImpl::GetLoadSettings() const
     return m_loadSettings;
 }
 
+void TemplateEnvImpl::DropEmptyTemplates() noexcept
+{
+    // Released after the lock: one may hold the last handle to this state
+    std::shared_ptr<ITemplateImpl> narrow;
+    std::shared_ptr<ITemplateImpl> wide;
+    const WriterLock<Mutex> l(m_loadSettingsGuard);
+    narrow.swap(m_emptyTemplate);
+    wide.swap(m_emptyTemplateW);
+}
+
 void TemplateEnvImpl::ReplaceSettings(Settings newSettings)
 {
+    // Released after the lock
+    std::shared_ptr<ITemplateImpl> narrow;
+    std::shared_ptr<ITemplateImpl> wide;
     const WriterLock<Mutex> l(m_loadSettingsGuard);
     // Made first: when it throws, nothing has changed
     auto loadSettings = std::make_shared<const LoadSettings>(newSettings, BigIntBackendLocked(), DialectLocked(), PromptSafeParamsLocked(), JoinPathLocked());
     settings = std::move(newSettings);
     m_loadSettings = std::move(loadSettings);
+    // They keep the old settings, and what the host's callables in them captured
+    narrow.swap(m_emptyTemplate);
+    wide.swap(m_emptyTemplateW);
 }
 
 Settings& TemplateEnvImpl::MutableSettings()
@@ -413,7 +433,7 @@ auto TemplateEnvImpl::LoadTemplate(TemplateEnv* env, std::string fileName) // NO
             // The freshness check is host code (a handler may load another template), so it runs
             // outside the lock: a nested load takes it exclusively. The entry is copied under
             // the lock
-            std::optional<decltype(cache.begin()->second.tpl)> cachedTpl; // empty on a hit: a default template allocates
+            std::optional<decltype(cache.begin()->second.tpl)> cachedTpl; // empty on a hit: nothing to construct
             FilesystemHandlerPtr cachedHandler;
             std::optional<TimePoint> cachedModification;
             {
@@ -452,7 +472,7 @@ auto TemplateEnvImpl::LoadTemplate(TemplateEnv* env, std::string fileName) // NO
             }
         }
 
-        // Created only on a miss: a new template allocates its environment handle
+        // Created only on a miss: a new template takes the lock of the load settings
         auto tpl = Functions::CreateTemplate(env);
         for (auto& fh : filesystemHandlers)
         {
@@ -554,6 +574,7 @@ TemplateEnv::~TemplateEnv()
         templateCache.swap(m_impl->templateCache);
         templateWCache.swap(m_impl->templateWCache);
     }
+    m_impl->DropEmptyTemplates();
     // The cached templates are released here, outside the lock: they hold handles to this state
 }
 
@@ -660,13 +681,7 @@ template<typename Fn>
 void ChangeGlobals(detail::TemplateEnvImpl& impl, const Fn& fn)
 {
     const detail::WriterLock<detail::SharedMutex> l(impl.guard);
-    // A render may still hold the map: it gets a new one. One whose thread let go of it has its
-    // reads ordered before the change (docs/tasks/0339)
-    if (!IsSoleOwner(impl.globalValues))
-    {
-        impl.globalValues = std::make_shared<ValuesMap>(*impl.globalValues);
-    }
-    fn(*impl.globalValues);
+    impl.globalValues.Edit(fn);
     impl.globalsGeneration.store(detail::TemplateEnvImpl::NewGlobalsGeneration(), std::memory_order_release);
 }
 } // namespace

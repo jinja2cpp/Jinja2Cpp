@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Runs a libFuzzer target once over every input of a corpus, without generating new ones.
 
-This is the pull-request mode of .github/workflows/fuzz.yml (docs/tasks/0185): the same
+.github/workflows/fuzz-replay.yml runs it on pull requests (docs/tasks/0185): the same
 corpus gives the same verdict on every run, so the job fails only when the change under
 test makes a known input crash. Finding new inputs is the nightly job's work.
 

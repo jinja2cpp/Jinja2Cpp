@@ -1,8 +1,9 @@
 name: CI-packaging
 
-# The recipes of packaging/ (docs/tasks/0622) for Homebrew, xrepo, Spack, conda-forge and MSYS2: each one
-# builds an archive of this commit (the release archive does not exist before the tag) and runs its consumer
-# check, packaging/consumer, against the installed package. Nothing is submitted anywhere.
+# The recipes of packaging/ (docs/tasks/0622, 0742) for Homebrew, xrepo, Spack, conda-forge, MSYS2, vcpkg and
+# ConanCenter, and the Bazel Central Registry templates of .bcr/: each one builds an archive of this commit (the
+# release archive does not exist before the tag) and runs its consumer check, packaging/consumer, against the
+# installed package. Nothing is submitted anywhere.
 # A pull request runs this only when it edits the recipes; master runs it also when the build changes, and weekly,
 # because the package managers move under the recipes.
 on:
@@ -11,8 +12,15 @@ on:
       - master
     paths:
       - 'packaging/**'
+      - '.bcr/**'
       - 'CMakeLists.txt'
       - 'cmake/**'
+      - 'bindings/**'
+      - 'conanfile.txt'
+      - 'MODULE.bazel'
+      - 'BUILD.bazel'
+      - 'bazel/**'
+      - 'examples/bazel/**'
       - 'thirdparty/**'
       - 'pyproject.toml'
       - 'python/**'
@@ -23,6 +31,8 @@ on:
       - master
     paths:
       - 'packaging/**'
+      - '.bcr/**'
+      - 'conanfile.txt'
       - 'thirdparty/internal_deps.cmake'
       - 'pyproject.toml'
       - '.github/workflows/packaging.yml'
@@ -193,3 +203,128 @@ jobs:
           cmake -G Ninja -S "$pk/consumer" -B "$pk/installed-consumer"
           cmake --build "$pk/installed-consumer"
           ctest --test-dir "$pk/installed-consumer" --output-on-failure
+
+  vcpkg:
+    name: vcpkg (${{ matrix.triplet }})
+    needs: versions
+    runs-on: ${{ matrix.os }}
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, triplet: x64-linux }
+          - { os: ubuntu-24.04, triplet: x64-linux-dynamic }
+          - { os: macos-15, triplet: arm64-osx }
+          - { os: windows-2025, triplet: x64-windows }
+          - { os: windows-2025, triplet: x64-windows-static }
+    env:
+      VCPKG_TAG: 2026.07.29
+      VCPKG_SHA256: 6b1a5b0170fda8e585b258fa416e4251197bba4633414d2ac00f02625c78194e
+      VCPKG_DISABLE_METRICS: 1
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Fetch and bootstrap vcpkg
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -sSfL -o vcpkg.tar.gz "https://codeload.github.com/microsoft/vcpkg/tar.gz/refs/tags/$VCPKG_TAG"
+          echo "$VCPKG_SHA256 *vcpkg.tar.gz" | { sha256sum -c 2>/dev/null || shasum -a 256 -c; }
+          mkdir vcpkg
+          tar -xzf vcpkg.tar.gz -C vcpkg --strip-components=1
+          if [ "$RUNNER_OS" = Windows ]; then ./vcpkg/bootstrap-vcpkg.bat; else ./vcpkg/bootstrap-vcpkg.sh; fi
+      - name: Stage the recipes
+        shell: bash
+        run: python3 packaging/prepare.py --stage "$RUNNER_TEMP/pk" || python packaging/prepare.py --stage "$RUNNER_TEMP/pk"
+      - name: Install the port with its features
+        shell: bash
+        run: |
+          "$RUNNER_TEMP/vcpkg/vcpkg" install "jinja2cpp[core,nlohmann-json,boost-json,bigint-boost]:${{ matrix.triplet }}" \
+            --host-triplet="${{ matrix.triplet }}" --overlay-ports="$RUNNER_TEMP/pk/vcpkg/ports"
+      - name: Build and run the consumer
+        shell: bash
+        run: |
+          crt=()
+          if [ "${{ matrix.triplet }}" = x64-windows-static ]; then
+            crt=('-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded$<$<CONFIG:Debug>:Debug>')
+          fi
+          cmake -S "$RUNNER_TEMP/pk/consumer" -B "$RUNNER_TEMP/consumer-build" -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE="$RUNNER_TEMP/vcpkg/scripts/buildsystems/vcpkg.cmake" \
+            -DVCPKG_TARGET_TRIPLET="${{ matrix.triplet }}" "${crt[@]+"${crt[@]}"}" \
+            "-DJINJA2CPP_CONSUMER_COMPONENTS=nlohmann_json;boost_json;boost_multiprecision"
+          cmake --build "$RUNNER_TEMP/consumer-build" --config Release
+          ctest --test-dir "$RUNNER_TEMP/consumer-build" -C Release --output-on-failure
+
+  conan:
+    name: Conan 2 (${{ matrix.os }})
+    needs: versions
+    runs-on: ${{ matrix.os }}
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2025]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Install Conan
+        shell: bash
+        run: |
+          python3 -m venv "$RUNNER_TEMP/conan" || python -m venv "$RUNNER_TEMP/conan"
+          bin="$RUNNER_TEMP/conan/bin"
+          [ "$RUNNER_OS" = Windows ] && bin="$RUNNER_TEMP/conan/Scripts"
+          "$bin/python" -m pip install --require-hashes -r .github/requirements/conan.txt
+          echo "$bin" >> "$GITHUB_PATH"
+      - name: Stage the recipes
+        shell: bash
+        run: |
+          python3 packaging/prepare.py --stage "$RUNNER_TEMP/pk" || python packaging/prepare.py --stage "$RUNNER_TEMP/pk"
+          conan profile detect --force
+      # Each create runs all/test_package; the dependencies come from ConanCenter
+      - name: Static package
+        shell: bash
+        run: |
+          conan create "$RUNNER_TEMP/pk/conan/all" --version=2.0.0 --build=missing -s compiler.cppstd=17 \
+            -o "&:with_nlohmann_json=True"
+      - name: Shared package with big integers and Boost.JSON
+        shell: bash
+        run: |
+          conan create "$RUNNER_TEMP/pk/conan/all" --version=2.0.0 --build=missing -s compiler.cppstd=17 \
+            -o "&:shared=True" -o "&:bigint=boost" -o "&:with_boost_json=True"
+      - name: Build and run the consumer
+        shell: bash
+        run: |
+          conan install --requires=jinja2cpp/2.0.0 --build=missing -s compiler.cppstd=17 \
+            -o "jinja2cpp/*:with_nlohmann_json=True" -g CMakeDeps -g CMakeToolchain -of "$RUNNER_TEMP/consumer-conan"
+          cmake -S "$RUNNER_TEMP/pk/consumer" -B "$RUNNER_TEMP/consumer-build" -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE="$RUNNER_TEMP/consumer-conan/conan_toolchain.cmake" \
+            -DJINJA2CPP_CONSUMER_COMPONENTS=nlohmann_json
+          cmake --build "$RUNNER_TEMP/consumer-build" --config Release
+          ctest --test-dir "$RUNNER_TEMP/consumer-build" -C Release --output-on-failure
+
+  bcr:
+    name: Bazel registry entry (Linux)
+    needs: versions
+    runs-on: ubuntu-24.04
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Stage the recipes
+        run: python3 packaging/prepare.py --stage "$RUNNER_TEMP/pk"
+      # examples/bazel without its local_path_override: the module comes from the staged registry,
+      # which holds what .bcr/ and the Publish to BCR app would add
+      - name: Build the example against the registry entry
+        run: |
+          cp -r examples/bazel "$RUNNER_TEMP/example"
+          cp .bazelversion "$RUNNER_TEMP/example/"
+          cd "$RUNNER_TEMP/example"
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          module = Path("MODULE.bazel")
+          module.write_text(re.sub(r"local_path_override\([^)]*\)\n", "", module.read_text()))
+          PY
+          bazel test //... @jinja2cpp//:jinja2cpp @jinja2cpp//:nlohmann_json \
+            --registry="file://$RUNNER_TEMP/pk/bcr-registry" --registry=https://bcr.bazel.build/

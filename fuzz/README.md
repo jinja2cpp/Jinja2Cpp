@@ -29,6 +29,7 @@ Python Jinja2.
 | `make_corpus.py` | Seed corpus: parity cases, unit-test template literals, `test/test_data`, `regressions/`; `--generated N` adds N templates of `generate_templates.py` (a fixed seed); `--prefix TARGET` adds the bytes the limits-on targets read first (each seed with the default bytes and with bytes from its hash, its delimiters rewritten to match); `--documents data` or `tools` writes JSON and YAML documents instead of templates |
 | `jinja2.dict`, `documents.dict` | Dictionaries: Jinja2 syntax, statements, filters and tests; JSON and YAML for `data` and `tools` |
 | `merge_corpus.py` | Minimizes the corpus across nightly runs: libFuzzer `-merge=1` with a control file kept in the Actions cache, so a merge past its budget resumes next night (docs/tasks/0648) |
+| `python/fuzz_module.py` | Random graphs of odd Python objects from a seed, rendered by Jinja2 and by the Python module under sanitizers; checks crashes, differences and references left behind |
 | `differential.py` | Renders a corpus with Jinja2C++ and Python Jinja2 and reports where they disagree |
 
 ## What is covered
@@ -46,8 +47,27 @@ Where input from outside enters the library, and what fuzzes it (docs/tasks/0744
 | JSON documents bound through `json_adapter.h` | `data` |
 | Arguments, data and answers through the C API | `c_api` |
 | YAML, JSON and lint scan of the command-line tool | `tools` |
-| Python objects through the Python module | nothing yet (docs/tasks/0746) |
+| Python objects through the Python module | `python/fuzz_module.py` (below) |
 | Memory that runs out | `alloc_failure` |
+
+## The Python module
+
+The module's conversions cannot be a libFuzzer target, as the interpreter would have to run inside it.
+`python/fuzz_module.py` builds, for each case of a seed, a graph of odd objects (subclasses of the builtins, host
+objects whose methods raise or change what is being read, generators, recursive containers) and renders a template
+with it through Jinja2 and through the module: the same output or the same class of error, no crash, and no object
+or reference left once the context is dropped. Differences already looked at are listed in the script (`KNOWN`),
+each with its task or the paragraph of docs/python.md that makes it deliberate. The `python` job of `fuzz.yml` runs
+it nightly with the run number as seed, and on pull requests with a fixed one.
+
+```bash
+cmake -S . -B build-py -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+  -DJINJA2CPP_BUILD_PYTHON=ON -DJINJA2CPP_BUILD_TESTS=OFF -DJINJA2CPP_WITH_BIGINT=boost -DJINJA2CPP_WITH_SANITIZERS=address+undefined
+cmake --build build-py --parallel
+LD_PRELOAD="$(clang++ -print-file-name=libclang_rt.asan-x86_64.so) $(g++ -print-file-name=libstdc++.so)" \
+  ASAN_OPTIONS=detect_leaks=0 PYTHONPATH=build-py/python python3 fuzz/python/fuzz_module.py --seed 1 --cases 2000
+python3 fuzz/python/fuzz_module.py --seed 1 --case 137 -v   # one case again (same environment)
+```
 
 ## Running locally
 
@@ -139,18 +159,28 @@ in C++. Divergences only report. A sanitizer build of the replay cannot start un
 
 ## Continuous fuzzing
 
-`.github/workflows/fuzz.yml` runs in two modes (docs/tasks/0185):
+Fuzzing runs in CI in two modes (docs/tasks/0185):
 
-- **Replay**, on pull requests that touch the engine: each target runs once over every
+- **Replay** (`.github/workflows/fuzz-replay.yml`), on pull requests that touch the engine: each target runs once over every
   input of the corpus the nightly run kept, plus the seeds (`replay_corpus.py`), and
   generates nothing new. The same corpus gives the same verdict, so the job fails only
   when the change makes a known input crash or leak; that input is uploaded as an artifact.
-- **Generate**, every night on master and on demand (`workflow_dispatch`, any branch): the
+- **Generate** (`.github/workflows/fuzz.yml`), every night on master and on demand (`workflow_dispatch`, any branch): the
   fuzzer mutates the corpus for an hour per target, keeps the minimized corpus in the
   Actions cache for the next runs, and runs the differential check (report only). A crash
   it finds fails that run and uploads its reproducer; fix it or file it as a task, and add
   the input to `regressions/`, which every build replays. The differential job also renders
   5000 generated templates, with the run number as the grammar's seed.
+- **A long run**, by hand (docs/tasks/0752): `seconds` up to 16200 (a hosted job ends after 6 hours), `parallel` 4 so
+  that pull requests keep their runners, and `keep_going`, which uses four processes and fuzzes on after a
+  finding. Each target's job fails if it found anything; the reproducers are in its artifact and log. On a branch the new
+  inputs are an artifact too, as only runs on master feed the kept corpus. A long run on master makes the
+  nightly run wait for it, as the two share a concurrency group.
+- **Another engine**, by hand (docs/tasks/0754): `engine: centipede` runs Centipede, the engine of
+  [FuzzTest](https://github.com/google/fuzztest), on the same targets, mutator and corpus. `compare` runs it beside libFuzzer
+  with half of the processes each and writes the code edges and findings of both to the summary. `fuzz/centipede.sh` does the
+  same locally; it builds the engine with Bazel, and the targets link it with `-DJINJA2CPP_FUZZ_ENGINE=<library>`.
+
 - A red scheduled run opens a `nightly-red` issue (`scheduled-health.yml`,
   `scripts/scheduled_health.py`, docs/tasks/0612), which the merge steward reads.
 

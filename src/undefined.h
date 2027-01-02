@@ -2,17 +2,54 @@
 #define JINJA2CPP_SRC_UNDEFINED_H
 
 #include "internal_value.h"
+#include "recursion_guard.h"
 
 #include <jinja2cpp/template_env.h>
 
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace jinja2
 {
 inline namespace v2
 {
+
+// What the texts of an undefined value took from the render's memory budget, given back when the value goes
+class UndefinedTextCharge
+{
+public:
+    UndefinedTextCharge() = default;
+    UndefinedTextCharge(UndefinedTextCharge&& other) noexcept
+        : m_bytes(std::exchange(other.m_bytes, 0))
+    {
+    }
+    UndefinedTextCharge(const UndefinedTextCharge&) = delete;
+    UndefinedTextCharge& operator=(const UndefinedTextCharge&) = delete;
+    UndefinedTextCharge& operator=(UndefinedTextCharge&&) = delete;
+    ~UndefinedTextCharge()
+    {
+        if (m_bytes)
+        {
+            ReleaseRenderMemory(m_bytes);
+        }
+    }
+
+    // Once per value: throws ResourceLimitError when `bytes` do not fit
+    void Take(std::uint64_t bytes)
+    {
+        if (RenderMemoryCounted())
+        {
+            ChargeRenderMemory(bytes);
+            m_bytes = bytes;
+        }
+    }
+
+private:
+    std::uint64_t m_bytes = 0;
+};
 
 // What a named lookup missed, and the policy that decides how the undefined result may be
 // used. It travels with the value, as the class of a Python Undefined does: a variable set
@@ -42,6 +79,7 @@ struct UndefinedInfo final : ValueObject
     unsigned condExprLine = 0;
     // Replaces the message built from the fields above when set
     std::string hint;
+    UndefinedTextCharge textCharge;
 };
 
 // The ways a template uses a value that an undefined value may refuse
@@ -89,12 +127,17 @@ inline const UndefinedInfo* GetUndefinedInfo(const InternalValue& val)
     return undef ? undef->info : nullptr;
 }
 
+// An undefined value of `info`, whose long texts count against the render's memory budget
+InternalValue MakeUndefinedValue(UndefinedInfo info);
+
 // Python's message for the missing name, as UndefinedError reports it
 std::string UndefinedMessage(const UndefinedInfo& info);
 // What DebugUndefined prints: {{ name }}, {{ no such element: dict object['key'] }} or
 // {{ undefined value printed: hint }}
 std::string DebugUndefinedText(const UndefinedInfo& info);
 [[noreturn]] void ThrowUndefined(const UndefinedInfo& info);
+// The object as an undefined attribute's message names it: "dict object", "None"
+std::string ObjectTypeRepr(const InternalValue& obj);
 // The undefined value of an attribute the sandbox refuses: its use fails with ErrorCode::SecurityError
 InternalValue MakeUnsafeUndefined(const RenderContext& context, std::string hint);
 // The Python class of the undefined value, as a TypeError names it: Undefined, StrictUndefined,

@@ -1,0 +1,22 @@
+# What the Bazel Central Registry builds for a jinja2cpp version (docs/tasks/0742, 0698). The unit tests need
+# googletest, a dev dependency that a registry build of the module does not see; the example workspace is the test.
+bcr_test_module:
+  module_path: examples/bazel
+  matrix:
+    platform:
+      - debian11
+      - ubuntu2404
+      - macos_arm64
+      - windows
+    bazel:
+      - 8.x
+  tasks:
+    run_test_module:
+      name: Test the example module
+      platform: ${{ platform }}
+      bazel: ${{ bazel }}
+      build_targets:
+        - "@jinja2cpp//:jinja2cpp"
+        - "@jinja2cpp//:nlohmann_json"
+      test_targets:
+        - "//..."

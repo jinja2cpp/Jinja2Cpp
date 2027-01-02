@@ -7353,6 +7353,43 @@
    "env": {},
    "templates": {},
    "output": "(1.2246467991473532e-16+2j)"
+  },
+  {
+   "id": "operators.pow_negative_base_whole_float",
+   "template": "{{ x ** 2.0 }}|{{ x ** -1.0 }}|{{ x ** y }}",
+   "context": {
+    "x": -4,
+    "y": 3
+   },
+   "env": {},
+   "templates": {},
+   "output": "16.0|-0.25|-64"
+  },
+  {
+   "id": "operators.int_filter_of_infinity",
+   "template": "{% set v = '1e999' %}{{ v|float|int }}",
+   "context": {
+    "x": 3,
+    "y": 2.5,
+    "l": [
+     3,
+     1,
+     2
+    ],
+    "s": "Hello",
+    "d": {
+     "a": 1
+    },
+    "n": null,
+    "z": 0
+   },
+   "env": {},
+   "templates": {},
+   "error": {
+    "phase": "render",
+    "type": "OverflowError",
+    "message": "cannot convert float infinity to integer"
+   }
   }
  ]
 }

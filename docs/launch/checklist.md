@@ -29,7 +29,7 @@ launch adds. Tick a line with the date and a link.
 - [ ] Wheels and sdist on PyPI; `pip install jinja2cpp` in a clean environment renders a template
 - [ ] Release archive and CLI binaries attached; `gh attestation verify` passes
 - [ ] Announcement live on the site; links in it open
-- [ ] Submit ConanCenter, vcpkg and Bazel Central Registry
+- [ ] `packaging/prepare.py --release`, then submit to the registries of [SUBMISSIONS.md](../../packaging/SUBMISSIONS.md)
 
 ## Posts (each approved by Ruslan first)
 

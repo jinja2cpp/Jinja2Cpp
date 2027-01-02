@@ -1493,44 +1493,45 @@ std::basic_string<CharT> HtmlUnescape(const std::basic_string<CharT>& str)
     return result;
 }
 
-// Takes each block from `open` to the next `close` out of `value`, as markupsafe does one by one, and stops at one that
-// is not closed. What a block leaves behind can open the next with the text after it ("<" ~ "!--")
+// The text without its comments and tags, taken in the order they start, as MarkupSafe 3.0.4 walks it: an unclosed one
+// ends the walk, what a removal joins is not looked at again, and a comment's end is looked for after its "<!--"
 template<typename CharT>
-void RemoveBlocks(std::basic_string<CharT>& value, const std::basic_string<CharT>& open, const std::basic_string<CharT>& close)
+std::basic_string<CharT> RemoveMarkup(std::basic_string_view<CharT> text)
 {
-    using Traits = std::char_traits<CharT>;
-    // The text is value[0, kept) and value[rest, end): one pass that moves each part once (docs/tasks/0731)
-    std::size_t kept = 0;
-    std::size_t rest = 0;
+    const auto commentOpen = AsciiString<CharT>("<!--");
+    const auto commentClose = AsciiString<CharT>("-->");
+    std::basic_string<CharT> result;
+    std::size_t pos = 0;
+    WorkMeter meter;
     for (;;)
     {
-        const auto start = value.find(open, rest);
-        const auto end = start == std::basic_string<CharT>::npos ? start : value.find(close, start);
-        if (end == std::basic_string<CharT>::npos)
+        meter.Count();
+        const auto start = text.find(static_cast<CharT>('<'), pos);
+        if (start == std::basic_string_view<CharT>::npos)
         {
             break;
         }
-        const auto next = end + close.size();
-        CountWork(next - rest);
-        Traits::move(&value[kept], &value[rest], start - rest);
-        kept += start - rest;
-        // The characters that may start an `open` go back in front of the rest, into the room the block leaves
-        const auto back = std::min(kept, open.size() - 1);
-        kept -= back;
-        rest = next - back;
-        Traits::move(&value[rest], &value[kept], back);
+        const bool comment = text.compare(start, commentOpen.size(), commentOpen) == 0;
+        const auto end = comment ? text.find(commentClose, start + commentOpen.size()) : text.find(static_cast<CharT>('>'), start);
+        if (end == std::basic_string_view<CharT>::npos)
+        {
+            break;
+        }
+        const auto next = end + (comment ? commentClose.size() : 1);
+        CountWork(next - pos);
+        result.append(text.substr(pos, start - pos));
+        pos = next;
     }
-    value.erase(kept, rest - kept);
+    result.append(text.substr(pos));
+    return result;
 }
 
-// Port of markupsafe's Markup.striptags: drop comments, then tags, collapse whitespace, unescape
+// Port of markupsafe's Markup.striptags: drop comments and tags, collapse whitespace, unescape
 template<typename CharT>
 std::basic_string<CharT> StripTags(std::basic_string_view<CharT> text)
 {
     using String = std::basic_string<CharT>;
-    String value(text.begin(), text.end());
-    RemoveBlocks(value, AsciiString<CharT>("<!--"), AsciiString<CharT>("-->"));
-    RemoveBlocks(value, AsciiString<CharT>("<"), AsciiString<CharT>(">"));
+    const String value = RemoveMarkup(text);
 
     // " ".join(value.split())
     String collapsed;
@@ -1989,7 +1990,9 @@ InternalValue StringConverter::TruncateNonString(const InternalValue& baseVal, R
         // A dict slice is a missing key
         throw TemplateRuntimeError("slice(None, " + std::to_string(length - endLength) + ", None)");
     }
-    const std::string typeName = Apply<visitors::PythonTypeNameGetter>(baseVal);
+    // The slice of a group is a plain tuple
+    const auto items = AsList(baseVal);
+    const std::string typeName = items && items->GetFieldNames() ? "tuple" : Apply<visitors::PythonTypeNameGetter>(baseVal);
     if (ConvertToBool(GetArgumentValue("killwords", context)))
     {
         // A range slice is a range, which has no + (docs/tasks/0401)

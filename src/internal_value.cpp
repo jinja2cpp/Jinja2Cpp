@@ -18,7 +18,7 @@
 #include "render_failure.h"
 #include "render_suspension.h"
 #include "set_index.h"
-#include "shared_owner.h"
+#include "shared_value.h"
 #include "span.h"
 #include "template_dict.h"
 #include "undefined.h"
@@ -55,6 +55,7 @@
 #include <thread>
 #include <type_traits>
 #include <typeinfo>
+#include <unordered_set>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -72,6 +73,12 @@ void ThrowSequenceTooLong(uint64_t size, const char* what)
     }
     throw ResourceLimitError("maxSequenceSize",
                              std::string(what) + " of length " + std::to_string(size) + " is longer than " + std::to_string(detail::t_renderLimits.maxSequenceSize));
+}
+
+void visitors::BinaryMathOperation::ThrowConcatenation(const char* leftType, const char* rightType)
+{
+    const std::string name = std::strcmp(leftType, "_GroupTuple") == 0 ? "tuple" : leftType;
+    throw TemplateRuntimeError("can only concatenate " + name + " (not \"" + rightType + "\") to " + name);
 }
 
 void visitors::BinaryMathOperation::ThrowUnsupportedOperands(BinaryExpression::Operation oper,
@@ -93,7 +100,7 @@ void visitors::BinaryMathOperation::ThrowUnsupportedOperands(BinaryExpression::O
     }
     if (oper == BinaryExpression::Plus && leftConcatenates)
     {
-        throw TemplateRuntimeError("can only concatenate "s + leftType + " (not \"" + rightType + "\") to " + leftType);
+        ThrowConcatenation(leftType, rightType);
     }
     if (oper == BinaryExpression::Mul && (leftRepeats || rightRepeats))
     {
@@ -931,8 +938,9 @@ void ResolveMapCallOperator(InternalValue& result, MapRef map, RenderContext* va
     static const std::string callOperName = "value()";
 
     // The 1.x reflected call operator: a host object has no such member, and asking it costs a lookup in the host
-    // language for every object a subscript gives (a method read, `d.get`)
-    if (map.IsHost() || !map.HasValue(callOperName))
+    // language for every object a subscript gives (a method read, `d.get`). Nor has a JSON object, where the lookup may
+    // scan its members (docs/tasks/0732)
+    if (map.IsHost() || map.IsJsonObject() || !map.HasValue(callOperName))
     {
         return;
     }
@@ -2270,6 +2278,30 @@ public:
         }
         return result;
     }
+    // In one walk: the default looks each key up, a scan of the members or a snapshot of the dict for each (docs/tasks/0732)
+    [[nodiscard]] std::vector<std::pair<Value, Value>> GetItems() const override
+    {
+        std::vector<std::pair<Value, Value>> result;
+        const auto* dict = Dict();
+        if (!dict)
+        {
+            return ReadHost([&result](const IMapItemAccessor* host) { return host ? host->GetItems() : std::move(result); });
+        }
+        if (dict->HasKeyValues())
+        {
+            for (auto& [key, value] : Snapshot(*dict))
+            {
+                result.emplace_back(Value(key), std::move(value));
+            }
+            return result;
+        }
+        result.reserve(dict->size());
+        for (const auto& entry : *dict)
+        {
+            result.emplace_back(Value(DictKeyText(dict->KeyOf(entry.first))), CallExportItem(m_exports, entry.second));
+        }
+        return result;
+    }
     [[nodiscard]] bool IsEqual(const IComparable& other) const override
     {
         const auto* view = dynamic_cast<const CallMapView*>(&other);
@@ -2462,6 +2494,15 @@ bool AccessorIsLent(const Container& container) noexcept
     return self.owner_before(accessor) || accessor.owner_before(self);
 }
 
+// Whether `accessor` has another owner. The answer only decides whether the module keeps its own cell of the items:
+// nothing the other owners read is changed or freed on the strength of it, so the count needs no ordering. An accessor
+// that goes with the cell goes by its own count
+template<typename Accessor>
+bool HasOtherOwners(const std::shared_ptr<const Accessor>& accessor) noexcept
+{
+    return accessor.use_count() != 1; // use_count: a hint that gives no right to write, see above
+}
+
 // An item of a generic container lent over a holder (WithOwner) is the holder's nested container: the copies
 // of the item share the aliasing accessor, and the nested container's own accessor tells whether anything
 // else can hand it out (docs/tasks/0572)
@@ -2472,13 +2513,13 @@ bool AccessorHasOtherOwners(const Container& container) noexcept
     const auto* current = &container;
     while (const auto* holder = std::get_deleter<LentItemHolder<Container>>(detail::GenericAccessorAccess::Get(*current)))
     {
-        if (!IsSoleOwner(detail::GenericAccessorAccess::Get(*current)))
+        if (HasOtherOwners(detail::GenericAccessorAccess::Get(*current)))
         {
             return true;
         }
         current = &holder->nested;
     }
-    return AccessorIsLent(*current) || !IsSoleOwner(detail::GenericAccessorAccess::Get(*current));
+    return AccessorIsLent(*current) || HasOtherOwners(detail::GenericAccessorAccess::Get(*current));
 }
 } // namespace
 
@@ -3637,6 +3678,32 @@ bool AddContainerItems(const InternalValue& container, std::vector<ValueObjectPt
     return false;
 }
 
+// The containers the host let go of, each walked once. A call that hands the host one list in a loop
+// notes it at every turn, and the walk of all its items for each note took quadratic time and memory, after the
+// render and past its limits (docs/tasks/0752)
+class ItemsOnce
+{
+public:
+    // Whether the items of `container`, a list or dict the template owns, were asked about before: another note of the
+    // same container, whose adapter is its own but whose items are shared. Throws std::bad_alloc
+    bool Seen(const InternalValue& container)
+    {
+        const void* items = nullptr;
+        if (const auto list = AsList(container))
+        {
+            items = list->GetMutableItems();
+        }
+        else if (const auto map = AsMap(container))
+        {
+            items = map->GetMutableItems();
+        }
+        return items != nullptr && !m_items.insert(items).second;
+    }
+
+private:
+    std::unordered_set<const void*> m_items;
+};
+
 // Whether `container`, whose object is `object`, is the only reference to that object and to the
 // items: then nothing else reads or writes them
 bool OwnsExportAlone(const InternalValue& container, const ValueObject& object)
@@ -3723,8 +3790,13 @@ void NoteDroppedExports(std::vector<InternalValue> containers) noexcept
     std::vector<InternalValue> items;
     try
     {
+        ItemsOnce once;
         for (const auto& container : containers)
         {
+            if (once.Seen(container))
+            {
+                continue;
+            }
             const auto add = [&items](const InternalValue& item) {
                 if (const auto* object = detail::InternalValueAccess::Object(item); object && object->IsTraversable())
                 {
@@ -3741,6 +3813,7 @@ void NoteDroppedExports(std::vector<InternalValue> containers) noexcept
     catch (const std::bad_alloc&) // NOLINT(bugprone-empty-catch): the walk starts from the items found; a cycle through the others leaks
     {
     }
+    detail::g_cycleWalkSteps.fetch_add(items.size(), std::memory_order_relaxed);
     containers.clear();
     try
     {
@@ -3759,9 +3832,10 @@ void CollectDroppedExports(std::vector<InternalValue> containers) noexcept
     std::vector<ValueObjectPtr> roots;
     try
     {
+        ItemsOnce once;
         for (const auto& container : containers)
         {
-            if (!AddContainerItems(container, roots))
+            if (!once.Seen(container) && !AddContainerItems(container, roots))
             {
                 AddTraversable(container, roots);
             }
@@ -3770,6 +3844,7 @@ void CollectDroppedExports(std::vector<InternalValue> containers) noexcept
     catch (const std::bad_alloc&) // NOLINT(bugprone-empty-catch): the walk starts from the roots found; a cycle through the others leaks
     {
     }
+    detail::g_cycleWalkSteps.fetch_add(roots.size(), std::memory_order_relaxed);
     containers.clear();
     CycleCollector::CollectExport(std::move(roots));
 }
@@ -5684,6 +5759,7 @@ public:
     // A JSON object is a dict (IJsonNode, docs/tasks/0370); the names of any other host map, such as a
     // reflected struct, are its attributes
     [[nodiscard]] bool HasAttributes() const override { return m_node == nullptr; }
+    [[nodiscard]] bool IsJsonObject() const override { return m_node != nullptr && !m_link.Get(*this); }
     // A namespace, a cycler or a joiner of a template that the host passes on (a module's live object,
     // ModuleExports::Objects, or one a callable was lent): that object to this render too, not a dict, though not a
     // namespace the render may set on (IsNamespace stays false). Its identity is the object's, which every read of it
@@ -6581,7 +6657,7 @@ std::optional<InternalValue> ClassObjectAttribute(const InternalValue& value, st
     });
     // Printed as Python's <built-in method mro of type object at 0x...>
     mro.SetBoundMethod(nullptr, "mro");
-    mro.SetAttributes(std::make_shared<const InternalValueMap>(InternalValueMap{ { "__self__", value }, { "__name__", InternalValue(std::string("mro")) }, { "__qualname__", InternalValue(std::string(name) + ".mro") } }));
+    mro.SetAttributes(SharedValue<InternalValueMap>(InternalValueMap{ { "__self__", value }, { "__name__", InternalValue(std::string("mro")) }, { "__qualname__", InternalValue(std::string(name) + ".mro") } }));
     return InternalValue(std::move(mro));
 }
 
@@ -6840,14 +6916,12 @@ private:
     bool m_outer;
 };
 
-// Expires the context a host's call was given when the call ends, and lets go of the call's own copy of it,
-// `context` (host_call::EndContextMap)
+// Expires the context a host's call was given when the call ends (host_call::EndContextMap)
 class ContextEnd
 {
 public:
-    ContextEnd(const HostCallScope& scope, Value& context) noexcept
+    explicit ContextEnd(const HostCallScope& scope) noexcept
         : m_scope(scope)
-        , m_context(context)
     {
     }
     ContextEnd(const ContextEnd&) = delete;
@@ -6856,12 +6930,11 @@ public:
     ContextEnd& operator=(ContextEnd&&) = delete;
     ~ContextEnd()
     {
-        host_call::EndContextMap(m_scope.contextMap, m_context);
+        host_call::EndContextMap(m_scope.contextMap);
     }
 
 private:
     const HostCallScope& m_scope;
-    Value& m_context;
 };
 
 class LeaseEnd
@@ -7574,7 +7647,7 @@ struct UserCallableBody
         scope.keepUndefined = val.keepUndefined;
         UserCallableParams ucParams;
         // Before ucParams goes: a context the host kept is expired while the call's own copy still holds it
-        const ContextEnd contextEnd(scope, ucParams.context);
+        const ContextEnd contextEnd(scope);
         const KeepUndefinedScope keepUndefined(val.keepUndefined);
         // Kept for the call: the scope's records point into it
         const ParsedArguments args = helpers::ParseCallParams(argsInfo, params, ucParams.paramsParsed);
@@ -7732,10 +7805,10 @@ void TraverseBoxed(const KeyValuePair& pair, const TraverseFn& fn)
 void TraverseBoxed(const Callable& callable, const TraverseFn& fn)
 {
     // Another copy of the callable would hold them too, unseen; one the host let go of on another
-    // thread has its reads ordered before ours (docs/tasks/0339)
-    if (IsSoleOwner(callable.m_callable))
+    // thread has its reads ordered before ours: both counts are read with an acquire (docs/tasks/0339)
+    if (callable.m_callable && callable.m_callable->use_count() == 1)
     {
-        if (const auto* fnCall = std::get_if<Callable::ExpressionCallable>(callable.m_callable.get()))
+        if (const auto* fnCall = std::get_if<Callable::ExpressionCallable>(&callable.GetCallable()))
         {
             if (const auto* bound = fnCall->target<BoundMethodCall>())
             {
@@ -7744,7 +7817,7 @@ void TraverseBoxed(const Callable& callable, const TraverseFn& fn)
             }
         }
     }
-    if (callable.m_attributes && IsSoleOwner(callable.m_attributes))
+    if (callable.m_attributes.IsSole())
     {
         for (const auto& entry : *callable.m_attributes)
         {
@@ -7759,7 +7832,7 @@ Callable::Identity Callable::GetIdentity() const
     {
         return { m_boundSelf, m_boundMethod, nullptr, 0 };
     }
-    if (const auto* fnCall = std::get_if<ExpressionCallable>(m_callable.get()))
+    if (const auto* fnCall = std::get_if<ExpressionCallable>(&GetCallable()))
     {
         if (const auto* bound = fnCall->target<BoundMethodCall>())
         {

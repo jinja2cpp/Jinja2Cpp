@@ -183,6 +183,16 @@ private:
     }
 };
 
+// A visitor that wants the two values Apply2 visits, and not only what they hold (BinaryMathOperation)
+template<typename V, typename = void>
+struct TakesOperands : std::false_type
+{
+};
+template<typename V>
+struct TakesOperands<V, std::void_t<decltype(std::declval<V&>().SetOperands(std::declval<const InternalValue&>(), std::declval<const InternalValue&>()))>> : std::true_type
+{
+};
+
 } // namespace detail
 
 // What a value holds is visited in place. A ValueRef (a host Value seen by reference, which
@@ -204,6 +214,10 @@ auto Apply2(const InternalValue& val1, const InternalValue& val2, Args&&... args
 {
     using detail::InternalValueAccess;
     auto v = V(args...);
+    if constexpr (detail::TakesOperands<V>::value)
+    {
+        v.SetOperands(val1, val2);
+    }
     return std::visit(detail::RecursiveUnwrapper<V, 2>(&v, { InternalValueAccess::Object(val1), InternalValueAccess::Object(val2) }),
                       InternalValueAccess::Data(val1),
                       InternalValueAccess::Data(val2));
@@ -1014,6 +1028,10 @@ inline const char* PythonTypeName(const ListRef& list)
     {
         return "range";
     }
+    if (list.GetFieldNames())
+    {
+        return "_GroupTuple"; // a named tuple is groupby's group
+    }
     return list.IsTuple() ? "tuple" : "list";
 }
 inline const char* PythonTypeName(const MapRef& map)
@@ -1071,6 +1089,12 @@ struct PythonTypeNameGetter
         return PythonTypeName(val);
     }
 };
+
+// The class of a value, which knows whether a string is a Markup; what a visitor sees of one does not (docs/tasks/0720)
+inline const char* PythonTypeName(const InternalValue& val)
+{
+    return val.IsMarkup() && IsStringValue(val) ? "Markup" : Apply<PythonTypeNameGetter>(val);
+}
 
 inline std::string FunctionRepr(const Callable& callable)
 {
@@ -1189,10 +1213,26 @@ JINJA2CPP_COLD_INLINE InternalValue PromoteInts(BigIntOp op, int64_t left, int64
     return BigIntBinary(op, left, right);
 }
 
+// The same of what a visitor got: `value` is the value it was visited in, or null where the visitor does not have it
+template<typename T>
+const char* OperandTypeName(const T& operand, const InternalValue* value)
+{
+    if constexpr (IsStringType_v<T>)
+    {
+        if (value && value->IsMarkup())
+        {
+            return "Markup";
+        }
+    }
+    return PythonTypeName(operand);
+}
+
 struct UnaryOperation : BaseVisitor<InternalValue>
 {
-    explicit UnaryOperation(UnaryExpression::Operation oper)
+    // `operand`: the value visited, which the TypeError names
+    UnaryOperation(UnaryExpression::Operation oper, const InternalValue& operand)
         : m_oper(oper)
+        , m_operand(&operand)
     {
     }
 
@@ -1274,10 +1314,11 @@ struct UnaryOperation : BaseVisitor<InternalValue>
     {
         const char* oper = m_oper == jinja2::UnaryExpression::UnaryMinus ? "-" : "+";
         using namespace std::string_literals;
-        throw TemplateRuntimeError("bad operand type for unary "s + oper + ": '" + PythonTypeName(val) + "'");
+        throw TemplateRuntimeError("bad operand type for unary "s + oper + ": '" + OperandTypeName(val, m_operand) + "'");
     }
 
     UnaryExpression::Operation m_oper;
+    const InternalValue* m_operand;
 };
 
 // A visited operand as a value again, for a host object's __eq__ (IEngineHostObject::Equals). Strings
@@ -1319,6 +1360,13 @@ struct BinaryMathOperation : BaseVisitor<>
         : m_oper(oper)
         , m_compType(compType)
     {
+    }
+
+    // The values the operands were visited in, which live as long as the visit: the TypeError names them (OperandTypeName)
+    void SetOperands(const InternalValue& left, const InternalValue& right) noexcept
+    {
+        m_left = &left;
+        m_right = &right;
     }
 
     [[nodiscard]] bool IsComparison() const
@@ -1386,6 +1434,9 @@ struct BinaryMathOperation : BaseVisitor<>
     template<typename L, typename R>
     [[noreturn]] void ThrowUnsupported(const L& left, const R& right) const
     {
+        // An undefined item of a list reaches its own operator, which raises UndefinedError (docs/tasks/0720)
+        ThrowIfUndefined(left);
+        ThrowIfUndefined(right);
         // A list or tuple on the left concatenates as Python's sq_concat says it (a host object that
         // declined `+`, task 0582)
         bool leftConcatenates = false;
@@ -1396,8 +1447,23 @@ struct BinaryMathOperation : BaseVisitor<>
         // Python tries the left operand's sequence repeat, then the right's (docs/tasks/0420); an
         // int beyond int64 is an OverflowError there
         constexpr bool hasBigInt = std::is_same_v<L, BigIntView> || std::is_same_v<R, BigIntView>;
-        ThrowUnsupportedOperands(m_oper, PythonTypeName(left), PythonTypeName(right), leftConcatenates, !hasBigInt && IsRepeatable(left), !hasBigInt && IsRepeatable(right));
+        ThrowUnsupportedOperands(m_oper, OperandTypeName(left, m_left), OperandTypeName(right, m_right), leftConcatenates, !hasBigInt && IsRepeatable(left), !hasBigInt && IsRepeatable(right));
     }
+
+    template<typename T>
+    static void ThrowIfUndefined(const T& operand)
+    {
+        if constexpr (std::is_same_v<T, UndefinedValue>)
+        {
+            if (operand.info)
+            {
+                ThrowUndefined(*operand.info);
+            }
+        }
+    }
+
+    // list.__add__ or tuple.__add__ of a right operand of another class: a group is a tuple there
+    [[noreturn]] static void ThrowConcatenation(const char* leftType, const char* rightType);
 
     [[noreturn]] static void ThrowUnsupportedOperands(BinaryExpression::Operation oper,
                                                       const char* leftType,
@@ -1731,8 +1797,11 @@ struct BinaryMathOperation : BaseVisitor<>
         {
             return std::nullopt;
         }
-        const InternalValue leftValue = leftList ? InternalValue(std::move(*leftList)) : HostOperand(left);
-        const InternalValue rightValue = rightList ? InternalValue(std::move(*rightList)) : HostOperand(right);
+        InternalValue leftValue = leftList ? InternalValue(std::move(*leftList)) : HostOperand(left);
+        InternalValue rightValue = rightList ? InternalValue(std::move(*rightList)) : HostOperand(right);
+        // A string operand is rebuilt from its text; the TypeError names a Markup
+        leftValue.SetMarkup(!leftList && m_left && m_left->IsMarkup());
+        rightValue.SetMarkup(!rightList && m_right && m_right->IsMarkup());
         return Apply2<BinaryMathOperation>(leftValue, rightValue, m_oper, m_compType);
     }
 
@@ -1830,6 +1899,11 @@ struct BinaryMathOperation : BaseVisitor<>
             if (left == 0.0 && right < 0)
             {
                 throw TemplateRuntimeError("0.0 cannot be raised to a negative power");
+            }
+            // Python gives a complex number, which the engine has none of (docs/tasks/0745)
+            if (left < 0 && std::isfinite(left) && std::isfinite(right) && right != std::trunc(right))
+            {
+                throw TemplateRuntimeError("a negative number cannot be raised to a fractional power: the result is a complex number");
             }
             const double result = std::pow(left, right);
             if (std::isinf(result) && std::isfinite(left) && std::isfinite(right))
@@ -2344,8 +2418,7 @@ struct BinaryMathOperation : BaseVisitor<>
         {
             if (m_oper == jinja2::BinaryExpression::Plus)
             {
-                using namespace std::string_literals;
-                throw TemplateRuntimeError("can only concatenate "s + PythonTypeName(left) + " (not \"" + PythonTypeName(right) + "\") to " + PythonTypeName(left));
+                ThrowConcatenation(PythonTypeName(left), PythonTypeName(right));
             }
             return Mismatch(left, right);
         }
@@ -2445,8 +2518,7 @@ struct BinaryMathOperation : BaseVisitor<>
         }
         if (m_oper == jinja2::BinaryExpression::Plus && left.GetIteratorKind() == IteratorKind::None)
         {
-            using namespace std::string_literals;
-            throw TemplateRuntimeError("can only concatenate "s + PythonTypeName(left) + " (not \"" + PythonTypeName(right) + "\") to " + PythonTypeName(left));
+            ThrowConcatenation(PythonTypeName(left), PythonTypeName(right));
         }
         ThrowUnsupported(left, right);
     }
@@ -2503,8 +2575,7 @@ struct BinaryMathOperation : BaseVisitor<>
         }
         if (m_oper == jinja2::BinaryExpression::Plus && !leftRange)
         {
-            using namespace std::string_literals;
-            throw TemplateRuntimeError("can only concatenate "s + PythonTypeName(left) + " (not \"" + PythonTypeName(right) + "\") to " + PythonTypeName(left));
+            ThrowConcatenation(PythonTypeName(left), PythonTypeName(right));
         }
         return Mismatch(left, right);
     }
@@ -2621,6 +2692,9 @@ struct BinaryMathOperation : BaseVisitor<>
 
     BinaryExpression::Operation m_oper;
     BinaryExpression::CompareType m_compType;
+    // Null for the visitor of two numbers, made without Apply2
+    const InternalValue* m_left = nullptr;
+    const InternalValue* m_right = nullptr;
 };
 
 struct BooleanEvaluator : BaseVisitor<bool>

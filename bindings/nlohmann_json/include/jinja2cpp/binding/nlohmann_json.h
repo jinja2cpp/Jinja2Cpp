@@ -14,6 +14,7 @@
 #include <string> // IWYU pragma: keep (Key() before nlohmann_json 3.11)
 #include <string_view>
 #include <type_traits>
+#include <utility>
 
 namespace jinja2
 {
@@ -24,13 +25,16 @@ inline namespace v2
  * \brief JsonTraits of nlohmann::json and nlohmann::ordered_json
  *
  * `nlohmann::json` iterates objects in key order; `nlohmann::ordered_json` keeps the document order, as a Python dict
- * from `json.loads` does (docs/tasks/0043). Binary values and discarded values read as null.
+ * from `json.loads` does (docs/tasks/0043); a view of a large object indexes its keys, as `Find` would scan them.
+ * Binary values and discarded values read as null.
  *
  * Out of memory: `nlohmann::json`'s destructor allocates (v3.12 flattens a non-empty array or object into a
  * `std::vector`) and is `noexcept`, so an allocation failure while a document is destroyed would end the process.
  * The view therefore empties a document it owns with `Release`, which does not allocate, before destroying it, and
  * copies a non-const lvalue with `Copy`, whose partial result `Release` empties when the copy runs out of memory
- * (docs/tasks/0487). A document the host destroys itself is the host's concern.
+ * (docs/tasks/0487). A document the host destroys itself is the host's concern, and so is one it shares as a
+ * `std::shared_ptr`, whichever side drops the last reference: to guard it, call `Release` in the pointer's deleter
+ * (json_adapter.h, docs/tasks/0769).
  */
 template<typename Json>
 struct NlohmannJsonTraits : DomJsonTraits<Json>
@@ -271,6 +275,30 @@ struct JsonTraits<nlohmann::json> : NlohmannJsonTraits<nlohmann::json>
 template<>
 struct JsonTraits<nlohmann::ordered_json> : NlohmannJsonTraits<nlohmann::ordered_json>
 {
+    // The members are a vector that a lookup by key scans (as ordered_json::find does, whose iterators cost more): with
+    // MemberAt the view indexes a large object (docs/tasks/0732)
+    static std::optional<Node> Find(Node node, std::string_view name)
+    {
+        if (const auto* members = node.get().get_ptr<const Object*>())
+        {
+            for (const auto& member : *members)
+            {
+                if (std::string_view(member.first) == name)
+                {
+                    return std::cref(member.second);
+                }
+            }
+        }
+        return std::nullopt;
+    }
+    static std::pair<std::string_view, Node> MemberAt(Node node, std::size_t idx)
+    {
+        const auto& member = *(node.get().get_ref<const Object&>().begin() + static_cast<std::ptrdiff_t>(idx));
+        return { std::string_view(member.first), std::cref(member.second) };
+    }
+
+private:
+    using Object = nlohmann::ordered_json::object_t;
 };
 #endif
 

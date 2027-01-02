@@ -399,7 +399,10 @@ enum class ModuleExports
 {
     //! The default: values the host can copy, as \ref jinja2::v2::BasicTemplate::MakeModule "BasicTemplate::MakeModule" "MakeModule" gives without options. An
     //! undefined value is an empty value, a tuple a list, a dictsort pair a map of `key` and `value`, and a dict with
-    //! keys that are not strings a map with their str() spelling
+    //! keys that are not strings a map with their str() spelling. A cycler, a joiner and a `loop` the template kept are a
+    //! \ref GenericMap of the values their attributes had when copied (\ref IMapItemAccessor::GetObjectClass is "Cycler",
+    //! "Joiner" or "LoopContext"), with their methods and the macros they hold empty: no later call of the module changes it, and threads may read
+    //! it while others call the module
     Copies,
     //! The values keep what the template made of them: an undefined value is a \ref MakeUndefined value (\ref UndefinedOf
     //! describes it), a tuple and a dictsort pair an owned \ref GenericList for which \ref GenericList::IsTuple holds, and a
@@ -411,9 +414,8 @@ enum class ModuleExports
     //! and gives a copy of the attribute. What a macro set is read, and a cycler's `next` and `reset` and a joiner's
     //! `__call__` are macro-like callables of the module that change the object the macros read. A view keeps the module
     //! alive; it is the object again when passed back as an argument to a macro of the same module. Nested in a list or dict
-    //! argument a namespace view becomes a copy, but a cycler or a joiner there is a lent map of the live object; to
-    //! another module's macro a view is a map to read. A read throws \ref BadResultAccess as a macro
-    //! call does. The rest is as in Copies
+    //! argument a view becomes a copy, as in Copies; to another module's macro a view is a map to read. A read throws \ref BadResultAccess as a macro
+    //! call does. A kept `loop` is a copy, as in Copies, whose values are copies too. The rest is as in Copies
     Objects
 };
 
@@ -616,8 +618,9 @@ public:
      *
      * Host code that a `Load` of this object calls (an autoescape selector) may assign it or load
      * it again, on this thread or on one it joins: that `Load` finishes on the template it was
-     * parsing, and the object keeps what was assigned or loaded last. Destroying the object from
-     * such host code is not supported. There are no move operations: a move copies.
+     * parsing, and the object keeps what was assigned or loaded last. Assigning a template that was
+     * never loaded to one that was never loaded changes nothing, so the `Load` then replaces it.
+     * Destroying the object from such host code is not supported. There are no move operations: a move copies.
      */
     BasicTemplate& operator=(const BasicTemplate& other);
 
@@ -907,9 +910,7 @@ using TemplateW = BasicTemplate<wchar_t>;
  * an escape buffer, and the globals of the last \ref TemplateEnv it rendered with, which keeps
  * them (and what their callables capture) alive after that environment is destroyed. A template
  * that a Load called from a render replaced is kept too, until the next Load on the thread
- * outside a render, as is a template that nested Loads replaced while its own first Load ran
- * (host code that Load called), once that Load returned. This frees
- * them on the calling thread: before an idle pool thread parks, or before a plugin is unloaded.
+ * outside a render. This frees them on the calling thread: before an idle pool thread parks, or before a plugin is unloaded.
  * The next render on the thread allocates them again.
  *
  * @return false, having freed nothing, when a render is running on this thread (called from a

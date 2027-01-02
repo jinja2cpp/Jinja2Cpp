@@ -66,6 +66,8 @@ this task is done when its whole-tree run lists none, or each remaining call car
 - The design document's table (section 12) loses its "gap 1" rows.
 - `scripts/use_count_check.py` (0343) run on the whole tree lists no call.
 
+**Replaced in part by 0770:** `IsSoleOwner`, its fence and its TSan branch are gone.
+
 **Resolution.** Two mechanisms, chosen by who owns the pointer:
 
 - The list and dict storage the template owns (`BySharedMutable`, now also under the list

@@ -578,6 +578,29 @@
    "output": "True|True|False|False|True|True|True"
   },
   {
+   "id": "tests.lower_upper_containers",
+   "template": "{{ ['a'] is lower }}|{{ ['A'] is upper }}",
+   "context": {
+    "x": 3,
+    "y": 2.5,
+    "s": "hello",
+    "S": "HELLO",
+    "l": [
+     1,
+     2
+    ],
+    "d": {
+     "a": 1
+    },
+    "n": null,
+    "t": true,
+    "e": ""
+   },
+   "env": {},
+   "templates": {},
+   "output": "True|True"
+  },
+  {
    "id": "tests.lower_upper_markup",
    "template": "{{ 'abc'|safe is lower }}|{{ 'ABC'|safe is upper }}|{{ ''|safe is lower }}",
    "context": {

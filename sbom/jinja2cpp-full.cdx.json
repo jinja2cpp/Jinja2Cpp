@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:d4a9b820-337b-5d37-9456-7229a8d2c00c",
+  "serialNumber": "urn:uuid:89397db9-3b90-5328-b038-bb5e823e91d0",
   "version": 1,
   "metadata": {
     "timestamp": "2026-10-18T00:00:00Z",
@@ -1884,6 +1884,69 @@
     },
     {
       "type": "library",
+      "bom-ref": "fuzztest",
+      "name": "FuzzTest (Centipede)",
+      "version": "fbeeaca2d806857ec32a21c6d4824f3f20cc1622",
+      "supplier": {
+        "name": "Google"
+      },
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "purl": "pkg:github/google/fuzztest@fbeeaca2d806857ec32a21c6d4824f3f20cc1622",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/google/fuzztest"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/google/fuzztest",
+          "comment": "fbeeaca2d806857ec32a21c6d4824f3f20cc1622"
+        }
+      ],
+      "properties": [
+        {
+          "name": "jinja2cpp:role",
+          "value": "optional"
+        },
+        {
+          "name": "jinja2cpp:phases",
+          "value": "dev,ci"
+        },
+        {
+          "name": "jinja2cpp:exposure",
+          "value": "none"
+        },
+        {
+          "name": "jinja2cpp:delivery",
+          "value": "fetched"
+        },
+        {
+          "name": "jinja2cpp:selected-by",
+          "value": "JINJA2CPP_FUZZ_ENGINE (empty) and the engine input of fuzz.yml (libfuzzer), built by fuzz/centipede.sh; Bazel fetches its own dependencies"
+        },
+        {
+          "name": "jinja2cpp:used-for",
+          "value": "Centipede, the fuzzing engine of the long runs of the limits-on fuzz targets (docs/tasks/0754)"
+        },
+        {
+          "name": "jinja2cpp:why",
+          "value": "Reaches more code than libFuzzer on those targets"
+        },
+        {
+          "name": "jinja2cpp:lighten",
+          "value": "Dev-only; the nightly run and the pull request replay use libFuzzer"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "bom-ref": "llama-cpp-jinja",
       "name": "llama.cpp (common/jinja)",
       "version": "b7756",
@@ -2243,7 +2306,7 @@
       "type": "library",
       "bom-ref": "python-markupsafe",
       "name": "MarkupSafe",
-      "version": "3.0.3",
+      "version": "3.0.4",
       "supplier": {
         "name": "Pallets"
       },
@@ -2255,7 +2318,7 @@
           }
         }
       ],
-      "purl": "pkg:pypi/markupsafe@3.0.3",
+      "purl": "pkg:pypi/markupsafe@3.0.4",
       "externalReferences": [
         {
           "type": "website",
@@ -4075,6 +4138,7 @@
         "twine",
         "inja",
         "minja",
+        "fuzztest",
         "llama-cpp-jinja",
         "jinja-cpp",
         "minijinja",

@@ -419,14 +419,14 @@ InternalValue UndefinedFromDescription(const UndefinedDescription& description)
     {
         return InternalValue(UndefinedValue{});
     }
-    auto info = MakeRef<UndefinedInfo>();
-    info->policy = description.policy;
-    info->name = description.name;
-    info->objType = description.objType;
-    info->isAttr = description.isAttr;
-    info->hint = description.hint;
-    info->security = description.security;
-    return InternalValue(UndefinedValue{ info.get() });
+    UndefinedInfo info;
+    info.policy = description.policy;
+    info.name = description.name;
+    info.objType = description.objType;
+    info.isAttr = description.isAttr;
+    info.hint = description.hint;
+    info.security = description.security;
+    return MakeUndefinedValue(std::move(info));
 }
 
 // A read of `bridge`'s object through a fast form of IHostObject: `read(out)` writes the value into the engine's storage

@@ -21,3 +21,7 @@ accepted there as module-owned archives; if not, vendor their headers under `baz
 
 **Done when.** The Registry has `jinja2cpp` 2.0.0 (or the open pull request is linked with its state) and the downstream
 example `examples/bazel` builds with the Registry's copy, not `local_path_override`.
+
+**Note (0742, 2026-12-31).** `.bcr/` exists. Its presubmit builds `//:jinja2cpp` and `//:nlohmann_json` and tests
+`examples/bazel`, not `//:jinja2cpp_tests`: googletest is a dev dependency, which a registry build of the module
+does not see.

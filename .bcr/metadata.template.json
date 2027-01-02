@@ -1,0 +1,15 @@
+{
+    "homepage": "https://jinja2cpp.github.io/",
+    "maintainers": [
+        {
+            "github": "rmorozov",
+            "github_user_id": 25432379,
+            "name": "Ruslan"
+        }
+    ],
+    "repository": [
+        "github:jinja2cpp/Jinja2Cpp"
+    ],
+    "versions": [],
+    "yanked_versions": {}
+}

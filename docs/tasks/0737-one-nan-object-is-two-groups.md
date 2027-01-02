@@ -1,8 +1,9 @@
 ---
-status: open
+status: done
 priority: low
 area: parity
 touches: [src/filters.cpp, test/parity/cases/filters.py]
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1252
 ---
 # `groupby` puts two items with the same NaN object in two groups
 

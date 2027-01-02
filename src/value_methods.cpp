@@ -5,6 +5,7 @@
 #include "call_stop.h"
 #include "case_mapping.h"
 #include "cycle_collector.h"
+#include "decimal_number.h"
 #include "dialect.h"
 #include "engine_errors.h"
 #include "expression_evaluator.h"
@@ -14,6 +15,7 @@
 #include "recursion_guard.h"
 #include "render_context.h"
 #include "set_index.h"
+#include "shared_value.h"
 #include "stable_sort_values.h"
 #include "template_dict.h"
 #include "text_search.h"
@@ -67,7 +69,7 @@ namespace
 
 std::string TypeName(const InternalValue& val)
 {
-    return Apply<visitors::PythonTypeNameGetter>(val);
+    return visitors::PythonTypeName(val);
 }
 
 // Python's == (1 == 1.0, 'a' == 'a' across string kinds)
@@ -1550,6 +1552,11 @@ struct StrOps
     // {:.<precision><type>}, or with '#' the alternate form, which keeps the decimal point and the trailing zeros
     static std::string FixedPrecision(double magnitude, char type, int precision, bool alternate)
     {
+        // '%' multiplies by 100, which may give inf
+        if (precision > MaxFmtPrecision && std::isfinite(magnitude))
+        {
+            return FormatLongPrecision(magnitude, type, precision, alternate);
+        }
         switch (type)
         {
         case 'f':
@@ -1757,7 +1764,11 @@ struct StrOps
             {
                 Raise("Alternate form (#) not allowed with integer format specifier 'c'");
             }
-            result.body = ToStr(InternalValue(TargetString(Str(1, static_cast<CharT>(value)))), false);
+            if (value < 0 || value > 0x10FFFF)
+            {
+                throw IntegerOutOfRangeError("%c arg not in range(0x110000)");
+            }
+            AppendCodePoint(result.body, static_cast<uint32_t>(value));
             return result;
         }
         result.negative = value < 0;
@@ -1775,7 +1786,7 @@ struct StrOps
         }
         if (spec.type == 'c')
         {
-            throw IntegerOutOfRangeError("%c arg not in range(0x110000)");
+            throw IntegerOutOfRangeError("Python int too large to convert to C long");
         }
         Formatted result;
         result.numeric = true;
@@ -2023,6 +2034,17 @@ struct StrOps
         return *idx >= -count && *idx < count;
     }
 
+    // The class whose __getitem__ raises: a named tuple (groupby's groups) is a tuple, a Markup a string
+    static std::string SequenceName(const InternalValue& value)
+    {
+        if (IsStringValue(value))
+        {
+            return "string";
+        }
+        const auto list = AsList(value);
+        return list && list->GetFieldNames() ? "tuple" : TypeName(value);
+    }
+
     // A str key of a str, list, tuple or range: Python's TypeError
     static void ThrowIfSequence(const InternalValue& value)
     {
@@ -2033,8 +2055,7 @@ struct StrOps
         const auto list = AsList(value);
         if ((list && list->GetIteratorKind() == IteratorKind::None) || value.Kind() == ValueKind::KeyValuePair)
         {
-            // A named tuple (groupby's groups) is a tuple
-            Raise((list && list->GetFieldNames() ? std::string("tuple") : TypeName(value)) + " indices must be integers or slices, not str");
+            Raise(SequenceName(value) + " indices must be integers or slices, not str");
         }
     }
 
@@ -2085,7 +2106,7 @@ struct StrOps
             }
             if (value.Kind() == ValueKind::List || value.Kind() == ValueKind::String)
             {
-                Raise(TypeName(value) + " index out of range");
+                Raise(SequenceName(value) + " index out of range");
             }
             Raise("'" + TypeName(value) + "' object is not subscriptable");
         }
@@ -3336,8 +3357,12 @@ InternalValue DictPop(const InternalValue& self, const CallParams& params, Rende
     CheckArgs(params, "pop", 1, 2);
     auto& items = MutableDict(self);
     const auto& key = params.posParams[0];
-    CheckHashable(key);
-    auto p = items.Find(key);
+    // Python does not hash the key when the dict is empty, so an unhashable one is no error there
+    if (!items.empty())
+    {
+        CheckHashable(key);
+    }
+    auto p = items.empty() ? items.end() : items.Find(key);
     if (p == items.end())
     {
         if (params.posParams.size() > 1)
@@ -4402,7 +4427,7 @@ InternalValue MakeBoundMethod(const InternalValue& self, const MethodInfo& metho
     // without the object, which a string has no identity for, so that it compares as before.
     // The method table's names are literals
     result.SetBoundMethod(nullptr, method.name.data()); // NOLINT(bugprone-suspicious-stringview-data-usage)
-    result.SetAttributes(std::make_shared<const InternalValueMap>(InternalValueMap{ { "__self__", self } }));
+    result.SetAttributes(SharedValue<InternalValueMap>(InternalValueMap{ { "__self__", self } }));
     return result;
 }
 
@@ -4756,7 +4781,7 @@ void ThrowNoAttribute(const InternalValue& obj, const std::string& name)
             throw UndefinedError(NoParentBlock(AsString(block)));
         }
     }
-    throw UndefinedError("'" + TypeName(obj) + " object' has no attribute '" + name + "'");
+    throw UndefinedError("'" + ObjectTypeRepr(obj) + "' has no attribute '" + name + "'");
 }
 
 } // namespace methods

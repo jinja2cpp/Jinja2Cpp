@@ -7,7 +7,7 @@ class Jinja2cpp(CMakePackage):
     """C++ implementation of the Jinja2 template engine."""
 
     homepage = "https://jinja2cpp.github.io/"
-    url = "https://github.com/jinja2cpp/Jinja2Cpp/archive/refs/tags/2.0.0.tar.gz"
+    url = "https://github.com/jinja2cpp/Jinja2Cpp/archive/refs/tags/v2.0.0.tar.gz"
 
     maintainers("rmorozov")
     license("MPL-2.0")

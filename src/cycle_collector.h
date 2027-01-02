@@ -8,6 +8,7 @@
 
 #include <jinja2cpp/config.h>
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <cstddef>
@@ -33,7 +34,8 @@ JINJA2CPP_EXPORT extern std::atomic<std::uint64_t> g_cycleWalkSteps;
 } // namespace detail
 
 // The number of objects the cycle walks (the end-of-render and end-of-call walks, and the check of a kept copy) have
-// visited so far, each walk adding its count once when it ends. A test reads it to see that the work of n calls grows
+// visited so far, with the notes the end-of-render walk looked at before it and the items of the containers a module's
+// host let go of, each walk adding its count once when it ends. A test reads it to see that the work of n calls grows
 // as n, not as n squared (docs/tasks/0616)
 JINJA2CPP_EXPORT std::uint64_t CycleWalkSteps() noexcept;
 
@@ -381,6 +383,67 @@ private:
     size_t m_next = 0;
 };
 
+class KeptLoops;
+
+// What a loop's frame holds to be found by the walk of the render that kept it (KeptLoops)
+class KeptLoopNote
+{
+public:
+    explicit KeptLoopNote(const ValueObject* object) noexcept
+        : m_object(object)
+    {
+    }
+    ~KeptLoopNote() { Forget(); }
+    KeptLoopNote(const KeptLoopNote&) = delete;
+    KeptLoopNote(KeptLoopNote&&) = delete;
+    KeptLoopNote& operator=(const KeptLoopNote&) = delete;
+    KeptLoopNote& operator=(KeptLoopNote&&) = delete;
+
+    [[nodiscard]] bool IsNoted() const noexcept { return m_loops != nullptr; }
+    void Forget() noexcept
+    {
+        if (m_loops)
+        {
+            Unlink();
+        }
+    }
+
+private:
+    friend class KeptLoops;
+    void Unlink() noexcept;
+
+    const ValueObject* m_object;
+    // Written by the render's thread while something holds the object, read by the thread that frees it
+    std::shared_ptr<KeptLoops> m_loops;
+    // Guarded by the mutex of m_loops
+    KeptLoopNote* m_previous = nullptr;
+    KeptLoopNote* m_next = nullptr;
+};
+
+// The loop objects kept past their loops in a render, which the walk at its end starts from (docs/tasks/0751). Held
+// weakly, through a list threaded through the objects, so that a loop kept for a moment, and the copy of its list and
+// the tree it holds, goes at once, and noting one costs the same whatever it holds. The host may free a loop
+// object on another thread, hence the mutex
+class KeptLoops
+{
+public:
+    // Notes the object of `note`, which the caller holds and nothing has noted, in `loops`
+    static void Add(const std::shared_ptr<KeptLoops>& loops, KeptLoopNote& note) noexcept;
+    // Forgets one of the objects still alive and returns it, with its note; null when there are none
+    std::pair<ValueObjectPtr, KeptLoopNote*> Take() noexcept;
+    // At least the number of objects Take can return
+    [[nodiscard]] size_t Count() const noexcept { return m_count.load(std::memory_order_relaxed); }
+
+private:
+    friend class KeptLoopNote;
+    // With the mutex held
+    void Remove(KeptLoopNote& note) noexcept;
+
+    std::mutex m_mutex;
+    KeptLoopNote* m_first = nullptr;
+    std::atomic<size_t> m_count{ 0 };
+};
+
 // Frees the reference cycles among the values a render makes (docs/tasks/0110, 0251). Lists,
 // dicts and namespaces are shared by reference count, as Python's are, so a container that
 // holds itself (`{% set ns.a = ns %}`, `l.append(l)`) keeps itself alive, possibly through
@@ -435,6 +498,10 @@ public:
     // fails the store and leaves no cycle unnoted (docs/tasks/0283). Does nothing outside a
     // render.
     static void NoteStore(const InternalValue& container);
+    // Notes a loop object kept past its loop, unless it is noted already: what it holds may lead back to it with no
+    // container noted between. The note does not hold it (KeptLoops). Does nothing outside a render. Throws
+    // std::bad_alloc, and then notes nothing
+    static void NoteKeptLoop(KeptLoopNote& note);
     // A container lets go of `value` in a call of a template module: a store that replaces it, a
     // pop, a clear. The walk at the call's end starts from it too, as it may hold a cycle that an
     // earlier call made and stored in a value of the module, whose note went with that call's
@@ -686,6 +753,8 @@ private:
     // The collector of the render whose registry GlobalCells finds, or null for the running one's
     [[nodiscard]] static CycleCollector* SnapshotOwner() noexcept;
     void Add(ValueObjectPtr object);
+    // Room for `more` kept loops here and in the walk. Throws std::bad_alloc
+    void ReserveKeptLoops(size_t more);
     void NoteDroppedInCall(const InternalValue& value);
     // Drops the candidates nothing else holds; false when there were none
     bool DropUnshared();
@@ -727,13 +796,21 @@ private:
         std::vector<ValueObjectPtr> roots;
         // The tables of the walk, reserved as candidates and roots are noted (WalkTables)
         WalkTables walk;
-        // Room in `walk` for one more candidate or root. Throws std::bad_alloc
-        void ReserveWalk()
+        // The loop objects kept past their loops, made on the first (NoteKeptLoop)
+        std::shared_ptr<KeptLoops> loops;
+        // Room in `walk` for `more` candidates, roots or kept loops, and in `candidates` for the kept loops, which the
+        // walk takes there. Throws std::bad_alloc
+        void ReserveWalk(size_t more = 1)
         {
-            const size_t nodes = candidates.size() + roots.size() + 1;
+            const size_t keptLoops = loops ? loops->Count() : 0;
+            const size_t nodes = candidates.size() + roots.size() + keptLoops + more;
             if (nodes > walk.Capacity())
             {
                 walk.Reserve(nodes);
+            }
+            if (loops && candidates.size() + keptLoops + more > candidates.capacity())
+            {
+                candidates.reserve(std::max(candidates.size() + keptLoops + more, 2 * candidates.capacity()));
             }
         }
         // What KeepUntilEnd holds

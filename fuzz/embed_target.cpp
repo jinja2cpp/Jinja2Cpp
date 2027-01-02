@@ -465,8 +465,9 @@ private:
     template<typename Result>
     void Compare(const std::optional<String>& expected, const Result& result, const String& text, const char* promise) const
     {
-        // A time limit may end any one of the renders
-        if (expected && OptionsKeepOutput() && (result || result.error().GetCode() != jinja2::ErrorCode::ResourceLimitExceeded))
+        // A time limit may end any one of the renders. How deep a value may nest depends on the stack left, which is
+        // less in a suspended render, and the copies of a module's exports walk values the render did not (docs/tasks/0418, 0748)
+        if (expected && OptionsKeepOutput() && (result || (result.error().GetCode() != jinja2::ErrorCode::ResourceLimitExceeded && result.error().GetCode() != jinja2::ErrorCode::RecursionLimitExceeded)))
         {
             Expect(static_cast<bool>(result) && text == *expected, promise);
         }

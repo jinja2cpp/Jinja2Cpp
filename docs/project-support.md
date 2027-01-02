@@ -55,17 +55,36 @@ the 1.3.2 package could not be installed in its default mode), all fixed.
 | [examples-boost.beast](https://github.com/jinja2cpp/examples-boost.beast) | 2020-03-12 | candidate for archive | Links Ws2_32/Mswsock unconditionally, so it does not build on Linux as is; advertising it would need a portability fix first |
 | [tools-cli](https://github.com/jinja2cpp/tools-cli) | 2019-10-09 | candidate for archive | No runnable implementation |
 | [conan-recipes](https://github.com/jinja2cpp/conan-recipes) | 2019-09-01 | candidate for archive | Superseded by ConanCenter's recipe |
-| ConanCenter `jinja2cpp` | versions 1.1.0, 1.2.1, 1.3.2 (checked 2026-12-23) | historical | The 2.0 recipe follows the tag (task 0006, 0397: license MPL-2.0, notices file); registry publication is on the release's postponed list. The README says so |
-| vcpkg | no `jinja2cpp` port (checked 2026-12-23) | not advertised | Do not advertise vcpkg until a maintained port exists; publication follows the tag like Conan's |
-| Homebrew, xrepo, Spack, conda-forge, MSYS2 | recipes in [packaging/](../packaging/README.md), none published | not advertised | Built and checked in CI (packaging.yml); submission follows the 2.0 tag (0622) |
+| ConanCenter `jinja2cpp` | versions 1.1.0, 1.2.1, 1.3.2 (checked 2026-12-31) | historical | The 2.0 recipe is in `packaging/conan/`; publication follows the tag (task 0397: license MPL-2.0, notices file). The README says so |
+| vcpkg | no `jinja2cpp` port (checked 2026-12-31) | not advertised | The port is in `packaging/vcpkg/`; publication follows the tag like Conan's |
+| Homebrew, xrepo, Spack, conda-forge, MSYS2, Bazel | recipes in [packaging/](../packaging/README.md) and `.bcr/`, none published | not advertised | Built and checked in CI (packaging.yml); submission follows the 2.0 tag (0622, 0698) |
 | GitHub Releases | 1.3.2 is the latest | historical until the 2.0 tag | The 2.0 release notes come from CHANGELOG.md |
 | Gitter badge in the README | | unchecked | Gitter rooms moved to Matrix; whether the room is watched is the maintainer's call |
 
 ## Package managers supported for 2.0
 
 From source with CMake (install and `find_package`, or FetchContent/`add_subdirectory`) is the
-supported route at the RC, plus Conan 2 providing the dependencies (`conan-build`). ConanCenter
-and, if someone maintains a port, vcpkg follow the 2.0 tag. Bazel builds are task 0245.
+supported route at the RC, plus Conan 2 providing the dependencies (`conan-build`). The managers
+below have a recipe here that CI builds and consumes (task 0742); each is advertised once its
+registry has accepted it, after the tag ([packaging/SUBMISSIONS.md](../packaging/SUBMISSIONS.md)):
+ConanCenter, vcpkg, the Bazel Central Registry, Homebrew, xrepo, Spack, conda-forge, MSYS2, and
+PyPI for the Python module.
+
+Not supported for 2.0 (decided 2026-12-31, task 0742):
+
+| Route | Why | What a user does |
+|---|---|---|
+| Nix | no recipe or CI job; the toolchain flake of task 0078 builds the project, it is not a package | builds from source; a nixpkgs package from a contributor is welcome |
+| Debian and Fedora | distributions package on their own schedule and policy, with a sponsor or maintainer of theirs | builds from source |
+| AUR | user-maintained by design | builds from source, or an AUR user packages it |
+| A versioned Go module | `bindings/go` is a sample of the C API, without its own tags or compatibility promise | copies the sample |
+
+**Bazel dependencies outside the Registry.** `MODULE.bazel` declares `expected-lite` (not in the
+Registry) and `fast_float` 9.0.1 (the Registry had 8.2.4 on 2026-12-31) as `http_archive` through
+`use_repo_rule`, with integrity hashes and our BUILD files. The Registry's validation has no check
+against this, and CI builds `examples/bazel` against a registry entry made from `.bcr/`. A reviewer
+can still ask for a change; then `fast_float` moves to the Registry's version or both are vendored
+under `bazel/` (task 0698).
 
 ## Chat templates
 

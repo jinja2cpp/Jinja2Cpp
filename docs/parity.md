@@ -18,29 +18,29 @@ Snapshot of `python3 test/parity/generate.py --report` (Jinja2 3.1.6, Nov 2026):
 
 | area | cases | match | output | rejects | accepts | unsupported | platform | crash | tasks |
 |---|---|---|---|---|---|---|---|---|---|
-| autoescape | 219 | 214 | 5 | 0 | 0 | 0 | 0 | 0 | 0724 |
+| autoescape | 220 | 214 | 6 | 0 | 0 | 0 | 0 | 0 | 0724, 0739 |
 | calls | 83 | 82 | 1 | 0 | 0 | 0 | 0 | 0 | 0214 |
 | custom | 28 | 28 | 0 | 0 | 0 | 0 | 0 | 0 |  |
-| errors | 129 | 129 | 0 | 0 | 0 | 0 | 0 | 0 |  |
-| filters | 539 | 538 | 1 | 0 | 0 | 0 | 0 | 0 | 0101 |
+| errors | 132 | 132 | 0 | 0 | 0 | 0 | 0 | 0 |  |
+| filters | 546 | 544 | 2 | 0 | 0 | 0 | 0 | 0 | 0101, 0737 |
 | fuzz | 34 | 34 | 0 | 0 | 0 | 0 | 0 | 0 |  |
 | globals | 108 | 106 | 0 | 2 | 0 | 0 | 0 | 0 | 0178, 0568 |
 | i18n | 73 | 73 | 0 | 0 | 0 | 0 | 0 | 0 |  |
 | literals | 176 | 175 | 0 | 0 | 1 | 0 | 0 | 0 | 0569 |
 | loader | 258 | 256 | 1 | 0 | 1 | 0 | 0 | 0 | 0165, 0494 |
-| methods | 335 | 326 | 4 | 4 | 1 | 0 | 0 | 0 | 0178, 0403, 0587 |
-| operators | 305 | 300 | 0 | 3 | 2 | 0 | 0 | 0 | 0178, 0545 |
+| methods | 339 | 329 | 4 | 5 | 1 | 0 | 0 | 0 | 0178, 0403, 0587, 0765 |
+| operators | 309 | 301 | 1 | 4 | 3 | 0 | 0 | 0 | 0178, 0545, 0745, 0755 |
 | options | 35 | 35 | 0 | 0 | 0 | 0 | 0 | 0 |  |
 | output | 38 | 38 | 0 | 0 | 0 | 0 | 0 | 0 |  |
 | policies | 43 | 43 | 0 | 0 | 0 | 0 | 0 | 0 |  |
 | sequences | 47 | 47 | 0 | 0 | 0 | 0 | 0 | 0 |  |
 | statements | 1068 | 1046 | 21 | 1 | 0 | 0 | 0 | 0 | 0165, 0214, 0366, 0390, 0399, 0446, 0545, 0675, 0716, 0736 |
-| string_filters | 544 | 544 | 0 | 0 | 0 | 0 | 0 | 0 |  |
-| subscripts | 168 | 167 | 0 | 1 | 0 | 0 | 0 | 0 | 0536 |
-| tests | 95 | 92 | 2 | 1 | 0 | 0 | 0 | 0 | 0101, 0653 |
-| undefined | 168 | 168 | 0 | 0 | 0 | 0 | 0 | 0 |  |
+| string_filters | 551 | 551 | 0 | 0 | 0 | 0 | 0 | 0 |  |
+| subscripts | 185 | 183 | 0 | 2 | 0 | 0 | 0 | 0 | 0536, 0764 |
+| tests | 96 | 92 | 3 | 1 | 0 | 0 | 0 | 0 | 0101, 0653, 0755 |
+| undefined | 170 | 170 | 0 | 0 | 0 | 0 | 0 | 0 |  |
 | whitespace | 59 | 59 | 0 | 0 | 0 | 0 | 0 | 0 |  |
-| **total** | **4552** | **4500** | **35** | **12** | **5** | **0** | **0** | **0** | |
+| **total** | **4598** | **4538** | **39** | **15** | **6** | **0** | **0** | **0** | |
 
 *output*: both render, text differs. *rejects*: C++ errors on a valid template.
 *accepts*: C++ renders a template Jinja2 rejects. *unsupported*: needs an Environment
@@ -148,6 +148,7 @@ repr look the same.
 | `/` always returns float | ✅ | `div_exact` | |
 | `//`, `%` with negatives floor (ints and floats) | ✅ | `floordiv_negative`, `mod_negative` | |
 | `**` right-associative | ✅ | `pow_right_assoc` | |
+| `**` with a negative base | 🟡 deliberate: `(-2) ** x` is the power of -2 (Jinja2's compiled code drops the parentheses of a folded constant and gives `-(2 ** x)`); a fractional power raises (Python gives a complex number) | `pow_folded_negative_base`, `pow_negative_base_fraction` | 0745 |
 | Division by zero raises | ✅ | `div_by_zero`, `floordiv_by_zero`, `mod_by_zero` | |
 | Big integers | 🟡 build option: exact with a backend (`-DJINJA2CPP_WITH_BIGINT=boost`, or `TemplateEnv::SetBigIntBackend`); the default build raises IntegerOutOfRange when arithmetic leaves int64 | `int_overflow_mul`, `int_big_pow` | 0178 |
 | `str * int`, `int * str`, `bool` as an int (`1 + true`) | ✅ | `string_times`, `int_times_string`, `int_plus_bool` | |
@@ -173,7 +174,7 @@ repr look the same.
 | `a.b`, `a['b']`, nested, variable keys | ✅ | `dot_attr`, `item_attr`, `nested_*` | |
 | Negative index on lists and strings | ✅ | `index_negative`, `index_string_negative` | |
 | String index counts code points, not bytes | ✅ | `sequences.utf8_index` | |
-| Slices `[a:b:c]` on lists, tuples and strings; step 0 and non-integer bounds raise | ✅ | `slice_*` | |
+| Slices `[a:b:c]` on lists, tuples and strings; step 0 and non-integer bounds raise (a literal one that is printed, itself or through filters and tests, gives undefined as in Jinja2; one inside an operator or a statement raises, 0764) | ✅ | `slice_*` | 0747 |
 | `l.0` | ✅ | `dot_index*` | |
 | Subscript after a literal or call (`'abc'[0]`, `range(5)[2]`) | ✅ | `string_literal_index`, `subscript_on_call` | |
 | Missing attribute of undefined raises | ✅ | `missing_nested_attr` | |
@@ -241,7 +242,7 @@ itself prints `[...]`, all as in Python (`operators.dict_views_repr`, `methods.c
 | `safe`, `forceescape` | ✅ mark the result as Markup | `safe*`, `forceescape`, `autoescape.*` | |
 | `float`, `int` | ✅ within the int64 range, Unicode digits and spaces as in Python; beyond int64 `int` gives the default (deliberate) | `float*`, `int*` | 0015 |
 | `format` | ✅ printf-style only, as in Python (2.0 dropped the C++ `{}` syntax; use `'{}'.format(x)`) | `format_*` | |
-| `groupby` | ✅ | `groupby*` | |
+| `groupby` | ✅; 🟡 deliberate: one NaN object used twice makes two groups (floats here have no identity) | `groupby*` | 0737 |
 | `join` | ✅ numbers and other non-strings are converted with `str()` | `join_numbers` | |
 | `length` | ✅ on strings (code points) and dicts | `length`, `sequences.utf8_length` | |
 | `list` | ✅ on strings | `list_string` | |
@@ -289,6 +290,7 @@ Jinja2 (0233).
 | `macro.name`, `macro.arguments`, `catch_kwargs`, `catch_varargs`, `caller` | ✅ | `macro_name`, `macro_catch_flags`, `caller_attributes` | |
 | Names in a macro resolve where it is defined; defaults see later reassignments | ✅ | `macro_body_lexical_scope`, `macro_default_reassigned_global` | |
 | `filter` blocks, `raw`, comments | ✅ | `filter_block*`, `raw` | |
+| `include ... without context` in a block `set`, a `filter` block or a macro | 🟡 deliberate: the text goes where the tag is, as with context; Jinja2 writes it straight to the template's output, past the body around it | `include_without_context_in_*` | 0736 |
 | `do` | ✅ | `do` | |
 | `autoescape` block | ✅ | `autoescape_block*`, `autoescape.block_*` | |
 
@@ -406,7 +408,7 @@ file and every consumer reads it from there:
 | What | Pinned in | Read by |
 |---|---|---|
 | Python minor version (3.12, Unicode 15.0) | `.python-version` | the five workflows through `python-version-file`; `scripts/gen_unicode_printable.py` and `gen_unicode_names.py` (`ORACLE_PYTHON`); `JINJA2CPP_ORACLE_PYTHON` in `jinja2cpp/version.h`; `sbom/components.json` evidence |
-| Jinja2 (3.1.6) and MarkupSafe (3.0.3) | `test/parity/requirements.txt` | `test/parity/generate.py`; `JINJA2CPP_ORACLE_JINJA2` in `jinja2cpp/version.h`; the workflows' `pip install -r` |
+| Jinja2 (3.1.6) and MarkupSafe (3.0.4) | `test/parity/requirements.txt` | `test/parity/generate.py`; `JINJA2CPP_ORACLE_JINJA2` in `jinja2cpp/version.h`; the workflows' `pip install -r` |
 
 `jinja2cpp/version.h` exposes `JINJA2CPP_ORACLE_PYTHON` (`"3.12"`) and `JINJA2CPP_ORACLE_JINJA2`
 (`"3.1.6"`) as string macros, so a consumer can see which Python and Jinja2 the build

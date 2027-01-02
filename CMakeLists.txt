@@ -705,6 +705,10 @@ set(JINJA2CPP_PC_LIBS_PRIVATE "")
 if (JINJA2CPP_CONFIG_DEPS_MODE STREQUAL "internal")
     set(JINJA2CPP_PC_REQUIRES_PRIVATE "fmt")
 else ()
+    # A static library's consumer links fmt itself, in these modes the packager's (docs/tasks/0742)
+    if (NOT JINJA2CPP_BUILD_SHARED)
+        set(JINJA2CPP_PC_REQUIRES_PRIVATE "fmt")
+    endif ()
     # nonstd/expected.hpp is included by the public headers and an external package does not carry it
     # (docs/tasks/0680). The pkg-config consumer gets the include directory expected-lite was found in,
     # unless that is a compiler default; a distribution whose expected-lite ships a .pc can name the
@@ -765,6 +769,7 @@ if (JINJA2CPP_BUILD_TESTS)
         test/public_host_object_test.cpp
         test/public_sandbox_policy_test.cpp
         test/sandbox_policy_test.cpp
+        test/shared_value_test.cpp
         test/stable_sort_values_test.cpp
         test/i18n_test.cpp
         test/limits_test.cpp
@@ -872,7 +877,17 @@ if (JINJA2CPP_BUILD_TESTS)
 
     add_dependencies(jinja2cpp_tests CopyTestData)
 
-    add_test(NAME jinja2cpp_tests COMMAND jinja2cpp_tests --gtest_filter=-Parity*:ChatTemplate*)
+    # The unit tests in four parts (gtest's sharding), so that `ctest --parallel` spreads them over the cores
+    # (docs/tasks/0162). Tests that compare times, or that share files in test_data/, run alone in the serial part
+    set(JINJA2CPP_SERIAL_TESTS "LimitsScalingTest.*:Limits/LongStepTest.*:LimitsEnvTest.RenderTime:ErrorsLongLineTest.*:FilesystemHandlerTest.*")
+    foreach (_shard RANGE 3)
+        add_test(NAME jinja2cpp_tests_${_shard}
+            COMMAND jinja2cpp_tests "--gtest_filter=-Parity*:ChatTemplate*:${JINJA2CPP_SERIAL_TESTS}")
+        set_tests_properties(jinja2cpp_tests_${_shard} PROPERTIES
+            ENVIRONMENT "GTEST_TOTAL_SHARDS=4;GTEST_SHARD_INDEX=${_shard}")
+    endforeach ()
+    add_test(NAME jinja2cpp_tests_serial COMMAND jinja2cpp_tests "--gtest_filter=${JINJA2CPP_SERIAL_TESTS}")
+    set_tests_properties(jinja2cpp_tests_serial PROPERTIES RUN_SERIAL TRUE)
 
     # Differential corpus against Python Jinja2, see test/parity/README.md
     add_test(NAME jinja2cpp_parity COMMAND jinja2cpp_tests --gtest_filter=Parity*)
@@ -1028,7 +1043,9 @@ if(JINJA2CPP_INSTALL)
     # chosen through JINJA2CPP_MSVC_RUNTIME_TYPE); the package file refuses a consumer of the
     # other kind at configure time (docs/tasks/0667)
     set(JINJA2CPP_PACKAGE_MSVC_RUNTIME "")
-    if (JINJA2CPP_MSVC_RUNTIME_LIBRARY MATCHES "^MultiThreaded")
+    # A caller's value may be a generator expression that only the build resolves (vcpkg's ends in one
+    # for the DLL suffix): then the kind is left empty and nothing is refused (docs/tasks/0742)
+    if (JINJA2CPP_MSVC_RUNTIME_LIBRARY MATCHES "^MultiThreaded(Debug|\\$<\\$<CONFIG:Debug>:Debug>)?(DLL)?$")
         if (JINJA2CPP_MSVC_RUNTIME_LIBRARY MATCHES "DLL$")
             set(JINJA2CPP_PACKAGE_MSVC_RUNTIME "dll")
         else ()

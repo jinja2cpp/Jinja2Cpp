@@ -7,12 +7,15 @@
 
 #include <gtest/gtest.h>
 
+#include <atomic>
 #include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <type_traits>
 #include <utility>
+#include <vector>
 
 // The rendering rows live in the conformance suite (conformance.h), which runs them on both nlohmann types; this
 // file keeps what is specific to the binding: its traits, its pointer overloads of Reflect (docs/tasks/0311)
@@ -36,6 +39,70 @@ TEST(NlohmannJsonOwnershipTest, ConstSharedPtrLvalueKeepsTheDocumentAlive)
 
     view.reset();
     EXPECT_TRUE(weak.expired());
+}
+
+// The view never changes a shared document, even when it drops the last reference: a weak_ptr may be locked on another
+// thread meanwhile. The deleter runs once no pointer reaches the document, and sees it whole (task 0769)
+TEST(NlohmannJsonOwnershipTest, LastViewLeavesTheSharedDocumentWhole)
+{
+    const auto base = nlohmann::json::parse(R"({"a": [1, 2, {"b": "kept"}]})");
+    nlohmann::json atDelete;
+    bool deleted = false;
+    std::shared_ptr<nlohmann::json> doc(new nlohmann::json(base), [&atDelete, &deleted](nlohmann::json* owned) {
+        atDelete = *owned;
+        deleted = true;
+        delete owned;
+    });
+    std::optional<jinja2::Value> view = jinja2::Reflect(std::move(doc));
+    EXPECT_FALSE(deleted);
+    view.reset();
+    EXPECT_TRUE(deleted);
+    EXPECT_EQ(base, atDelete);
+}
+
+// A pointer that does not own the document (an aliasing one, a no-op deleter) leaves it to its owner (task 0769)
+TEST(NlohmannJsonOwnershipTest, LastViewLeavesADocumentOwnedElsewhereWhole)
+{
+    const auto base = nlohmann::json::parse(R"({"a": [1, 2, 3]})");
+    nlohmann::json doc = base;
+    auto owner = std::make_shared<int>(0);
+    std::shared_ptr<nlohmann::json> alias(owner, &doc);
+    owner.reset(); // `alias` holds the last reference to it
+    jinja2::Reflect(std::move(alias));
+    EXPECT_EQ(base, doc);
+    jinja2::Reflect(std::shared_ptr<nlohmann::json>(&doc, [](nlohmann::json*) {}));
+    EXPECT_EQ(base, doc);
+}
+
+// A host's cache locks its weak_ptr while the last Value drops: it gets nothing or the whole document (task 0769)
+TEST(NlohmannJsonOwnershipTest, WeakPtrLockedWhileTheLastViewDrops)
+{
+    const nlohmann::json base(nlohmann::json::array_t(200, 1));
+    for (int round = 0; round < 200; ++round)
+    {
+        auto doc = std::make_shared<nlohmann::json>(base);
+        const std::weak_ptr<nlohmann::json> cache = doc;
+        std::optional<jinja2::Value> view = jinja2::Reflect(std::move(doc));
+        std::atomic<bool> ready{ false };
+        std::atomic<bool> start{ false };
+        std::shared_ptr<nlohmann::json> locked;
+        std::thread reader([&] {
+            ready = true;
+            while (!start)
+            {
+                std::this_thread::yield();
+            }
+            locked = cache.lock();
+        });
+        while (!ready)
+        {
+            std::this_thread::yield();
+        }
+        start = true;
+        view.reset();
+        reader.join();
+        ASSERT_TRUE(!locked || *locked == base) << "round " << round;
+    }
 }
 
 TEST(NlohmannJsonOwnershipTest, NullPointerIsAnEmptyValue)
@@ -156,8 +223,8 @@ TYPED_TEST(NlohmannReleaseTest, WideAndDeepDocuments)
     EXPECT_TRUE(deep.is_array());
 }
 
-// The view of a std::shared_ptr empties the document only when it held the last reference to it
-TEST(NlohmannJsonOwnershipTest, SharedDocumentIsEmptiedOnlyByTheLastReference)
+// The view of a std::shared_ptr leaves the document to its other owners, and destroys it with the last reference
+TEST(NlohmannJsonOwnershipTest, SharedDocumentDiesWithTheLastReference)
 {
     const auto* const text = R"({"a": [1, 2]})";
     auto doc = std::make_shared<nlohmann::json>(nlohmann::json::parse(text));
@@ -172,6 +239,30 @@ TEST(NlohmannJsonOwnershipTest, SharedDocumentIsEmptiedOnlyByTheLastReference)
     EXPECT_EQ("1,2", tpl.RenderAsString(jinja2::ValuesMap{ { "j", *view } }).value());
     view.reset();
     EXPECT_TRUE(weak.expired());
+}
+
+// ordered_json keeps its members in a vector: the view of a large object indexes them (docs/tasks/0732)
+TEST(NlohmannJsonOrderedTest, LargeObjectFindsEveryKey)
+{
+    nlohmann::ordered_json doc = nlohmann::ordered_json::object();
+    for (int idx = 999; idx >= 0; --idx)
+    {
+        doc["k" + std::to_string(idx)] = idx;
+    }
+    const nlohmann::ordered_json same = doc;
+    const jinja2::ValuesMap params{ { "d", jinja2::Reflect(&doc) }, { "e", jinja2::Reflect(&same) } };
+    jinja2::Template tpl;
+    ASSERT_TRUE(tpl.Load("{% set ns = namespace(n=0) %}{% for k in d %}{% set ns.n = ns.n + d[k] %}{% endfor %}{{ ns.n }}|{{ d == e }}|{{ d.k7 }}|{{ 'k1000' in d }}"));
+    EXPECT_EQ("499500|True|7|False", tpl.RenderAsString(params).value());
+
+    // The document changes between two renders of one view: a key it has now is found, and an array has no keys
+    doc.erase("k50");
+    doc["renamed"] = 7;
+    ASSERT_TRUE(tpl.Load("{{ d.renamed }}|{{ 'renamed' in d }}|{{ d.k50 is defined }}"));
+    EXPECT_EQ("7|True|False", tpl.RenderAsString(params).value());
+    doc = std::vector<int>(1000);
+    ASSERT_TRUE(tpl.Load("{{ d.k7 is defined }}"));
+    EXPECT_EQ("False", tpl.RenderAsString(params).value());
 }
 
 // The nlohmann traits are viewable and copyable

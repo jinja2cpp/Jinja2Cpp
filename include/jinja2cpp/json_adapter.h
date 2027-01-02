@@ -16,28 +16,20 @@
 #include <nonstd/expected.hpp>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <memory>
 #include <new>
+#include <numeric>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <type_traits>
 #include <utility>
 #include <vector>
-
-// GCC and Clang each say it their own way (ReleasedSharedDoc, as src/shared_owner.h)
-#ifdef __SANITIZE_THREAD__
-#define JINJA2CPP_JSON_ADAPTER_TSAN 1
-#endif
-#ifdef __has_feature
-#if __has_feature(thread_sanitizer)
-#define JINJA2CPP_JSON_ADAPTER_TSAN 1
-#endif
-#endif
 
 namespace jinja2
 {
@@ -95,21 +87,34 @@ using JsonResult = nonstd::expected<T, std::string>;
  * static void Copy(const Json& from, Json& to);   // the copy Reflect makes of a non-const lvalue, with Release
  * ```
  * `Release` is for a library whose destructor allocates in a `noexcept` path, where running out of memory ends the
- * process (nlohmann::json, docs/tasks/0487). The view calls it on a document it owns (from an rvalue, a copied
- * lvalue, or a `std::shared_ptr` the view holds the last reference to) just before destroying it, and on the copy
- * of a document that ran out of memory; it must not allocate, and it leaves `doc` a document whose destructor does
- * not allocate (it may stop short on a pathological document, to bound its work). `Copy` builds `to` (default-constructed) from `from`; when it throws, `to` holds part of the copy,
- * which `Release` then empties. Without `Copy`, the view copy-assigns. A view of a `std::shared_ptr` empties the
- * document when the last `Value` drops while the view holds the last reference to it: do not lock a
- * `std::weak_ptr` to such a document while that happens. Such a pointer must own the document: one with a no-op
- * deleter or an aliasing one, over a document owned elsewhere, would empty that document; reflect it by
- * `const Json*` or by const reference, which the view never empties.
+ * process (nlohmann::json, docs/tasks/0487). The view calls it on a document it owns (from an rvalue or a copied
+ * lvalue) just before destroying it, and on the copy of a document that ran out of memory; it must not allocate, and
+ * it leaves `doc` a document whose destructor does not allocate (it may stop short on a pathological document, to
+ * bound its work). `Copy` builds `to` (default-constructed) from `from`; when it throws, `to` holds part of the copy,
+ * which `Release` then empties. Without `Copy`, the view copy-assigns. The view never empties a document given as a
+ * `std::shared_ptr`: a `std::weak_ptr` may be locked on another thread at any time, and no check of the count rules
+ * that out (docs/tasks/0769). A host that wants `Release` for such a document calls it in the pointer's deleter, which
+ * runs when no pointer can reach the document any more:
+ * ```c++
+ * std::shared_ptr<Json>(new Json(std::move(doc)), [](Json* p) { JsonTraits<Json>::Release(*p); delete p; });
+ * ```
  * Random access, which \ref Reflect needs and \ref ToValue does not:
  * ```c++
  * static std::size_t Size(Node);                  // items of an array or members of an object
  * static Node At(Node, std::size_t i);            // item i < Size(node) of an array, O(1)
  * static std::optional<Node> Find(Node, std::string_view key);  // must not keep `key`
+ * static std::pair<std::string_view, Node> MemberAt(Node, std::size_t i);  // optional: member i < Size(node) of an
+ *                                                 // object in ForEachMember's order, O(1); the key lives as the Node
  * ```
+ * Give `MemberAt`, with `Identity`, for a library whose `Find` reads the members one by one, as `nlohmann::ordered_json`
+ * does: a large object is then indexed after its first few lookups, so that reading every key does not take time
+ * quadratic in their number. A library that finds a key fast needs none. `Find` must give the first of a repeated key. The
+ * value \ref Reflect returns keeps the indexes for all views read from it, of up to 1024 objects with 64 members or more:
+ * 4 bytes for each member, which `RenderLimits::maxRenderMemory` does not count; a callable that hands out one document
+ * should return one such value, not reflect it anew. An object of a borrowed document that changed is indexed again, 8
+ * times at most. A key that is not there is looked up with `Find` each time, as the document may have changed. A change
+ * that repeats a key in an indexed object, and keeps its size, may give a later member of that key until the object is
+ * indexed again: only reading all members would show it.
  * Forward-only traits (a parser that reads the input as it goes) may return `JsonResult<T>` instead of `T` from any
  * function, and `JsonResult<void>` from `ForEach*`; \ref ToValue reports the message as `ErrorCode::DataReadError`.
  * Such traits support only \ref ToValue; the view has no way to report an error, so traits whose `Kind` or `At`
@@ -284,6 +289,15 @@ struct HasFind<J, std::void_t<decltype(Traits<J>::Find(std::declval<NodeOf<J>>()
 {
 };
 
+template<typename J, typename = void>
+struct HasMemberAt : std::false_type
+{
+};
+template<typename J>
+struct HasMemberAt<J, std::void_t<decltype(Traits<J>::MemberAt(std::declval<NodeOf<J>>(), std::size_t{}))>> : std::true_type
+{
+};
+
 // The view calls every function without an error channel
 template<typename J, typename = void>
 struct HasPlainScalars : std::false_type
@@ -381,40 +395,6 @@ struct ReleasedDoc
     J doc;
 };
 
-//! A shared document the view holds; emptied by JsonTraits::Release when the view drops the last reference to it
-template<typename J>
-struct ReleasedSharedDoc
-{
-    explicit ReleasedSharedDoc(std::shared_ptr<J> shared) noexcept
-        : doc(std::move(shared))
-    {
-    }
-    ReleasedSharedDoc(const ReleasedSharedDoc&) = delete;
-    ReleasedSharedDoc(ReleasedSharedDoc&&) = delete;
-    ReleasedSharedDoc& operator=(const ReleasedSharedDoc&) = delete;
-    ReleasedSharedDoc& operator=(ReleasedSharedDoc&&) = delete;
-    ~ReleasedSharedDoc() { ReleaseIfLast(doc); }
-
-    static void ReleaseIfLast(const std::shared_ptr<J>& shared) noexcept
-    {
-        if (!shared || shared.use_count() != 1) // use_count: a relaxed load, ordered by the fence below
-        {
-            return;
-        }
-        // The last other owner's drop is a release decrement; the acquire fence orders its reads before the drain,
-        // as src/shared_owner.h does (docs/tasks/0339). TSan does not model fences: drop a copy instead, an acq_rel
-        // decrement of the same count
-#ifdef JINJA2CPP_JSON_ADAPTER_TSAN
-        std::shared_ptr<J>(shared).reset();
-#else
-        std::atomic_thread_fence(std::memory_order_acquire);
-#endif
-        Traits<J>::Release(*shared);
-    }
-
-    std::shared_ptr<J> doc;
-};
-
 template<typename J, typename = void>
 struct IsHandle : std::false_type
 {
@@ -466,7 +446,8 @@ Value ReflectJson(std::shared_ptr<const void> owner, const Json& node);
 
 namespace detail::json
 {
-//! A node, and the owner that keeps its document alive (empty when the caller does)
+//! A node, and the owner that keeps its document alive (empty when the caller does). For traits with `MemberAt` the
+//! owner is a SharedIndexes, which holds the document's own (RootRef)
 template<typename J>
 struct Ref
 {
@@ -474,8 +455,292 @@ struct Ref
     std::shared_ptr<const void> owner;
 };
 
+/*!
+ * \brief The indexes of a document's large objects, for traits with `MemberAt`, whose `Find` scans (docs/tasks/0732)
+ *
+ * One for each value \ref Reflect gives, shared by every view read from it, so that `d.big[key]` finds the index an
+ * earlier `d.big` had built. An index is made once and kept as long as the views are: for one such
+ * value they are bounded by the document, whatever a template reads and keeps. An object is indexed once lookups have read its members
+ * several times over, so the sort costs no more than a constant times the scans. An index holds the members' positions
+ * in the order of their keys, and every answer is read from the document: one that changed since can make the index miss
+ * a key, not give a member of another key.
+ *
+ * Threads share it without a lock: what is published here is only ever added to, and freed with the last view.
+ */
 template<typename J>
-Value MakeValue(const Ref<J>& ref);
+class SharedIndexes
+{
+public:
+    //! Smaller objects are scanned
+    static constexpr std::size_t MinSize = 64;
+
+    explicit SharedIndexes(std::shared_ptr<const void> docOwner)
+        : owner(std::move(docOwner))
+    {
+    }
+    SharedIndexes(const SharedIndexes&) = delete;
+    SharedIndexes(SharedIndexes&&) = delete;
+    SharedIndexes& operator=(const SharedIndexes&) = delete;
+    SharedIndexes& operator=(SharedIndexes&&) = delete;
+    ~SharedIndexes()
+    {
+        for (auto& bucket : m_buckets)
+        {
+            for (std::unique_ptr<Entry> entry(bucket.load(std::memory_order_acquire)); entry;)
+            {
+                const std::unique_ptr<const Order> order(entry->order.load(std::memory_order_acquire));
+                entry.reset(entry->next);
+            }
+        }
+    }
+
+    //! `Traits::Find` of an object of `size` members
+    [[nodiscard]] std::optional<NodeOf<J>> Find(const NodeOf<J>& node, std::size_t size, std::string_view name) const
+    {
+        // A borrowed document may have another value at the address by now
+        if (size > UINT32_MAX || Traits<J>::Kind(node) != JsonKind::Object)
+        {
+            return Traits<J>::Find(node, name);
+        }
+        const void* identity = Traits<J>::Identity(node);
+        Entry* entry = FindEntry(BucketOf(identity).load(std::memory_order_acquire), nullptr, identity);
+        const Order* order = entry ? entry->order.load(std::memory_order_acquire) : nullptr;
+        if (!order || order->stale.load(std::memory_order_relaxed))
+        {
+            return Scan(node, entry, size, name);
+        }
+        if (order->positions.size() == size)
+        {
+            if (auto found = Search(node, order->positions, name))
+            {
+                return found;
+            }
+        }
+        auto found = Traits<J>::Find(node, name);
+        if (found || order->positions.size() != size)
+        {
+            order->stale.store(true, std::memory_order_relaxed); // the document changed
+        }
+        return found;
+    }
+
+    const std::shared_ptr<const void> owner; //!< keeps the document alive; empty for a borrowed one
+
+private:
+    using Positions = std::vector<std::uint32_t>;
+    struct Order
+    {
+        Positions positions;
+        std::unique_ptr<const Order> previous; // of the document before it changed: another thread may be reading it
+        std::uint32_t generation = 0;
+        mutable std::atomic<bool> stale{ false };
+    };
+    struct Entry
+    {
+        const void* identity = nullptr;
+        Entry* next = nullptr;
+        std::atomic<std::uint64_t> membersRead{ 0 }; // by the scans since the last index
+        std::atomic<const Order*> order{ nullptr };
+    };
+    // The members the scans read before an index is made, in sizes of the object: about what the sort costs
+    static constexpr std::uint64_t ScansBeforeIndex = 8;
+    // A shorter scan is as cheap as a small object's and is not counted: many objects read once each need no entries
+    static constexpr std::size_t MinCountedScan = 32;
+    // The objects of a document that are indexed; the others are scanned
+    static constexpr std::uint32_t MaxEntries = 1024;
+    // The times an object of a borrowed document is indexed anew after changes; then it is scanned
+    static constexpr std::uint32_t MaxGenerations = 8;
+
+    //! Shorter keys first: most keys then compare by their length alone
+    static int CompareKeys(std::string_view lhs, std::string_view rhs)
+    {
+        if (lhs.size() != rhs.size())
+        {
+            return lhs.size() < rhs.size() ? -1 : 1;
+        }
+        return lhs.compare(rhs);
+    }
+
+    //! The member under `name` by a binary search. Not std::lower_bound: the positions of a document that changed may be
+    //! in no order, which its checked builds refuse
+    [[nodiscard]] static std::optional<NodeOf<J>> Search(const NodeOf<J>& node, const Positions& positions, std::string_view name)
+    {
+        std::size_t first = 0;
+        std::size_t last = positions.size();
+        while (first < last)
+        {
+            const std::size_t middle = first + ((last - first) / 2);
+            if (CompareKeys(Traits<J>::MemberAt(node, positions[middle]).first, name) < 0)
+            {
+                first = middle + 1;
+            }
+            else
+            {
+                last = middle;
+            }
+        }
+        if (first < positions.size())
+        {
+            auto member = Traits<J>::MemberAt(node, positions[first]);
+            if (member.first == name)
+            {
+                return std::move(member.second);
+            }
+        }
+        return std::nullopt;
+    }
+
+    //! Reads the members up to the one under `name`, and indexes the object once that has been done often enough
+    [[nodiscard]] std::optional<NodeOf<J>> Scan(const NodeOf<J>& node, Entry* entry, std::size_t size, std::string_view name) const
+    {
+        std::optional<NodeOf<J>> found;
+        std::size_t membersRead = 0;
+        while (membersRead < size && !found)
+        {
+            auto member = Traits<J>::MemberAt(node, membersRead);
+            ++membersRead;
+            if (member.first == name)
+            {
+                found.emplace(std::move(member.second));
+            }
+        }
+        if (membersRead < MinCountedScan)
+        {
+            return found;
+        }
+        if (!entry)
+        {
+            entry = AddEntry(Traits<J>::Identity(node));
+        }
+        if (entry && entry->membersRead.fetch_add(membersRead, std::memory_order_relaxed) + membersRead >= ScansBeforeIndex * size)
+        {
+            // The other threads go on scanning until the index is there, or until it is due again if making it fails
+            entry->membersRead.store(0, std::memory_order_relaxed);
+            MakeOrder(node, *entry, size);
+        }
+        return found;
+    }
+
+    static void MakeOrder(const NodeOf<J>& node, Entry& entry, std::size_t size)
+    {
+        const Order* previous = entry.order.load(std::memory_order_acquire);
+        if (previous && (!previous->stale.load(std::memory_order_relaxed) || previous->generation == MaxGenerations))
+        {
+            return;
+        }
+        auto order = std::make_unique<Order>();
+        order->positions.resize(size);
+        std::iota(order->positions.begin(), order->positions.end(), std::uint32_t{ 0 });
+        // A repeated key: the first member, as Find gives
+        std::sort(order->positions.begin(), order->positions.end(), [&node](std::uint32_t lhs, std::uint32_t rhs) {
+            const int cmp = CompareKeys(Traits<J>::MemberAt(node, lhs).first, Traits<J>::MemberAt(node, rhs).first);
+            return cmp != 0 ? cmp < 0 : lhs < rhs;
+        });
+        order->generation = previous ? previous->generation + 1 : 0;
+        order->previous.reset(previous);
+        const Order* expected = previous;
+        if (entry.order.compare_exchange_strong(expected, order.get(), std::memory_order_acq_rel, std::memory_order_acquire))
+        {
+            static_cast<void>(order.release()); // the entry owns it
+        }
+        else
+        {
+            static_cast<void>(order->previous.release()); // another thread was first, and its index owns that one
+        }
+    }
+
+    [[nodiscard]] std::atomic<Entry*>& BucketOf(const void* identity) const
+    {
+        // The low bits of an address are its alignment, and near objects differ in the next ones
+        const auto address = reinterpret_cast<std::uintptr_t>(identity); // NOLINT(cppcoreguidelines-pro-type-reinterpret-cast): hashed, never read
+        return m_buckets[((address >> 4) ^ (address >> 9) ^ (address >> 14)) % m_buckets.size()];
+    }
+
+    //! The entry of the object at `identity`, made now unless another thread did; null when there are too many
+    [[nodiscard]] Entry* AddEntry(const void* identity) const
+    {
+        if (m_entries.load(std::memory_order_relaxed) >= MaxEntries)
+        {
+            return nullptr;
+        }
+        auto& bucket = BucketOf(identity);
+        auto entry = std::make_unique<Entry>();
+        entry->identity = identity;
+        // Another thread may have added this object's since the caller looked
+        const Entry* searched = nullptr;
+        entry->next = bucket.load(std::memory_order_acquire);
+        do
+        {
+            if (Entry* added = FindEntry(entry->next, searched, identity))
+            {
+                return added;
+            }
+            searched = entry->next;
+        } while (!bucket.compare_exchange_weak(entry->next, entry.get(), std::memory_order_acq_rel, std::memory_order_acquire));
+        m_entries.fetch_add(1, std::memory_order_relaxed);
+        return entry.release();
+    }
+
+    [[nodiscard]] static Entry* FindEntry(Entry* first, const Entry* last, const void* identity)
+    {
+        while (first != last && first->identity != identity)
+        {
+            first = first->next;
+        }
+        return first != last ? first : nullptr;
+    }
+
+    mutable std::array<std::atomic<Entry*>, 32> m_buckets{};
+    mutable std::atomic<std::uint32_t> m_entries{ 0 };
+};
+
+//! The indexes a view of traits with `MemberAt` shares
+template<typename J>
+const SharedIndexes<J>& IndexesOf(const Ref<J>& ref)
+{
+    return *static_cast<const SharedIndexes<J>*>(ref.owner.get());
+}
+
+//! The reference \ref Reflect starts from; the views read from it copy its owner
+template<typename J>
+Ref<J> RootRef(NodeOf<J> node, std::shared_ptr<const void> owner)
+{
+    if constexpr (HasMemberAt<J>::value)
+    {
+        static_assert(HasIdentity<J>::value, "JsonTraits<Json>::MemberAt needs JsonTraits<Json>::Identity");
+        static_assert(std::is_same_v<decltype(Traits<J>::MemberAt(node, std::size_t{})), std::pair<std::string_view, NodeOf<J>>>,
+                      "JsonTraits<Json>::MemberAt returns std::pair<std::string_view, Node>");
+        const JsonKind kind = Traits<J>::Kind(node);
+        if (kind == JsonKind::Object || kind == JsonKind::Array)
+        {
+            owner = std::make_shared<const SharedIndexes<J>>(std::move(owner));
+        }
+    }
+    return Ref<J>{ std::move(node), std::move(owner) };
+}
+
+//! IJsonNode::KeepsDocument of a view
+template<typename J>
+bool KeepsDocumentOf(const Ref<J>& ref) noexcept
+{
+    if constexpr (HasMemberAt<J>::value)
+    {
+        return static_cast<bool>(IndexesOf<J>(ref).owner);
+    }
+    else
+    {
+        return static_cast<bool>(ref.owner);
+    }
+}
+
+//! The value of a node: only that of an array or an object copies the owner, whose count all threads share
+template<typename J>
+Value MakeValue(const NodeOf<J>& node, const std::shared_ptr<const void>& owner);
+template<typename J>
+Value MakeValue(const Ref<J>& ref)
+{
+    return MakeValue<J>(ref.node, ref.owner);
+}
 
 template<typename N, typename = void>
 struct IsEqualityComparable : std::false_type
@@ -578,15 +843,15 @@ public:
     }
 
     [[nodiscard]] size_t GetSize() const override { return Traits<J>::Size(m_ref.node); }
-    [[nodiscard]] bool Contains(std::string_view name) const override { return Traits<J>::Find(m_ref.node, name).has_value(); }
+    [[nodiscard]] bool Contains(std::string_view name) const override { return FindMember(name).has_value(); }
     [[nodiscard]] std::optional<Value> Find(std::string_view name) const override
     {
-        auto child = Traits<J>::Find(m_ref.node, name);
+        auto child = FindMember(name);
         if (!child)
         {
             return std::nullopt;
         }
-        return MakeValue<J>(Ref<J>{ *child, m_ref.owner });
+        return MakeValue<J>(*child, m_ref.owner);
     }
     [[nodiscard]] std::vector<std::string> GetKeys() const override
     {
@@ -605,7 +870,7 @@ public:
         std::vector<std::pair<Value, Value>> items;
         items.reserve(Traits<J>::Size(m_ref.node));
         Traits<J>::ForEachMember(m_ref.node, [this, &items](auto&& key, auto&& child) {
-            items.emplace_back(Value(std::string(std::string_view(key))), MakeValue<J>(Ref<J>{ child, m_ref.owner }));
+            items.emplace_back(Value(std::string(std::string_view(key))), MakeValue<J>(child, m_ref.owner));
             return true;
         });
         return items;
@@ -613,7 +878,7 @@ public:
     // A null member is none and a missing key undefined, as in Python
     [[nodiscard]] bool EmptyIsNone() const override { return true; }
     [[nodiscard]] const void* NodeIdentity() const noexcept override { return NodeIdentityOf<J>(m_ref.node); }
-    [[nodiscard]] bool KeepsDocument() const noexcept override { return static_cast<bool>(m_ref.owner); }
+    [[nodiscard]] bool KeepsDocument() const noexcept override { return KeepsDocumentOf(m_ref); }
     [[nodiscard]] bool IsEqual(const IComparable& other) const override
     {
         const auto* val = dynamic_cast<const ObjectAccessor*>(&other);
@@ -621,6 +886,18 @@ public:
     }
 
 private:
+    [[nodiscard]] std::optional<NodeOf<J>> FindMember(std::string_view name) const
+    {
+        if constexpr (HasMemberAt<J>::value)
+        {
+            if (const std::size_t size = Traits<J>::Size(m_ref.node); size >= SharedIndexes<J>::MinSize)
+            {
+                return IndexesOf<J>(m_ref).Find(m_ref.node, size, name);
+            }
+        }
+        return Traits<J>::Find(m_ref.node, name);
+    }
+
     Ref<J> m_ref;
 };
 
@@ -655,7 +932,7 @@ public:
         {
             return Value();
         }
-        return MakeValue<J>(Ref<J>{ Traits<J>::At(m_ref.node, m_cur), m_ref.owner });
+        return MakeValue<J>(Traits<J>::At(m_ref.node, m_cur), m_ref.owner);
     }
     [[nodiscard]] ListEnumeratorPtr Clone() const override { return ListEnumeratorPtr(types::in_place_type_t<ArrayEnumerator>{}, *this); }
     ListEnumeratorPtr Move() override { return ListEnumeratorPtr(types::in_place_type_t<ArrayEnumerator>{}, std::move(*this)); }
@@ -697,10 +974,10 @@ public:
         {
             return Value();
         }
-        return MakeValue<J>(Ref<J>{ Traits<J>::At(m_ref.node, static_cast<std::size_t>(idx)), m_ref.owner });
+        return MakeValue<J>(Traits<J>::At(m_ref.node, static_cast<std::size_t>(idx)), m_ref.owner);
     }
     [[nodiscard]] const void* NodeIdentity() const noexcept override { return NodeIdentityOf<J>(m_ref.node); }
-    [[nodiscard]] bool KeepsDocument() const noexcept override { return static_cast<bool>(m_ref.owner); }
+    [[nodiscard]] bool KeepsDocument() const noexcept override { return KeepsDocumentOf(m_ref); }
     [[nodiscard]] bool IsEqual(const IComparable& other) const override
     {
         const auto* val = dynamic_cast<const ArrayAccessor*>(&other);
@@ -712,43 +989,43 @@ private:
 };
 
 template<typename J>
-Value MakeValue(const Ref<J>& ref)
+Value MakeValue(const NodeOf<J>& node, const std::shared_ptr<const void>& owner)
 {
     using T = Traits<J>;
-    switch (T::Kind(ref.node))
+    switch (T::Kind(node))
     {
     case JsonKind::Null:
         return Value();
     case JsonKind::Bool:
-        return Value(T::AsBool(ref.node));
+        return Value(T::AsBool(node));
     case JsonKind::Int:
-        return Value(static_cast<int64_t>(T::AsInt(ref.node)));
+        return Value(static_cast<int64_t>(T::AsInt(node)));
     case JsonKind::UInt:
         if constexpr (HasAsUInt<J>::value)
         {
-            return Value(static_cast<std::uint64_t>(T::AsUInt(ref.node))); // a BigInt above INT64_MAX
+            return Value(static_cast<std::uint64_t>(T::AsUInt(node))); // a BigInt above INT64_MAX
         }
         else
         {
             return Value();
         }
     case JsonKind::Double:
-        return Value(static_cast<double>(T::AsDouble(ref.node)));
+        return Value(static_cast<double>(T::AsDouble(node)));
     case JsonKind::String:
-        return StringValue(T::AsString(ref.node));
+        return StringValue(T::AsString(node));
     case JsonKind::BigInt:
         if constexpr (HasBigIntText<J>::value)
         {
-            return BigIntValue(T::AsBigIntText(ref.node)).value_or(Value());
+            return BigIntValue(T::AsBigIntText(node)).value_or(Value());
         }
         else
         {
             return Value();
         }
     case JsonKind::Array:
-        return Value(GenericList(std::make_shared<const ArrayAccessor<J>>(ref)));
+        return Value(GenericList(std::make_shared<const ArrayAccessor<J>>(Ref<J>{ node, owner })));
     case JsonKind::Object:
-        return Value(GenericMap(std::make_shared<const ObjectAccessor<J>>(ref)));
+        return Value(GenericMap(std::make_shared<const ObjectAccessor<J>>(Ref<J>{ node, owner })));
     }
     return Value();
 }
@@ -1129,7 +1406,7 @@ struct Reflector<Json, json::EnableReflector<Json>>
         using T = json::Traits<Json>;
         if (IsBorrowed(doc))
         {
-            return json::MakeValue<Json>(json::Ref<Json>{ T::Root(doc), nullptr });
+            return json::MakeValue<Json>(json::RootRef<Json>(T::Root(doc), nullptr));
         }
         if constexpr (json::HasRelease<Json>::value)
         {
@@ -1156,7 +1433,7 @@ struct Reflector<Json, json::EnableReflector<Json>>
         using T = json::Traits<Json>;
         if (IsBorrowed(doc))
         {
-            return json::MakeValue<Json>(json::Ref<Json>{ T::Root(doc), nullptr });
+            return json::MakeValue<Json>(json::RootRef<Json>(T::Root(doc), nullptr));
         }
         if constexpr (json::HasRelease<Json>::value)
         {
@@ -1177,7 +1454,7 @@ struct Reflector<Json, json::EnableReflector<Json>>
         {
             return Value();
         }
-        return json::MakeValue<Json>(json::Ref<Json>{ json::Traits<Json>::Root(*doc), nullptr });
+        return json::MakeValue<Json>(json::RootRef<Json>(json::Traits<Json>::Root(*doc), nullptr));
     }
 
     template<typename U, typename = std::enable_if_t<std::is_same_v<std::remove_const_t<U>, Json>>>
@@ -1187,29 +1464,8 @@ struct Reflector<Json, json::EnableReflector<Json>>
         {
             return Value();
         }
-        if constexpr (json::HasRelease<Json>::value && !std::is_const_v<U>)
-        {
-            // A scalar or a handle needs no holder: destroying it does not allocate
-            if (!IsBorrowed(*doc))
-            {
-                std::shared_ptr<json::ReleasedSharedDoc<Json>> owned;
-                try
-                {
-                    owned = std::make_shared<json::ReleasedSharedDoc<Json>>(nullptr);
-                }
-                catch (...)
-                {
-                    // `doc` drops while this unwinds; empty it first when it is the last reference
-                    json::ReleasedSharedDoc<Json>::ReleaseIfLast(doc);
-                    throw;
-                }
-                owned->doc = std::move(doc);
-                const Json& root = *owned->doc;
-                return json::MakeValue<Json>(json::Ref<Json>{ json::Traits<Json>::Root(root), std::shared_ptr<const void>(std::move(owned)) });
-            }
-        }
         const Json& root = *doc;
-        return json::MakeValue<Json>(json::Ref<Json>{ json::Traits<Json>::Root(root), std::shared_ptr<const void>(std::move(doc)) });
+        return json::MakeValue<Json>(json::RootRef<Json>(json::Traits<Json>::Root(root), std::shared_ptr<const void>(std::move(doc))));
     }
 
 private:
@@ -1240,7 +1496,7 @@ private:
         {
             root = &owned->doc;
         }
-        return json::MakeValue<Json>(json::Ref<Json>{ json::Traits<Json>::Root(*root), std::shared_ptr<const void>(std::move(owned)) });
+        return json::MakeValue<Json>(json::RootRef<Json>(json::Traits<Json>::Root(*root), std::shared_ptr<const void>(std::move(owned))));
     }
 };
 } // namespace detail
@@ -1258,7 +1514,7 @@ template<typename Json>
 Value ReflectJson(std::shared_ptr<const void> owner, const Json& node)
 {
     static_assert(IsJsonViewable<Json>, "jinja2::ReflectJson needs JsonTraits<Json> that support the view (IsJsonViewable)");
-    return detail::json::MakeValue<Json>(detail::json::Ref<Json>{ detail::json::Traits<Json>::Root(node), std::move(owner) });
+    return detail::json::MakeValue<Json>(detail::json::RootRef<Json>(detail::json::Traits<Json>::Root(node), std::move(owner)));
 }
 } // namespace v2
 } // namespace jinja2

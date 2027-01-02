@@ -13,11 +13,13 @@
 #include <jinja2cpp/value.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <exception>
 #include <functional>
 #include <iostream>
+#include <iterator>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -1691,8 +1693,8 @@ UserCallable MakeSiteProbe(const std::shared_ptr<SiteProbe>& probe, bool askForC
 }
 } // namespace
 
-// The context map of an ended call is used again by the next call on the thread only when the host
-// kept no copy of it (docs/tasks/0519): a copy the host kept stays expired, and each call reads its own
+// Each call gets a context map of its own, in an earlier map's memory only once no copy of that one is left
+// (docs/tasks/0519, 0770): a copy the host kept stays expired, and each call reads its own
 TEST(CallSiteTest, KeptContextStaysExpiredWhenTheNextCallRuns)
 {
     std::vector<Value> kept;
@@ -1728,6 +1730,52 @@ TEST(CallSiteTest, KeptContextStaysExpiredWhenTheNextCallRuns)
     EXPECT_EQ("expired,expired,expired,expired,", expiredReads);
     ASSERT_EQ(2u, kept.size());
     EXPECT_NE(kept[0].GetIf<GenericMap>()->GetAccessor(), kept[1].GetIf<GenericMap>()->GetAccessor());
+}
+
+// Another thread reads and drops the host's copies of ended calls' maps while the next calls run: a map's memory is used
+// again only once its last copy is gone, by the thread that dropped it (docs/tasks/0770). For the sanitizers
+TEST(CallSiteTest, KeptContextsDroppedOnAnotherThread)
+{
+    std::vector<Value> kept;
+    std::vector<std::thread> threads;
+    std::atomic<int> expired{ 0 };
+    TemplateEnv env;
+    env.AddGlobal("probe", UserCallable([&kept, &threads, &expired](const UserCallableParams& params) {
+                      kept.push_back(params.context);
+                      if (kept.size() == 4)
+                      {
+                          // Without this call's own, which has not ended
+                          std::vector<Value> ended(std::make_move_iterator(kept.begin()), std::make_move_iterator(kept.end() - 1));
+                          kept.clear();
+                          threads.emplace_back([old = std::move(ended), &expired]() mutable {
+                              for (const auto& map : old)
+                              {
+                                  try
+                                  {
+                                      (void)map.GetIf<GenericMap>()->GetAccessor()->GetValueByName("x");
+                                  }
+                                  catch (const ErrorInfo& error)
+                                  {
+                                      expired.fetch_add(error.GetCode() == ErrorCode::TemplateExpired ? 1 : 0, std::memory_order_relaxed);
+                                  }
+                              }
+                              old.clear();
+                          });
+                      }
+                      return params.context.GetIf<GenericMap>()->GetAccessor()->GetValueByName("x");
+                  },
+                                        {}));
+    Template tpl(&env);
+    ASSERT_TRUE(tpl.Load("{% for k in range(20) %}{% set x = loop.index %}{{ probe() }},{% endfor %}").has_value());
+    const auto result = tpl.RenderAsString({});
+    for (auto& thread : threads)
+    {
+        thread.join();
+    }
+    ASSERT_TRUE(result.has_value()) << result.error().ToString();
+    EXPECT_EQ("1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,", result.value());
+    EXPECT_EQ(5U, threads.size());
+    EXPECT_EQ(15, expired.load());
 }
 
 TEST(CallSiteTest, ContextKeysListVisibleNames)

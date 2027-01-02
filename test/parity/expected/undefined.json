@@ -2711,6 +2711,36 @@
    "env": {},
    "templates": {},
    "output": "False|False|[1]|False|1|1|True|False"
+  },
+  {
+   "id": "undefined.unique_items_with_undefined",
+   "template": "{{ [(nope, 1), (1, 1), (nope, 1)]|unique|list }}|{{ [nope, 1, nope]|unique|list }}|{{ [nope, nope2]|sort }}|{{ [[nope], [nope2]]|max }}",
+   "context": {
+    "d": {
+     "a": 1
+    },
+    "n": null
+   },
+   "env": {},
+   "templates": {},
+   "output": "[(Undefined, 1), (1, 1)]|[Undefined, 1]|[Undefined, Undefined]|[Undefined]"
+  },
+  {
+   "id": "undefined.sort_items_with_undefined",
+   "template": "{{ [[1], [nope]]|sort }}",
+   "context": {
+    "d": {
+     "a": 1
+    },
+    "n": null
+   },
+   "env": {},
+   "templates": {},
+   "error": {
+    "phase": "render",
+    "type": "UndefinedError",
+    "message": "'nope' is undefined"
+   }
   }
  ]
 }

@@ -113,6 +113,9 @@ jobs:
     - uses: ./.github/actions/setup-ccache
       with:
         key: linux-${{ matrix.compiler }}-${{ matrix.config }}-${{ matrix.std }}-${{ matrix.shared }}-${{ matrix.noderef || 'default' }}-${{ matrix.bigint || 'none' }}-${{ matrix.chat || 'ON' }}
+        # GCC's objects with debug information need 0.2-0.3 GB; past the limit ccache drops some of them,
+        # and those files compile again in every run (docs/tasks/0162)
+        max-size: ${{ startsWith(matrix.compiler, 'gcc') && matrix.config != 'Release' && '400M' || '200M' }}
 
     - name: Configure
       run: |
@@ -133,7 +136,7 @@ jobs:
       run: cmake --build .build --parallel
 
     - name: Test
-      run: ctest --test-dir .build --output-on-failure
+      run: ctest --test-dir .build --parallel 4 --output-on-failure
 
     # The commit's source archive, built with tests off outside the checkout, installed and
     # used by test/package (docs/tasks/0225); the report is the RC signoff record (0221)
@@ -307,7 +310,7 @@ jobs:
       run: cmake --build .build --parallel
 
     - name: Test
-      run: ctest --test-dir .build --output-on-failure
+      run: ctest --test-dir .build --parallel 4 --output-on-failure
 
     - name: Installed package
       run: |
@@ -457,6 +460,7 @@ jobs:
     - uses: ./.github/actions/setup-ccache
       with:
         key: sanitizer-${{ matrix.compiler }}-${{ matrix.sanitizer }}-${{ matrix.bigint || 'none' }}${{ matrix.conversion && '-conversion' || '' }}
+        max-size: ${{ startsWith(matrix.compiler, 'gcc') && '800M' || '200M' }} # GCC needs about 0.5 GB
 
     # Sanitizer instrumentation makes GCC emit false-positive -Wstringop-overflow
     # in libstdc++ atomics; warnings are enforced by the build matrix instead.
@@ -478,7 +482,7 @@ jobs:
 
     # A hang under a sanitizer prints the stuck test's output instead of running to the 6 h job limit
     - name: Test
-      run: ctest --test-dir .build --output-on-failure --timeout 1200
+      run: ctest --test-dir .build --parallel 4 --output-on-failure --timeout 1200
 
   # A checking standard library finds what ASan cannot: a stale iterator or reference into a
   # container whose buffer is still allocated reads valid memory with the wrong value
@@ -525,13 +529,17 @@ jobs:
     - uses: ./.github/actions/setup-ccache
       with:
         key: debug-containers-${{ matrix.compiler }}-${{ matrix.stdlib }}-${{ matrix.std }}
+        max-size: ${{ startsWith(matrix.compiler, 'gcc') && '800M' || '200M' }} # GCC needs about 0.6 GB
 
     # Sanitizer instrumentation makes GCC emit false-positive -Wstringop-overflow in libstdc++
     # atomics (as in the sanitizers job); warnings are enforced by the build matrix instead.
+    # Two links at a time: a link of the tests takes over 2.6 GB, and the seven that wait for the library started together
+    # when the cache was warm, which took the runner down ("received a shutdown signal")
     - name: Configure
       run: |
         cmake -S . -B .build -G Ninja \
           -DCMAKE_BUILD_TYPE=Debug \
+          -DCMAKE_JOB_POOLS=link=2 -DCMAKE_JOB_POOL_LINK=link \
           -DJINJA2CPP_DEPS_MODE=internal \
           -DJINJA2CPP_CXX_STANDARD=${{ matrix.std }} \
           -DJINJA2CPP_DEBUG_CONTAINERS=${{ matrix.stdlib }} \
@@ -543,7 +551,7 @@ jobs:
 
     # DebugContainersTest seeds a misuse that only the checking library catches and expects an abort
     - name: Test
-      run: ctest --test-dir .build --output-on-failure --timeout 1200
+      run: ctest --test-dir .build --parallel 4 --output-on-failure --timeout 1200
 
     # A skip (the checks are off) must not pass: the test has to run and pass
     - name: Seeded misuse aborts
@@ -580,7 +588,7 @@ jobs:
       run: cmake --build .build --parallel
 
     - name: Test
-      run: ctest --test-dir .build --output-on-failure
+      run: ctest --test-dir .build --parallel 4 --output-on-failure
 
     - name: Collect coverage
       run: |

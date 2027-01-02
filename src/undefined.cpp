@@ -4,12 +4,14 @@
 #include "engine_errors.h"
 #include "host_object.h"
 #include "internal_value.h"
+#include "recursion_guard.h"
 #include "render_context.h"
 #include "value_visitors.h"
 
 #include <jinja2cpp/template_env.h>
 
 #include <charconv>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -35,11 +37,8 @@ UndefinedPolicy PolicyOf(const RenderContext* context)
     return callback ? callback->GetSettings().undefinedPolicy : UndefinedPolicy::Default;
 }
 
-InternalValue MakeUndefinedValue(UndefinedInfo info)
-{
-    const auto shared = MakeRef<const UndefinedInfo>(std::move(info));
-    return InternalValue(UndefinedValue{ shared.get() });
-}
+// Longer texts of an undefined value are counted; shorter ones are bounded by the size of the value itself
+constexpr std::size_t UncountedUndefinedText = 64;
 
 // What Jinja2 gives for the `super` of the reference to the last block of its chain (BlockReference.super)
 std::optional<InternalValue> MissingParentBlock(const RenderContext* context, const Callable& callable, std::string_view name)
@@ -62,6 +61,7 @@ std::string Repr(const InternalValue& val)
     Apply<visitors::ValueRenderer<char>>(val, result, true);
     return result;
 }
+} // namespace
 
 // Jinja2's object_type_repr: a builtin type by its name, an engine class with its module
 // (jinja2.utils.Namespace, jinja2.runtime.LoopContext, jinja2.runtime.Macro), followed by
@@ -88,10 +88,29 @@ std::string ObjectTypeRepr(const InternalValue& obj)
         {
             return "jinja2.runtime.Macro object";
         }
+        if (obj.IsMarkup() && IsStringValue(obj))
+        {
+            return "markupsafe.Markup object";
+        }
+        if (const auto list = AsList(obj); list && list->GetFieldNames())
+        {
+            return "jinja2.filters._GroupTuple object";
+        }
     }
     return std::string(Apply<visitors::PythonTypeNameGetter>(obj)) + " object";
 }
-} // namespace
+
+InternalValue MakeUndefinedValue(UndefinedInfo info)
+{
+    // Each value has its own copy of the name, which the template can make long and look up for every item of a list
+    if (const auto textSize = info.name.size() + info.hint.size(); textSize > UncountedUndefinedText)
+    {
+        CountWork(textSize);
+        info.textCharge.Take(textSize);
+    }
+    const auto shared = MakeRef<const UndefinedInfo>(std::move(info));
+    return InternalValue(UndefinedValue{ shared.get() });
+}
 
 std::optional<InternalValue> SandboxedNativeAttribute(const RenderContext* context, const InternalValue& obj, const std::string& name)
 {

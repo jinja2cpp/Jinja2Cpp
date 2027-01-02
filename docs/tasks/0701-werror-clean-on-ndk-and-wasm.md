@@ -2,6 +2,7 @@
 status: done
 priority: medium
 area: build
+pr: https://github.com/jinja2cpp/Jinja2Cpp/pull/1176
 depends: [0615]
 touches: [src/, include/jinja2cpp/user_callable.h, .github/workflows/cross-build.yml]
 ---

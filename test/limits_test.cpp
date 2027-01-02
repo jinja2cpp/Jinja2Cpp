@@ -204,6 +204,10 @@ std::vector<LimitCase> Cases()
         { "MemoryPackKeys", "{{ (['x'] * 1000)|pack(10, by='a,' * 50)|length }}", [](auto& l) { l.maxRenderMemory = 1 << 20; }, "maxRenderMemory" },
         // The objects its missing attributes make stop it inside the step, and its attribute paths before they are made
         { "MemorySortMissingKeys", "{{ ([{}] * 1000)|sort(attribute='zz,' * 20)|length }}", [](auto& l) { l.maxRenderMemory = 1 << 20; }, "maxRenderMemory" },
+        // Each value of a missing attribute holds its own copy of the name (found by fuzzing, docs/tasks/0752)
+        { "MemorySortLongMissingName", "{{ ([{'a': 1}] * 1000)|sort(attribute='z' * 5000)|length }}", [](auto& l) { l.maxRenderMemory = 1 << 20; }, "maxRenderMemory" },
+        { "MemoryMapLongMissingName", "{{ ([{'a': 1}] * 1000)|map(attribute='z' * 5000)|list|length }}", [](auto& l) { l.maxRenderMemory = 1 << 20; }, "maxRenderMemory" },
+        { "MemoryLongMissingNameGivenBack", "{% set k = 'z' * 5000 %}{% for i in range(1000) %}{% set x = {}[k] %}{% endfor %}{{ 1 }}", [](auto& l) { l.maxRenderMemory = 1 << 20; }, "" },
         { "MemorySortPaths", "{{ []|sort(attribute='a,' * 50000)|length }}", [](auto& l) { l.maxRenderMemory = 1 << 20; }, "maxRenderMemory" },
         { "MemorySortPathParts", "{{ []|sort(attribute='a.' * 50000)|length }}", [](auto& l) { l.maxRenderMemory = 1 << 20; }, "maxRenderMemory" },
         { "MemorySortKeysGivenBack", "{% set l = [{'a': 1, 'b': 2}] * 1000 %}{% for i in range(50) %}{% set n = l|sort(attribute='a,b')|length %}{% endfor %}{{ 1 }}", [](auto& l) { l.maxRenderMemory = 1 << 20; }, "" },
@@ -1400,7 +1404,10 @@ TEST(LimitsCachesTest, ModuleCallEndCreditsNoOuterBudget)
 // limit stopped it, and now stops on the memory budget
 TEST_F(LimitsEnvTest, UntrustedLimitsBoundMemory)
 {
-    m_env.SetSettings(UntrustedSettings());
+    auto settings = UntrustedSettings();
+    // Memory tests: a sanitizer build may take longer than the 30 s these settings give a render
+    settings.limits.maxRenderTime = std::chrono::milliseconds(0);
+    m_env.SetSettings(settings);
     auto result = Load("{% set ns = namespace(l=[]) %}{% for i in range(100000) %}{% set _ = ns.l.append(range(65536)|list) %}{% endfor %}").RenderAsString({});
     ASSERT_FALSE(result.has_value());
     EXPECT_EQ(ErrorCode::ResourceLimitExceeded, result.error().GetCode());
@@ -1427,6 +1434,8 @@ nonstd::expected<std::basic_string<CharT>, BasicErrorInfo<CharT>> RenderNestedLo
 {
     auto settings = UntrustedSettings();
     settings.limits.maxRenderMemory = budget;
+    // Memory tests: a sanitizer build may take longer than the 30 s these settings give a render
+    settings.limits.maxRenderTime = std::chrono::milliseconds(0);
     env.SetSettings(settings);
     env.AddGlobal("g", ValuesList{});
     const std::string body = !customBody.empty() ? customBody : std::string(store ? "{% macro m() %}x{% endmacro %}{% set _ = g.append(m) %}" : "{% set x = 1 %}") + std::string(2000, 'x');
@@ -1561,9 +1570,11 @@ TEST_F(LimitsEnvTest, DroppedNestedClosuresGiveTheirTreesBack)
     const std::string bodies[] = {
         pop + "{% set y = 1 %}{% macro m() %}{{ y }}{% endmacro %}{% set _ = g.append(m) %}" + std::string(32000, 'x'),
         pop + "{% for x in [1] recursive %}{% set _ = g.append(loop) %}{% endfor %}" + std::string(2000, 'x'),
-        // A recursive loop over lists and dicts holds template objects, and is in no cycle: its frame is not noted (0612)
+        // A recursive loop over lists and dicts holds template objects, and is in no cycle: its note does not hold its frame (0612, 0751)
         pop + "{% for x in [[1]] recursive %}{% set _ = g.append(loop) %}{% endfor %}" + std::string(2000, 'x'),
         pop + "{% for x in [{'a': 1}] recursive %}{% set _ = g.append(loop) %}{% endfor %}" + std::string(2000, 'x'),
+        // The same over deep data (0751)
+        pop + "{% for x in [[[[[[[[[[[1]]]]]]]]]]] recursive %}{% set _ = g.append(loop) %}{% endfor %}" + std::string(2000, 'x'),
         "{% if g %}{{ g.pop() is none }}{% endif %}{% for x in [1] recursive %}{% set _ = g.append(loop) %}{% endfor %}" + std::string(2000, 'x'),
     };
     for (const auto& body : bodies)
@@ -1584,7 +1595,43 @@ TEST_F(LimitsEnvTest, DroppedNestedClosuresGiveTheirTreesBack)
         EXPECT_TRUE(budgeted.has_value()) << body.substr(0, 80) << ": " << (budgeted ? std::string() : budgeted.error().ToString());
     }
 }
+
+// 0751: the render's end looks at a long chain of kept loops, or of lists, each holding the one before, in steps that
+// grow as the chain: one link a pass over all of them took 90 s for 200000 loops
+TEST_F(LimitsEnvTest, ChainsOfKeptObjectsEndInLinearSteps)
+{
+    m_env.GetSettings().extensions.doStatement = true;
+    constexpr std::uint64_t links = 5000;
+    for (const std::string body : { "{% for x in [ns.p] %}{% set ns.p = loop %}{% endfor %}", "{% set m = [] %}{% do m.append(ns.p) %}{% set ns.p = m %}" })
+    {
+        Template tpl(&m_env);
+        ASSERT_TRUE(tpl.Load("{% set ns = namespace() %}{% for i in range(" + std::to_string(links) + ") %}" + body + "{% endfor %}ok").has_value());
+        const auto before = CycleWalkSteps();
+        const auto result = tpl.RenderAsString({});
+        ASSERT_TRUE(result.has_value()) << result.error().ToString();
+        EXPECT_EQ("ok", *result);
+        const auto steps = CycleWalkSteps() - before;
+        EXPECT_GE(steps, links) << body;
+        EXPECT_LE(steps, 20 * links) << body;
+    }
+}
 #endif
+
+// 0751: a kept loop copies what is left of its list, and the copy goes with the loop: 500 of them, one kept at a time, fit
+// a budget that holds a few. The rows are the template's own objects
+TEST_F(LimitsEnvTest, KeptLoopsGiveTheirListsBack)
+{
+    m_env.GetSettings().extensions.doStatement = true;
+    m_env.GetSettings().extensions.loopControls = true;
+    m_env.GetSettings().limits.maxRenderMemory = std::uint64_t{ 4 } << 20;
+    Template tpl(&m_env);
+    ASSERT_TRUE(tpl.Load("{% set t = [] %}{% for i in range(5000) %}{% do t.append([i]) %}{% endfor %}{% set ns = namespace() %}"
+                         "{% for j in range(500) %}{% for x in t %}{% set ns.row = loop %}{% break %}{% endfor %}{% endfor %}{{ ns.row.length }}")
+                    .has_value());
+    const auto result = tpl.RenderAsString({});
+    ASSERT_TRUE(result.has_value()) << result.error().ToString();
+    EXPECT_EQ("5000", *result);
+}
 
 // 0521: 20000 nested renders of a new 2 KB template that stores nothing fit 1 MiB: each tree is given back once
 // nothing owns it (0492 failed this loop)
@@ -1617,6 +1664,9 @@ TEST_F(LimitsEnvTest, KeptTemplatesOfADeeperRenderCountAgainstTheOuterBudget)
     // ends after the call never takes (0492 verifier)
     auto settings = UntrustedSettings();
     settings.limits.maxRenderMemory = std::uint64_t{ 1 } << 20;
+    // The 20000 renders below take longer than the default 30 s of UntrustedSettings() on a sanitizer build; the
+    // test is about the memory budget, not the time
+    settings.limits.maxRenderTime = std::chrono::milliseconds(0);
     m_env.SetSettings(settings);
     m_env.AddGlobal("g", ValuesList{});
     // A macro of each template in a global owns it, so that the trees add up (0521)
@@ -1666,6 +1716,8 @@ TEST_F(LimitsEnvTest, KeptIncludesOfANestedRenderCountAgainstTheOuterBudget)
     // include before it is kept (RendererCallback::KeepLoaded, 0492 verifier round 2)
     auto settings = UntrustedSettings();
     settings.limits.maxRenderMemory = std::uint64_t{ 1 } << 20;
+    // Memory tests: a sanitizer build may take longer than the 30 s these settings give a render
+    settings.limits.maxRenderTime = std::chrono::milliseconds(0);
     m_env.SetSettings(settings);
     m_env.AddGlobal("g", ValuesList{});
     for (int i = 0; i != 2000; ++i)
@@ -1776,6 +1828,8 @@ nonstd::expected<std::basic_string<CharT>, BasicErrorInfo<CharT>> RenderWithModu
     TemplateEnv env;
     auto settings = UntrustedSettings();
     settings.limits.maxRenderMemory = budget;
+    // Memory tests: a sanitizer build may take longer than the 30 s these settings give a render
+    settings.limits.maxRenderTime = std::chrono::milliseconds(0);
     env.SetSettings(settings);
     auto fs = std::make_shared<MemoryFileSystem>();
     fs->AddFile("x", "{% macro f() %}{% endmacro %}{% set a = 1 %}");
@@ -1822,14 +1876,15 @@ TEST_F(LimitsEnvTest, KeptModulesCountAgainstTheBudget)
 // 0530: a macro's callable counts its holder, control block and the heap block std::function keeps its body in, not
 // only the ValueBox. Measured on 2026-11-18 (Debug, glibc, counting operator new, usable sizes): 50,000 kept macros
 // grew the heap by 19.3 MB at their peak; the least budget that renders them is 18.1 MB (94%; before, 7.7 MB of
-// 17.7 MB). The loop fails at 17.5 MB, 9% under the peak, and passes at 24 MB
+// 17.7 MB). Since 0770 a holder has no control block of its own: 17.7 MB at the peak (2027-01-01), and the least budget
+// is 16.5 MB (93%). The loop fails at 16 MB, 10% under the peak, and passes at 24 MB
 TEST_F(LimitsEnvTest, KeptMacrosCountAgainstTheBudgetClosely)
 {
     const std::string loop = "{% set l = [] %}{% for i in range(50000) %}{% macro m() %}{% endmacro %}{% set _ = l.append(m) %}{% endfor %}done";
-    auto narrow = RenderWithModuleX<char>(loop, std::uint64_t{ 17500000 });
+    auto narrow = RenderWithModuleX<char>(loop, std::uint64_t{ 16000000 });
     ASSERT_FALSE(narrow.has_value());
     EXPECT_EQ("maxRenderMemory", ToString(narrow.error().GetExtraParams()[1]));
-    auto wide = RenderWithModuleX<wchar_t>(loop, std::uint64_t{ 17500000 });
+    auto wide = RenderWithModuleX<wchar_t>(loop, std::uint64_t{ 16000000 });
     ASSERT_FALSE(wide.has_value());
     EXPECT_EQ(ErrorCode::ResourceLimitExceeded, wide.error().GetCode());
     EXPECT_EQ("done", RenderWithModuleX<char>(loop, std::uint64_t{ 24000000 }).value());
@@ -1895,10 +1950,10 @@ constexpr double ScalingCeiling = 10.0;
 
 // The least ratio of up to five measurements, stopping at the first under the ceiling
 template<typename Measure>
-double ScalingRatio(const Measure& measure)
+double ScalingRatio(const Measure& measure, double ceiling = ScalingCeiling)
 {
     double best = 1e18;
-    for (int i = 0; i < 5 && best >= ScalingCeiling; ++i)
+    for (int i = 0; i < 5 && best >= ceiling; ++i)
     {
         best = std::min(best, measure());
     }
@@ -1999,9 +2054,11 @@ TEST(LimitsScalingTest, ReportingWrongTagsIsLinear)
 // of UntrustedLimits(), 2^20 (docs/tasks/0731)
 TEST(LimitsScalingTest, StringStepsAreLinear)
 {
-    // Up to 2^18 characters the caches hold most of the arrays: their misses are no part of the ratio
+    // Eight times the text: x8 where linear and x64 where quadratic, and room between for what the larger arrays cost in
+    // cache misses and fresh pages (at x4 one took x10.1 on an MSVC runner)
     static constexpr int small = 1 << 16;
-    static constexpr int large = 1 << 18;
+    static constexpr int large = 1 << 19;
+    static constexpr double ceiling = 30.0;
     for (const char* source : { "{{ ('a' * (n // 2) ~ 'b') in 'a' * n }}",
                                 "{{ ('a' * n).find('a' * (n // 2) ~ 'b') }}",
                                 "{{ ('a' * n).rfind('b' ~ 'a' * (n // 2)) }}",
@@ -2021,9 +2078,9 @@ TEST(LimitsScalingTest, StringStepsAreLinear)
                                 // Characters of two bytes, many of them alike
                                 "{{ ('a' * n)|trim('\xC3\xA9' * (n // 2) ~ 'a')|length }}" })
     {
-        const double ratio = ScalingRatio([source] { return RenderMs(source, large) / std::max(RenderMs(source, small), 0.05); });
+        const double ratio = ScalingRatio([source] { return RenderMs(source, large) / std::max(RenderMs(source, small), 0.05); }, ceiling);
         std::printf("0731 scaling %s: x%.1f\n", source, ratio);
-        EXPECT_LT(ratio, ScalingCeiling) << source;
+        EXPECT_LT(ratio, ceiling) << source;
     }
 }
 

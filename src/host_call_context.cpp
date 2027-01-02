@@ -4,7 +4,6 @@
 #include "internal_value.h"
 #include "render_context.h"
 #include "render_failure.h"
-#include "shared_owner.h"
 #include "slot_frame.h"
 #include "span.h"
 #include "value_visitors.h"
@@ -38,15 +37,6 @@ public:
         , m_scope(scope)
         , m_lend(lend)
     {
-        SetSite(site);
-    }
-
-    // Given to a new call on this thread, once nothing but the caller holds it (MakeContextMap)
-    void Renew(RenderContext* context, void* scope, LendFn lend, const CallSite* site) const
-    {
-        m_context = context;
-        m_scope = scope;
-        m_lend = lend;
         SetSite(site);
     }
 
@@ -143,10 +133,8 @@ private:
 
     // The scope the call is made in and the names `set` stored before it there, when the call has any (CallSite). Taken
     // at the call: a macro the host calls back into pushes scopes on the context while the call runs
-    void SetSite(const CallSite* site) const
+    void SetSite(const CallSite* site)
     {
-        m_bodyScope = nullptr;
-        m_bodySets = {};
         if (site && m_context)
         {
             m_bodyScope = &std::as_const(*m_context).GetCurrentScope();
@@ -186,13 +174,13 @@ private:
 
     mutable RenderContext* m_context;
     mutable void* m_scope;
-    mutable LendFn m_lend;
+    LendFn m_lend;
     mutable const InternalValueMap* m_bodyScope = nullptr;
     mutable Span<const SlotName> m_bodySets;
 };
 
 // A view of a call's context that shows some of its names (ContextView): it expires with the context it views, which it
-// keeps, and which then is never given to another call (MakeContextMap)
+// keeps
 class ContextPartMapper final : public IMapItemAccessor
 {
 public:
@@ -226,8 +214,78 @@ private:
     ContextNames m_part;
 };
 
-// The map of the host's call that ended last on this thread, for the next one (EndContextMap)
-thread_local std::shared_ptr<const IMapItemAccessor> t_spareContext;
+// The memory of the last context map freed on this thread, for the next one: each call of the host makes a map, and a
+// block that waits here saves it an allocation. A block comes here only when std::shared_ptr gives it up, after the
+// map was destroyed and no shared or weak pointer to it is left, so no call ever gets a map another call's copy can
+// reach, and nothing asks who holds one (docs/tasks/0770)
+struct SpareBlock
+{
+    SpareBlock() = default;
+    SpareBlock(const SpareBlock&) = delete;
+    SpareBlock(SpareBlock&&) = delete;
+    SpareBlock& operator=(const SpareBlock&) = delete;
+    SpareBlock& operator=(SpareBlock&&) = delete;
+    ~SpareBlock();
+
+    void* block = nullptr;
+    std::size_t size = 0;
+};
+thread_local SpareBlock t_spare;
+// The thread is ending and t_spare is gone: a map freed later than it goes to the heap
+thread_local bool t_spareGone = false;
+
+SpareBlock::~SpareBlock()
+{
+    ::operator delete(block);
+    t_spareGone = true;
+}
+
+// Allocates the block of a context map and its counts (std::allocate_shared) from t_spare when it waits there
+template<typename T>
+struct SpareAllocator
+{
+    using value_type = T; // NOLINT(readability-identifier-naming): the allocator requirements' name
+
+    SpareAllocator() noexcept = default;
+    template<typename U>
+    SpareAllocator(const SpareAllocator<U>& /*other*/) noexcept // NOLINT(google-explicit-constructor): the allocator requirements' conversion
+    {
+    }
+
+    // NOLINTNEXTLINE(readability-identifier-naming): the allocator requirements' name
+    [[nodiscard]] T* allocate(std::size_t count)
+    {
+        static_assert(alignof(T) <= __STDCPP_DEFAULT_NEW_ALIGNMENT__);
+        const auto size = count * sizeof(T);
+        if (!t_spareGone && t_spare.block && t_spare.size == size)
+        {
+            return static_cast<T*>(std::exchange(t_spare.block, nullptr));
+        }
+        return static_cast<T*>(::operator new(size));
+    }
+    // NOLINTNEXTLINE(readability-identifier-naming): the allocator requirements' name
+    void deallocate(T* block, std::size_t count) noexcept
+    {
+        if (t_spareGone || t_spare.block)
+        {
+            ::operator delete(block);
+            return;
+        }
+        t_spare.block = block;
+        t_spare.size = count * sizeof(T);
+    }
+
+    template<typename U>
+    bool operator==(const SpareAllocator<U>& /*other*/) const noexcept
+    {
+        return true;
+    }
+    template<typename U>
+    bool operator!=(const SpareAllocator<U>& /*other*/) const noexcept
+    {
+        return false;
+    }
+};
 } // namespace
 
 namespace
@@ -260,38 +318,27 @@ const void* CurrentSite() noexcept
 
 ContextMap MakeContextMap(RenderContext& context, void* scope, LendFn lend, const CallSite* site)
 {
-    // Taken from the slot, so that a call made during this one makes a map of its own
-    auto spare = std::move(t_spareContext);
-    // No copy of the ended call's map is left, on any thread: none can see the change, and the
-    // host's last read of it is ordered before it (IsSoleOwner)
-    if (spare && IsSoleOwner(spare))
-    {
-        const auto* handle = spare.get();
-        // Only MakeContextMap makes the maps the slot holds
-        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast): only MakeContextMap makes the maps a slot holds
-        static_cast<const ContextMapper*>(handle)->Renew(&context, scope, lend, site);
-        return ContextMap{ GenericMap(std::move(spare)), handle };
-    }
-    auto mapper = std::make_shared<const ContextMapper>(&context, scope, lend, site);
+    auto mapper = std::allocate_shared<const ContextMapper>(SpareAllocator<ContextMapper>(), &context, scope, lend, site);
     const IMapItemAccessor* handle = mapper.get();
     return ContextMap{ GenericMap(std::move(mapper)), handle };
 }
 
-void EndContextMap(const IMapItemAccessor* handle, Value& context) noexcept
+void EndContextMap(const IMapItemAccessor* handle) noexcept
 {
-    if (!handle)
+    if (handle)
     {
-        return;
+        // Made by MakeContextMap only
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast): only MakeContextMap makes the maps a call is given
+        static_cast<const ContextMapper*>(handle)->Expire();
     }
-    // Made by MakeContextMap only
-    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast): only MakeContextMap makes the maps a slot holds
-    static_cast<const ContextMapper*>(handle)->Expire();
-    auto* map = context.GetIf<GenericMap>();
-    if (!map || t_spareContext || detail::GenericAccessorAccess::Get(*map).get() != handle)
+}
+
+void ReleaseSpareContextMap() noexcept
+{
+    if (!t_spareGone)
     {
-        return;
+        ::operator delete(std::exchange(t_spare.block, nullptr));
     }
-    t_spareContext = detail::GenericAccessorAccess::Take(*map);
 }
 
 void RethrowAsPublicError()

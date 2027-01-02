@@ -96,7 +96,7 @@ jobs:
       run: cmake --build .build --parallel
 
     - name: Test
-      run: ctest --test-dir .build --output-on-failure
+      run: ctest --test-dir .build --parallel 3 --output-on-failure
 
     # For the Go sample of the C API: the macos-26 image has no Go
     - name: Install Go

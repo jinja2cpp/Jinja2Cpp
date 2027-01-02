@@ -523,6 +523,25 @@
       "evidence": [{"file": "bench/engines/fetch.cmake", "contains": ["143465ab2f924f7729a8ca5313a12fb83a106d6d"]}]
     },
     {
+      "id": "fuzztest",
+      "name": "FuzzTest (Centipede)",
+      "version": "fbeeaca2d806857ec32a21c6d4824f3f20cc1622",
+      "license": "Apache-2.0",
+      "supplier": "Google",
+      "url": "https://github.com/google/fuzztest",
+      "purl": "pkg:github/google/fuzztest@fbeeaca2d806857ec32a21c6d4824f3f20cc1622",
+      "delivery": "fetched",
+      "source": {"git": "https://github.com/google/fuzztest", "commit": "fbeeaca2d806857ec32a21c6d4824f3f20cc1622"},
+      "role": "optional",
+      "phases": ["dev", "ci"],
+      "exposure": "none",
+      "selected_by": "JINJA2CPP_FUZZ_ENGINE (empty) and the engine input of fuzz.yml (libfuzzer), built by fuzz/centipede.sh; Bazel fetches its own dependencies",
+      "used_for": "Centipede, the fuzzing engine of the long runs of the limits-on fuzz targets (docs/tasks/0754)",
+      "why": "Reaches more code than libFuzzer on those targets",
+      "lighten": "Dev-only; the nightly run and the pull request replay use libFuzzer",
+      "evidence": [{"file": "fuzz/centipede.sh", "contains": ["fbeeaca2d806857ec32a21c6d4824f3f20cc1622"]}]
+    },
+    {
       "id": "llama-cpp-jinja",
       "name": "llama.cpp (common/jinja)",
       "version": "b7756",
@@ -637,11 +656,11 @@
     {
       "id": "python-markupsafe",
       "name": "MarkupSafe",
-      "version": "3.0.3",
+      "version": "3.0.4",
       "license": "BSD-3-Clause",
       "supplier": "Pallets",
       "url": "https://github.com/pallets/markupsafe",
-      "purl": "pkg:pypi/markupsafe@3.0.3",
+      "purl": "pkg:pypi/markupsafe@3.0.4",
       "delivery": "system",
       "role": "test",
       "also_roles": ["mandatory"],
@@ -651,7 +670,7 @@
       "used_for": "Jinja2's escaping dependency, pinned with it; the Python module's Markup, which is jinja2cpp.Markup (0248 plan D6)",
       "why": "Transitive dependency of the oracle; the module shares Jinja2's Markup type, so that Markup crosses between the two",
       "lighten": "Not part of the library's build; only the Python module needs it, at run time",
-      "evidence": [{"file": "test/parity/requirements.in", "contains": ["markupsafe==3.0.3"]}, {"file": "pyproject.toml", "contains": ["markupsafe>=2.0"]}]
+      "evidence": [{"file": "test/parity/requirements.in", "contains": ["markupsafe==3.0.4"]}, {"file": "pyproject.toml", "contains": ["markupsafe>=2.0"]}]
     },
     {
       "id": "python-pytest",
