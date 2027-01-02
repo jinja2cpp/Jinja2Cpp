@@ -2,7 +2,7 @@
 status: open
 priority: medium
 area: perf
-depends: [0758]
+depends: []
 touches: [src/template_parser.h, src/template_parser.cpp, src/expression_parser.cpp, src/node_arena.h, src/node_arena.cpp]
 ---
 # MiniJinja loads nine templates of thirty faster than we do

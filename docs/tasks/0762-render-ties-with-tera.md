@@ -2,7 +2,7 @@
 status: open
 priority: medium
 area: perf
-depends: [0758]
+depends: []
 touches: [src/template_impl.h, src/statements.cpp, src/value_visitors.h, src/render_context.h]
 ---
 # Five small templates render only as fast as Tera does

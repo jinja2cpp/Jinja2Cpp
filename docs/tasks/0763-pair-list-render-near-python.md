@@ -2,7 +2,7 @@
 status: open
 priority: medium
 area: perf
-depends: [0758]
+depends: []
 touches: [src/statements.cpp, src/value_visitors.h, bench/cases/pair_list/]
 ---
 # A loop over a list of pairs renders only 1.07x faster than Python
